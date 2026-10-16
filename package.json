@@ -11,12 +11,26 @@
     "servidor": "node servidor/principal.ts",
     "servidor:fixtures": "node --env-file-if-exists=.env.fixtures servidor/principal.ts",
     "test": "node --test --test-concurrency=1 \"testes/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
     "direcoes": "node scripts/servir-direcoes.ts",
-    "direcoes:dados": "node scripts/gerar-dados-direcoes.ts"
+    "direcoes:dados": "node scripts/gerar-dados-direcoes.ts",
+    "dev": "node scripts/dev.ts",
+    "web:dev": "vite --config web/vite.config.ts",
+    "web:build": "vite build --config web/vite.config.ts",
+    "simular": "node scripts/simular-ao-vivo.ts"
   },
   "devDependencies": {
     "@types/node": "^22.19.1",
-    "typescript": "^5.9.3"
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.4"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   }
 }

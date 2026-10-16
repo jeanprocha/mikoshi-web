@@ -135,7 +135,7 @@ function linhaHtml(l) {
     case 'gate':
       return `<li class="linha">${h}${pista('arquiteta')}<div class="c"><div class="quem">Jean</div><div class="fala marco">${l.aprovado ? 'Plano aprovado' : 'Plano devolvido'}${l.previa ? ' antes de começar (/exec-plan)' : ''}.</div></div></li>`
     case 'pergunta':
-      return `<li class="linha">${h}${pista('arquiteta')}<div class="c pergunta-linha"><div class="quem">Arquiteta perguntou</div><div class="fala">${md(l.texto)}</div>${estado.slug && !estado.respondidas[estado.slug] && M.atividade(estado.slug).pergunta?.id === l.id ? '<div class="aberta">aberta, responda acima</div>' : ''}</div></li>`
+      return `<li class="linha">${h}${pista('arquiteta')}<div class="c pergunta-linha"><div class="quem">Arquiteta perguntou</div><div class="fala">${md(l.texto)}</div>${estado.slug && !estado.respondidas[estado.slug] && M.atividade(estado.slug).pergunta?.id === l.perguntaId ? '<div class="aberta">aberta, responda acima</div>' : ''}</div></li>`
     case 'resposta':
       return `<li class="linha">${h}${pista('arquiteta')}<div class="c"><div class="quem">Jean respondeu</div><div class="fala marco">${esc(l.texto)}</div></div></li>`
     case 'review':

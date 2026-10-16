@@ -8,72 +8,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { caminhos } from './config.ts'
+import type { Atividade, Detalhe, EstadoAtividade, Local, Pergunta, Resumo } from '../compartilhado/tipos.ts'
 
-export type EstadoAtividade = 'registrada' | 'spec' | 'aguardando-ok' | 'executando' | 'concluida' | 'cancelada'
-export type EstadoFase = 'pendente' | 'em-curso' | 'ok'
-
-export type Fase = {
-  numero: number
-  nome: string
-  instrucao?: string
-  teste?: string
-  depende?: number[]
-  atende?: string[]
-  estado: EstadoFase
-  tentativa?: number
-  modelo?: string
-  evidencia?: string
-  emCursoDesde?: string
-  concluidaEm?: string
-  origem?: string
-  acrescentadaEm?: string
-  [campo: string]: unknown
-}
-
-export type Atividade = {
-  apelido: string
-  slug: string
-  titulo: string
-  objetivo?: string
-  estado: EstadoAtividade
-  fases: Fase[]
-  criadaEm: string
-  concluidaEm?: string
-  criterios?: { id: string; texto: string }[]
-  custoFasesUsd?: number
-  custoConducaoUsd?: number
-  custoTotalUsd?: number
-  [campo: string]: unknown
-}
-
-/** O `.pergunta.json` que a ponte grava (`ponte/ponte-arquiteta.mjs#perguntar`). */
-export type Pergunta = {
-  id: string
-  tipo: 'gate-plano' | 'pergunta' | string
-  texto: string
-  frase?: string
-  opcoes?: string[]
-  recomendacao?: string
-  fases?: unknown[]
-  decisoes?: unknown[]
-  em?: string
-}
-
-export type Local = 'atividades' | 'backlog'
-
-export type Resumo = {
-  slug: string
-  apelido: string
-  titulo: string
-  estado: EstadoAtividade
-  local: Local
-  criadaEm: string
-  concluidaEm: string | null
-  fases: { total: number; ok: number; emCurso: number; acrescentadas: number }
-  criterios: number
-  custo: { fasesUsd: number; conducaoUsd: number; totalUsd: number }
-  perguntaAberta: { id: string; tipo: string } | null
-}
+export type { Atividade, Detalhe, EstadoAtividade, EstadoFase, Fase, Local, Pergunta, Resumo } from '../compartilhado/tipos.ts'
 
 export const ESTADOS_ATIVOS: readonly EstadoAtividade[] = ['spec', 'aguardando-ok', 'executando']
 
@@ -214,7 +151,6 @@ export function listar(raiz: string): { emCurso: Resumo[]; backlog: Resumo[] } {
   return { emCurso, backlog }
 }
 
-export type Detalhe = { resumo: Resumo; atividade: Atividade; pergunta: Pergunta | null; modificadoEm: number }
 
 export function detalhe(raiz: string, slug: string): Detalhe | null {
   const onde = localizar(raiz, slug)

@@ -7,17 +7,9 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
+import type { Conteudo, Documento, TipoDocumento } from '../compartilhado/tipos.ts'
 
-export type TipoDocumento = 'markdown' | 'diff' | 'json' | 'jsonl' | 'texto'
-
-export type Documento = {
-  caminho: string
-  tipo: TipoDocumento
-  bytes: number
-  modificadoEm: number
-  /** Número da fase quando o arquivo é `fases/fase-N.diff` ou `fases/review-N.md`. */
-  fase: number | null
-}
+export type { Conteudo, Documento, TipoDocumento } from '../compartilhado/tipos.ts'
 
 const TIPOS: Record<string, TipoDocumento> = { '.md': 'markdown', '.diff': 'diff', '.json': 'json', '.jsonl': 'jsonl', '.txt': 'texto' }
 const CAMINHO_RE = /^(?:fases\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/
@@ -66,7 +58,6 @@ export function listarDocumentos(pasta: string): Documento[] {
   return docs.sort((a, b) => peso(a) - peso(b) || a.caminho.localeCompare(b.caminho, 'pt-BR', { numeric: true }))
 }
 
-export type Conteudo = Documento & { conteudo: string; cortado: boolean }
 
 /** `null` quando o caminho é inválido ou o arquivo não existe — a rota responde 404 nos dois casos. */
 export function lerDocumento(pasta: string, caminho: string): Conteudo | null {

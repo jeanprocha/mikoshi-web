@@ -1,0 +1,137 @@
+// O que a tela lê do servidor da fase 1: a lista (consultada de tempos em
+// tempos), e cada atividade por SSE (estado, histórico desde o começo e tudo o
+// que chegar depois). Os tipos são os do próprio servidor, só como tipo.
+
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { Detalhe, Resumo } from '../../compartilhado/tipos.ts'
+import type { Documento } from '../../compartilhado/tipos.ts'
+import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
+
+export type Lista = { emCurso: Resumo[]; backlog: Resumo[] }
+export type DetalheCompleto = Detalhe & { documentos: Documento[] }
+
+async function json<T>(caminho: string): Promise<T> {
+  const r = await fetch(caminho, { headers: { accept: 'application/json' } })
+  if (!r.ok) throw new Error(`${r.status} em ${caminho}`)
+  return (await r.json()) as T
+}
+
+const LISTA_MS = 4000
+
+/** A lista inteira, relida a cada poucos segundos; na VPS isso custa ~16 ms. */
+export function useLista() {
+  const [lista, setLista] = useState<Lista | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  useEffect(() => {
+    let vivo = true
+    const ler = () =>
+      json<Lista>('/api/atividades')
+        .then((l) => vivo && (setLista(l), setErro(null)))
+        .catch((e: unknown) => vivo && setErro(String(e)))
+    ler()
+    const t = setInterval(ler, LISTA_MS)
+    return () => {
+      vivo = false
+      clearInterval(t)
+    }
+  }, [])
+  return { lista, erro }
+}
+
+export type Conexao = 'conectando' | 'ao-vivo' | 'reconectando'
+
+/**
+ * Uma atividade: o detalhe (com os documentos) e as linhas do histórico, já
+ * normalizadas. O SSE manda o histórico inteiro a partir do zero e depois cada
+ * evento novo; as atualizações são juntadas a cada 50 ms para a tela não
+ * redesenhar uma vez por evento quando o histórico chega em rajada.
+ */
+export function useAtividade(slug: string | null) {
+  const [detalhe, setDetalhe] = useState<DetalheCompleto | null>(null)
+  const [linhas, setLinhas] = useState<readonly Linha[]>([])
+  const [conexao, setConexao] = useState<Conexao>('conectando')
+  const [erro, setErro] = useState<string | null>(null)
+  /** seq a partir do qual as linhas chegaram ao vivo, depois da carga inicial. */
+  const [desdeVivo, setDesdeVivo] = useState<number>(Infinity)
+  const norm = useRef(new Normalizador())
+
+  useEffect(() => {
+    if (!slug) return
+    let vivo = true
+    norm.current = new Normalizador()
+    setDetalhe(null)
+    setLinhas([])
+    setErro(null)
+    setConexao('conectando')
+    setDesdeVivo(Infinity)
+
+    json<DetalheCompleto>(`/api/atividades/${slug}`)
+      .then((d) => {
+        if (!vivo) return
+        setDetalhe(d)
+        norm.current.nomesDasFases(new Map(d.atividade.fases.map((f) => [f.numero, f.nome])))
+      })
+      .catch((e: unknown) => vivo && setErro(String(e)))
+
+    // Juntar por um temporizador curto, não por requestAnimationFrame: o quadro
+    // de animação para numa aba em segundo plano, e as linhas ficavam represadas.
+    let quadro: ReturnType<typeof setTimeout> | 0 = 0
+    let ultimoSeq = -1
+    const publicar = () => {
+      quadro = 0
+      if (vivo) setLinhas(norm.current.linhas)
+    }
+    const es = new EventSource(`/api/atividades/${slug}/eventos`)
+    // A carga inicial termina quando o SSE fica um instante sem mandar nada:
+    // o que chegar depois disso é "ao vivo" e ganha o destaque de chegada.
+    let calma: ReturnType<typeof setTimeout> | undefined
+    const marcarCarga = () => {
+      clearTimeout(calma)
+      calma = setTimeout(() => vivo && setDesdeVivo((d) => (d === Infinity ? ultimoSeq + 1 : d)), 400)
+    }
+    es.addEventListener('open', () => vivo && setConexao('ao-vivo'))
+    es.addEventListener('error', () => vivo && setConexao('reconectando'))
+    es.addEventListener('atividade', (m) => {
+      if (!vivo) return
+      const d = JSON.parse((m as MessageEvent).data) as Detalhe
+      norm.current.nomesDasFases(new Map(d.atividade.fases.map((f) => [f.numero, f.nome])))
+      setDetalhe((antes) => (antes ? { ...antes, ...d } : null))
+      setConexao('ao-vivo')
+    })
+    es.addEventListener('evento', (m) => {
+      if (!vivo) return
+      const ev = JSON.parse((m as MessageEvent).data) as EventoCru
+      ultimoSeq = Math.max(ultimoSeq, ev.seq)
+      norm.current.empurrar(ev)
+      marcarCarga()
+      if (!quadro) quadro = setTimeout(publicar, 50)
+    })
+    es.addEventListener('reiniciar', () => {
+      if (!vivo) return
+      norm.current = new Normalizador()
+      setLinhas([])
+      setDesdeVivo(Infinity)
+      json<DetalheCompleto>(`/api/atividades/${slug}`).then((d) => vivo && setDetalhe(d)).catch(() => {})
+    })
+    return () => {
+      vivo = false
+      clearTimeout(calma)
+      if (quadro) clearTimeout(quadro)
+      es.close()
+    }
+  }, [slug])
+
+  return { detalhe, linhas, conexao, erro, desdeVivo }
+}
+
+// ------------------------------------------------------------------ relógio
+// Um relógio só para a tela inteira, com um tique por segundo, compartilhado
+// por todo componente que mostra tempo decorrido.
+let agoraAtual = Date.now()
+const ouvintes = new Set<() => void>()
+setInterval(() => {
+  agoraAtual = Date.now()
+  for (const o of ouvintes) o()
+}, 1000)
+const assinar = (o: () => void) => (ouvintes.add(o), () => ouvintes.delete(o))
+export const useAgora = () => useSyncExternalStore(assinar, () => agoraAtual)

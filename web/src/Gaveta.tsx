@@ -1,0 +1,145 @@
+// A gaveta de documentos: sai da direita sobre a mesa, com um véu atrás,
+// só quando chamada (botão Documentos, tecla D ou "ver diff" numa fase).
+// Fecha por Esc, pelo botão ou clicando no véu, e devolve o foco para quem a
+// abriu. Enquanto aberta, a mesa fica inerte para o teclado e o leitor de tela.
+
+import { useEffect, useRef, useState } from 'react'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import type { Conteudo, Documento } from '../../compartilhado/tipos.ts'
+import { lerDiff, nomeDoDocumento, resumoDoDiff } from './diff.ts'
+
+export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; doc: string | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
+  const [docs, setDocs] = useState<Documento[] | null>(null)
+  const [conteudo, setConteudo] = useState<Conteudo | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const fechar = useRef<HTMLButtonElement>(null)
+
+  // A lista é relida a cada abertura: durante a atividade, SPEC, PLAN e diffs novos aparecem.
+  useEffect(() => {
+    if (!props.aberta) return
+    let vivo = true
+    fetch(`/api/atividades/${props.slug}/documentos`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: Documento[]) => vivo && setDocs(d))
+      .catch(() => vivo && setErro('Não consegui listar os documentos.'))
+    requestAnimationFrame(() => fechar.current?.focus())
+    return () => {
+      vivo = false
+    }
+  }, [props.aberta, props.slug])
+
+  const atual = props.doc ?? docs?.[0]?.caminho ?? null
+  useEffect(() => {
+    if (!props.aberta || !atual) return
+    let vivo = true
+    setConteudo(null)
+    setErro(null)
+    fetch(`/api/atividades/${props.slug}/documentos/${atual}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((c: Conteudo) => vivo && setConteudo(c))
+      .catch(() => vivo && setErro(`Não consegui abrir ${atual}.`))
+    return () => {
+      vivo = false
+    }
+  }, [props.aberta, props.slug, atual])
+
+  return (
+    <>
+      <div className="veu" aria-hidden="true" onClick={props.aoFechar} />
+      <aside className="gaveta" id="gaveta" role="dialog" aria-modal="true" aria-label="Documentos" aria-hidden={!props.aberta}>
+        <div className="gaveta-cab">
+          <h2>
+            Documentos<span className="sub">{props.titulo}</span>
+          </h2>
+          <button className="fechar" ref={fechar} onClick={props.aoFechar}>
+            Fechar<kbd>Esc</kbd>
+          </button>
+        </div>
+        <nav className="indice">
+          {docs?.map((d) => (
+            <button key={d.caminho} aria-pressed={d.caminho === atual} onClick={() => props.aoEscolher(d.caminho)}>
+              {nomeDoDocumento(d.caminho)}
+            </button>
+          ))}
+          {docs && docs.length === 0 && <span className="vazio-indice">Ainda não há documentos nesta atividade.</span>}
+        </nav>
+        <div className="leitor">{erro ? <p className="vazio-indice">{erro}</p> : conteudo ? <Leitor c={conteudo} /> : atual ? <p className="vazio-indice">Abrindo…</p> : null}</div>
+      </aside>
+    </>
+  )
+}
+
+function Leitor({ c }: { c: Conteudo }) {
+  const meta = (
+    <div className="meta">
+      <span>{c.caminho}</span>
+      <span>{(c.bytes / 1024).toFixed(1)} KB</span>
+      {c.cortado && <span>mostrando os primeiros 2 MB</span>}
+    </div>
+  )
+  if (c.tipo === 'diff') {
+    const ls = lerDiff(c.conteudo)
+    const r = resumoDoDiff(ls)
+    return (
+      <>
+        {meta}
+        <div className="diff">
+          <div className="meta">
+            <span>+{r.mais}</span>
+            <span>−{r.menos}</span>
+            <span>
+              {r.arquivos} {r.arquivos === 1 ? 'arquivo' : 'arquivos'}
+            </span>
+          </div>
+          {ls.map((l, i) =>
+            l.t === 'arquivo' ? (
+              <div key={i} className="arq">
+                {l.s}
+              </div>
+            ) : l.t === 'trecho' ? (
+              <div key={i} className="trecho">
+                {l.s || '·'}
+              </div>
+            ) : (
+              <div key={i} className={`l ${l.t}`}>
+                <i>{l.t === 'menos' ? l.a : l.b}</i>
+                <b>{l.t === 'mais' ? '+' : l.t === 'menos' ? '−' : ''}</b>
+                <span>{l.s}</span>
+              </div>
+            )
+          )}
+        </div>
+      </>
+    )
+  }
+  if (c.tipo === 'json' || c.tipo === 'jsonl') {
+    let texto = c.conteudo
+    try {
+      texto = c.tipo === 'json' ? JSON.stringify(JSON.parse(c.conteudo), null, 2) : c.conteudo.split('\n').filter(Boolean).map((l) => JSON.stringify(JSON.parse(l), null, 2)).join('\n\n')
+    } catch {
+      // mostra cru se não for JSON válido
+    }
+    return (
+      <>
+        {meta}
+        <pre className="json">{texto}</pre>
+      </>
+    )
+  }
+  if (c.tipo === 'markdown')
+    return (
+      <>
+        {meta}
+        <div className="doc">
+          <Markdown remarkPlugins={[remarkGfm]}>{c.conteudo}</Markdown>
+        </div>
+      </>
+    )
+  return (
+    <>
+      {meta}
+      <pre className="json">{c.conteudo}</pre>
+    </>
+  )
+}

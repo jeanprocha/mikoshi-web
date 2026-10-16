@@ -13,5 +13,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["servidor", "testes"]
+  "include": ["servidor", "testes", "compartilhado", "scripts/*.ts"]
 }

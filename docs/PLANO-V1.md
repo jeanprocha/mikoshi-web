@@ -81,6 +81,22 @@ Ordem: 0 → 1 → 2 → 3 → 4 → 5 → 6. A fase 2 pode começar em paralelo
 - Conferido contra os dados reais da VPS, rodando por segundos numa pasta temporária em loopback, depois apagada: 5 atividades em curso (todas `registrada`), 28 no backlog, nenhuma pergunta aberta; detalhe, documentos, histórico e SSE (328 eventos em 2 s) responderam certo.
 - **Achado:** 13 pastas antigas do DKT no backlog (julho e agosto, da era Setup-Boss) não têm `atividade.json` e ficam fora da lista. Decidir se aparecem (com outro formato) ou continuam fora.
 
+**Fase 3 feita em 2026-10-16** (sem commit, esperando o teste do Jean).
+
+- Front React 19.3 + Vite 8 + TypeScript em `web/`, no visual Strips Mono; CSS próprio portado do protótipo, sem biblioteca de componentes. Rotas `/a/<slug>`; a lista é relida a cada 4 s; cada atividade vem por SSE.
+- `compartilhado/linhas.ts`: o normalizador do histórico (eventos crus para linhas legíveis), incremental, usado pelo front ao vivo e pelo gerador de dados. Achou e tratou o `custo-final` gravado antes do aviso de conclusão.
+- `compartilhado/tipos.ts`: os tipos do servidor, sem código de Node, para o front importar.
+- `npm run dev` sobe o servidor sobre uma cópia das fixtures com a atividade viva acontecendo agora (o resto real da fase 4, um evento por vez) e o Vite. Conferido: linhas novas chegando com destaque, AGORA acompanhando o passo, a fase 4 fechando e a 5 entrando em curso sozinhas pelo SSE.
+- O pedido (pergunta e ok do plano) aparece inteiro, sem botões: responder pela tela é a fase 5. A pasta de documentos é a fase 4.
+- Achado no caminho: juntar as atualizações por `requestAnimationFrame` represava as linhas com a aba em segundo plano; virou um temporizador de 50 ms.
+- 51 testes, typecheck dos dois projetos, build de produção servido pelo servidor (raiz, `/a/<slug>`, assets imutáveis).
+
+**Fase 4 feita em 2026-10-16**, junto da 3, porque o Jean sentiu falta da pasta no teste (sem commit).
+
+- Gaveta de documentos (`web/src/Gaveta.tsx`) no desenho da Strips Mono: chamada pelo botão Documentos, pela tecla D ou por "ver diff" numa fase; com uma fase filtrada, o botão e a tecla abrem no diff dela. Fecha por Esc, pelo botão ou pelo véu, devolve o foco e deixa a mesa inerte enquanto aberta; trocar de atividade fecha.
+- Lista de documentos relida a cada abertura; markdown com GFM, diff com numeração dos dois lados, JSON e JSONL formatados.
+- O filtro de fase deixou de usar View Transition (só a troca de atividade usa); `?sem-transicao` desliga todas, para capturas.
+
 ## 5. Critérios de aceite da versão
 
 - **C1** Quando abro a plataforma pelo túnel, vejo todas as atividades em curso da VPS e o backlog, sem nenhuma chamada SSH do navegador.

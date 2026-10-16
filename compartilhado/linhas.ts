@@ -1,0 +1,208 @@
+// O histórico cru da Arquiteta (eventos do JSONL) vira linhas de leitura:
+// quem falou, em que fase, e os marcos do método. Incremental: o front empurra
+// evento a evento, do SSE, e o gerador de dados empurra o arquivo inteiro.
+//
+// Sem dependência de Node nem de DOM: roda no servidor, no navegador e nos
+// testes. A atribuição de ator segue o que a ponte grava:
+//   - ferramenta `mcp__arquiteta__*` é da Arquiteta, e `executar_fase` abre a
+//     fase para o Executor; `revisar_mudanca` passa a vez ao Revisor;
+//   - ferramenta comum (Bash, Read, Edit…) é de quem estiver com a vez; fora
+//     de fase e de review final, é do revisor de fundo (parcial da fase
+//     anterior), porque a Arquiteta só tem as dela;
+//   - texto com `tipo` (narracao, marco, achado) é da Arquiteta; sem `tipo`, de
+//     quem estiver com a vez, pela mesma regra.
+
+export type Ator = 'arquiteta' | 'executor' | 'revisor' | 'jean'
+
+export type EventoCru = { seq: number; event: string; em?: string; [campo: string]: unknown }
+
+type Base = { id: string; seq: number; em?: string }
+export type Linha =
+  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean })
+  | (Base & { tipo: 'ferramentas'; ator: Ator; fase: number | null; itens: { nome: string; alvo: string }[] })
+  | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string })
+  | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string })
+  | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean })
+  | (Base & { tipo: 'pergunta'; fase: number | null; perguntaId: string; texto: string; opcoes: string[]; recomendacao: string | null; gate: boolean })
+  | (Base & { tipo: 'resposta'; fase: number | null; texto: string })
+  | (Base & { tipo: 'review'; fase: number | null; final: boolean; sintese: boolean; achados: { bloqueia: number; corrige: number; nit: number } | null; ms: number | null })
+  | (Base & { tipo: 'conclusao'; fase: null; texto: string; custo: { fases: number; conducao: number; total: number } | null })
+
+export type MedidaFase = { inicio?: string; fim?: string; ms: number | null; custoUsd: number | null; codigo: number | null; tentativa: number }
+
+const curta = (s: unknown, n = 140) => {
+  const t = String(s ?? '').replace(/\s+/g, ' ').trim()
+  return t.length > n ? t.slice(0, n - 1) + '…' : t
+}
+
+function alvoDe(nome: string, input: Record<string, unknown> | undefined): string {
+  if (!input) return ''
+  if (nome === 'Bash') return curta(input.command, 90)
+  if (nome === 'Read' || nome === 'Edit' || nome === 'Write') return String(input.file_path ?? '').replace(/^\/home\/[^/]+\/projetos\/[^/]+\//, '')
+  if (typeof input.numero === 'number') return `fase ${input.numero}`
+  return ''
+}
+
+export class Normalizador {
+  private ls: Linha[] = []
+  private fase: number | null = null
+  private ator: Ator = 'arquiteta'
+  private tentativas = new Map<number, number>()
+  private inicioFase: string | undefined
+  private grupo = -1
+  private ultimoFim = -1
+  private ultimaConclusao = -1
+  /** A ponte grava o custo-final às vezes antes, às vezes depois do aviso de conclusão. */
+  private custoPendente: { fases: number; conducao: number; total: number } | null = null
+  private nomes: Map<number, string>
+
+  constructor(nomesDasFases: Map<number, string> = new Map()) {
+    this.nomes = nomesDasFases
+  }
+
+  /** As linhas até agora. Cada mudança troca o objeto, então comparar por referência basta. */
+  get linhas(): readonly Linha[] {
+    return this.ls
+  }
+
+  /** Atualiza os nomes das fases (o atividade.json pode mudar depois dos eventos). */
+  nomesDasFases(nomes: Map<number, string>) {
+    this.nomes = nomes
+  }
+
+  private push(l: Linha) {
+    this.ls = [...this.ls, l]
+    return this.ls.length - 1
+  }
+  private trocar(i: number, l: Linha) {
+    const novo = this.ls.slice()
+    novo[i] = l
+    this.ls = novo
+  }
+
+  empurrar(e: EventoCru): void {
+    const id = String(e.seq)
+    const nome = e.event === 'ferramenta-inicio' ? String(e.nome ?? '') : ''
+    const daArquiteta = nome.startsWith('mcp__arquiteta__')
+    const curto = nome.replace('mcp__arquiteta__', '')
+
+    if (e.event === 'ferramenta-inicio' && daArquiteta) {
+      this.grupo = -1
+      const input = (e.input ?? {}) as Record<string, unknown>
+      if (curto === 'executar_fase' && typeof input.numero === 'number') {
+        const f = input.numero
+        this.fase = f
+        this.ator = 'executor'
+        const t = (this.tentativas.get(f) ?? 0) + 1
+        this.tentativas.set(f, t)
+        this.inicioFase = e.em
+        this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-inicio', fase: f, tentativa: t, nome: this.nomes.get(f) ?? `Fase ${f}` })
+      } else if (curto === 'revisar_mudanca') this.ator = 'revisor'
+      else this.ator = 'arquiteta'
+      return
+    }
+    if (e.event === 'ferramenta-inicio') {
+      const quem: Ator = this.ator === 'arquiteta' ? 'revisor' : this.ator
+      const item = { nome, alvo: alvoDe(nome, e.input as Record<string, unknown>) }
+      const g = this.grupo >= 0 ? this.ls[this.grupo] : undefined
+      if (g && g.tipo === 'ferramentas' && g.ator === quem && g.fase === this.fase) this.trocar(this.grupo, { ...g, itens: [...g.itens, item] })
+      else this.grupo = this.push({ id, seq: e.seq, em: e.em, tipo: 'ferramentas', ator: quem, fase: this.fase, itens: [item] })
+      return
+    }
+    if (e.event === 'texto') {
+      this.grupo = -1
+      const tipo = e.tipo as string | undefined
+      const quem: Ator = tipo ? 'arquiteta' : this.ator === 'arquiteta' ? 'revisor' : this.ator
+      const texto = String(e.texto ?? '').trim()
+      if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto, marco: tipo === 'marco' || tipo === 'achado' })
+      return
+    }
+    if (e.event === 'fase-fim') {
+      this.grupo = -1
+      if (this.ator !== 'executor' || this.fase === null) return
+      const ms = this.inicioFase && e.em ? Date.parse(e.em) - Date.parse(this.inicioFase) : null
+      this.ultimoFim = this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-fim', fase: this.fase, codigo: null, comando: null, ms, custoUsd: typeof e.custoUsd === 'number' ? e.custoUsd : null, resumo: curta(e.resultado, 280) })
+      this.ator = 'arquiteta'
+      return
+    }
+    if (e.event === 'teste-da-fase') {
+      const l = this.ultimoFim >= 0 ? this.ls[this.ultimoFim] : undefined
+      if (l && l.tipo === 'fase-fim' && l.fase === e.numero) this.trocar(this.ultimoFim, { ...l, codigo: typeof e.codigo === 'number' ? e.codigo : null, comando: typeof e.comando === 'string' ? e.comando : null })
+      return
+    }
+    if (e.event === 'pergunta') {
+      this.grupo = -1
+      this.push({
+        id,
+        seq: e.seq,
+        em: e.em,
+        tipo: 'pergunta',
+        fase: this.fase,
+        perguntaId: String(e.id ?? ''),
+        texto: String(e.texto ?? ''),
+        opcoes: Array.isArray(e.opcoes) ? (e.opcoes as string[]) : [],
+        recomendacao: typeof e.recomendacao === 'string' ? e.recomendacao : null,
+        gate: e.tipo === 'gate-plano'
+      })
+      return
+    }
+    if (e.event === 'resposta') {
+      this.grupo = -1
+      if (e.tipo === 'gate-plano') this.push({ id, seq: e.seq, em: e.em, tipo: 'gate', fase: null, aprovado: e.aprovado === true, texto: String(e.texto ?? ''), previa: e.previa === true })
+      else this.push({ id, seq: e.seq, em: e.em, tipo: 'resposta', fase: this.fase, texto: String(e.texto ?? '') })
+      return
+    }
+    if (e.event === 'review-veredito') {
+      this.grupo = -1
+      const a = e.achados as { bloqueia?: number; corrige?: number; nit?: number } | undefined
+      this.push({
+        id,
+        seq: e.seq,
+        em: e.em,
+        tipo: 'review',
+        fase: null,
+        final: e.tipo === 'final',
+        sintese: e.sintese === true,
+        achados: a ? { bloqueia: a.bloqueia ?? 0, corrige: a.corrige ?? 0, nit: a.nit ?? 0 } : null,
+        ms: typeof e.ms === 'number' ? e.ms : null
+      })
+      this.ator = 'arquiteta'
+      return
+    }
+    if (e.event === 'aviso' && e.tipo === 'concluida') {
+      this.grupo = -1
+      this.ultimaConclusao = this.push({ id, seq: e.seq, em: e.em, tipo: 'conclusao', fase: null, texto: String(e.texto ?? ''), custo: this.custoPendente })
+      this.custoPendente = null
+      return
+    }
+    if (e.event === 'custo-final') {
+      const custo = { fases: Number(e.fases ?? 0), conducao: Number(e.conducao ?? 0), total: Number(e.total ?? 0) }
+      const c = this.ultimaConclusao >= 0 ? this.ls[this.ultimaConclusao] : undefined
+      if (c && c.tipo === 'conclusao' && !c.custo) this.trocar(this.ultimaConclusao, { ...c, custo })
+      else this.custoPendente = custo
+    }
+  }
+}
+
+/** Atalho: normaliza uma lista inteira de eventos. */
+export function linhasDe(eventos: EventoCru[], nomes: Map<number, string> = new Map()): readonly Linha[] {
+  const n = new Normalizador(nomes)
+  for (const e of eventos) n.empurrar(e)
+  return n.linhas
+}
+
+/** Duração, custo e resultado do teste por fase (a tentativa mais recente), tirados das linhas. */
+export function medidasDasFases(linhas: readonly Linha[]): Record<string, MedidaFase> {
+  const m: Record<string, MedidaFase> = {}
+  for (const l of linhas) {
+    if (l.tipo === 'fase-inicio') m[`${l.fase}`] = { inicio: l.em, ms: null, custoUsd: null, codigo: null, tentativa: l.tentativa }
+    if (l.tipo === 'fase-fim' && m[`${l.fase}`]) Object.assign(m[`${l.fase}`]!, { fim: l.em, ms: l.ms, custoUsd: l.custoUsd, codigo: l.codigo })
+  }
+  return m
+}
+
+/** Linhas em ordem de hora; empates mantêm a ordem do arquivo. */
+export function emOrdem(linhas: readonly Linha[]): Linha[] {
+  const t = (l: Linha) => (l.em ? Date.parse(l.em) : 0)
+  return linhas.map((l, i) => [l, i] as const).sort((x, y) => t(x[0]) - t(y[0]) || x[1] - y[1]).map((x) => x[0])
+}

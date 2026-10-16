@@ -34,6 +34,18 @@ Do PC, com o servidor rodando na VPS:
 ssh -N -L 47840:127.0.0.1:47840 mikoshi
 ```
 
+## Front (fase 3)
+
+React 19 + Vite + TypeScript em `web/`, no visual Strips Mono (`DESIGN.md`). Lista de atividades à esquerda; ao abrir, a ficha grande, a faixa AGORA, a rota de fases (clicar filtra a frequência) e a frequência ao vivo pelo SSE. O endereço é `/a/<slug>`.
+
+Desenvolvimento, com a atividade das fixtures acontecendo agora (um evento real a cada 2,5 s, pelo SSE de verdade):
+
+```bash
+npm run dev
+```
+
+Abre em `http://127.0.0.1:5173/`. `SIMULAR_INTERVALO_MS=400 npm run dev` acelera. Para produção, `npm run web:build` gera `web/dist`, que o servidor serve sozinho.
+
 ## API (fase 1, só leitura)
 
 | Rota | O que devolve |
@@ -53,7 +65,9 @@ ssh -N -L 47840:127.0.0.1:47840 mikoshi
 ## Estrutura
 
 ```
-servidor/   config, atividades, documentos, historico, seguidor (tail do JSONL), http (rotas + SSE), principal
+servidor/      config, atividades, documentos, historico, seguidor (tail do JSONL), http (rotas + SSE), principal
+compartilhado/ tipos que o servidor entrega e o front lê; linhas.ts, o normalizador do histórico
+web/           o front React (src/) e o build (dist/)
 testes/     node:test contra cópias temporárias das fixtures
 scripts/    trazer-fixtures.sh, montar-vivas.mjs
 docs/       plano e pesquisa
