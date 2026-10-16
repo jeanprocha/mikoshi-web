@@ -11,7 +11,9 @@
     "servidor": "node servidor/principal.ts",
     "servidor:fixtures": "node --env-file-if-exists=.env.fixtures servidor/principal.ts",
     "test": "node --test --test-concurrency=1 \"testes/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "direcoes": "node scripts/servir-direcoes.ts",
+    "direcoes:dados": "node scripts/gerar-dados-direcoes.ts"
   },
   "devDependencies": {
     "@types/node": "^22.19.1",

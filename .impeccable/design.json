@@ -1,0 +1,751 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-16T11:12:11.950Z",
+  "title": "Design System: Mikoshi",
+  "extensions": {
+    "colorMeta": {
+      "fundo": {
+        "role": "neutral",
+        "displayName": "Grafite de Mesa",
+        "canonical": "oklch(0.155 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "baia": {
+        "role": "neutral",
+        "displayName": "Grafite de Baia",
+        "canonical": "oklch(0.18 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "gaveta": {
+        "role": "neutral",
+        "displayName": "Grafite de Gaveta",
+        "canonical": "oklch(0.19 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "superficie": {
+        "role": "neutral",
+        "displayName": "Superfície",
+        "canonical": "oklch(0.205 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "linha": {
+        "role": "neutral",
+        "displayName": "Régua",
+        "canonical": "oklch(0.27 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "linha-forte": {
+        "role": "neutral",
+        "displayName": "Régua Forte",
+        "canonical": "oklch(0.38 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "tracejado": {
+        "role": "neutral",
+        "displayName": "Tracejado",
+        "canonical": "oklch(0.44 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "texto": {
+        "role": "neutral",
+        "displayName": "Tinta",
+        "canonical": "oklch(0.95 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "texto-2": {
+        "role": "neutral",
+        "displayName": "Tinta Secundária",
+        "canonical": "oklch(0.76 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "texto-3": {
+        "role": "neutral",
+        "displayName": "Tinta Terciária",
+        "canonical": "oklch(0.60 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ficha": {
+        "role": "neutral",
+        "displayName": "Ficha Baixa",
+        "canonical": "oklch(0.25 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ficha-tinta": {
+        "role": "neutral",
+        "displayName": "Tinta da Ficha Baixa",
+        "canonical": "oklch(0.86 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ficha-tinta-2": {
+        "role": "neutral",
+        "displayName": "Tinta Apagada da Ficha",
+        "canonical": "oklch(0.64 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ficha-regua": {
+        "role": "neutral",
+        "displayName": "Régua da Ficha Baixa",
+        "canonical": "oklch(1 0 0 / 0.09)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "vivo": {
+        "role": "secondary",
+        "displayName": "Ficha Acesa",
+        "canonical": "oklch(0.90 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "vivo-tinta": {
+        "role": "secondary",
+        "displayName": "Tinta Acesa",
+        "canonical": "oklch(0.14 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "vivo-tinta-2": {
+        "role": "secondary",
+        "displayName": "Tinta Acesa Secundária",
+        "canonical": "oklch(0.40 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "vivo-regua": {
+        "role": "secondary",
+        "displayName": "Régua Acesa",
+        "canonical": "oklch(0 0 0 / 0.16)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "vivo-ind": {
+        "role": "secondary",
+        "displayName": "Bloco Indicador",
+        "canonical": "oklch(0.14 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "vivo-ind-tinta": {
+        "role": "secondary",
+        "displayName": "Tinta do Bloco Indicador",
+        "canonical": "oklch(0.97 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "pede": {
+        "role": "primary",
+        "displayName": "Branco de Chamada",
+        "canonical": "oklch(0.99 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "pede-tinta": {
+        "role": "primary",
+        "displayName": "Tinta de Chamada",
+        "canonical": "oklch(0.10 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "pede-tinta-2": {
+        "role": "primary",
+        "displayName": "Tinta de Chamada Secundária",
+        "canonical": "oklch(0.38 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "pede-regua": {
+        "role": "primary",
+        "displayName": "Régua de Chamada",
+        "canonical": "oklch(0 0 0 / 0.18)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "pede-acao": {
+        "role": "primary",
+        "displayName": "Botão de Chamada",
+        "canonical": "oklch(0.10 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "pede-acao-tinta": {
+        "role": "primary",
+        "displayName": "Tinta do Botão de Chamada",
+        "canonical": "oklch(0.99 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "marca-mais": {
+        "role": "neutral",
+        "displayName": "Marca de Acréscimo",
+        "canonical": "oklch(1 0 0 / 0.07)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "veu": {
+        "role": "neutral",
+        "displayName": "Véu",
+        "canonical": "oklch(0 0 0 / 0.5)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "selecao": {
+        "role": "neutral",
+        "displayName": "Seleção",
+        "canonical": "oklch(0.90 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "selecao-tinta": {
+        "role": "neutral",
+        "displayName": "Tinta da Seleção",
+        "canonical": "oklch(0.12 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Título da atividade na ficha grande."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Fase e nome na faixa AGORA; número do fixo na rota."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Nome da atividade na ficha da baia."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prosa da frequência e da interface, com números tabulares."
+      },
+      "body-doc": {
+        "displayName": "Body (documento)",
+        "purpose": "Leitor de documentos da gaveta, até 72ch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Rótulos em caixa alta: grupos da baia, AGORA, frequência, quem fala."
+      },
+      "label-button": {
+        "displayName": "Label (botão)",
+        "purpose": "Botões do bloco de chamada, em caixa alta."
+      },
+      "marca": {
+        "displayName": "Marca",
+        "purpose": "A palavra MIKOSHI no topo da baia."
+      },
+      "numeral-agora": {
+        "displayName": "Numeral do AGORA",
+        "purpose": "Relógio da fase em curso."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Tempo, Custo e Critérios na ficha grande."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Horas, durações, custos, slugs e contagens."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Código inline; blocos e diff a 12px."
+      }
+    },
+    "shadows": [
+      {
+        "name": "gaveta-sombra",
+        "value": "-28px 0 60px -24px oklch(0 0 0 / 0.9)",
+        "purpose": "Única sombra do sistema: borda esquerda da gaveta aberta."
+      },
+      {
+        "name": "regua-em-curso",
+        "value": "inset 0 -2px 0 oklch(0.95 0 0)",
+        "purpose": "Régua inferior do fixo da fase em curso (marca, não elevação)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "rapido",
+        "value": "150ms",
+        "purpose": "Cor, fundo e borda em hover e troca de estado."
+      },
+      {
+        "name": "medio",
+        "value": "240ms",
+        "purpose": "Deslocamentos (ficha pede você, linha nova) e View Transitions."
+      },
+      {
+        "name": "gaveta-t",
+        "value": "300ms",
+        "purpose": "Gaveta deslizando e véu aparecendo."
+      },
+      {
+        "name": "saida",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Curva única de saída do sistema."
+      },
+      {
+        "name": "pulso",
+        "value": "2.4s ease-in-out infinite (opacidade 1 → 0.3)",
+        "purpose": "Ponto do AGORA; o único laço."
+      },
+      {
+        "name": "chega",
+        "value": "1.6s, fundo marca-mais → transparente, uma vez",
+        "purpose": "Destaque único da linha nova na frequência."
+      },
+      {
+        "name": "leitor-sai-entra",
+        "value": "120ms ease-in (sai, sobe 6px) / 220ms saida (entra, desce de 8px)",
+        "purpose": "Troca de documento na gaveta via View Transition."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "estreito",
+        "value": "1180px"
+      },
+      {
+        "name": "tablet",
+        "value": "1100px"
+      },
+      {
+        "name": "coluna-unica",
+        "value": "860px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Ficha executando",
+      "kind": "card",
+      "refersTo": "ficha-executando",
+      "description": "Atividade em execução na baia: ficha clara com bloco indicador cheio preto.",
+      "html": "<button class=\"ds-ficha-executando\"><span class=\"ds-ind\">LAB<small>2/5</small></span><span class=\"ds-nome\">Notas na tarefa e comando ver</span><span class=\"ds-num\"><b>há 12 min</b>US$ 2,14</span></button>",
+      "css": ".ds-ficha-executando{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:oklch(0.90 0 0);color:oklch(0.14 0 0);border:1px solid oklch(0 0 0 / 0.16);border-radius:0;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;}.ds-ficha-executando:hover{border-color:oklch(0.38 0 0)}.ds-ficha-executando:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-executando>span{padding:8px 10px}.ds-ficha-executando .ds-ind{background:oklch(0.14 0 0);color:oklch(0.97 0 0);border-right:1px solid oklch(0 0 0 / 0.16);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-executando .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-executando .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-executando .ds-num{border-left:1px solid oklch(0 0 0 / 0.16);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.40 0 0);min-width:80px}.ds-ficha-executando .ds-num b{font-weight:500;color:oklch(0.14 0 0)}"
+    },
+    {
+      "name": "Ficha pede você",
+      "kind": "card",
+      "refersTo": "ficha-pede",
+      "description": "A única ficha branca pura: espera o Jean, indicador invertido, deslocada 14px para fora da baia.",
+      "html": "<button class=\"ds-ficha-pede\"><span class=\"ds-ind\">CTE<small>0/4</small></span><span class=\"ds-nome\">Gate do plano aguardando o seu ok</span><span class=\"ds-num\"><b>há 3 min</b>US$ 0,61</span></button>",
+      "css": ".ds-ficha-pede{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:oklch(0.99 0 0);color:oklch(0.10 0 0);border:1px solid oklch(0 0 0 / 0.18);border-radius:0;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;transform:translateX(14px);}.ds-ficha-pede:hover{border-color:oklch(0.38 0 0)}.ds-ficha-pede:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-pede>span{padding:8px 10px}.ds-ficha-pede .ds-ind{background:oklch(0.10 0 0);color:oklch(0.99 0 0);border-right:1px solid oklch(0 0 0 / 0.18);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-pede .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-pede .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-pede .ds-num{border-left:1px solid oklch(0 0 0 / 0.18);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.38 0 0);min-width:80px}.ds-ficha-pede .ds-num b{font-weight:500;color:oklch(0.10 0 0)}"
+    },
+    {
+      "name": "Ficha concluída",
+      "kind": "card",
+      "refersTo": "ficha-concluida",
+      "description": "Atividade concluída: ficha baixa de tinta apagada, indicador sem preenchimento.",
+      "html": "<button class=\"ds-ficha-concluida\"><span class=\"ds-ind\">LAB<small>5/5</small></span><span class=\"ds-nome\">Comando listar com filtros</span><span class=\"ds-num\"><b>14 out</b>US$ 3,80</span></button>",
+      "css": ".ds-ficha-concluida{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:oklch(0.25 0 0);color:oklch(0.86 0 0);border:1px solid oklch(1 0 0 / 0.09);border-radius:0;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;}.ds-ficha-concluida:hover{border-color:oklch(0.38 0 0)}.ds-ficha-concluida:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-concluida>span{padding:8px 10px}.ds-ficha-concluida .ds-ind{background:transparent;color:oklch(0.86 0 0);border-right:1px solid oklch(1 0 0 / 0.09);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-concluida .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-concluida .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-concluida .ds-num{border-left:1px solid oklch(1 0 0 / 0.09);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.64 0 0);min-width:80px}.ds-ficha-concluida .ds-num b{font-weight:500;color:oklch(0.86 0 0)}"
+    },
+    {
+      "name": "Ficha registrada",
+      "kind": "card",
+      "refersTo": "ficha-registrada",
+      "description": "Atividade registrada, ainda sem rodar: só contorno tracejado, sem preenchimento.",
+      "html": "<button class=\"ds-ficha-registrada\"><span class=\"ds-ind\">LAB<small>0/0</small></span><span class=\"ds-nome\">Achado de outra atividade, esperando a vez</span><span class=\"ds-num\"><b>há 2 h</b>US$ 0,00</span></button>",
+      "css": ".ds-ficha-registrada{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:transparent;color:oklch(0.76 0 0);border:1px solid oklch(0.44 0 0);border-radius:0;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;border-style:dashed;}.ds-ficha-registrada:hover{border-color:oklch(0.38 0 0)}.ds-ficha-registrada:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-registrada>span{padding:8px 10px}.ds-ficha-registrada .ds-ind{background:transparent;color:oklch(0.76 0 0);border-right:1px solid oklch(0.44 0 0);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-registrada .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-registrada .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-registrada .ds-num{border-left:1px solid oklch(0.44 0 0);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.60 0 0);min-width:80px}.ds-ficha-registrada .ds-num b{font-weight:500;color:oklch(0.76 0 0)}"
+    },
+    {
+      "name": "Faixa AGORA",
+      "kind": "custom",
+      "refersTo": "agora",
+      "description": "O que a Arquiteta está fazendo neste instante; o ponto quadrado é o único laço do sistema.",
+      "html": "<section class=\"ds-agora\"><div class=\"ds-rot\"><span class=\"ds-ponto\"></span>Agora</div><div class=\"ds-oque\"><strong>Fase 2 · Comando ver</strong><p>Executor: <code>src/ver.ts</code></p></div><div class=\"ds-tempo\">04:12<small>nesta fase</small></div></section>",
+      "css": ".ds-agora{display:grid;grid-template-columns:104px minmax(0,1fr) auto;width:640px;background:oklch(0.155 0 0);color:oklch(0.95 0 0);border-top:1px solid oklch(0.95 0 0);border-bottom:1px solid oklch(0.27 0 0);font-family:'Barlow',system-ui,sans-serif;font-size:15px}.ds-agora>*{padding:14px 0}.ds-rot{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:11px;line-height:1.2;letter-spacing:0.18em;text-transform:uppercase;color:oklch(0.76 0 0);display:flex;align-items:center;gap:8px}.ds-ponto{width:7px;height:7px;background:oklch(0.95 0 0);animation:ds-pulso 2.4s ease-in-out infinite}@keyframes ds-pulso{50%{opacity:0.3}}.ds-oque{padding-right:16px}.ds-oque strong{display:block;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:20px;line-height:1.2}.ds-oque p{margin:4px 0 0;color:oklch(0.76 0 0);font-size:14px}.ds-oque code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;color:oklch(0.95 0 0)}.ds-tempo{display:grid;align-content:center;justify-items:end;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:26px;line-height:1}.ds-tempo small{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:10.5px;letter-spacing:0.16em;color:oklch(0.60 0 0);text-transform:uppercase;margin-top:6px}@media (prefers-reduced-motion:reduce){.ds-ponto{animation:none}}"
+    },
+    {
+      "name": "Botão principal",
+      "kind": "button",
+      "refersTo": "botao-principal",
+      "description": "Ação recomendada dentro do bloco de chamada branco: preto com tinta branca pura.",
+      "html": "<div class=\"ds-chamada\"><button class=\"ds-btn-principal\">Aprovar plano</button></div>",
+      "css": ".ds-chamada{background:oklch(0.99 0 0);padding:16px 18px;display:inline-block}.ds-btn-principal{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:13px;line-height:1;letter-spacing:0.1em;text-transform:uppercase;padding:10px 14px;background:oklch(0.10 0 0);color:oklch(0.99 0 0);border:1px solid oklch(0.10 0 0);border-radius:0;cursor:pointer;transition:background 150ms,color 150ms,transform 150ms}.ds-btn-principal:active{transform:translateY(1px)}.ds-btn-principal:focus-visible{outline:2px solid oklch(0.10 0 0);outline-offset:2px}"
+    },
+    {
+      "name": "Botão secundário",
+      "kind": "button",
+      "refersTo": "botao",
+      "description": "Outra opção dentro do bloco de chamada: transparente com contorno na tinta.",
+      "html": "<div class=\"ds-chamada-2\"><button class=\"ds-btn\">Devolver com comentário</button></div>",
+      "css": ".ds-chamada-2{background:oklch(0.99 0 0);color:oklch(0.10 0 0);padding:16px 18px;display:inline-block}.ds-btn{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:13px;line-height:1;letter-spacing:0.1em;text-transform:uppercase;padding:10px 14px;background:transparent;color:inherit;border:1px solid currentColor;border-radius:0;cursor:pointer;transition:background 150ms,transform 150ms}.ds-btn:hover{background:oklch(0 0 0 / 0.18)}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid oklch(0.10 0 0);outline-offset:2px}.ds-btn[disabled]{opacity:0.4;cursor:not-allowed}"
+    },
+    {
+      "name": "Botão Documentos",
+      "kind": "button",
+      "refersTo": "chamar-pasta",
+      "description": "Chama a gaveta de documentos; contorno forte que inverte no hover, atalho D.",
+      "html": "<button class=\"ds-chamar\"><strong>Documentos<kbd>D</kbd></strong><span>6 arquivos</span></button>",
+      "css": ".ds-chamar{display:grid;align-content:center;justify-items:start;gap:6px;padding:14px 18px;min-width:132px;background:oklch(0.155 0 0);color:oklch(0.95 0 0);border:1px solid oklch(0.38 0 0);border-radius:0;text-align:left;cursor:pointer;transition:background 150ms,color 150ms}.ds-chamar:hover{background:oklch(0.95 0 0);color:oklch(0.155 0 0)}.ds-chamar:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-chamar strong{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1;letter-spacing:0.08em;text-transform:uppercase}.ds-chamar span{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;opacity:0.7}.ds-chamar kbd{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:500;font-size:10px;border:1px solid currentColor;padding:1px 4px;margin-left:6px;opacity:0.8}"
+    },
+    {
+      "name": "Rota de fases",
+      "kind": "nav",
+      "refersTo": "fixo",
+      "description": "Fixos do plano: em curso com régua inferior de 2px, filtrada invertida, pendente apagada.",
+      "html": "<nav class=\"ds-rota\"><button class=\"ds-fixo\"><span class=\"ds-n\">1</span><span class=\"ds-t\">Modelo de notas</span><span class=\"ds-d\"><span>passou</span><span>03:40</span></span></button><button class=\"ds-fixo ds-ativo\" aria-pressed=\"true\"><span class=\"ds-n\">2</span><span class=\"ds-t\">Comando ver</span><span class=\"ds-d\"><span>ok</span><span>05:02</span></span></button><button class=\"ds-fixo ds-curso\"><span class=\"ds-n\">3</span><span class=\"ds-t\">Testes</span><span class=\"ds-d\"><span>em curso</span><span>01:15</span></span></button><button class=\"ds-fixo ds-pendente\"><span class=\"ds-n\">4</span><span class=\"ds-t\">README</span><span class=\"ds-d\"><span>pendente</span><span>—</span></span></button></nav>",
+      "css": ".ds-rota{display:flex;width:560px;background:oklch(0.155 0 0);color:oklch(0.95 0 0);border-top:1px solid oklch(0.27 0 0);border-bottom:1px solid oklch(0.27 0 0)}.ds-fixo{flex:1 0 124px;display:grid;gap:6px;padding:10px 12px 12px;background:none;color:inherit;border:0;border-radius:0;text-align:left;cursor:pointer;transition:background 150ms,color 150ms}.ds-fixo+.ds-fixo{border-left:1px solid oklch(0.27 0 0)}.ds-fixo:hover{background:oklch(1 0 0 / 0.07)}.ds-fixo:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-n{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:20px;line-height:1}.ds-t{font-family:'Barlow',system-ui,sans-serif;font-weight:500;font-size:13px;line-height:1.25;color:oklch(0.76 0 0)}.ds-d{display:flex;justify-content:space-between;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.60 0 0)}.ds-ativo{background:oklch(0.95 0 0);color:oklch(0.155 0 0)}.ds-ativo:hover{background:oklch(0.95 0 0)}.ds-ativo .ds-t,.ds-ativo .ds-d{color:inherit}.ds-curso{box-shadow:inset 0 -2px 0 oklch(0.95 0 0)}.ds-pendente .ds-n,.ds-pendente .ds-t{color:oklch(0.60 0 0)}"
+    },
+    {
+      "name": "Índice da gaveta",
+      "kind": "chip",
+      "refersTo": "indice-item",
+      "description": "Seletor de documento na gaveta; o aberto inverte.",
+      "html": "<nav class=\"ds-indice\"><button class=\"ds-doc\" aria-pressed=\"true\">SPEC</button><button class=\"ds-doc\">PLAN</button><button class=\"ds-doc\">fase 2 · diff</button><button class=\"ds-doc\">REVIEW</button></nav>",
+      "css": ".ds-indice{display:flex;flex-wrap:wrap;gap:4px;padding:12px 22px;background:oklch(0.19 0 0)}.ds-doc{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:1;padding:6px 8px;background:none;border:1px solid oklch(0.27 0 0);border-radius:0;color:oklch(0.76 0 0);cursor:pointer;transition:border-color 150ms,color 150ms,background 150ms}.ds-doc:hover{border-color:oklch(0.38 0 0);color:oklch(0.95 0 0)}.ds-doc:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-doc[aria-pressed=\"true\"]{background:oklch(0.95 0 0);border-color:oklch(0.95 0 0);color:oklch(0.19 0 0)}"
+    },
+    {
+      "name": "Campo de comentário",
+      "kind": "input",
+      "refersTo": "comentario",
+      "description": "Comentário para devolver o plano, dentro do bloco de chamada branco.",
+      "html": "<div class=\"ds-chamada-3\"><textarea class=\"ds-comentario\" placeholder=\"Para devolver o plano, diga o que mudar.\"></textarea></div>",
+      "css": ".ds-chamada-3{background:oklch(0.99 0 0);padding:16px 18px;width:420px}.ds-comentario{width:100%;min-height:60px;resize:vertical;font-family:'Barlow',system-ui,sans-serif;font-size:14px;color:oklch(0.10 0 0);background:transparent;border:1px solid oklch(0 0 0 / 0.18);border-radius:0;padding:8px 10px}.ds-comentario::placeholder{color:oklch(0.38 0 0)}.ds-comentario:focus-visible{outline:2px solid oklch(0.10 0 0);outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "A Mesa de Fichas em Grafite",
+    "overview": "A Mikoshi é a mesa de um controlador de tráfego aéreo, só que os voos são as atividades da Arquiteta. Cada atividade é uma ficha de progresso de voo numa baia à esquerda; a atividade aberta vira uma ficha grande no topo da mesa; abaixo dela, a faixa AGORA diz o que está acontecendo neste instante, a rota de fases mostra os fixos do plano, e a frequência (o histórico) corre como uma escuta de rádio até o fim da tela. O vocabulário do código é o da mesa: baia, ficha, rota, fixo, frequência, gaveta.\n\nNão existe cor. Todo estado se diz em tom, contorno e inversão sobre uma escala de cinza pura em OKLCH (croma 0), num fundo grafite quase preto. A urgência sobe do contorno tracejado (registrada) à ficha baixa e apagada (concluída), à ficha clara com bloco indicador preto (executando), até a única coisa branca pura da tela: a ficha que pede o Jean, deslocada para fora da baia. A densidade é de instrumento, não de painel: linhas finas de 1px, zero cantos arredondados, nenhum card flutuando, números em mono tabular.\n\nA tela fica aberta o dia inteiro num segundo monitor, então a mesa é calma por padrão: o único movimento em laço é o pulso lento do ponto do AGORA; o resto só se move quando algo mudou. Os documentos não ocupam coluna fixa: ficam numa gaveta que desliza sobre a mesa quando chamada. O sistema recusa o painel de cards com sidebar e a coluna fixa de documentos.\n\nA folha de estilos também carrega um tema claro \"papel\" (`data-tema=\"papel\"`), de uma variação que não foi escolhida; ele não faz parte deste sistema.",
+    "keyCharacteristics": [
+      "Escala de cinza pura (croma 0) em OKLCH; o estado é tom, contorno e inversão.",
+      "Branco puro só para o que espera o Jean.",
+      "Fichas retangulares de cantos vivos, divididas por réguas de 1px.",
+      "Três vozes tipográficas: Barlow Condensed (rótulos, títulos, fichas), Barlow (prosa), JetBrains Mono (tempo, dinheiro, slugs, código, diff).",
+      "Mesa plana; a única sombra é a da gaveta.",
+      "Um só movimento em laço (o ponto do AGORA); destaque único quando chega linha nova."
+    ],
+    "rules": [
+      {
+        "name": "A Regra do Croma Zero",
+        "body": "Toda cor do sistema é `oklch(L 0 0)`, com ou sem alfa. Nenhum matiz entra, nem para sucesso, erro, diff ou seleção; se um estado precisa de cor para ser lido, ele está mal desenhado.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra do Branco que Age",
+        "body": "O branco puro (pede, pede-acao-tinta) pertence só ao que espera uma ação do Jean: a ficha que pede você, o bloco de pergunta ou gate e o botão principal dentro dele. A cópia de uma pergunta aberta no histórico é contornada (linha-forte), nunca branca.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra da Escala de Urgência",
+        "body": "Do mais quieto ao mais alto: registrada é só contorno tracejado, sem preenchimento; concluída é ficha baixa de tinta apagada; executando é ficha clara com bloco indicador cheio; pede você é ficha branca pura, com o bloco indicador invertido, deslocada para fora da baia. Nenhum outro recurso (cor, ícone, selo colorido) entra nessa escala.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra das Três Vozes",
+        "body": "Barlow Condensed para rótulos, títulos e fichas; Barlow para prosa; JetBrains Mono para tempo, dinheiro, slugs, código e diff. Um número medido nunca aparece em Barlow, e uma frase da Arquiteta nunca aparece em mono.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra da Caixa Alta Condensada",
+        "body": "Caixa alta com espaçamento (0.08em a 0.2em) só existe na Barlow Condensed e só em rótulos e botões; prosa e títulos ficam em caixa normal.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra do Agora Sempre Presente",
+        "body": "Enquanto uma atividade executa, a faixa AGORA está na tela. Quando há pergunta ou gate aberto, ela encolhe para a versão compacta logo acima do bloco de chamada, mas não some.",
+        "section": "layout"
+      },
+      {
+        "name": "A Regra da Ordem do Relógio",
+        "body": "A frequência está sempre em ordem cronológica; uma linha nova entra no lugar do seu horário, nunca no topo. Clicar numa fase da rota só filtra a frequência para aquela fase (e clicar de novo, ou em \"ver tudo\", desfaz); não reordena nem abre nada.",
+        "section": "layout"
+      },
+      {
+        "name": "A Regra da Gaveta Chamada",
+        "body": "Os documentos só aparecem quando chamados: pelo botão Documentos, pela tecla D ou por \"ver diff\" numa fase. A gaveta desliza da direita sobre a mesa, com véu; fecha com Esc, com o botão Fechar ou com clique no véu, e devolve o foco a quem a abriu.",
+        "section": "layout"
+      },
+      {
+        "name": "A Regra da Mesa Plana",
+        "body": "Fichas, faixas, blocos e botões não têm sombra. Um elemento que precisa se destacar sobe na escala de tom ou se inverte; nunca ganha sombra.",
+        "section": "elevation"
+      },
+      {
+        "name": "A Regra do Deslocamento",
+        "body": "A ficha que pede o Jean é a única que sai do alinhamento da baia: desliza 14px para a direita (8px abaixo de 860px). O deslocamento é parte da urgência, não decoração, e nenhum outro elemento o usa.",
+        "section": "elevation"
+      },
+      {
+        "name": "A Regra do Pulso Único",
+        "body": "Só o ponto do AGORA se move em laço. Toda outra animação é resposta a uma mudança real (linha nova, troca de documento, gaveta chamada) e acontece uma vez.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "**Do** escrever toda cor nova como `oklch(L 0 0)`, escolhendo a luminosidade pela posição na Escala de Urgência.",
+      "**Do** reservar o branco puro (0.99) para a ficha que pede você, o bloco de pergunta ou gate e o botão principal dentro dele.",
+      "**Do** dizer estado com tom, contorno, tracejado, inversão e deslocamento, e sempre também em texto.",
+      "**Do** dividir fichas e seções com réguas de 1px e manter todos os cantos em 0px.",
+      "**Do** usar Barlow Condensed para rótulos, títulos e fichas, Barlow para prosa e JetBrains Mono para tempo, dinheiro, slugs, código e diff.",
+      "**Do** manter a faixa AGORA na tela enquanto a atividade executa, compacta acima do bloco de chamada quando houver um.",
+      "**Do** abrir a gaveta só quando chamada (botão, D, ver diff), fechar com Esc, botão ou véu, e devolver o foco.",
+      "**Do** inserir linhas novas da frequência na posição do seu horário."
+    ],
+    "donts": [
+      "**Don't** usar matiz nenhum: nem verde para passou, nem vermelho para falhou ou para linha removida no diff.",
+      "**Don't** pintar de branco a cópia de uma pergunta no histórico; ela é contornada.",
+      "**Don't** pôr sombra em ficha, faixa, bloco ou botão; a única sombra é a da gaveta.",
+      "**Don't** criar animação em laço além do pulso do ponto do AGORA.",
+      "**Don't** abrir a gaveta sozinha nem ao clicar numa fase; clicar numa fase só filtra a frequência.",
+      "**Don't** reordenar a frequência por fase, por tipo ou com o mais novo no topo.",
+      "**Don't** voltar ao painel de cards com sidebar nem fixar uma coluna de documentos ao lado da mesa.",
+      "**Don't** arredondar cantos."
+    ]
+  }
+}

@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mikoshi · Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Martian+Mono:wdth,wght@75..112.5,300..600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+<script src="dados.js"></script>
+<script src="modelo.js"></script>
+<style>
+:root {
+  --tinta-console: oklch(0.47 0.022 192);
+  --tinta-console-2: oklch(0.42 0.022 192);
+  --tinta-console-3: oklch(0.37 0.020 192);
+  --junta: oklch(0.30 0.018 192);
+  --gravado: oklch(0.95 0.008 192);
+  --gravado-2: oklch(0.84 0.014 192);
+  --vidro: oklch(0.205 0.024 232);
+  --vidro-2: oklch(0.245 0.026 232);
+  --fosforo: oklch(0.93 0.025 200);
+  --fosforo-2: oklch(0.76 0.035 205);
+  --fosforo-3: oklch(0.62 0.035 210);
+  --apagada: oklch(0.31 0.014 192);
+  --apagada-tinta: oklch(0.72 0.012 192);
+  --luz-go: oklch(0.80 0.16 146);
+  --luz-ambar: oklch(0.83 0.15 78);
+  --luz-branca: oklch(0.96 0.012 95);
+  --luz-vermelha: oklch(0.64 0.19 28);
+  --luz-tinta: oklch(0.19 0.02 192);
+  --larga: 'Archivo', system-ui, sans-serif;
+  --mono: 'Martian Mono', ui-monospace, monospace;
+  --t: 180ms;
+  --saida: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--junta);
+  color: var(--gravado);
+  font: 15px/1.45 var(--larga);
+  font-variation-settings: 'wdth' 92;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+::selection { background: var(--luz-ambar); color: var(--luz-tinta); }
+:focus-visible { outline: 2px solid var(--luz-ambar); outline-offset: 2px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+* { scrollbar-width: thin; scrollbar-color: var(--fosforo-3) transparent; }
+
+.sala { display: grid; grid-template-columns: 300px minmax(0, 1fr) 452px; gap: 6px; height: 100vh; padding: 6px; }
+.painel {
+  background: linear-gradient(180deg, var(--tinta-console), var(--tinta-console-2));
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.08), inset 0 -1px 0 oklch(0 0 0 / 0.25), 0 2px 6px -2px oklch(0 0 0 / 0.5);
+  min-height: 0;
+}
+.gravado { font: 700 11px/1 var(--larga); font-variation-settings: 'wdth' 70; letter-spacing: 0.18em; text-transform: uppercase; color: var(--gravado-2); }
+.parafusos { position: relative; }
+.parafusos::before, .parafusos::after { content: ''; position: absolute; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, oklch(0.7 0.01 192), oklch(0.3 0.01 192)); }
+.parafusos::before { left: 8px; } .parafusos::after { right: 8px; }
+
+/* lâmpadas de legenda */
+.legenda {
+  display: grid; place-content: center; text-align: center;
+  min-height: 34px; padding: 6px 8px;
+  background: var(--apagada); color: var(--apagada-tinta);
+  font: 700 11px/1.15 var(--larga); font-variation-settings: 'wdth' 72; letter-spacing: 0.1em; text-transform: uppercase;
+  box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.45), inset 0 2px 4px oklch(0 0 0 / 0.35);
+  transition: background var(--t), color var(--t), transform 80ms;
+}
+button.legenda:active { transform: translateY(1px); }
+.legenda.go { background: linear-gradient(180deg, oklch(0.84 0.15 146), oklch(0.74 0.16 146)); color: var(--luz-tinta); box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.3); }
+.legenda.ambar { background: linear-gradient(180deg, oklch(0.87 0.14 80), oklch(0.78 0.15 76)); color: var(--luz-tinta); box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.3); }
+.legenda.branca { background: linear-gradient(180deg, oklch(0.97 0.01 95), oklch(0.90 0.015 95)); color: var(--luz-tinta); box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.3); }
+.legenda.vermelha { background: var(--luz-vermelha); color: oklch(0.98 0 0); }
+.legenda.pulsa { animation: pulsa 2.2s ease-in-out infinite; }
+
+/* ------------------------------------------------ estações (lista) */
+.estacoes { display: flex; flex-direction: column; }
+.estacoes-cab { padding: 22px 18px 14px; border-bottom: 1px solid var(--tinta-console-3); }
+.estacoes-cab .marca { font: 800 22px/1 var(--larga); font-variation-settings: 'wdth' 112; letter-spacing: 0.12em; }
+.estacoes-cab .gravado { display: block; margin-top: 8px; }
+.estacoes-lista { overflow-y: auto; padding: 8px 12px 20px; flex: 1; }
+.estacoes-lista h2 { margin: 16px 6px 8px; }
+.estacoes-lista ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.estacao {
+  width: 100%; display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; align-items: center;
+  padding: 8px; background: var(--tinta-console-3);
+  box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.25);
+  transition: background var(--t);
+}
+.estacao:hover { background: oklch(0.40 0.022 192); }
+.estacao[aria-current="true"] { background: var(--vidro); box-shadow: inset 0 0 0 1px var(--fosforo-3); }
+.estacao .legenda { min-height: 40px; font-size: 10px; }
+.estacao .t { font: 600 14px/1.2 var(--larga); font-variation-settings: 'wdth' 84; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.estacao .s { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; font: 400 10.5px var(--mono); font-variation-settings: 'wdth' 85; color: var(--gravado-2); }
+
+/* ------------------------------------------------ centro */
+.centro { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 6px; min-height: 0; }
+.cab { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0; padding: 18px 22px; align-items: end; }
+.cab h1 { margin: 6px 0 0; font: 700 30px/1.05 var(--larga); font-variation-settings: 'wdth' 78; letter-spacing: 0.005em; text-wrap: balance; }
+.cab .meta { margin-top: 6px; font: 400 11px var(--mono); font-variation-settings: 'wdth' 85; color: var(--gravado-2); }
+.leitura { padding: 0 0 0 22px; display: grid; gap: 6px; justify-items: end; }
+.mostrador { background: var(--vidro); padding: 8px 12px; font: 500 30px/1 var(--mono); font-variation-settings: 'wdth' 80; color: var(--fosforo); box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.5), inset 0 2px 8px oklch(0 0 0 / 0.5); letter-spacing: 0.02em; }
+.mostrador.p { font-size: 18px; padding: 8px 10px; }
+
+.crt {
+  background:
+    repeating-linear-gradient(0deg, oklch(1 0 0 / 0.018) 0 1px, transparent 1px 3px),
+    radial-gradient(120% 140% at 50% 0%, var(--vidro-2), var(--vidro));
+  color: var(--fosforo);
+  box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.6), inset 0 2px 14px oklch(0 0 0 / 0.55);
+}
+.agora { margin: 0 22px 20px; display: grid; grid-template-columns: 1fr auto; gap: 18px; padding: 16px 18px; align-items: center; }
+.agora .rot { font: 600 11px/1 var(--mono); letter-spacing: 0.12em; color: var(--fosforo-3); text-transform: uppercase; }
+.agora .fase { font: 600 22px/1.2 var(--larga); font-variation-settings: 'wdth' 84; margin-top: 6px; }
+.agora .passo { margin-top: 6px; font: 400 13px/1.5 var(--mono); font-variation-settings: 'wdth' 85; color: var(--fosforo-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agora .passo b { color: var(--fosforo); font-weight: 600; }
+.agora .relogio { font: 500 34px/1 var(--mono); font-variation-settings: 'wdth' 78; text-align: right; }
+.agora .relogio small { display: block; font: 600 10px var(--mono); letter-spacing: 0.12em; color: var(--fosforo-3); margin-top: 6px; }
+
+.consulta { margin: 0 22px 20px; padding: 16px 18px; display: grid; gap: 14px; }
+.consulta .rot { font: 600 11px/1 var(--mono); letter-spacing: 0.12em; color: var(--luz-ambar); text-transform: uppercase; }
+.consulta .texto { font: 400 15px/1.5 var(--larga); font-variation-settings: 'wdth' 95; }
+.consulta .texto p { margin: 0 0 6px; }
+.consulta code { font: 13px var(--mono); color: var(--fosforo-2); }
+.consulta ul { margin: 0; padding-left: 1.1em; color: var(--fosforo-2); font-size: 14px; }
+.botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.botoes .legenda { min-width: 150px; min-height: 52px; font-size: 12px; padding: 8px 14px; }
+.botoes .legenda small { display: block; font: 500 9px var(--mono); letter-spacing: 0.06em; margin-top: 4px; opacity: 0.85; text-transform: none; }
+.consulta textarea { width: 100%; min-height: 60px; resize: vertical; font: 14px var(--mono); font-variation-settings: 'wdth' 85; color: var(--fosforo); background: oklch(0.16 0.02 232); border: 1px solid var(--fosforo-3); padding: 8px 10px; }
+.consulta textarea::placeholder { color: var(--fosforo-3); }
+.legenda[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+.enquete { padding: 14px 16px 16px; }
+.enquete-cab { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 10px; }
+.quadro { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.quadro .legenda { min-height: 64px; padding: 8px 10px; display: grid; grid-template-rows: auto 1fr auto; justify-items: start; text-align: left; place-content: stretch; gap: 3px; }
+.quadro .legenda .n { display: flex; justify-content: space-between; width: 100%; font-size: 12px; }
+.quadro .legenda .nome { font: 600 11px/1.2 var(--larga); font-variation-settings: 'wdth' 80; letter-spacing: 0.02em; text-transform: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.quadro .legenda .d { font: 500 10px var(--mono); letter-spacing: 0; }
+.quadro .legenda[aria-pressed="true"] { outline: 2px solid var(--gravado); outline-offset: 2px; }
+
+.alca { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; padding: 12px 16px 16px; }
+.alca-cab { display: flex; justify-content: space-between; align-items: center; margin: 0 4px 10px; gap: 12px; flex-wrap: wrap; }
+.chaves-alca { display: flex; gap: 6px; }
+.chaves-alca .legenda { min-height: 28px; min-width: 96px; font-size: 10px; }
+.transcricao { overflow-y: auto; padding: 10px 0; }
+.transcricao ol { list-style: none; margin: 0; padding: 0; }
+.fala {
+  display: grid; grid-template-columns: 84px 64px minmax(0, 1fr); gap: 10px; padding: 5px 16px;
+  font: 400 13px/1.55 var(--mono); font-variation-settings: 'wdth' 85;
+  transition: opacity 240ms var(--saida), translate 240ms var(--saida);
+  @starting-style { opacity: 0; translate: 0 6px; }
+}
+.fala .h { color: var(--fosforo-3); }
+.fala .q { font-weight: 600; letter-spacing: 0.06em; }
+.fala .q.arquiteta { color: var(--fosforo); }
+.fala .q.executor { color: oklch(0.82 0.08 200); }
+.fala .q.revisor { color: var(--luz-ambar); }
+.fala .q.jean { color: var(--luz-go); }
+.fala .c { color: var(--fosforo-2); min-width: 0; }
+.fala .c :is(p, ul, ol) { margin: 0 0 4px; }
+.fala .c :is(h1, h2, h3) { font: 600 13px var(--mono); margin: 2px 0; color: var(--fosforo); }
+.fala .c code { color: var(--fosforo); }
+.fala.marco .c { color: var(--fosforo); font-weight: 600; }
+.fala details summary { cursor: pointer; list-style: none; }
+.fala details summary::-webkit-details-marker { display: none; }
+.fala details summary::before { content: '+ '; color: var(--fosforo-3); }
+.fala details[open] summary::before { content: '− '; }
+.fala details ul { list-style: none; margin: 4px 0 0; padding: 0; color: var(--fosforo-3); font-size: 12px; }
+.marca-fase { display: flex; align-items: center; gap: 12px; padding: 14px 16px 6px; font: 600 11px/1 var(--mono); letter-spacing: 0.12em; color: var(--fosforo); text-transform: uppercase; }
+.marca-fase::after { content: ''; flex: 1; height: 1px; background: oklch(0.93 0.025 200 / 0.18); }
+.res-ok { color: var(--luz-go); font-weight: 600; }
+.res-falhou { color: var(--luz-vermelha); font-weight: 600; }
+.boletim { margin: 8px 16px; padding: 12px 14px; border: 1px solid oklch(0.93 0.025 200 / 0.25); font: 400 13px/1.55 var(--mono); font-variation-settings: 'wdth' 85; color: var(--fosforo-2); }
+.boletim p { margin: 0 0 6px; }
+.vazio { padding: 24px 16px; color: var(--fosforo-2); font: 13px/1.6 var(--mono); }
+
+/* ------------------------------------------------ procedimentos (dock) */
+.procedimentos { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.proc-cab { padding: 22px 18px 12px; }
+.indice { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 14px 12px; }
+.indice .legenda { min-height: 28px; min-width: 70px; font-size: 10px; }
+.leitor { margin: 0 12px 12px; overflow: auto; padding: 18px 20px 40px; view-transition-name: leitor; }
+.leitor .meta { font: 400 10.5px var(--mono); color: var(--fosforo-3); margin-bottom: 12px; display: flex; gap: 14px; }
+.doc { font: 400 14.5px/1.6 var(--larga); font-variation-settings: 'wdth' 95; color: var(--fosforo); max-width: 70ch; }
+.doc :is(h1, h2, h3) { font-variation-settings: 'wdth' 80; line-height: 1.15; margin: 1.3em 0 0.4em; }
+.doc h1 { font-size: 24px; margin-top: 0; }
+.doc h2 { font-size: 13px; font-family: var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--fosforo-2); }
+.doc h3 { font-size: 15px; }
+.doc code { font: 12px var(--mono); color: var(--fosforo-2); }
+.doc pre { background: oklch(0.16 0.02 232); padding: 10px 12px; overflow-x: auto; }
+.doc a { color: var(--luz-ambar); }
+.doc table { border-collapse: collapse; font-size: 13px; }
+.doc :is(td, th) { border: 1px solid oklch(0.93 0.025 200 / 0.2); padding: 4px 8px; }
+.diff { font: 400 12px/1.55 var(--mono); font-variation-settings: 'wdth' 85; }
+.diff .arq { color: var(--luz-tinta); background: var(--luz-branca); padding: 4px 10px; margin: 14px 0 2px; font-weight: 600; }
+.diff .trecho { color: var(--fosforo-3); padding: 6px 0 2px; }
+.diff .l { display: grid; grid-template-columns: 36px 1fr; white-space: pre-wrap; word-break: break-word; color: var(--fosforo-2); }
+.diff .l i { font-style: normal; color: var(--fosforo-3); text-align: right; padding-right: 8px; user-select: none; }
+.diff .l.mais { color: var(--luz-go); background: oklch(0.80 0.16 146 / 0.08); }
+.diff .l.menos { color: oklch(0.78 0.13 28); background: oklch(0.64 0.19 28 / 0.1); }
+
+@keyframes pulsa { 50% { filter: brightness(0.78); } }
+::view-transition-group(*) { animation-duration: 220ms; animation-timing-function: var(--saida); }
+::view-transition-old(leitor) { animation: 120ms ease-in both apaga; }
+::view-transition-new(leitor) { animation: 260ms var(--saida) both acende; }
+@keyframes apaga { to { opacity: 0; filter: brightness(1.6); } }
+@keyframes acende { from { opacity: 0; filter: brightness(1.8) blur(1px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; }
+}
+@media (max-width: 1320px) {
+  .sala { grid-template-columns: 270px minmax(0, 1fr); }
+  .procedimentos { grid-column: 1 / -1; height: 70vh; }
+  body { overflow: auto; }
+  .sala { height: auto; }
+  .centro { min-height: 100vh; }
+}
+@media (max-width: 820px) {
+  .sala { grid-template-columns: 1fr; }
+  .cab { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .cab > div:first-child { grid-column: 1 / -1; }
+  .leitura { padding: 0; justify-items: start; }
+  .agora { grid-template-columns: 1fr; }
+  .fala { grid-template-columns: 64px minmax(0, 1fr); }
+  .fala .h { grid-row: span 2; }
+}
+</style>
+</head>
+<body>
+<!--
+THESIS: A Mikoshi é o console de um diretor de voo: as fases são uma enquete de GO em lâmpadas, o histórico é uma alça de voz. Recusa o dashboard escuro de cards com neon.
+OWN-WORLD: Pintura de console verde-acinzentada em tom médio, vidros de CRT azul-ardósia com texto fósforo, lâmpadas de legenda (verde GO, âmbar, branca, vermelha) acesas por preenchimento e nunca por brilho; Archivo com eixo de largura gravado, Martian Mono nos vidros.
+STORY: Ele vê de canto de olho quais lâmpadas estão acesas, lê o vidro AGORA, dá GO no plano ou responde a consulta, e escolhe que alças ouvir.
+FIRST VIEWPORT: Estações à esquerda; no centro, título com o relógio da missão, vidro AGORA, quadro de enquete das fases e a alça de voz; procedimentos à direita.
+FORM: console de controle de missão (a escolha própria fora do sorteio), seed c7d205d6.
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+-->
+<div class="sala">
+  <aside class="painel estacoes parafusos" aria-label="Atividades"><div class="estacoes-cab"><div class="marca">MIKOSHI</div><span class="gravado">Controle de atividades</span></div><div class="estacoes-lista" id="estacoes"></div></aside>
+  <main class="centro" id="centro"></main>
+  <aside class="painel procedimentos" id="procedimentos" aria-label="Documentos"></aside>
+</div>
+<script>
+const { esc, hora, dur, relogio, usd, md, diff, fases, agoraDe, transicao } = M
+const estado = { slug: null, fase: null, doc: null, extras: {}, respondidas: {}, mudancas: {}, alcas: { arquiteta: true, executor: true, revisor: true } }
+const atual = (r) => (estado.mudancas[r.slug] ? { ...r, ...estado.mudancas[r.slug] } : r)
+
+function luzDe(r) {
+  if (r.local === 'atividades' && (r.perguntaAberta || r.estado === 'aguardando-ok')) return ['ambar pulsa', r.estado === 'aguardando-ok' ? 'Pede GO' : 'Consulta']
+  if (r.estado === 'executando' || r.estado === 'spec') return ['branca', 'Em voo']
+  if (r.estado === 'concluida') return ['go', 'Pousou']
+  if (r.estado === 'cancelada') return ['vermelha', 'Abortada']
+  return ['', 'Em espera']
+}
+
+function desenharEstacoes() {
+  const sec = (titulo, rs) => `<h2 class="gravado">${titulo}</h2><ul>${rs.map((r) => {
+    const [classe, texto] = luzDe(r)
+    return `<li><button class="estacao" data-slug="${r.slug}" aria-current="${r.slug === estado.slug}"><span class="legenda ${classe}">${texto}</span><span><span class="t">${esc(r.titulo)}</span><span class="s">${esc((M.PROJETO[r.apelido] ?? r.apelido).toUpperCase())} · ${r.fases.ok}/${r.fases.total} · ${usd(r.custo.totalUsd)}</span></span></button></li>`
+  }).join('')}</ul>`
+  document.getElementById('estacoes').innerHTML = sec('Em curso', M.lista.emCurso.map(atual)) + sec('Arquivo', M.lista.backlog.map(atual))
+}
+
+const linhasDe = (a) => {
+  let ls = [...a.linhas, ...(estado.extras[a.resumo.slug] || [])]
+  if (estado.respondidas[a.resumo.slug]) ls = ls.filter((l) => l.tipo !== 'pergunta')
+  return ls
+}
+
+function desenharCentro() {
+  const a = M.atividade(estado.slug)
+  const r = atual(a.resumo)
+  const p = estado.respondidas[r.slug] ? null : a.pergunta
+  const ag = agoraDe(a, estado.extras[r.slug] || [])
+  const fs = fases(a)
+  const vivo = r.local === 'atividades' && r.estado === 'executando'
+
+  const cab = `<header class="painel cab parafusos"><div><span class="gravado">${esc((M.PROJETO[r.apelido] ?? r.apelido))} · ${esc(M.ESTADO[r.estado])}</span><h1>${esc(r.titulo)}</h1><div class="meta">${esc(r.slug)}</div></div>
+    <div class="leitura"><span class="gravado">T+</span><span class="mostrador" id="met">${relogio(M.duracaoDe(a))}</span></div>
+    <div class="leitura"><span class="gravado">Custo</span><span class="mostrador p">${usd(r.custo.totalUsd)}</span></div>
+    <div class="leitura"><span class="gravado">Critérios</span><span class="mostrador p">${r.criterios || '—'}</span></div></header>`
+
+  let foco = ''
+  if (p && p.tipo === 'gate-plano') foco = `<section class="painel" style="padding-top:20px"><div class="crt consulta"><span class="rot">Enquete · o plano pede GO</span><div class="texto">${md(p.texto)}</div>
+      ${(p.decisoes || []).length ? `<div><span class="rot" style="color:var(--fosforo-3)">Decidiu sem você</span><ul>${p.decisoes.map((d) => `<li>${md(d).replace(/^<p>|<\/p>\s*$/g, '')}</li>`).join('')}</ul></div>` : ''}
+      <textarea id="comentario" placeholder="Para NO-GO, diga o que mudar no plano."></textarea>
+      <div class="botoes"><button class="legenda go" data-gate="aprovar">GO<small>aprovar o plano</small></button><button class="legenda vermelha" data-gate="devolver" disabled>NO-GO<small>devolver com o comentário</small></button></div></div></section>`
+  else if (p) foco = `<section class="painel" style="padding-top:20px"><div class="crt consulta"><span class="rot">Consulta da Arquiteta</span><div class="texto">${md(p.texto)}</div>
+      <div class="botoes">${(p.opcoes || []).map((o) => `<button class="legenda ${o === p.recomendacao ? 'ambar' : 'branca'}" data-opcao="${esc(o)}">${esc(o)}${o === p.recomendacao ? '<small>recomendada</small>' : ''}</button>`).join('')}</div></div></section>`
+  else if (vivo && ag.fase) foco = `<section class="painel" style="padding-top:20px"><div class="crt agora" aria-live="polite"><div><span class="rot">Agora</span><div class="fase">Fase ${ag.fase.numero} · ${esc(ag.fase.nome)}</div><div class="passo" id="passo">${passo(ag)}</div></div><div class="relogio"><span id="rel-fase">${relogio(M.agora() - Date.parse(ag.fase.inicio))}</span><small>nesta fase</small></div></div></section>`
+  else foco = `<section class="painel" style="padding-top:20px"><div class="crt agora"><div><span class="rot">Estado</span><div class="fase">${esc(M.ESTADO[r.estado])}${r.concluidaEm ? ` em ${M.data(r.concluidaEm)}` : ''}</div><div class="passo">${r.local === 'backlog' ? 'Atividade no arquivo. A alça abaixo é a gravação completa.' : 'Espera a vez para começar.'}</div></div><div class="relogio">${relogio(M.duracaoDe(a))}<small>duração</small></div></div></section>`
+
+  const enquete = fs.length ? `<section class="painel enquete"><div class="enquete-cab"><span class="gravado">Enquete das fases</span><span class="gravado">${fs.filter((f) => f.estado === 'ok').length} GO de ${fs.length}</span></div><div class="quadro">${fs.map((f) => {
+      const classe = f.estado === 'ok' ? 'go' : f.estado === 'em-curso' ? 'branca pulsa' : ''
+      return `<button class="legenda ${classe}" data-fase="${f.numero}" aria-pressed="${estado.fase === f.numero}"><span class="n"><span>Fase ${f.numero}</span><span>${f.estado === 'ok' ? 'GO' : f.estado === 'em-curso' ? 'Em curso' : '—'}</span></span><span class="nome">${esc(f.nome)}</span><span class="d">${f.ms != null ? relogio(f.ms) : ''}${f.tentativa > 1 ? ` · T${f.tentativa}` : ''}${f.acrescentada ? ' · +' : ''}</span></button>`
+    }).join('')}</div></section>` : ''
+
+  const chaves = ['arquiteta', 'executor', 'revisor'].map((k) => `<button class="legenda ${estado.alcas[k] ? 'branca' : ''}" data-alca="${k}" aria-pressed="${estado.alcas[k]}">${M.ATOR[k]}</button>`).join('')
+  const alca = `<section class="painel alca"><div class="alca-cab"><span class="gravado">Alça de voz${estado.fase ? ` · só a fase ${estado.fase}` : ''}</span><div class="chaves-alca">${chaves}</div></div><div class="crt transcricao" id="transcricao">${transcricao(a)}</div></section>`
+
+  document.getElementById('centro').innerHTML = cab + foco + enquete + alca
+  const t = document.getElementById('transcricao')
+  t.scrollTop = estado.fase ? 0 : t.scrollHeight
+}
+
+function passo(ag) {
+  const f = ag.ultimaFerr?.itens.at(-1)
+  if (ag.ultimo?.tipo === 'ferramentas' && f) return `<b>${M.ATOR[ag.ultimo.ator].toUpperCase()}</b> ${esc(f.nome)} ${esc(f.alvo)}`
+  return ag.ultimaFala ? `<b>${M.ATOR[ag.ultimaFala.ator].toUpperCase()}</b> ${esc(ag.ultimaFala.texto.replace(/[#*`]/g, '').slice(0, 140))}` : ''
+}
+
+function visivel(l) {
+  if (estado.fase && l.fase !== estado.fase && !(l.tipo === 'fase-inicio' && l.fase === estado.fase)) return false
+  const quem = l.ator || (l.tipo === 'fase-fim' ? 'executor' : l.tipo === 'review' ? 'revisor' : 'arquiteta')
+  return l.tipo === 'pergunta' || l.tipo === 'gate' || l.tipo === 'resposta' || l.tipo === 'conclusao' || l.tipo === 'fase-inicio' || estado.alcas[quem]
+}
+
+function transcricao(a) {
+  const ls = linhasDe(a).filter(visivel)
+  if (!ls.length) return `<p class="vazio">${a.resumo.estado === 'registrada' ? 'SEM TRÁFEGO. A atividade está registrada e espera a vez.' : 'SEM TRÁFEGO NESTA ALÇA.'}</p>`
+  return `<ol>${ls.map(fala).join('')}</ol>`
+}
+
+function fala(l) {
+  const h = `<span class="h">${hora(l.em)}</span>`
+  const q = (k, t) => `<span class="q ${k}">${t}</span>`
+  switch (l.tipo) {
+    case 'fase-inicio': return `<li class="marca-fase">Fase ${l.fase} · ${esc(l.nome)}${l.tentativa > 1 ? ` · tentativa ${l.tentativa}` : ''}</li>`
+    case 'fala': return `<li class="fala ${l.marco ? 'marco' : ''}">${h}${q(l.ator, { arquiteta: 'ARQ', executor: 'EXEC', revisor: 'REV' }[l.ator])}<div class="c">${md(l.texto)}</div></li>`
+    case 'ferramentas': return `<li class="fala">${h}${q(l.ator, { arquiteta: 'ARQ', executor: 'EXEC', revisor: 'REV' }[l.ator])}<div class="c"><details><summary>${l.itens.length} ${l.itens.length === 1 ? 'passo' : 'passos'} · ${esc((l.itens.at(-1).alvo || l.itens.at(-1).nome).slice(0, 70))}</summary><ul>${l.itens.map((i) => `<li>${esc(i.nome)} ${esc(i.alvo)}</li>`).join('')}</ul></details></div></li>`
+    case 'fase-fim': return `<li class="fala">${h}${q('executor', 'EXEC')}<div class="c">TESTE ${esc(l.comando ?? '—')} → <span class="${l.codigo === 0 ? 'res-ok' : 'res-falhou'}">${l.codigo === 0 ? 'GO' : l.codigo == null ? 'SEM TESTE' : 'NO-GO'}</span> · ${dur(l.ms)} · ${usd(l.custoUsd)}</div></li>`
+    case 'gate': return `<li class="fala marco">${h}${q('jean', 'JEAN')}<div class="c">${l.aprovado ? 'GO para o plano' : 'NO-GO para o plano'}${l.previa ? ' (antes de começar)' : ''}.${l.aprovado ? '' : ` ${esc(l.texto)}`}</div></li>`
+    case 'pergunta': return `<li class="fala marco">${h}${q('revisor', 'CONS')}<div class="c">${md(l.texto)}</div></li>`
+    case 'resposta': return `<li class="fala marco">${h}${q('jean', 'JEAN')}<div class="c">${esc(l.texto)}</div></li>`
+    case 'review': return `<li class="fala">${h}${q('revisor', 'REV')}<div class="c">${l.final ? (l.sintese ? 'REVIEW FINAL, SÍNTESE' : 'REVIEW FINAL') : 'REVIEW DA FASE'}${l.achados ? ` · ${l.achados.bloqueia} bloqueia · ${l.achados.corrige} corrige · ${l.achados.nit} nit` : ''} · ${dur(l.ms)}</div></li>`
+    case 'conclusao': return `<li><div class="boletim">${md(l.texto)}${l.custo ? `<p>FASES ${usd(l.custo.fases)} · CONDUÇÃO ${usd(l.custo.conducao)} · TOTAL ${usd(l.custo.total)}</p>` : ''}</div></li>`
+  }
+  return ''
+}
+
+function desenharProcedimentos() {
+  const el = document.getElementById('procedimentos')
+  const a = M.atividade(estado.slug)
+  const docs = a.documentos.filter((d) => a.conteudos[d.caminho] != null)
+  if (!estado.doc || a.conteudos[estado.doc] == null) estado.doc = docs[0]?.caminho ?? null
+  el.innerHTML = `<div class="proc-cab"><span class="gravado">Procedimentos</span></div><nav class="indice">${docs.map((d) => `<button class="legenda ${d.caminho === estado.doc ? 'branca' : ''}" data-doc="${d.caminho}" aria-pressed="${d.caminho === estado.doc}">${esc(M.nomeDoc(d.caminho))}</button>`).join('')}</nav><div class="crt leitor" id="leitor">${leitor(a)}</div>`
+}
+
+function leitor(a) {
+  if (!estado.doc) return '<p class="vazio">SEM DOCUMENTOS.</p>'
+  const d = a.documentos.find((x) => x.caminho === estado.doc)
+  const texto = a.conteudos[estado.doc]
+  const meta = `<div class="meta"><span>${esc(estado.doc)}</span><span>${(d.bytes / 1024).toFixed(1)} KB</span></div>`
+  if (d.tipo === 'diff') {
+    const st = M.diffStat(texto)
+    return meta + `<div class="diff"><div class="meta"><span style="color:var(--luz-go)">+${st.mais}</span><span style="color:oklch(0.78 0.13 28)">−${st.menos}</span></div>${diff(texto).map((l) => l.t === 'arquivo' ? `<div class="arq">${esc(l.s)}</div>` : l.t === 'trecho' ? `<div class="trecho">${esc(l.s) || '·'}</div>` : `<div class="l ${l.t}"><i>${l.b ?? l.a ?? ''}</i><span>${l.t === 'mais' ? '+' : l.t === 'menos' ? '−' : ' '} ${esc(l.s)}</span></div>`).join('')}</div>`
+  }
+  return meta + `<div class="doc">${md(texto)}</div>`
+}
+
+function abrir(slug) {
+  transicao(() => {
+    estado.slug = slug
+    estado.fase = null
+    estado.doc = null
+    desenharEstacoes()
+    desenharCentro()
+    desenharProcedimentos()
+  })
+}
+
+document.addEventListener('click', (e) => {
+  const s = e.target.closest('.estacao')
+  if (s) return abrir(s.dataset.slug)
+  const f = e.target.closest('.quadro [data-fase]')
+  if (f) {
+    const n = Number(f.dataset.fase)
+    const a = M.atividade(estado.slug)
+    return transicao(() => {
+      estado.fase = estado.fase === n ? null : n
+      if (estado.fase && a.conteudos[`fases/fase-${n}.diff`] != null) estado.doc = `fases/fase-${n}.diff`
+      desenharCentro()
+      desenharProcedimentos()
+    })
+  }
+  const k = e.target.closest('[data-alca]')
+  if (k) return transicao(() => { estado.alcas[k.dataset.alca] = !estado.alcas[k.dataset.alca]; desenharCentro() })
+  const d = e.target.closest('[data-doc]')
+  if (d) return transicao(() => { estado.doc = d.dataset.doc; desenharProcedimentos() })
+  const op = e.target.closest('[data-opcao]')
+  if (op) return responder(op.dataset.opcao, false)
+  const g = e.target.closest('[data-gate]')
+  if (g) {
+    const aprovar = g.dataset.gate === 'aprovar'
+    const texto = aprovar ? 'GO dado pela tela.' : document.getElementById('comentario').value.trim()
+    if (!aprovar && !texto) return
+    responder(texto, true, aprovar)
+  }
+})
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'comentario') document.querySelector('[data-gate="devolver"]').disabled = !e.target.value.trim()
+})
+
+function responder(texto, gate, aprovado = true) {
+  const slug = estado.slug
+  const em = new Date(M.agora()).toISOString()
+  transicao(() => {
+    estado.respondidas[slug] = true
+    estado.extras[slug] = [...(estado.extras[slug] || []), gate ? { tipo: 'gate', em, aprovado, texto } : { tipo: 'resposta', em, texto, aprovado: true }]
+    estado.mudancas[slug] = { perguntaAberta: null, ...(gate && aprovado ? { estado: 'executando' } : {}) }
+    desenharEstacoes()
+    desenharCentro()
+  })
+}
+
+M.replay((l) => {
+  const slug = M.VIVA
+  estado.extras[slug] = [...(estado.extras[slug] || []), l]
+  if (estado.slug !== slug) return
+  const t = document.getElementById('transcricao')
+  const noFim = t && t.scrollHeight - t.scrollTop - t.clientHeight < 80
+  const ol = t?.querySelector('ol')
+  if (ol && visivel(l)) ol.insertAdjacentHTML('beforeend', fala(l))
+  const p = document.getElementById('passo')
+  if (p) p.innerHTML = passo(agoraDe(M.atividade(slug), estado.extras[slug]))
+  if (noFim && t) t.scrollTo({ top: t.scrollHeight, behavior: M.reduz.matches ? 'auto' : 'smooth' })
+})
+
+setInterval(() => {
+  const a = estado.slug && M.atividade(estado.slug)
+  if (!a || a.resumo.local !== 'atividades') return
+  const m = document.getElementById('met')
+  if (m) m.textContent = relogio(M.duracaoDe(a))
+  const f = document.getElementById('rel-fase')
+  const ag = agoraDe(a)
+  if (f && ag.fase) f.textContent = relogio(M.agora() - Date.parse(ag.fase.inicio))
+}, 1000)
+
+abrir(M.VIVA)
+</script>
+</body>
+</html>

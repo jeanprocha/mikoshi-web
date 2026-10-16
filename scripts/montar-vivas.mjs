@@ -35,6 +35,17 @@ function copiarDocs(origem, destino, nomes) {
   for (const n of nomes) cpSync(join(origem, n), join(destino, n))
 }
 
+/**
+ * Desloca os carimbos `em` para a atividade viva parecer de hoje: o primeiro
+ * evento passa a ser `inicio`, e todos andam o mesmo tanto (durações intactas).
+ */
+export function deslocar(ls, inicio) {
+  const primeiro = ls.map((l) => /"em":"([^"]+)"/.exec(l)?.[1]).find(Boolean)
+  if (!primeiro) return ls
+  const delta = Date.parse(inicio) - Date.parse(primeiro)
+  return ls.map((l) => l.replace(/"em":"([^"]+)"/g, (_, em) => `"em":"${new Date(Date.parse(em) + delta).toISOString()}"`))
+}
+
 /** Troca o slug antigo pelo novo em todas as linhas do JSONL. */
 function renomearSlug(ls, de, para, apelidoDe, apelidoPara) {
   return ls.map((l) => {
@@ -90,7 +101,7 @@ function renomearSlug(ls, de, para, apelidoDe, apelidoPara) {
     recomendacao: 'Permitir a combinação',
     em: '2026-10-16T03:52:10.000Z'
   }
-  const vivo = renomearSlug(linhas(join(origem, 'sessao.jsonl')).slice(0, 300), slugOrigem, slug)
+  const vivo = deslocar(renomearSlug(linhas(join(origem, 'sessao.jsonl')).slice(0, 300), slugOrigem, slug), a.criadaEm)
   vivo.push(JSON.stringify({ event: 'pergunta', ...pergunta }))
   writeFileSync(join(SESSOES, 'arq-laboratorio.jsonl'), vivo.join('\n') + '\n', 'utf8')
   gravarJson(join(SESSOES, 'arq-laboratorio.pergunta.json'), pergunta)
@@ -108,7 +119,7 @@ function renomearSlug(ls, de, para, apelidoDe, apelidoPara) {
   a.apelido = 'demo'
   a.slug = slug
   a.estado = 'aguardando-ok'
-  a.criadaEm = '2026-10-16T04:10:00.000Z'
+  a.criadaEm = '2026-10-16T03:30:00.000Z'
   delete a.concluidaEm
   delete a.custoTotalUsd
   delete a.juiz
@@ -134,11 +145,11 @@ function renomearSlug(ls, de, para, apelidoDe, apelidoPara) {
       'Mantive o formato de saída do `listar` sem mudança; a renomeação só aparece na linha da tarefa.',
       'Não acrescentei confirmação interativa: a CLI não tem nenhuma hoje.'
     ],
-    em: '2026-10-16T04:14:00.000Z'
+    em: '2026-10-16T03:34:00.000Z'
   }
   const inicio = linhas(join(origem, 'sessao.jsonl'))
   const corte = inicio.findIndex((l) => l.includes('"event":"resposta"') && l.includes('gate-plano'))
-  const vivo = renomearSlug(inicio.slice(0, corte === -1 ? 20 : corte), slugOrigem, slug, 'laboratorio', 'demo')
+  const vivo = deslocar(renomearSlug(inicio.slice(0, corte === -1 ? 20 : corte), slugOrigem, slug, 'laboratorio', 'demo'), a.criadaEm)
   vivo.push(JSON.stringify({ event: 'pergunta', ...pergunta }))
   writeFileSync(join(SESSOES, 'arq-demo.jsonl'), vivo.join('\n') + '\n', 'utf8')
   gravarJson(join(SESSOES, 'arq-demo.pergunta.json'), pergunta)

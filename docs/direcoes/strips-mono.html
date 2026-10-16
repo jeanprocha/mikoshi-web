@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="mono">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mikoshi · Strips Mono</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="strips-cinza.css">
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+<script src="dados.js"></script>
+<script src="modelo.js"></script>
+</head>
+<body>
+<!--
+THESIS: Strips sem cor, sobre fundo grafite quase preto: o estado é tom, contorno e inversão; a ficha que pede você é a única branca pura e sai da baia. Recusa o painel de cards com sidebar e a coluna fixa de documentos.
+OWN-WORLD: Escala de cinza pura em OKLCH (croma 0), fundo 0,155, fichas de 0,25 (concluída) a 0,99 (pede você), bloco indicador cheio na ficha em execução, tracejado para registrada; Barlow Condensed, Barlow, JetBrains Mono.
+STORY: Ele vê de canto de olho qual ficha está armada, abre, lê o AGORA, aprova ou responde; quando quer ler, chama os documentos (botão ou D) e a gaveta desliza sobre a mesa.
+FIRST VIEWPORT: Baia à esquerda; ficha grande da atividade no topo com o botão Documentos ao lado; faixa AGORA; rota de fases; frequência ocupando o resto, sem coluna à direita.
+FORM: variação da direção Strips (fichas de progresso de voo), pedida pelo Jean: mais minimalista, escala de cinza, documentos em gaveta. Seed c7d205d6.
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+-->
+<div class="mesa" id="mesa">
+  <aside class="baia" aria-label="Atividades">
+    <div class="topo"><span class="marca">MIKOSHI</span><span class="relogio" id="relogio"></span></div>
+    <div class="baias" id="baias"></div>
+  </aside>
+  <main class="trabalho" id="trabalho"></main>
+</div>
+<div class="veu" aria-hidden="true"></div>
+<aside class="gaveta" id="gaveta" aria-label="Documentos" role="dialog" aria-modal="true"></aside>
+<script src="strips-cinza.js"></script>
+</body>
+</html>
