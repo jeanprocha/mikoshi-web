@@ -1,0 +1,229 @@
+// Os projetos e a abertura de uma atividade nova, sem o app da v1.
+//
+// Projetos: `<raiz>/mikoshi-web/projetos.json` (`[{ apelido, pasta, notas? }]`),
+// semeado a partir do registro da v1 (`~/Mikoshi/projetos/*/projeto.json` no
+// PC, só os de host VPS). Sem o arquivo, cada pasta de `<raiz>/projetos/` vira
+// um projeto com o próprio nome de apelido, que é como os da VPS já estão.
+//
+// Abrir uma atividade faz na VPS o que `trabalho.ts#entregarAArquiteta` +
+// `executarDestacado` da v1 fazem por ssh, na mesma ordem:
+//
+//   1. recusa se a sessão tmux `mikoshi-arq-<apelido>` já está de pé;
+//   2. grava `sessoes/arq-<apelido>.pedido.json` (a abertura `iniciar`);
+//   3. apaga interromper, visto, pergunta, resposta e recado da sessão anterior;
+//   4. zera `sessoes/arq-<apelido>.jsonl`;
+//   5. sobe `tmux new-session -d -s mikoshi-arq-<apelido> "rodar-arquiteta.sh arq-<apelido> '<modelo>' ''"`.
+//
+// O tmux sobe por `systemd-run --user --scope`: se o servidor do tmux nascesse
+// dentro do serviço mikoshi-web, um `systemctl restart` (cada implantação)
+// mataria a Arquiteta junto. O `ponte/vigia.mjs` da v1 já sobe a sessão fora
+// do ssh, pelo cron, então esse ambiente é conhecido.
+
+import { execFile } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Projeto, ResumoProjeto } from '../compartilhado/tipos.ts'
+import { lerPergunta, listar } from './atividades.ts'
+import { caminhos } from './config.ts'
+import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
+import type { ChecarSessao } from './respostas.ts'
+
+/** O mesmo `MODELO_ARQUITETA` da v1 (`trabalho.ts`): a Arquiteta é sempre Opus. */
+export const MODELO_ARQUITETA = process.env.MIKOSHI_MODELO_ARQUITETA || 'claude-opus-5'
+export const LIMITE_PEDIDO = 20_000
+const APELIDO = /^[a-z0-9][a-z0-9._-]{0,40}$/
+
+/** Sobe a sessão tmux da Arquiteta; o pedido e os arquivos já estão prontos. */
+export type Lancar = (chave: string, modelo: string) => Promise<void>
+
+export const chaveDe = (apelido: string) => `arq-${apelido.replace(/[^A-Za-z0-9._-]/g, '_')}`
+
+export function lerProjetos(raiz: string): Projeto[] {
+  const arquivo = join(raiz, 'mikoshi-web', 'projetos.json')
+  let crus: unknown[] = []
+  if (existsSync(arquivo)) {
+    try {
+      const j: unknown = JSON.parse(readFileSync(arquivo, 'utf8'))
+      crus = Array.isArray(j) ? j : []
+    } catch {
+      crus = []
+    }
+  } else {
+    const pasta = join(raiz, 'projetos')
+    try {
+      crus = readdirSync(pasta)
+        .filter((n) => statSync(join(pasta, n)).isDirectory())
+        .map((n) => ({ apelido: n, pasta: join(pasta, n) }))
+    } catch {
+      crus = []
+    }
+  }
+  const vistos = new Set<string>()
+  const projetos: Projeto[] = []
+  for (const c of crus) {
+    if (!c || typeof c !== 'object') continue
+    const { apelido, pasta, notas, nome, criadoEm } = c as Record<string, unknown>
+    if (typeof apelido !== 'string' || typeof pasta !== 'string') continue
+    const a = apelido.toLowerCase()
+    if (!APELIDO.test(a) || vistos.has(a)) continue
+    vistos.add(a)
+    projetos.push({
+      apelido: a,
+      pasta,
+      ...(typeof notas === 'string' && notas.trim() ? { notas: notas.trim() } : {}),
+      ...(typeof nome === 'string' && nome.trim() ? { nome: nome.trim() } : {}),
+      ...(typeof criadoEm === 'string' ? { criadoEm } : {})
+    })
+  }
+  return projetos.sort((x, y) => x.apelido.localeCompare(y.apelido))
+}
+
+/** Cada projeto com o que a home mostra: como está a Arquiteta, contagens e as atividades recentes. */
+export async function resumirProjetos(raiz: string, checar: ChecarSessao): Promise<ResumoProjeto[]> {
+  const { emCurso, backlog } = listar(raiz)
+  const sessoes = caminhos(raiz).sessoes
+  return Promise.all(
+    lerProjetos(raiz).map(async (p): Promise<ResumoProjeto> => {
+      const deste = [...emCurso, ...backlog].filter((a) => a.apelido === p.apelido)
+      const recentes = [...deste].sort((x, y) => Date.parse(y.criadaEm) - Date.parse(x.criadaEm))
+      const pergunta = existsSync(join(sessoes, `${chaveDe(p.apelido)}.pergunta.json`))
+      const viva = await checar(p.apelido)
+      return {
+        ...p,
+        arquiteta: pergunta ? 'espera-voce' : viva ? 'trabalhando' : 'livre',
+        emCurso: deste.filter((a) => a.local === 'atividades').length,
+        concluidas: deste.filter((a) => a.local === 'backlog').length,
+        ultimaEm: recentes[0]?.criadaEm ?? null,
+        recentes: recentes.slice(0, 3).map((a) => ({ slug: a.slug, titulo: a.titulo, estado: a.estado, local: a.local, criadaEm: a.criadaEm })),
+        falhou: viva ? null : ultimaFalha(raiz, p.apelido),
+        perguntaSolta: pergunta && !emCurso.some((a) => a.apelido === p.apelido) ? lerPergunta(raiz, p.apelido) : null,
+        onboarding: (() => {
+          const o = estadoOnboarding(raiz, p.apelido)
+          return { falta: o.falta, naFila: o.fila.pedidos.length, bloqueio: o.fila.bloqueio }
+        })()
+      }
+    })
+  )
+}
+
+/** `raizDoEnvelope` da v1: o chão da sessão é o HOME do dono da pasta. */
+export function homeDe(pasta: string): string {
+  const m = pasta.match(/^(\/home\/[^/]+|\/root)(?:\/|$)/)
+  return m ? m[1]! : '/home/jean'
+}
+
+/** A abertura `iniciar` que a `ponte-arquiteta.mjs` lê do stdin, no formato da v1. */
+export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | null = pedido): string {
+  const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64')
+  // Na v1 o `pedido` é redigido pelo roteador e a mensagem literal vai à parte;
+  // aqui quem escreve é o Jean, então os dois são o mesmo texto. Sem mensagem
+  // (o onboarding automático), o campo sai: a v1 aceita a ausência.
+  return (
+    JSON.stringify({
+      cmd: 'iniciar',
+      pedidoBase64: b64(pedido),
+      ...(mensagemDoJean ? { mensagemJeanBase64: b64(mensagemDoJean) } : {}),
+      projeto: { apelido: p.apelido, pasta: p.pasta },
+      home: homeDe(p.pasta)
+    }) + '\n'
+  )
+}
+
+export type ResultadoAbrir =
+  | { ok: true; chave: string; em: string; onboarding?: boolean }
+  | { ok: false; status: 400 | 404 | 409 | 500; codigo: string; mensagem: string }
+
+export async function abrirAtividade(raiz: string, apelido: string, corpo: unknown, checar: ChecarSessao, lancar: Lancar): Promise<ResultadoAbrir> {
+  const projeto = lerProjetos(raiz).find((p) => p.apelido === apelido)
+  if (!projeto) return { ok: false, status: 404, codigo: 'projeto-inexistente', mensagem: 'Projeto não encontrado.' }
+  const cru = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).pedido : undefined
+  if (typeof cru !== 'string' || !cru.trim()) return { ok: false, status: 400, codigo: 'pedido-invalido', mensagem: 'Escreva o que a Arquiteta deve fazer.' }
+  if (cru.length > LIMITE_PEDIDO) return { ok: false, status: 400, codigo: 'pedido-invalido', mensagem: `O pedido vai até ${LIMITE_PEDIDO} caracteres.` }
+  const pedido = cru.trim()
+
+  if (await checar(apelido))
+    return {
+      ok: false,
+      status: 409,
+      codigo: 'arquiteta-ocupada',
+      mensagem: `A Arquiteta já está trabalhando no ${apelido}. Espere ela terminar ou responda o que ela perguntou.`
+    }
+
+  // Projeto novo sem .IA: o pedido espera na fila e o onboarding vai na frente.
+  const precisa = estadoOnboarding(raiz, apelido).falta
+  try {
+    if (precisa) {
+      enfileirar(raiz, apelido, pedido)
+      await lancarOnboarding(raiz, projeto, lancar)
+    } else await lancarArquiteta(raiz, projeto, pedido, pedido, lancar)
+  } catch (err) {
+    const msg = String(err instanceof Error ? err.message : err).slice(0, 300)
+    return { ok: false, status: 500, codigo: 'falha-ao-lancar', mensagem: `Não consegui subir a Arquiteta: ${msg}` }
+  }
+  return { ok: true, chave: chaveDe(apelido), em: new Date().toISOString(), ...(precisa ? { onboarding: true } : {}) }
+}
+
+/**
+ * Grava o pedido e sobe a Arquiteta, na ordem da v1: pedido, limpeza dos
+ * sentinelas da sessão anterior (o `.aviso.json` fica: é o outbox), `.jsonl`
+ * zerado e o tmux. Quem chama já conferiu que a sessão está livre.
+ */
+export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: string, mensagemDoJean: string | null, lancar: Lancar) {
+  const chave = chaveDe(projeto.apelido)
+  const arq = (sufixo: string) => join(caminhos(raiz).sessoes, `${chave}${sufixo}`)
+  const temporario = `${arq('.pedido.json')}.web-${process.pid}-${Date.now()}`
+  writeFileSync(temporario, abertura(projeto, pedido, mensagemDoJean), 'utf8')
+  renameSync(temporario, arq('.pedido.json'))
+  for (const s of ['.interromper', '.jsonl.visto', '.pergunta.json', '.resposta.json', '.recado.json']) rmSync(arq(s), { force: true })
+  writeFileSync(arq('.jsonl'), '')
+  await lancar(chave, MODELO_ARQUITETA)
+}
+
+const rodar = (cmd: string, args: string[]) =>
+  new Promise<void>((ok, falha) =>
+    execFile(cmd, args, { timeout: 10_000 }, (erro, _saida, stderr) => (erro ? falha(Object.assign(new Error(String(stderr).trim() || erro.message), { code: (erro as NodeJS.ErrnoException).code })) : ok()))
+  )
+
+/** O lançamento de verdade, na VPS. */
+export function lancarTmux(raiz: string): Lancar {
+  return async (chave, modelo) => {
+    const script = join(raiz, 'mikoshi-ponte', 'rodar-arquiteta.sh')
+    if (!existsSync(script)) throw new Error(`não achei ${script}`)
+    // `chave` só tem [A-Za-z0-9._-] e o modelo vem da config: nada a escapar.
+    const tmux = ['new-session', '-d', '-s', `mikoshi-${chave}`, `${script} ${chave} '${modelo}' ''`]
+    try {
+      await rodar('systemd-run', ['--user', '--scope', '--quiet', '--collect', 'tmux', ...tmux])
+    } catch (err) {
+      // Sem systemd-run (fora do systemd), o tmux direto ainda funciona.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+      await rodar('tmux', tmux)
+    }
+  }
+}
+
+/**
+ * Se a última sessão da Arquiteta neste projeto morreu com erro (o processo
+ * saiu com código diferente de 0) e nada começou depois. Lê só o fim do
+ * `.jsonl`. Foi o que aconteceu no primeiro onboarding de verdade: o login do
+ * Claude Code na VPS tinha expirado, a sessão caiu em um segundo, e a tela
+ * dizia "entregue" sem mais nada.
+ */
+export function ultimaFalha(raiz: string, apelido: string): { mensagem: string; em: string | null; login: boolean } | null {
+  const arquivo = join(caminhos(raiz).sessoes, `${chaveDe(apelido)}.jsonl`)
+  if (!existsSync(arquivo)) return null
+  const texto = readFileSync(arquivo, 'utf8')
+  const linhas = texto.slice(-64 * 1024).split('\n').filter((l) => l.trim())
+  const eventos = linhas.map((l) => {
+    try {
+      return JSON.parse(l) as { event?: string; code?: number; mensagem?: string; em?: string }
+    } catch {
+      return {}
+    }
+  })
+  const ultimo = eventos.at(-1)
+  if (ultimo?.event !== 'processo-fim' || ultimo.code === 0) return null
+  const erro = [...eventos].reverse().find((e) => e.event === 'erro')
+  const bruta = String(erro?.mensagem ?? `a sessão saiu com o código ${ultimo.code}`).split('\n')[0]!
+  const mensagem = bruta.replace(/^Error:\s*/, '').replace(/^Claude Code returned an error result:\s*/, '').slice(0, 300)
+  return { mensagem, em: erro?.em ?? null, login: /authenticat|oauth|login|credential/i.test(mensagem) }
+}

@@ -1,8 +1,10 @@
-// O servidor HTTP: API de leitura, SSE por atividade, a resposta do Jean à
-// Arquiteta (a única escrita) e o front estático.
+// O servidor HTTP: API de leitura, SSE por atividade, as duas escritas (a
+// resposta do Jean à Arquiteta e a abertura de uma atividade nova) e o front
+// estático.
 //
 // Sem framework: `node:http` cobre tudo sem dependência nenhuma na VPS. Escuta
-// só em loopback (config.host); a escrita ainda exige JSON e mesma origem,
+// só em loopback (config.host); a escrita ainda exige a chave de um navegador
+// liberado (servidor/chaves.ts), JSON e mesma origem,
 // para nenhuma outra página aberta no navegador do Jean conseguir postar aqui.
 
 import { createReadStream, existsSync, statSync } from 'node:fs'
@@ -12,7 +14,14 @@ import { detalhe, listar, localizar, perguntasAbertas } from './atividades.ts'
 import type { Config } from './config.ts'
 import { listarDocumentos, lerDocumento } from './documentos.ts'
 import { fonteDoHistorico, lerHistorico, parsearLinha, Segmentador } from './historico.ts'
-import { checarSessaoTmux, type ChecarSessao, responder } from './respostas.ts'
+import { CABECALHO, chaveValida } from './chaves.ts'
+import { lerConfiguracao } from './configuracao.ts'
+import { type ClienteGitHub, githubDeVerdade } from './github.ts'
+import { clonar, criarProjeto, listarRepositorios, salvarGit } from './gitprojeto.ts'
+import { despachar, lancarOnboarding, limparFila } from './onboarding.ts'
+import { lerProjetos } from './projetos.ts'
+import { abrirAtividade, lancarTmux, type Lancar, resumirProjetos } from './projetos.ts'
+import { checarSessaoTmux, type ChecarSessao, responder, responderNoProjeto } from './respostas.ts'
 import { seguir } from './seguidor.ts'
 
 const VERSAO = '0.1.0'
@@ -31,7 +40,19 @@ function inteiro(v: string | null, padrao: number): number {
 
 // ------------------------------------------------------------------ SSE
 
-export type OpcoesSse = { intervaloMs?: number; pingMs?: number; checarSessao?: ChecarSessao }
+/** Diz se o pedido traz a chave de um navegador liberado (servidor/chaves.ts). */
+export type Autorizar = (req: IncomingMessage) => boolean
+
+export type OpcoesSse = {
+  intervaloMs?: number
+  pingMs?: number
+  checarSessao?: ChecarSessao
+  lancar?: Lancar
+  autorizar?: Autorizar
+  github?: ClienteGitHub
+  /** A cada quanto o despacho da fila do onboarding roda; 0 desliga (testes). */
+  despachoMs?: number
+}
 
 /**
  * Um fluxo por atividade. Manda, nesta ordem: o estado atual (`atividade`), os
@@ -147,7 +168,13 @@ function estatico(cfg: Config, caminho: string, res: ServerResponse): boolean {
 
 const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(documentos|historico|eventos)(?:\/(.+))?)?$/
 const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
+const ROTA_ABRIR = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/atividades$/
+const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configuracao$/
+const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder)$/
+const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repositorios$/
 const LIMITE_CORPO = 16 * 1024
+/** O pedido de uma atividade nova pode ser um SPEC colado: 20 mil caracteres, em UTF-8 e escapados. */
+const LIMITE_CORPO_PEDIDO = 128 * 1024
 
 /** Mesma origem: sem Origin (curl, o próprio servidor) ou Origin igual ao Host do pedido. */
 function mesmaOrigem(req: IncomingMessage): boolean {
@@ -160,13 +187,13 @@ function mesmaOrigem(req: IncomingMessage): boolean {
   }
 }
 
-function lerCorpo(req: IncomingMessage): Promise<unknown> {
+function lerCorpo(req: IncomingMessage, limite = LIMITE_CORPO): Promise<unknown> {
   return new Promise((ok, falha) => {
     let tamanho = 0
     const partes: Buffer[] = []
     req.on('data', (p: Buffer) => {
       tamanho += p.length
-      if (tamanho > LIMITE_CORPO) {
+      if (tamanho > limite) {
         falha(new Error('grande demais'))
         req.destroy()
         return
@@ -184,16 +211,67 @@ function lerCorpo(req: IncomingMessage): Promise<unknown> {
   })
 }
 
-async function rotaResponder(cfg: Config, req: IncomingMessage, res: ServerResponse, slug: string, checar: ChecarSessao) {
-  if (!mesmaOrigem(req)) return json(res, 403, { erro: 'origem-recusada', mensagem: 'Pedido de outra origem.' })
-  if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return json(res, 415, { erro: 'tipo-recusado', mensagem: 'O corpo precisa ser JSON.' })
-  let corpo: unknown
+const SEM_CHAVE =
+  'Este navegador ainda não está liberado para escrever. Use "Liberar escrita", no canto da tela, e rode o comando que ela mostra no seu terminal.'
+
+/** As escritas passam pela mesma porta: chave do navegador, mesma origem, JSON e tamanho. `null` quando já respondeu a recusa. */
+async function corpoDeEscrita(req: IncomingMessage, res: ServerResponse, autorizar: Autorizar, limite?: number): Promise<{ corpo: unknown } | null> {
+  if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE }), null
+  if (!mesmaOrigem(req)) return json(res, 403, { erro: 'origem-recusada', mensagem: 'Pedido de outra origem.' }), null
+  if (!String(req.headers['content-type'] ?? '').startsWith('application/json'))
+    return json(res, 415, { erro: 'tipo-recusado', mensagem: 'O corpo precisa ser JSON.' }), null
   try {
-    corpo = await lerCorpo(req)
+    return { corpo: await lerCorpo(req, limite) }
   } catch {
-    return json(res, 400, { erro: 'corpo-invalido', mensagem: 'Corpo inválido.' })
+    return json(res, 400, { erro: 'corpo-invalido', mensagem: 'Corpo inválido.' }), null
   }
-  const r = await responder(cfg.raiz, slug, corpo, checar)
+}
+
+async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse, apelido: string, checar: ChecarSessao, lancar: Lancar, autorizar: Autorizar) {
+  const c = await corpoDeEscrita(req, res, autorizar, LIMITE_CORPO_PEDIDO)
+  if (!c) return
+  const r = await abrirAtividade(cfg.raiz, apelido, c.corpo, checar, lancar)
+  if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
+  console.log(`[mikoshi-web] ${apelido}: ${r.onboarding ? "pedido na fila; onboarding entregue à Arquiteta" : "atividade nova entregue à Arquiteta"}`)
+  return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true })
+}
+
+type ResultadoEscrita = { ok: true; [campo: string]: unknown } | { ok: false; status: number; codigo: string; mensagem: string }
+
+/** Uma escrita da configuração do projeto: a porta das escritas e depois a ação. */
+async function rotaConfig(req: IncomingMessage, res: ServerResponse, autorizar: Autorizar, acao: (corpo: unknown) => ResultadoEscrita | Promise<ResultadoEscrita>, sucesso = 200) {
+  const c = await corpoDeEscrita(req, res, autorizar)
+  if (!c) return
+  const r = await acao(c.corpo)
+  if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
+  return json(res, sucesso, r)
+}
+
+/** Refazer o onboarding agora, ou tirar da fila os pedidos que esperam por ele. */
+async function acaoOnboarding(raiz: string, apelido: string, corpo: unknown, checar: ChecarSessao, lancar: Lancar): Promise<ResultadoEscrita> {
+  const projeto = lerProjetos(raiz).find((p) => p.apelido === apelido)
+  if (!projeto) return { ok: false, status: 404, codigo: 'projeto-inexistente', mensagem: 'Projeto não encontrado.' }
+  const acao = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).acao : undefined
+  if (acao === 'limpar-fila') {
+    limparFila(raiz, apelido)
+    return { ok: true }
+  }
+  if (acao !== 'refazer') return { ok: false, status: 400, codigo: 'acao-invalida', mensagem: 'Ação desconhecida.' }
+  if (!projeto.criadoEm) return { ok: false, status: 409, codigo: 'projeto-antigo', mensagem: 'O onboarding automático vale só para projeto criado pela tela.' }
+  if (await checar(apelido)) return { ok: false, status: 409, codigo: 'arquiteta-ocupada', mensagem: 'A Arquiteta já está trabalhando neste projeto. Espere ela terminar.' }
+  try {
+    await lancarOnboarding(raiz, projeto, lancar, true)
+  } catch (err) {
+    return { ok: false, status: 500, codigo: 'falha-ao-lancar', mensagem: `Não consegui subir a Arquiteta: ${String((err as Error)?.message ?? err).slice(0, 300)}` }
+  }
+  console.log(`[mikoshi-web] ${apelido}: onboarding refeito a pedido do Jean`)
+  return { ok: true }
+}
+
+async function rotaResponder(cfg: Config, req: IncomingMessage, res: ServerResponse, slug: string, checar: ChecarSessao, autorizar: Autorizar) {
+  const c = await corpoDeEscrita(req, res, autorizar)
+  if (!c) return
+  const r = await responder(cfg.raiz, slug, c.corpo, checar)
   if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
   const gate = r.gravado.aprovado === undefined ? '' : r.gravado.aprovado ? ' (plano aprovado)' : ' (plano devolvido)'
   console.log(`[mikoshi-web] resposta gravada para ${slug}${gate}`)
@@ -201,24 +279,55 @@ async function rotaResponder(cfg: Config, req: IncomingMessage, res: ServerRespo
 }
 
 export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
-  return createServer((req, res) => {
+  const checar = op.checarSessao ?? checarSessaoTmux
+  const lancar = op.lancar ?? lancarTmux(cfg.raiz)
+  const chaveDo = (req: IncomingMessage) => chaveValida(cfg.raiz, req.headers[CABECALHO])
+  const autorizar: Autorizar = op.autorizar ?? ((req) => chaveDo(req) !== null)
+  const github = op.github ?? githubDeVerdade
+  const servidor = createServer((req, res) => {
+    const falhou = (err: unknown) => {
+      if (!res.headersSent) json(res, 500, { erro: 'erro interno' })
+      console.error('[mikoshi-web]', err)
+    }
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const p = url.pathname
       if (req.method === 'POST') {
         const r = ROTA_RESPONDER.exec(p)
-        if (!r) return json(res, 405, { erro: 'método não permitido' })
-        rotaResponder(cfg, req, res, r[1] as string, op.checarSessao ?? checarSessaoTmux).catch((err: unknown) => {
-          if (!res.headersSent) json(res, 500, { erro: 'erro interno' })
-          console.error('[mikoshi-web]', err)
-        })
-        return
+        if (r) return void rotaResponder(cfg, req, res, r[1] as string, checar, autorizar).catch(falhou)
+        const a = ROTA_ABRIR.exec(p)
+        if (a) return void rotaAbrir(cfg, req, res, a[1] as string, checar, lancar, autorizar).catch(falhou)
+        if (p === '/api/projetos') return void rotaConfig(req, res, autorizar, (corpo) => criarProjeto(cfg.raiz, corpo), 201).catch(falhou)
+        const g = ROTA_GIT.exec(p)
+        if (g) {
+          const apelido = g[1] as string
+          if (g[2] === 'git') return void rotaConfig(req, res, autorizar, (corpo) => salvarGit(cfg.raiz, apelido, corpo, github)).catch(falhou)
+          if (g[2] === 'responder') return void rotaConfig(req, res, autorizar, (corpo) => responderNoProjeto(cfg.raiz, apelido, corpo, checar), 202).catch(falhou)
+          if (g[2] === 'onboarding') return void rotaConfig(req, res, autorizar, (corpo) => acaoOnboarding(cfg.raiz, apelido, corpo, checar, lancar), 202).catch(falhou)
+          return void rotaConfig(req, res, autorizar, (corpo) => clonar(cfg.raiz, apelido, corpo, github), 202).catch(falhou)
+        }
+        return json(res, 405, { erro: 'método não permitido' })
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { erro: 'método não permitido' })
 
       if (p === '/api/saude') return json(res, 200, { ok: true, versao: VERSAO })
+      if (p === '/api/chave') {
+        // Diz ao navegador se a chave que ele manda está liberada (nunca diz quais estão).
+        if (op.autorizar) return json(res, 200, { liberado: op.autorizar(req), nome: null })
+        const c = chaveDo(req)
+        return json(res, 200, { liberado: c !== null, nome: c?.nome ?? null })
+      }
       if (p === '/api/atividades') return json(res, 200, listar(cfg.raiz))
       if (p === '/api/perguntas') return json(res, 200, perguntasAbertas(cfg.raiz))
+      if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar).then((l) => json(res, 200, l), falhou)
+      const gh = ROTA_GH_REPOS.exec(p)
+      if (gh) {
+        // Lista com o token do projeto: só para o navegador liberado.
+        if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
+        return void listarRepositorios(cfg.raiz, gh[1] as string, github).then((r) => (r.ok ? json(res, 200, r.repositorios) : json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })), falhou)
+      }
+      const conf = ROTA_CONFIGURACAO.exec(p)
+      if (conf) return json(res, 200, lerConfiguracao(cfg.raiz, conf[1] as string))
 
       const m = ROTA_ATIVIDADE.exec(p)
       if (m) {
@@ -258,4 +367,21 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       console.error('[mikoshi-web]', err)
     }
   })
+
+  // O despacho da fila do onboarding: sobe o pedido que esperava quando o onboarding termina.
+  const cada = op.despachoMs ?? 5000
+  if (cada > 0) {
+    let rodando = false
+    const t = setInterval(() => {
+      if (rodando) return
+      rodando = true
+      despachar(cfg.raiz, checar, lancar)
+        .then((feitos) => feitos.forEach((f) => console.log(`[mikoshi-web] despacho: ${f}`)))
+        .catch((err: unknown) => console.error('[mikoshi-web] despacho falhou', err))
+        .finally(() => (rodando = false))
+    }, cada)
+    t.unref()
+    servidor.on('close', () => clearInterval(t))
+  }
+  return servidor
 }

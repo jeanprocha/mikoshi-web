@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import type { ClienteGitHub } from '../servidor/github.ts'
+import { clonar, criarProjeto, esperarClones, salvarGit } from '../servidor/gitprojeto.ts'
+import { despachar, estadoOnboarding, iaDoProjeto, lerFila } from '../servidor/onboarding.ts'
+import { abrirAtividade } from '../servidor/projetos.ts'
+import { raizTemporaria } from './apoio.ts'
+
+const TOKEN = 'ghp_' + 'a'.repeat(36)
+
+/** Um projeto criado pela tela, com um repositório de verdade clonado de um bare local. */
+async function projetoComRepo() {
+  const raiz = raizTemporaria()
+  const fora = mkdtempSync(join(tmpdir(), 'mikoshi-onb-'))
+  after(() => rmSync(fora, { recursive: true, force: true }))
+  const bare = join(fora, 'app.git')
+  const trab = join(fora, 'trab')
+  const g = (args: string[], cwd?: string) => execFileSync('git', args, { cwd, stdio: 'pipe' })
+  g(['init', '-q', '--bare', '-b', 'main', bare])
+  g(['init', '-q', '-b', 'main', trab])
+  writeFileSync(join(trab, 'README.md'), '# app\n')
+  g(['-c', 'user.name=x', '-c', 'user.email=x@x', 'add', '.'], trab)
+  g(['-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-q', '-m', 'um'], trab)
+  g(['push', '-q', bare, 'HEAD:refs/heads/main'], trab)
+  const gh: ClienteGitHub = { usuario: async () => ({ login: 'jeanprocha', venceEm: null }), repositorios: async () => [], urlDeClone: () => bare }
+  criarProjeto(raiz, { nome: 'App' })
+  await salvarGit(raiz, 'app', { token: TOKEN }, gh)
+  assert.ok(clonar(raiz, 'app', { dono: 'jeanprocha', nome: 'app' }, gh).ok)
+  await esperarClones()
+  const repo = join(raiz, 'projetos', 'app', 'app')
+  return { raiz, repo }
+}
+
+const lancadas: string[] = []
+const lancar = async (chave: string) => void lancadas.push(chave)
+const pedidoGravado = (raiz: string) => JSON.parse(readFileSync(join(raiz, 'mikoshi-ponte/sessoes/arq-app.pedido.json'), 'utf8'))
+const b64 = (t: string) => Buffer.from(t, 'base64').toString('utf8')
+const criarIA = (pasta: string) => {
+  mkdirSync(pasta, { recursive: true })
+  writeFileSync(join(pasta, 'index.md'), '# .IA\n')
+}
+
+test('detecção: projeto novo sem .IA precisa de onboarding; projeto antigo nunca entra', async () => {
+  const { raiz, repo } = await projetoComRepo()
+  const e = estadoOnboarding(raiz, 'app')
+  assert.equal(e.aplica, true)
+  assert.equal(e.falta, true)
+  assert.deepEqual(e.repositorios.map((r) => r.pronta), [false])
+  assert.match(readFileSync(join(repo, '.git/info/exclude'), 'utf8'), /^\.IA\/$/m, 'a .IA fica fora do git no clone')
+
+  criarIA(join(repo, '.IA'))
+  assert.equal(estadoOnboarding(raiz, 'app').falta, true, 'ainda falta a do projeto')
+  criarIA(iaDoProjeto(raiz, 'app'))
+  assert.equal(estadoOnboarding(raiz, 'app').falta, false)
+
+  assert.equal(estadoOnboarding(raiz, 'laboratorio').aplica, false)
+  assert.equal(estadoOnboarding(raiz, 'laboratorio').falta, false)
+})
+
+test('primeiro pedido: vai para a fila e o onboarding sobe na frente, sem a mensagem do Jean', async () => {
+  const { raiz } = await projetoComRepo()
+  const r = await abrirAtividade(raiz, 'app', { pedido: 'Acrescente uma linha no README.' }, async () => false, lancar)
+  assert.ok(r.ok && r.onboarding)
+  const p = pedidoGravado(raiz)
+  assert.match(b64(p.pedidoBase64), /Onboarding do projeto App/)
+  assert.match(b64(p.pedidoBase64), /NÃO muda código/)
+  assert.equal(p.mensagemJeanBase64, undefined, 'o gate não mostra o pedido do Jean como se fosse este')
+  const f = lerFila(raiz, 'app')
+  assert.deepEqual(f.pedidos.map((x) => x.pedido), ['Acrescente uma linha no README.'])
+  assert.ok(f.onboardingEm)
+  // A semente: as pastas do esqueleto v3, sem arquivo nenhum, para iniciar_atividade não recusar.
+  const { existsSync, readdirSync } = await import('node:fs')
+  for (const pastaIA of [iaDoProjeto(raiz, 'app'), join(raiz, 'projetos', 'app', 'app', '.IA')]) {
+    assert.ok(existsSync(join(pastaIA, 'contract')) && existsSync(join(pastaIA, 'environment')), pastaIA)
+    assert.equal(existsSync(join(pastaIA, 'index.md')), false)
+  }
+  assert.equal(estadoOnboarding(raiz, 'app').falta, true, 'só pastas não contam como .IA pronta')
+  void readdirSync
+})
+
+test('despacho: espera a Arquiteta terminar e só então sobe o pedido da fila', async () => {
+  const { raiz, repo } = await projetoComRepo()
+  await abrirAtividade(raiz, 'app', { pedido: 'Acrescente uma linha no README.' }, async () => false, lancar)
+
+  assert.deepEqual(await despachar(raiz, async () => true, lancar), [], 'Arquiteta ainda rodando')
+  writeFileSync(join(raiz, 'mikoshi-ponte/sessoes/arq-app.pergunta.json'), '{"id":"1","tipo":"gate-plano","texto":"ok?"}')
+  assert.deepEqual(await despachar(raiz, async () => false, lancar), [], 'com pergunta aberta, espera')
+  rmSync(join(raiz, 'mikoshi-ponte/sessoes/arq-app.pergunta.json'))
+
+  // O onboarding escreveu a .IA e terminou.
+  criarIA(join(repo, '.IA'))
+  criarIA(iaDoProjeto(raiz, 'app'))
+  assert.deepEqual(await despachar(raiz, async () => false, lancar), ['app: pedido da fila'])
+  const p = pedidoGravado(raiz)
+  assert.equal(b64(p.pedidoBase64), 'Acrescente uma linha no README.')
+  assert.equal(b64(p.mensagemJeanBase64), 'Acrescente uma linha no README.')
+  assert.deepEqual(lerFila(raiz, 'app').pedidos, [])
+  assert.deepEqual(await despachar(raiz, async () => false, lancar), [], 'fila vazia: nada mais')
+})
+
+test('despacho: onboarding que terminou sem a .IA bloqueia a fila em vez de repetir', async () => {
+  const { raiz } = await projetoComRepo()
+  await abrirAtividade(raiz, 'app', { pedido: 'x' }, async () => false, lancar)
+  const antes = lancadas.length
+  assert.deepEqual(await despachar(raiz, async () => false, lancar), ['app: bloqueado'])
+  assert.equal(lancadas.length, antes, 'não subiu nada')
+  assert.match(lerFila(raiz, 'app').bloqueio ?? '', /ainda falta a \.IA de: a do projeto, app/)
+  assert.deepEqual(await despachar(raiz, async () => false, lancar), [], 'bloqueada fica parada')
+})
+
+test('pedido com a .IA pronta vai direto, sem onboarding', async () => {
+  const { raiz, repo } = await projetoComRepo()
+  criarIA(join(repo, '.IA'))
+  criarIA(iaDoProjeto(raiz, 'app'))
+  const r = await abrirAtividade(raiz, 'app', { pedido: 'direto' }, async () => false, lancar)
+  assert.ok(r.ok && !r.onboarding)
+  assert.equal(b64(pedidoGravado(raiz).pedidoBase64), 'direto')
+  assert.deepEqual(lerFila(raiz, 'app').pedidos, [])
+})
+
+test('a rota de abertura avisa a tela quando o pedido foi para a fila do onboarding', async () => {
+  const { raiz } = await projetoComRepo()
+  const { criarServidor } = await import('../servidor/http.ts')
+  const s = criarServidor({ raiz, porta: 0, host: '127.0.0.1', pastaWeb: null }, { intervaloMs: 100, pingMs: 60000, autorizar: () => true, checarSessao: async () => false, lancar, despachoMs: 0 })
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
+  after(() => {
+    s.closeAllConnections()
+    s.close()
+  })
+  const porta = (s.address() as { port: number }).port
+  const r = await fetch(`http://127.0.0.1:${porta}/api/projetos/app/atividades`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pedido: 'x' }) })
+  assert.equal(r.status, 202)
+  assert.equal(((await r.json()) as { onboarding: boolean }).onboarding, true)
+})

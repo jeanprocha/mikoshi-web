@@ -9,11 +9,14 @@
 // Uso: npm run simular   (ou npm run dev, que sobe isto e o Vite juntos)
 // Nada nas fixtures do repositório é alterado.
 
-import { appendFileSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { execFileSync } from 'node:child_process'
+import type { ClienteGitHub } from '../servidor/github.ts'
 import { criarServidor } from '../servidor/http.ts'
+import { estadoOnboarding } from '../servidor/onboarding.ts'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 
@@ -61,8 +64,137 @@ const proximos = readFileSync(join('fixtures/raiz/backlog/laboratorio-2026-09-15
   .slice(300, 378)
   .filter((l) => l.trim())
 
-// Fora da VPS não há tmux: a simulação diz que a sessão está de pé.
-const servidor = criarServidor({ raiz, porta: PORTA, host: '127.0.0.1', pastaWeb: null }, { checarSessao: async () => true })
+// Fora da VPS não há tmux: a simulação guarda quais "sessões" estão de pé.
+// laboratorio e demo começam com a Arquiteta rodando (têm pergunta aberta); o
+// sandbox das fixtures começa livre, para abrir uma atividade nova pela home.
+const vivas = new Set(['laboratorio', 'demo'])
+/** Atividades abertas pela home nesta simulação: apelido → arquivo do atividade.json. */
+const abertas = new Map<string, string>()
+
+// ------------------------------------------------------------------ a Arquiteta, na abertura
+// Faz, em poucos segundos, o começo do que a Arquiteta de verdade faz depois do
+// `iniciar`: registra a atividade, escreve a SPEC e pede o ok do plano.
+const sessoesDir = join(raiz, 'mikoshi-ponte', 'sessoes')
+const fluxo = (apelido: string, ev: Record<string, unknown>) => appendFileSync(join(sessoesDir, `arq-${apelido}.jsonl`), JSON.stringify({ em: new Date().toISOString(), ...ev }) + '\n')
+const slugDe = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60)
+
+const onboardings = new Set<string>()
+
+function concluirOnboarding(apelido: string, arqAtividade: string) {
+  const e = estadoOnboarding(raiz, apelido)
+  for (const pastaIA of [e.projeto.pasta, ...e.repositorios.map((r) => join(r.pasta, '.IA'))]) {
+    mkdirSync(join(pastaIA, 'state'), { recursive: true })
+    writeFileSync(join(pastaIA, 'index.md'), `# .IA (simulação)\n\nEscrita pelo onboarding de mentira.\n`)
+    writeFileSync(join(pastaIA, 'state', 'session.md'), 'Nada vivo agora.\n')
+  }
+  const a = JSON.parse(readFileSync(arqAtividade, 'utf8'))
+  a.estado = 'concluida'
+  a.concluidaEm = new Date().toISOString()
+  for (const f of a.fases) f.estado = 'ok'
+  writeFileSync(arqAtividade, JSON.stringify(a, null, 2))
+  fluxo(apelido, { event: 'texto', tipo: 'marco', texto: 'Escrevi a .IA do projeto e de cada repositório. O pedido que esperava pode começar.' })
+  const pasta = dirname(arqAtividade)
+  cpSync(join(sessoesDir, `arq-${apelido}.jsonl`), join(pasta, 'sessao.jsonl'))
+  renameSync(pasta, join(raiz, 'backlog', basename(pasta)))
+  abertas.delete(apelido)
+  onboardings.delete(apelido)
+  vivas.delete(apelido)
+  console.log(`[simulação] o onboarding de ${apelido} terminou; a sessão está livre`)
+}
+
+async function arquitetaFalsa(chave: string) {
+  const apelido = chave.replace(/^arq-/, '')
+  vivas.add(apelido)
+  const abertura = JSON.parse(readFileSync(join(sessoesDir, `${chave}.pedido.json`), 'utf8')) as { pedidoBase64: string }
+  const pedido = Buffer.from(abertura.pedidoBase64, 'base64').toString('utf8')
+  const ehOnboarding = pedido.startsWith('Onboarding do projeto')
+  if (ehOnboarding) onboardings.add(apelido)
+  else onboardings.delete(apelido)
+  const palavras = pedido.replace(/\s+/g, ' ').split(' ').slice(0, 7).join(' ')
+  const titulo = ehOnboarding ? (/Título da atividade: "([^"]+)"/.exec(pedido)?.[1] ?? 'Onboarding') : palavras.charAt(0).toUpperCase() + palavras.slice(1).replace(/[.,;:]+$/, '')
+  const hoje = new Date().toISOString().slice(0, 10)
+  const slug = `${apelido}-${hoje}-${slugDe(titulo)}`
+  const pasta = join(raiz, 'atividades', slug)
+  const arq = join(pasta, 'atividade.json')
+  console.log(`[simulação] a "Arquiteta" do ${apelido} recebeu o pedido: ${palavras}…`)
+  fluxo(apelido, { event: 'sessao', sessionId: `simulada-${Date.now()}`, modelo: 'claude-opus-5' })
+
+  setTimeout(() => {
+    mkdirSync(pasta, { recursive: true })
+    const a = { apelido, slug, titulo, objetivo: pedido, estado: 'spec', fases: [] as unknown[], criadaEm: new Date().toISOString(), pasta: `/home/jean/atividades/${slug}` }
+    writeFileSync(arq, JSON.stringify(a, null, 2))
+    abertas.set(apelido, arq)
+    fluxo(apelido, { event: 'atividade', resumo: { projeto: apelido, titulo, estado: 'spec', slug, fases: [], custoTotalUsd: 0 } })
+    fluxo(apelido, { event: 'texto', tipo: 'marco', texto: `Registrei a atividade **${titulo}**. Vou ler o projeto e escrever a SPEC.` })
+  }, 2500)
+
+  setTimeout(() => {
+    const a = JSON.parse(readFileSync(arq, 'utf8'))
+    a.estado = 'aguardando-ok'
+    a.fases = [
+      { numero: 1, nome: 'O comando e os testes', estado: 'pendente', tentativa: 1, depende: [] },
+      { numero: 2, nome: 'README', estado: 'pendente', tentativa: 1, depende: [1] }
+    ]
+    writeFileSync(arq, JSON.stringify(a, null, 2))
+    writeFileSync(join(pasta, 'SPEC.md'), `# ${titulo}\n\n## Pedido\n\n${pedido}\n\n## Critérios\n\n- C1 (simulado) o comando faz o que o pedido diz.\n`)
+    fluxo(apelido, { event: 'atividade', resumo: { projeto: apelido, titulo, estado: 'aguardando-ok', slug, fases: a.fases, custoTotalUsd: 0 } })
+    const pergunta = {
+      id: String(Date.now()),
+      tipo: 'gate-plano',
+      texto: `Plano de **${titulo}** pronto para o seu ok.\n\n2 fases. A SPEC está na pasta da atividade.`,
+      frase: `O plano de ${titulo} está esperando o seu ok.`,
+      fases: a.fases.map((f: { numero: number; nome: string }) => ({ numero: f.numero, nome: f.nome })),
+      decisoes: ['Simulação: nada é executado de verdade.'],
+      em: new Date().toISOString()
+    }
+    writeFileSync(join(sessoesDir, `${chave}.pergunta.json`), JSON.stringify(pergunta, null, 2))
+    fluxo(apelido, { event: 'pergunta', ...pergunta })
+    console.log(`[simulação] a "Arquiteta" do ${apelido} pediu o ok do plano`)
+  }, 7000)
+}
+
+// ------------------------------------------------------------------ um GitHub de mentira
+// Aceita qualquer token com cara de token do GitHub e oferece dois repositórios
+// que, por baixo, são repositórios git locais nesta pasta temporária.
+const origem = join(raiz, '_github-falso')
+for (const nome of ['loja-web', 'loja-api']) {
+  const bare = join(origem, `${nome}.git`)
+  const trab = join(origem, `${nome}-trabalho`)
+  const git = (args: string[], cwd?: string) => execFileSync('git', args, { cwd, stdio: 'pipe' })
+  git(['init', '-q', '--bare', '-b', 'main', bare])
+  git(['init', '-q', '-b', 'main', trab])
+  writeFileSync(join(trab, 'README.md'), `# ${nome}
+
+Repositório de mentira da simulação.
+`)
+  git(['-c', 'user.name=sim', '-c', 'user.email=sim@sim', 'add', '.'], trab)
+  git(['-c', 'user.name=sim', '-c', 'user.email=sim@sim', 'commit', '-q', '-m', 'primeiro'], trab)
+  git(['push', '-q', bare, 'HEAD:refs/heads/main'], trab)
+}
+const githubFalso: ClienteGitHub = {
+  usuario: async (t) => (/^(ghp_|github_pat_)/.test(t) ? { login: 'jeanprocha', venceEm: null } : null),
+  repositorios: async () => [
+    { dono: 'jeanprocha', nome: 'loja-web', privado: true, url: 'https://github.com/jeanprocha/loja-web', atualizadoEm: new Date().toISOString() },
+    { dono: 'jeanprocha', nome: 'loja-api', privado: true, url: 'https://github.com/jeanprocha/loja-api', atualizadoEm: new Date().toISOString() }
+  ],
+  urlDeClone: (_dono, nome) => join(origem, `${nome}.git`)
+}
+
+const servidor = criarServidor({ raiz, porta: PORTA, host: '127.0.0.1', pastaWeb: null }, {
+  checarSessao: async (a) => vivas.has(a),
+  lancar: arquitetaFalsa,
+  github: githubFalso,
+  // Na simulação a escrita fica aberta; SIMULAR_COM_CHAVE=1 liga a trava de verdade
+  // (servidor/chaves.ts) sobre a pasta temporária, para testar o "Liberar escrita".
+  ...(process.env.SIMULAR_COM_CHAVE === '1' ? {} : { autorizar: () => true })
+})
 
 // ------------------------------------------------------------------ a ponte, na resposta
 // Faz o que `ponte-arquiteta.mjs#perguntar` faz quando a resposta chega: confere
@@ -80,7 +212,7 @@ function lerJson<T>(arquivo: string): T | null {
 }
 type PerguntaArquivo = { id: string; tipo: string; texto: string; [c: string]: unknown }
 const ponte = setInterval(() => {
-  for (const apelido of ['laboratorio', 'demo']) {
+  for (const apelido of ['laboratorio', 'demo', ...abertas.keys()]) {
     const arqResposta = join(sessoes, `arq-${apelido}.resposta.json`)
     const arqPergunta = join(sessoes, `arq-${apelido}.pergunta.json`)
     const r = lerJson<{ id?: string; texto?: string; aprovado?: boolean }>(arqResposta)
@@ -91,19 +223,24 @@ const ponte = setInterval(() => {
     const aprovado = r.aprovado === true
     appendFileSync(join(sessoes, `arq-${apelido}.jsonl`), JSON.stringify({ em: new Date().toISOString(), event: 'resposta', id: p.id, tipo: p.tipo, texto: String(r.texto ?? ''), aprovado }) + '\n')
     console.log(`[simulação] a ponte leu a resposta de ${apelido}: ${String(r.texto ?? '').slice(0, 80)}`)
-    if (apelido !== 'demo' || p.tipo !== 'gate-plano') continue
-    const a = lerJson<{ estado: string; fases: { numero: number; estado: string }[] }>(atividadeDemo)
+    if (p.tipo !== 'gate-plano') continue
+    const arqAtividade = apelido === 'demo' ? atividadeDemo : abertas.get(apelido)
+    if (!arqAtividade) continue
+    const a = lerJson<{ estado: string; fases: { numero: number; estado: string }[] }>(arqAtividade)
     if (!a) continue
     if (aprovado) {
       a.estado = 'executando'
       if (a.fases[0]) a.fases[0].estado = 'em-curso'
-      writeFileSync(atividadeDemo, JSON.stringify(a, null, 2))
-      appendFileSync(join(sessoes, 'arq-demo.jsonl'), JSON.stringify({ em: new Date().toISOString(), event: 'ferramenta-inicio', nome: 'mcp__arquiteta__executar_fase', input: { numero: 1 } }) + '\n')
+      writeFileSync(arqAtividade, JSON.stringify(a, null, 2))
+      appendFileSync(join(sessoes, `arq-${apelido}.jsonl`), JSON.stringify({ em: new Date().toISOString(), event: 'ferramenta-inicio', nome: 'mcp__arquiteta__executar_fase', input: { numero: 1 } }) + '\n')
+      // O onboarding "faz o trabalho": escreve a .IA, conclui e libera a sessão,
+      // e o despacho do servidor sobe o pedido que esperava na fila.
+      if (onboardings.has(apelido)) setTimeout(() => concluirOnboarding(apelido, arqAtividade), 6000)
     } else {
       setTimeout(() => {
         const nova = { ...p, id: String(Date.now()), texto: `Refiz o plano com o seu comentário: "${String(r.texto ?? '')}".\n\n${p.texto}`, em: new Date().toISOString() }
         writeFileSync(arqPergunta, JSON.stringify(nova, null, 2))
-        appendFileSync(join(sessoes, 'arq-demo.jsonl'), JSON.stringify({ event: 'pergunta', ...nova }) + '\n')
+        appendFileSync(join(sessoes, `arq-${apelido}.jsonl`), JSON.stringify({ event: 'pergunta', ...nova }) + '\n')
         console.log('[simulação] a "Arquiteta" refez o plano e pediu o ok de novo')
       }, 4000)
     }

@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import type { ClienteGitHub } from '../servidor/github.ts'
+import { apelidoDe, criarProjeto, esperarClones, estadoGit, salvarGit } from '../servidor/gitprojeto.ts'
+import { criarServidor } from '../servidor/http.ts'
+import { lerProjetos } from '../servidor/projetos.ts'
+import { raizTemporaria } from './apoio.ts'
+
+const TOKEN = 'ghp_' + 'a'.repeat(36)
+
+/** Um GitHub falso: aceita só TOKEN, e o "clone" aponta para um repositório local. */
+function githubFalso(origem = ''): ClienteGitHub {
+  return {
+    usuario: async (t) => (t === TOKEN ? { login: 'jeanprocha', venceEm: null } : null),
+    repositorios: async () => [{ dono: 'jeanprocha', nome: 'app', privado: true, url: 'https://github.com/jeanprocha/app', atualizadoEm: '2026-10-16T00:00:00Z' }],
+    urlDeClone: () => origem
+  }
+}
+
+const ficha = (raiz: string, a: string) => readFileSync(join(raiz, 'acessos', a, 'ACESSOS.md'), 'utf8')
+const politica = (raiz: string, a: string) => JSON.parse(/```json\s*\n([\s\S]*?)\n```/.exec(ficha(raiz, a))![1]!)
+
+test('criar projeto: só o nome; o apelido sai dele e não repete', () => {
+  const raiz = raizTemporaria()
+  assert.equal(apelidoDe('Ctrl-e 2: Campo'), 'ctrl-e-2-campo')
+  const r = criarProjeto(raiz, { nome: 'Loja da Ana' })
+  assert.ok(r.ok)
+  assert.equal(r.ok && r.projeto.apelido, 'loja-da-ana')
+  assert.ok(existsSync(join(raiz, 'projetos', 'loja-da-ana')))
+  assert.equal(lerProjetos(raiz).find((p) => p.apelido === 'loja-da-ana')?.nome, 'Loja da Ana')
+  const de_novo = criarProjeto(raiz, { nome: 'Loja da Ana' })
+  assert.equal(de_novo.ok && de_novo.projeto.apelido, 'loja-da-ana-2')
+  assert.equal(criarProjeto(raiz, { nome: '   ' }).ok, false)
+  assert.equal(criarProjeto(raiz, { nome: '!!!' }).ok, false)
+})
+
+test('conectar o GitHub: testa o token, grava na conta do projeto e cria a ficha com o nível padrão', async () => {
+  const raiz = raizTemporaria()
+  const r = criarProjeto(raiz, { nome: 'Loja' })
+  assert.ok(r.ok)
+  assert.equal((await salvarGit(raiz, 'loja', { token: 'ghp_' + 'b'.repeat(36) }, githubFalso())).ok, false, 'token que o GitHub recusa')
+  assert.equal((await salvarGit(raiz, 'loja', { token: 'isto não é token' }, githubFalso())).ok, false)
+  assert.equal(existsSync(join(raiz, 'acessos/_contas/web-loja.env')), false, 'nada gravado na recusa')
+
+  assert.deepEqual(await salvarGit(raiz, 'loja', { token: TOKEN }, githubFalso()), { ok: true })
+  assert.match(readFileSync(join(raiz, 'acessos/_contas/web-loja.env'), 'utf8'), /^GITHUB_PAT=ghp_a+\n$/)
+  const p = politica(raiz, 'loja')
+  assert.equal(p.conta, 'web-loja')
+  assert.equal(p.git.usuario, 'jeanprocha')
+  assert.equal(p.git.nivel, 'branch-da-atividade')
+  assert.equal(p.deploy, 'jean')
+  const e = estadoGit(raiz, 'loja')
+  assert.equal(e.conectado, true)
+  assert.equal(e.usuario, 'jeanprocha')
+  assert.ok(!JSON.stringify(e).includes(TOKEN), 'o token não sai no estado')
+})
+
+test('níveis viram a política que a ponte já entende; "só local" ainda recusa', async () => {
+  const raiz = raizTemporaria()
+  criarProjeto(raiz, { nome: 'Loja' })
+  const gh = githubFalso()
+  await salvarGit(raiz, 'loja', { nivel: 'abre-pr' }, gh)
+  assert.deepEqual([politica(raiz, 'loja').integracoes.github.nivel, politica(raiz, 'loja').deploy], ['total', 'jean'])
+  await salvarGit(raiz, 'loja', { nivel: 'merge-autonomo' }, gh)
+  assert.deepEqual([politica(raiz, 'loja').integracoes.github.nivel, politica(raiz, 'loja').deploy], ['total', 'autonomo'])
+  await salvarGit(raiz, 'loja', { nivel: 'branch-da-atividade' }, gh)
+  assert.deepEqual([politica(raiz, 'loja').integracoes.github.nivel, politica(raiz, 'loja').deploy], ['leitura', 'jean'])
+  const local = await salvarGit(raiz, 'loja', { nivel: 'so-local' }, gh)
+  assert.equal(!local.ok && local.codigo, 'nivel-indisponivel')
+  assert.equal(estadoGit(raiz, 'loja').nivel, 'branch-da-atividade')
+})
+
+test('a ficha escrita à mão com outra conta fica só para ler; o documento da ficha se mantém', async () => {
+  const raiz = raizTemporaria()
+  // laboratorio, nas fixtures, tem ficha à mão apontando a conta "pessoal".
+  const r = await salvarGit(raiz, 'laboratorio', { nivel: 'abre-pr' }, githubFalso())
+  assert.equal(!r.ok && r.codigo, 'ficha-manual')
+  assert.equal(estadoGit(raiz, 'laboratorio').gerenciavel, false)
+  assert.equal(estadoGit(raiz, 'laboratorio').nivel, 'branch-da-atividade', 'github "leitura" e deploy "jean"')
+
+  criarProjeto(raiz, { nome: 'Loja' })
+  await salvarGit(raiz, 'loja', { token: TOKEN }, githubFalso())
+  writeFileSync(join(raiz, 'acessos/loja/ACESSOS.md'), ficha(raiz, 'loja') + '\n## Banco\n\nPostgres na Railway.\n')
+  await salvarGit(raiz, 'loja', { identidade: { nome: 'Jean', email: 'jean@example.com' } }, githubFalso())
+  assert.match(ficha(raiz, 'loja'), /## Banco\n\nPostgres na Railway\./, 'o resto do documento não some')
+  assert.deepEqual(politica(raiz, 'loja').git.identidade, { nome: 'Jean', email: 'jean@example.com' })
+  assert.equal((await salvarGit(raiz, 'loja', { identidade: { nome: 'Jean', email: 'sem-arroba' } }, githubFalso())).ok, false)
+})
+
+test('clonar: o repositório vem com o helper do projeto na frente e a identidade, e vira a pasta do projeto', async () => {
+  const raiz = raizTemporaria()
+  // Um "GitHub" local: repositório bare com um commit.
+  const fora = mkdtempSync(join(tmpdir(), 'mikoshi-origem-'))
+  after(() => rmSync(fora, { recursive: true, force: true }))
+  const bare = join(fora, 'app.git')
+  const trabalho = join(fora, 'trabalho')
+  const g = (args: string[], cwd?: string) => execFileSync('git', args, { cwd, stdio: 'pipe' })
+  g(['init', '-q', '--bare', '-b', 'main', bare])
+  g(['init', '-q', trabalho])
+  writeFileSync(join(trabalho, 'README.md'), '# app\n')
+  g(['-c', 'user.name=x', '-c', 'user.email=x@x', 'add', '.'], trabalho)
+  g(['-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-q', '-m', 'primeiro'], trabalho)
+  g(['push', '-q', bare, 'HEAD:refs/heads/main'], trabalho)
+
+  criarProjeto(raiz, { nome: 'App' })
+  const gh = githubFalso(bare)
+  await salvarGit(raiz, 'app', { token: TOKEN, identidade: { nome: 'Jean', email: 'jean@example.com' } }, gh)
+
+  const s = criarServidor({ raiz, porta: 0, host: '127.0.0.1', pastaWeb: null }, { intervaloMs: 100, pingMs: 60000, autorizar: () => true, github: gh })
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
+  after(() => {
+    s.closeAllConnections()
+    s.close()
+  })
+  const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`
+  const repos = (await (await fetch(`${base}/api/projetos/app/github/repositorios`)).json()) as { nome: string }[]
+  assert.equal(repos[0]!.nome, 'app')
+  const r = await fetch(`${base}/api/projetos/app/repositorios`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dono: 'jeanprocha', nome: 'app' }) })
+  assert.equal(r.status, 202)
+  await esperarClones()
+
+  const pasta = join(raiz, 'projetos', 'app', 'app')
+  assert.ok(existsSync(join(pasta, 'README.md')))
+  const helpers = execFileSync('git', ['config', '--local', '--get-all', 'credential.helper'], { cwd: pasta }).toString().split('\n').filter((_, i, a) => i < a.length - 1)
+  assert.deepEqual(helpers, ['', `${join(raiz, 'acessos', 'bin', 'git-credencial-conta.sh')} web-app`])
+  assert.equal(execFileSync('git', ['config', '--local', 'user.email'], { cwd: pasta }).toString().trim(), 'jean@example.com')
+  assert.equal(lerProjetos(raiz).find((p) => p.apelido === 'app')?.pasta, pasta, 'o principal vira a pasta onde a Arquiteta trabalha')
+  const e = estadoGit(raiz, 'app')
+  assert.deepEqual(e.repositorios.map((x) => [x.estado, x.principal]), [['pronto', true]])
+  const de_novo = await fetch(`${base}/api/projetos/app/repositorios`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dono: 'jeanprocha', nome: 'app' }) })
+  assert.equal(de_novo.status, 409)
+})
+
+test('as escritas da configuração passam pela trava', async () => {
+  const raiz = raizTemporaria()
+  const s = criarServidor({ raiz, porta: 0, host: '127.0.0.1', pastaWeb: null }, { intervaloMs: 100, pingMs: 60000, github: githubFalso() })
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
+  after(() => {
+    s.closeAllConnections()
+    s.close()
+  })
+  const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`
+  const post = (u: string, corpo: unknown) => fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
+  assert.equal((await post('/api/projetos', { nome: 'X' })).status, 401)
+  assert.equal((await post('/api/projetos/sandbox/git', { token: TOKEN })).status, 401)
+  assert.equal((await post('/api/projetos/sandbox/repositorios', { dono: 'a', nome: 'b' })).status, 401)
+  assert.equal((await fetch(`${base}/api/projetos/sandbox/github/repositorios`)).status, 401)
+  assert.equal(existsSync(join(raiz, 'projetos', 'x')), false)
+  assert.equal(existsSync(join(raiz, 'acessos/_contas/sandbox.env')), false)
+})
+
+test('a conta do projeto nunca é uma conta feita à mão: o caso do projeto "Pessoal"', async () => {
+  const raiz = raizTemporaria()
+  // A conta compartilhada, feita à mão, com o token de outros projetos.
+  const pessoal = join(raiz, 'acessos/_contas/pessoal.env')
+  const antes = readFileSync(pessoal, 'utf8')
+  const r = criarProjeto(raiz, { nome: 'Pessoal' })
+  assert.equal(r.ok && r.projeto.apelido, 'pessoal')
+  assert.deepEqual(await salvarGit(raiz, 'pessoal', { token: TOKEN }, githubFalso()), { ok: true })
+  assert.equal(readFileSync(pessoal, 'utf8'), antes, 'a conta pessoal não muda')
+  assert.match(readFileSync(join(raiz, 'acessos/_contas/web-pessoal.env'), 'utf8'), /^GITHUB_PAT=ghp_a+\n$/)
+  assert.equal(politica(raiz, 'pessoal').conta, 'web-pessoal')
+
+  // Uma conta web-<apelido> que a tela não criou também não é tocada.
+  criarProjeto(raiz, { nome: 'Outro' })
+  writeFileSync(join(raiz, 'acessos/_contas/web-outro.env'), 'GITHUB_PAT=de-outra-origem\n')
+  const alheia = await salvarGit(raiz, 'outro', { token: TOKEN }, githubFalso())
+  assert.equal(!alheia.ok && alheia.codigo, 'conta-alheia')
+  assert.equal(readFileSync(join(raiz, 'acessos/_contas/web-outro.env'), 'utf8'), 'GITHUB_PAT=de-outra-origem\n')
+  assert.equal(existsSync(join(raiz, 'acessos/outro/ACESSOS.md')), false)
+
+  // Nomes reservados ganham outro apelido.
+  const bin = criarProjeto(raiz, { nome: 'bin' })
+  assert.equal(bin.ok && bin.projeto.apelido, 'bin-2')
+})

@@ -34,6 +34,30 @@ Do PC, com o servidor rodando na VPS:
 ssh -N -L 47840:127.0.0.1:47840 mikoshi
 ```
 
+## Implantar na VPS
+
+```bash
+npm run implantar
+```
+
+Compila o front, copia o necessário para `~/mikoshi-web` na VPS `mikoshi` (ou `MIKOSHI_SSH`), instala a unidade `systemd --user` `mikoshi-web` e reinicia. Na VPS: `systemctl --user status mikoshi-web` e `journalctl --user -u mikoshi-web -f`.
+
+Para abrir do PC, o túnel e depois `http://127.0.0.1:47840` (se a 47840 do PC estiver ocupada pelo `npm run dev`, use `-L 47841:127.0.0.1:47840` e abra a 47841):
+
+```bash
+ssh -N -L 47840:127.0.0.1:47840 mikoshi
+```
+
+### Liberar a escrita num navegador
+
+Toda escrita (responder à Arquiteta, abrir atividade) exige a chave de um navegador liberado (`servidor/chaves.ts`). Na tela, "Liberar escrita" mostra o comando com o hash da chave deste navegador; rode no seu terminal e digite `sim`:
+
+```bash
+ssh -t mikoshi node --no-warnings mikoshi-web/servidor/chave.ts autorizar <hash> "PC"
+```
+
+`listar` mostra os liberados e `revogar "<nome>"` tira um. Os dois que mudam algo exigem terminal interativo.
+
 ## Front (fase 3)
 
 React 19 + Vite + TypeScript em `web/`, no visual Strips Mono (`DESIGN.md`). Lista de atividades à esquerda; ao abrir, a ficha grande, a faixa AGORA, a rota de fases (clicar filtra a frequência) e a frequência ao vivo pelo SSE. O endereço é `/a/<slug>`.
@@ -57,11 +81,15 @@ Abre em `http://127.0.0.1:5173/`. `SIMULAR_INTERVALO_MS=400 npm run dev` acelera
 | `GET /api/atividades/:slug/documentos/:caminho` | conteúdo de `SPEC.md`, `PLAN.md`, `fases/fase-N.diff` etc. |
 | `GET /api/atividades/:slug/historico?desde=&limite=` | eventos do JSONL da atividade, paginados por `seq` |
 | `GET /api/atividades/:slug/eventos` | SSE: `atividade` (estado), `evento` (com `id` = `seq`), `reiniciar`; retoma com `Last-Event-ID` |
-| `POST /api/atividades/:slug/responder` | a única escrita: grava `sessoes/arq-<apelido>.resposta.json` no formato da v1. Corpo `{ tipo: "gate", perguntaId, decisao, comentario }` ou `{ tipo: "pergunta", perguntaId, opcao?, texto? }`. Exige JSON e mesma origem; recusa (409) pergunta que mudou, resposta ainda não lida e sessão tmux parada. `MIKOSHI_CHECAR_SESSAO=0` pula a conferência do tmux fora da VPS. |
+| `GET /api/projetos` | os projetos de `~/mikoshi-web/projetos.json` (ou das pastas de `~/projetos/`), cada um com `arquiteta` (`livre`, `trabalhando`, `espera-voce`), contagens e as três atividades mais recentes |
+| `POST /api/projetos/:apelido/atividades` | abre uma atividade nova sem o app da v1. Corpo `{ pedido }` (até 20 mil caracteres). Grava `sessoes/arq-<apelido>.pedido.json` no formato da v1, limpa a sessão anterior, zera o `.jsonl` e sobe a Arquiteta no tmux por `systemd-run --user --scope`. Exige a chave de um navegador liberado, JSON e mesma origem; recusa (409) com a Arquiteta já de pé no projeto. |
+| `GET /api/chave` | `{ liberado, nome }`: se a chave que este navegador manda em `x-mikoshi-chave` está liberada |
+| `GET /api/projetos/:apelido/configuracao` | a ficha de acessos (`~/acessos/<apelido>/ACESSOS.md`), a política do bloco JSON e os **nomes** das variáveis da conta e dos segredos do projeto, nunca os valores |
+| `POST /api/atividades/:slug/responder` | grava `sessoes/arq-<apelido>.resposta.json` no formato da v1. Corpo `{ tipo: "gate", perguntaId, decisao, comentario }` ou `{ tipo: "pergunta", perguntaId, opcao?, texto? }`. Exige a chave de um navegador liberado (401 `sem-chave`), JSON e mesma origem; recusa (409) pergunta que mudou, resposta ainda não lida e sessão tmux parada. `MIKOSHI_CHECAR_SESSAO=0` pula a conferência do tmux fora da VPS. |
 
 ## Fixtures
 
-`fixtures/raiz` imita o HOME da VPS: três atividades reais do projeto laboratorio trazidas do backlog, e três "vivas" montadas a partir delas (uma executando com pergunta aberta, uma esperando o ok do plano, uma registrada). Para atualizar: `bash scripts/trazer-fixtures.sh` (só lê a VPS; confere segredos antes de terminar).
+`fixtures/raiz` imita o HOME da VPS (com `mikoshi-web/projetos.json`: laboratorio, demo e sandbox, este livre para abrir atividade na simulação): três atividades reais do projeto laboratorio trazidas do backlog, e três "vivas" montadas a partir delas (uma executando com pergunta aberta, uma esperando o ok do plano, uma registrada). Para atualizar: `bash scripts/trazer-fixtures.sh` (só lê a VPS; confere segredos antes de terminar).
 
 ## Estrutura
 
@@ -70,6 +98,7 @@ servidor/      config, atividades, documentos, historico, seguidor (tail do JSON
 compartilhado/ tipos que o servidor entrega e o front lê; linhas.ts, o normalizador do histórico
 web/           o front React (src/) e o build (dist/)
 testes/     node:test contra cópias temporárias das fixtures
-scripts/    trazer-fixtures.sh, montar-vivas.mjs
+scripts/    trazer-fixtures.sh, montar-vivas.mjs, simular-ao-vivo.ts, dev.ts, implantar.sh
+implantacao/ a unidade systemd --user da VPS
 docs/       plano e pesquisa
 ```

@@ -18,17 +18,22 @@ const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
 type Estado = { fase: 'pronto' } | { fase: 'enviando' } | { fase: 'entregue' } | { fase: 'erro'; mensagem: string }
 
-export function Pedido({ slug, pergunta }: { slug: string; pergunta: Pergunta }) {
+/** `caminho`: para responder fora de uma atividade (a pergunta solta de um projeto). */
+export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pergunta; caminho?: string }) {
   const gate = pergunta.tipo === 'gate-plano'
   const [texto, setTexto] = useState('')
   const [estado, setEstado] = useState<Estado>({ fase: 'pronto' })
   const ocupado = estado.fase === 'enviando' || estado.fase === 'entregue'
   const opcoes = opcoesDe(pergunta.opcoes)
-  const decisoes = (pergunta.decisoes ?? []).map(String)
+  // Na ponte de verdade as decisões vêm como um texto só, e já costumam estar
+  // dentro do texto da pergunta; nas fixtures, como lista. Aceita os dois.
+  const cruas = pergunta.decisoes
+  const decisoes = Array.isArray(cruas) ? cruas.map(String) : []
+  const decisoesTexto = typeof cruas === 'string' && cruas.trim() && !pergunta.texto.includes(cruas.trim().slice(0, 80)) ? cruas : null
 
   async function enviar(corpo: CorpoResposta) {
     setEstado({ fase: 'enviando' })
-    const r = await responder(slug, corpo)
+    const r = await responder(slug, corpo, caminho)
     setEstado(r.ok ? { fase: 'entregue' } : { fase: 'erro', mensagem: r.mensagem })
   }
 
@@ -38,6 +43,7 @@ export function Pedido({ slug, pergunta }: { slug: string; pergunta: Pergunta })
       <div className="corpo">
         <div className="texto">{md(pergunta.texto)}</div>
 
+        {gate && decisoesTexto && <div className="texto">{md(decisoesTexto)}</div>}
         {gate && decisoes.length > 0 && (
           <div>
             <div className="quem">Decidiu sem você</div>

@@ -48,7 +48,8 @@ export type Pergunta = {
   opcoes?: (string | { rotulo: string; porque?: string })[]
   recomendacao?: string
   fases?: unknown[]
-  decisoes?: unknown[]
+  /** Lista nas fixtures; texto único (markdown) na ponte de verdade. Ler com cuidado. */
+  decisoes?: unknown[] | string
   em?: string
 }
 
@@ -82,3 +83,72 @@ export type Documento = {
 }
 
 export type Conteudo = Documento & { conteudo: string; cortado: boolean }
+
+/** Um projeto que a Arquiteta conhece (`<raiz>/mikoshi-web/projetos.json`). */
+export type Projeto = { apelido: string; pasta: string; notas?: string; /** O nome dado na tela; sem ele, a tela usa o apelido. */ nome?: string; criadoEm?: string }
+
+/** O nível de git do Claude no projeto (servidor/gitprojeto.ts). */
+export type NivelGit = 'so-local' | 'branch-da-atividade' | 'abre-pr' | 'merge-autonomo'
+
+export type RepositorioDoProjeto = { url: string; pasta: string; principal: boolean }
+
+export type EstadoGit = {
+  /** A tela pode mexer: ficha com conta própria do projeto, ou ainda sem ficha. */
+  gerenciavel: boolean
+  conta: string | null
+  conectado: boolean
+  usuario: string | null
+  nivel: NivelGit | null
+  identidade: { nome: string; email: string } | null
+  repositorios: (RepositorioDoProjeto & { estado: 'pronto' | 'clonando' | 'erro' | 'faltando'; erro?: string })[]
+  /** A pasta do projeto já é um repositório (projeto antigo, de um repositório só). */
+  pastaEhRepositorio: boolean
+  niveisDisponiveis: NivelGit[]
+}
+
+/**
+ * A configuração de um projeto, só para ler (servidor/configuracao.ts): a ficha
+ * de acessos do G.22. Dos `.env` vêm só os nomes das variáveis; `nomes: null`
+ * quando o arquivo não existe.
+ */
+export type ConfiguracaoProjeto = {
+  apelido: string
+  projeto: Projeto | null
+  ficha: {
+    caminho: string
+    modificadoEm: number
+    documento: string
+    politica: Record<string, unknown> | null
+    erroPolitica: string | null
+  } | null
+  segredos: { caminho: string; nomes: string[] | null }
+  conta: { nome: string; caminho: string; nomes: string[] | null } | null
+  git: EstadoGit
+  onboarding: EstadoOnboarding
+}
+
+/** O onboarding automático (servidor/onboarding.ts): a .IA do projeto e a de cada repositório, e a fila. */
+export type EstadoOnboarding = {
+  /** Só projeto criado pela tela entra no onboarding automático. */
+  aplica: boolean
+  projeto: { pasta: string; pronta: boolean }
+  repositorios: { url: string; pasta: string; principal: boolean; pronta: boolean }[]
+  /** Alguma .IA falta: o próximo pedido começa pelo onboarding. */
+  falta: boolean
+  fila: { pedidos: { resumo: string; em: string }[]; onboardingEm: string | null; bloqueio: string | null }
+}
+
+export type ResumoProjeto = Projeto & {
+  /** `espera-voce`: há pergunta aberta; `trabalhando`: a sessão tmux está de pé. */
+  arquiteta: 'livre' | 'trabalhando' | 'espera-voce'
+  emCurso: number
+  concluidas: number
+  ultimaEm: string | null
+  recentes: Pick<Resumo, 'slug' | 'titulo' | 'estado' | 'local' | 'criadaEm'>[]
+  /** O onboarding automático: falta .IA, pedidos esperando, e o motivo se a fila parou. */
+  onboarding: { falta: boolean; naFila: number; bloqueio: string | null }
+  /** A última sessão da Arquiteta neste projeto morreu com erro e nada começou depois. `login`: foi o login do Claude Code. */
+  falhou: { mensagem: string; em: string | null; login: boolean } | null
+  /** Pergunta da Arquiteta feita antes de existir atividade em curso (no onboarding, por exemplo). */
+  perguntaSolta: Pergunta | null
+}

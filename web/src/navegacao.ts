@@ -1,4 +1,10 @@
-// Endereço da atividade aberta (/a/<slug>) e as View Transitions entre telas.
+// O endereço da tela e as View Transitions entre telas. Cada projeto é uma
+// workstation (uma por vez na tela) e cada atividade é uma aba dentro dela:
+//   /                  a home: todas as workstations e o pedido escolhendo o projeto
+//   /p/<apelido>       a workstation na aba Visão geral
+//   /p/<apelido>/nova  a workstation na aba de atividade nova (o "+")
+//   /p/<apelido>/config a workstation na aba Configuração (a ficha de acessos)
+//   /a/<slug>          a workstation da atividade, com a aba dela aberta
 
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -14,28 +20,36 @@ export function transicao(fn: () => void) {
   doc.startViewTransition(() => flushSync(fn))
 }
 
-const doEndereco = () => {
-  const m = /^\/a\/([a-z0-9][a-z0-9-]{0,159})\/?$/.exec(location.pathname)
-  return m ? m[1]! : null
+export type Rota = { tipo: 'inicio' } | { tipo: 'projeto'; apelido: string } | { tipo: 'nova'; apelido: string } | { tipo: 'config'; apelido: string } | { tipo: 'atividade'; slug: string }
+
+function doEndereco(): Rota {
+  const a = /^\/a\/([a-z0-9][a-z0-9-]{0,159})\/?$/.exec(location.pathname)
+  if (a) return { tipo: 'atividade', slug: a[1]! }
+  const p = /^\/p\/([a-z0-9][a-z0-9._-]{0,40})(?:\/(nova|config))?\/?$/.exec(location.pathname)
+  if (p) return p[2] === 'nova' ? { tipo: 'nova', apelido: p[1]! } : p[2] === 'config' ? { tipo: 'config', apelido: p[1]! } : { tipo: 'projeto', apelido: p[1]! }
+  return { tipo: 'inicio' }
 }
 
-export function useSlug(): [string | null, (slug: string, substituir?: boolean) => void] {
-  const [slug, setSlug] = useState<string | null>(doEndereco)
+const caminho = (r: Rota) =>
+  r.tipo === 'atividade' ? `/a/${r.slug}` : r.tipo === 'projeto' ? `/p/${r.apelido}` : r.tipo === 'nova' ? `/p/${r.apelido}/nova` : r.tipo === 'config' ? `/p/${r.apelido}/config` : '/'
+
+export function useRota(): [Rota, (r: Rota, substituir?: boolean) => void] {
+  const [rota, setRota] = useState<Rota>(doEndereco)
   useEffect(() => {
-    const voltar = () => transicao(() => setSlug(doEndereco()))
+    const voltar = () => transicao(() => setRota(doEndereco()))
     addEventListener('popstate', voltar)
     return () => removeEventListener('popstate', voltar)
   }, [])
-  const ir = (novo: string, substituir = false) => {
-    if (novo === slug) return
-    const url = `/a/${novo}${location.search}`
+  const ir = (nova: Rota, substituir = false) => {
+    if (caminho(nova) === caminho(rota)) return
+    const url = `${caminho(nova)}${location.search}`
     if (substituir) {
       history.replaceState(null, '', url)
-      setSlug(novo)
+      setRota(nova)
       return
     }
     history.pushState(null, '', url)
-    transicao(() => setSlug(novo))
+    transicao(() => setRota(nova))
   }
-  return [slug, ir]
+  return [rota, ir]
 }

@@ -20,7 +20,7 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return { raiz, porta, host: env.MIKOSHI_HOST ?? '127.0.0.1', pastaWeb: existsSync(join(web, 'index.html')) ? web : null }
 }
 
-/** As três pastas da Arquiteta que a plataforma lê. Nenhuma é escrita, exceto `sessoes/*.resposta.json` (fase 5). */
+/** As três pastas da Arquiteta que a plataforma lê. Escritas só em `sessoes/`: a resposta (fase 5) e, ao abrir atividade, o pedido e a sessão do projeto (fase 7). */
 export function caminhos(raiz: string) {
   return {
     atividades: join(raiz, 'atividades'),

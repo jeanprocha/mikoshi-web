@@ -1,18 +1,82 @@
+// A tela: a baia com as workstations (projetos) à esquerda e, à direita, a home
+// ou a workstation aberta, com a barra de abas (Visão geral, uma por atividade,
+// e o "+") e o conteúdo da aba ativa. Uma workstation por vez.
+
 import { useEffect, useRef, useState } from 'react'
+import { Abas } from './Abas.tsx'
+import { type Ativa, rotaDaWorkstation, useAbas } from './abas.ts'
 import { Baia } from './Baia.tsx'
+import { useAgora, useAtividade, useLista, useProjetos } from './dados.ts'
+import { projeto } from './formatos.ts'
 import { Gaveta } from './Gaveta.tsx'
-import { useAgora, useAtividade, useLista } from './dados.ts'
-import { useSlug } from './navegacao.ts'
+import { Inicio } from './Inicio.tsx'
+import { Liberar } from './Liberar.tsx'
+import { NovoProjeto } from './NovoProjeto.tsx'
+import { useRota } from './navegacao.ts'
+import { Configuracao } from './Configuracao.tsx'
+import { AbaNova, Projeto } from './Projeto.tsx'
 import { Trabalho } from './Trabalho.tsx'
+
+const CHAVE_RECOLHIDA = 'mikoshi-web:baia-recolhida'
 
 export function App() {
   const { lista, erro, reler } = useLista()
-  const [slug, ir] = useSlug()
+  const { projetos, erro: erroProjetos, reler: relerProjetos } = useProjetos()
+  const [rota, ir] = useRota()
+  const slug = rota.tipo === 'atividade' ? rota.slug : null
   const agora = useAgora()
   const { detalhe, linhas, conexao, erro: erroAtividade, desdeVivo } = useAtividade(slug)
   const [fase, setFase] = useState<number | null>(null)
   const [gaveta, setGaveta] = useState<{ aberta: boolean; doc: string | null }>({ aberta: false, doc: null })
   const quemAbriu = useRef<Element | null>(null)
+  const [recolhida, setRecolhida] = useState(() => {
+    try {
+      return localStorage.getItem(CHAVE_RECOLHIDA) === '1'
+    } catch {
+      return false
+    }
+  })
+  const alternarBaia = () =>
+    setRecolhida((r) => {
+      try {
+        localStorage.setItem(CHAVE_RECOLHIDA, r ? '0' : '1')
+      } catch {
+        /* sem armazenamento: vale só nesta página */
+      }
+      return !r
+    })
+  const [criandoProjeto, setCriandoProjeto] = useState(false)
+  /** O "+": põe o cursor no pedido da aba nova. `vez` muda a cada clique. */
+  const [pedirNo, setPedirNo] = useState<{ apelido: string; vez: number } | null>(null)
+
+  // A workstation aberta: a do endereço, ou a dona da atividade aberta.
+  const dona = slug ? ([...(lista?.emCurso ?? []), ...(lista?.backlog ?? [])].find((a) => a.slug === slug)?.apelido ?? detalhe?.resumo.apelido ?? null) : null
+  const ws = rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config' ? rota.apelido : dona
+  const ativa: Ativa = rota.tipo === 'nova' ? 'nova' : rota.tipo === 'config' ? 'config' : slug ?? 'geral'
+  const abas = useAbas(ws, lista)
+
+  // Abrir uma atividade (por clique ou pelo endereço) abre a aba dela; a
+  // workstation lembra a última aba vista.
+  useEffect(() => {
+    if (!ws) return
+    if (slug) abas.abrir(slug)
+    abas.lembrar(ativa)
+  }, [ws, ativa])
+
+  const abrirAtividade = (s: string) => ir({ tipo: 'atividade', slug: s })
+  const abrirWorkstation = (apelido: string) => ir(rotaDaWorkstation(apelido, lista))
+  const novaNo = (apelido: string) => {
+    setPedirNo((p) => ({ apelido, vez: (p?.vez ?? 0) + 1 }))
+    ir({ tipo: 'nova', apelido })
+  }
+  const fecharAba = (a: (typeof abas.abas)[number]) => {
+    if (a.slug === ativa && ws) {
+      const i = abas.abas.findIndex((x) => x.slug === a.slug)
+      const vizinha = abas.abas[i + 1] ?? abas.abas[i - 1]
+      ir(vizinha ? { tipo: 'atividade', slug: vizinha.slug } : { tipo: 'projeto', apelido: ws }, true)
+    }
+    abas.fechar(a)
+  }
 
   const abrirGaveta = (doc?: string) => {
     // Sem documento pedido, abre no diff da fase filtrada, se houver.
@@ -24,7 +88,7 @@ export function App() {
     setGaveta((g) => ({ ...g, aberta: false }))
     const q = quemAbriu.current
     const destino = q instanceof HTMLElement && q !== document.body && document.contains(q) && !q.closest('#gaveta') ? q : document.querySelector<HTMLElement>('.chamar-pasta')
-    requestAnimationFrame(() => destino?.focus())
+    setTimeout(() => destino?.focus(), 0)
   }
 
   useEffect(() => {
@@ -32,6 +96,10 @@ export function App() {
       if (e.key === 'Escape') return gaveta.aberta && fecharGaveta()
       const digitando = e.target instanceof Element && e.target.closest('textarea, input, select, [contenteditable]')
       if (digitando || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === '[' && !gaveta.aberta) {
+        e.preventDefault()
+        return alternarBaia()
+      }
       if (e.key.toLowerCase() === 'd' && detalhe) {
         e.preventDefault()
         gaveta.aberta ? fecharGaveta() : abrirGaveta()
@@ -41,18 +109,12 @@ export function App() {
     return () => removeEventListener('keydown', tecla)
   })
 
-  // Sem atividade no endereço: abre a que mais pede o Jean (a lista já vem nessa ordem).
-  useEffect(() => {
-    if (slug || !lista) return
-    const primeira = lista.emCurso[0] ?? lista.backlog[0]
-    if (primeira) ir(primeira.slug, true)
-  }, [slug, lista])
   useEffect(() => {
     setFase(null)
     setGaveta({ aberta: false, doc: null })
   }, [slug])
 
-  // Pergunta que abre ou fecha muda a ficha de grupo: a lista relê na hora.
+  // Pergunta que abre ou fecha muda a aba e a baia: a lista relê na hora.
   const perguntaAberta = detalhe?.pergunta?.id ?? null
   const estadoAtual = detalhe?.resumo.estado
   useEffect(() => {
@@ -60,38 +122,82 @@ export function App() {
   }, [perguntaAberta, estadoAtual])
 
   useEffect(() => {
-    document.title = detalhe ? `${detalhe.resumo.titulo} · Mikoshi` : 'Mikoshi'
-  }, [detalhe?.resumo.titulo])
+    const onde = ws ? projeto(ws) : null
+    document.title = [slug ? detalhe?.resumo.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : null, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
+  }, [detalhe?.resumo.titulo, slug, ws, rota.tipo, projetos])
+
+  const registrado = !!ws && !!projetos?.some((p) => p.apelido === ws)
 
   return (
     <>
-    <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}`} inert={gaveta.aberta}>
-      <Baia lista={lista} erro={erro} aberta={slug} agora={agora} aoAbrir={(s) => ir(s)} conexao={conexao} />
-      {detalhe ? (
-        <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} fase={fase} aoFiltrar={setFase} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} />
-      ) : (
-        <main className="trabalho">
-          <div className="vazio">
-            {erroAtividade ? (
-              <>
-                <strong>Não achei esta atividade.</strong>Ela pode ter sido renomeada ou apagada na VPS. Escolha outra na baia.
-              </>
-            ) : slug ? (
-              <>
-                <strong>Abrindo a atividade…</strong>
-              </>
-            ) : lista && !lista.emCurso.length && !lista.backlog.length ? (
-              <>
-                <strong>Nenhuma atividade ainda.</strong>Quando a Arquiteta registrar a primeira, ela aparece na baia.
-              </>
+      <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${recolhida ? ' baia-recolhida' : ''}`} inert={gaveta.aberta}>
+        <Baia
+          lista={lista}
+          projetos={projetos}
+          erro={erro}
+          atual={ws}
+          recolhida={recolhida}
+          aoRecolher={alternarBaia}
+          agora={agora}
+          aoProjeto={abrirWorkstation}
+          aoInicio={() => ir({ tipo: 'inicio' })}
+          aoNovaNo={novaNo}
+          aoNovoProjeto={() => setCriandoProjeto(true)}
+          conexao={slug ? conexao : 'ao-vivo'}
+        />
+        {rota.tipo === 'inicio' ? (
+          <Inicio projetos={projetos} erro={erroProjetos} lista={lista} agora={agora} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoProjeto={abrirWorkstation} aoNovaNo={novaNo} aoMudar={() => (reler(), relerProjetos())} />
+        ) : (
+          <div className="workstation">
+            {ws && (
+              <Abas
+                apelido={ws}
+                abas={abas.abas}
+                ativa={ativa}
+                registrado={registrado}
+                aoGeral={() => ir({ tipo: 'projeto', apelido: ws })}
+                aoConfig={() => ir({ tipo: 'config', apelido: ws })}
+                aoAbrir={abrirAtividade}
+                aoFechar={fecharAba}
+                aoNova={() => novaNo(ws)}
+              />
+            )}
+            {rota.tipo === 'projeto' ? (
+              <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoNova={() => novaNo(rota.apelido)} />
+            ) : rota.tipo === 'config' ? (
+              <Configuracao apelido={rota.apelido} agora={agora} falhou={projetos?.find((p) => p.apelido === rota.apelido)?.falhou ?? null} />
+            ) : rota.tipo === 'nova' ? (
+              <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
+            ) : detalhe ? (
+              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} fase={fase} aoFiltrar={setFase} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} />
             ) : (
-              <strong>Carregando…</strong>
+              <main className="trabalho">
+                <div className="vazio">
+                  {erroAtividade ? (
+                    <>
+                      <strong>Não achei esta atividade.</strong>Ela pode ter sido renomeada ou apagada na VPS. Escolha outra na baia.
+                    </>
+                  ) : (
+                    <strong>Abrindo a atividade…</strong>
+                  )}
+                </div>
+              </main>
             )}
           </div>
-        </main>
-      )}
-    </div>
-    {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
+        )}
+      </div>
+      <Liberar />
+      <NovoProjeto
+        aberto={criandoProjeto}
+        aoFechar={() => setCriandoProjeto(false)}
+        aoCriado={(apelido) => {
+          setCriandoProjeto(false)
+          relerProjetos()
+          reler()
+          ir({ tipo: 'config', apelido })
+        }}
+      />
+      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
   )
 }

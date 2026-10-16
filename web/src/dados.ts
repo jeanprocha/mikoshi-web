@@ -3,9 +3,10 @@
 // que chegar depois). Os tipos são os do próprio servidor, só como tipo.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { Detalhe, Resumo } from '../../compartilhado/tipos.ts'
+import type { Detalhe, Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Documento } from '../../compartilhado/tipos.ts'
 import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
+import { registrarNomes } from './formatos.ts'
 
 export type Lista = { emCurso: Resumo[]; backlog: Resumo[] }
 export type DetalheCompleto = Detalhe & { documentos: Documento[] }
@@ -59,7 +60,13 @@ export function useAtividade(slug: string | null) {
   const norm = useRef(new Normalizador())
 
   useEffect(() => {
-    if (!slug) return
+    if (!slug) {
+      // Na home não há atividade aberta: nada do que estava aberto continua na tela.
+      setDetalhe(null)
+      setLinhas([])
+      setErro(null)
+      return
+    }
     let vivo = true
     norm.current = new Normalizador()
     setDetalhe(null)
@@ -145,13 +152,142 @@ export type CorpoResposta =
   | { tipo: 'pergunta'; perguntaId: string; opcao?: string; texto: string }
 
 /** Entrega a resposta do Jean (fase 5). A recusa vem com a mensagem do servidor, pronta para mostrar. */
-export async function responder(slug: string, corpo: CorpoResposta): Promise<{ ok: true } | { ok: false; erro: string; mensagem: string }> {
+export async function responder(slug: string, corpo: CorpoResposta, caminho = `/api/atividades/${slug}/responder`): Promise<{ ok: true } | { ok: false; erro: string; mensagem: string }> {
   try {
-    const r = await fetch(`/api/atividades/${slug}/responder`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
+    const r = await fetch(caminho, { method: 'POST', headers: cabecalhosDeEscrita(), body: JSON.stringify(corpo) })
     if (r.ok) return { ok: true }
     const j = (await r.json().catch(() => ({}))) as { erro?: string; mensagem?: string }
     return { ok: false, erro: j.erro ?? String(r.status), mensagem: j.mensagem ?? 'O servidor recusou a resposta.' }
   } catch {
     return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor. A resposta não foi entregue.' }
+  }
+}
+
+// ------------------------------------------------------------------ projetos (home)
+const PROJETOS_MS = 4000
+
+/** Os projetos com o estado da Arquiteta em cada um, relidos como a lista. */
+export function useProjetos() {
+  const [projetos, setProjetos] = useState<ResumoProjeto[] | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [pedido, setPedido] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    const ler = () =>
+      json<ResumoProjeto[]>('/api/projetos')
+        .then((p) => {
+          if (!vivo) return
+          registrarNomes(p)
+          setProjetos(p)
+          setErro(null)
+        })
+        .catch((e: unknown) => vivo && setErro(String(e)))
+    ler()
+    const t = setInterval(ler, PROJETOS_MS)
+    return () => {
+      vivo = false
+      clearInterval(t)
+    }
+  }, [pedido])
+  return { projetos, erro, reler: () => setPedido((n) => n + 1) }
+}
+
+/** Entrega um pedido novo à Arquiteta do projeto. A recusa vem com a mensagem do servidor. */
+export async function abrirAtividade(apelido: string, pedido: string): Promise<{ ok: true; em: string; onboarding: boolean } | { ok: false; erro: string; mensagem: string }> {
+  try {
+    const r = await fetch(`/api/projetos/${apelido}/atividades`, { method: 'POST', headers: cabecalhosDeEscrita(), body: JSON.stringify({ pedido }) })
+    const j = (await r.json().catch(() => ({}))) as { em?: string; erro?: string; mensagem?: string; onboarding?: boolean }
+    if (r.ok) return { ok: true, em: j.em ?? new Date().toISOString(), onboarding: j.onboarding === true }
+    return { ok: false, erro: j.erro ?? String(r.status), mensagem: j.mensagem ?? 'O servidor recusou o pedido.' }
+  } catch {
+    return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor. O pedido não foi entregue.' }
+  }
+}
+
+// ------------------------------------------------------------------ chave de escrita
+// A chave deste navegador (servidor/chaves.ts). Gerada aqui, guardada só aqui;
+// a VPS guarda o hash, posto lá pelo Jean com o comando que a tela mostra.
+const CHAVE = 'mikoshi-web:chave'
+let chaveEmMemoria: string | null = null
+
+export function chaveDoNavegador(): string {
+  try {
+    const salva = localStorage.getItem(CHAVE)
+    if (salva && /^[0-9a-f]{64}$/.test(salva)) return salva
+  } catch {
+    /* sem armazenamento: a chave vale só enquanto a página estiver aberta */
+  }
+  if (!chaveEmMemoria) {
+    const b = new Uint8Array(32)
+    crypto.getRandomValues(b)
+    chaveEmMemoria = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+  }
+  try {
+    localStorage.setItem(CHAVE, chaveEmMemoria)
+  } catch {
+    /* idem */
+  }
+  return chaveEmMemoria
+}
+
+/** O sha256 da chave, que é o que vai no comando de liberar. `null` sem contexto seguro. */
+export async function hashDaChave(): Promise<string | null> {
+  if (!crypto.subtle) return null
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(chaveDoNavegador()))
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('')
+}
+
+export function cabecalhosDeEscrita(): Record<string, string> {
+  return { 'content-type': 'application/json', 'x-mikoshi-chave': chaveDoNavegador() }
+}
+
+/** Se este navegador pode escrever. Relê a cada `intervaloMs` enquanto não pode. */
+export function useChave(intervaloMs = 4000) {
+  const [estado, setEstado] = useState<{ liberado: boolean; nome: string | null } | null>(null)
+  const [pedido, setPedido] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    let t: ReturnType<typeof setTimeout> | undefined
+    const ler = () =>
+      fetch('/api/chave', { headers: { 'x-mikoshi-chave': chaveDoNavegador() } })
+        .then((r) => r.json() as Promise<{ liberado: boolean; nome: string | null }>)
+        .then((e) => {
+          if (!vivo) return
+          setEstado(e)
+          if (!e.liberado) t = setTimeout(ler, intervaloMs)
+        })
+        .catch(() => vivo && (t = setTimeout(ler, intervaloMs)))
+    ler()
+    return () => {
+      vivo = false
+      clearTimeout(t)
+    }
+  }, [pedido])
+  return { estado, reler: () => setPedido((n) => n + 1) }
+}
+
+// ------------------------------------------------------------------ escritas da configuração
+export type Escrita<T = Record<string, unknown>> = ({ ok: true } & T) | { ok: false; erro: string; mensagem: string }
+
+/** Uma escrita com a chave do navegador. A recusa vem com a mensagem do servidor. */
+export async function escrever<T = Record<string, unknown>>(caminho: string, corpo: unknown): Promise<Escrita<T>> {
+  try {
+    const r = await fetch(caminho, { method: 'POST', headers: cabecalhosDeEscrita(), body: JSON.stringify(corpo) })
+    const j = (await r.json().catch(() => ({}))) as Record<string, unknown>
+    if (r.ok) return { ok: true, ...(j as T) }
+    return { ok: false, erro: String(j.erro ?? r.status), mensagem: String(j.mensagem ?? 'O servidor recusou.') }
+  } catch {
+    return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor.' }
+  }
+}
+
+/** Uma leitura que precisa da chave (a lista de repositórios usa o token do projeto). */
+export async function lerComChave<T>(caminho: string): Promise<{ ok: true; dados: T } | { ok: false; mensagem: string }> {
+  try {
+    const r = await fetch(caminho, { headers: { 'x-mikoshi-chave': chaveDoNavegador(), accept: 'application/json' } })
+    const j = await r.json().catch(() => ({}))
+    return r.ok ? { ok: true, dados: j as T } : { ok: false, mensagem: String((j as { mensagem?: string }).mensagem ?? r.status) }
+  } catch {
+    return { ok: false, mensagem: 'Não consegui falar com o servidor.' }
   }
 }

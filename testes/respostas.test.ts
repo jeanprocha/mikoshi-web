@@ -43,7 +43,7 @@ test('pergunta: só o "outro", opção inexistente e resposta vazia', () => {
 // ------------------------------------------------------------------ rota
 
 async function servidor(raiz: string, sessaoViva = true) {
-  const s = criarServidor({ raiz, porta: 0, host: '127.0.0.1', pastaWeb: null }, { intervaloMs: 100, pingMs: 60000, checarSessao: async () => sessaoViva })
+  const s = criarServidor({ raiz, porta: 0, host: '127.0.0.1', pastaWeb: null }, { intervaloMs: 100, pingMs: 60000, checarSessao: async () => sessaoViva, autorizar: () => true })
   await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
   after(() => {
     s.closeAllConnections()

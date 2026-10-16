@@ -17,7 +17,8 @@
     "dev": "node scripts/dev.ts",
     "web:dev": "vite --config web/vite.config.ts",
     "web:build": "vite build --config web/vite.config.ts",
-    "simular": "node scripts/simular-ao-vivo.ts"
+    "simular": "node scripts/simular-ao-vivo.ts",
+    "implantar": "bash scripts/implantar.sh"
   },
   "devDependencies": {
     "@types/node": "^22.19.1",

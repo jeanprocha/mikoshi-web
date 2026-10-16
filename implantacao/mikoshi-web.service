@@ -1,0 +1,19 @@
+# Unidade systemd --user da mikoshi-web na VPS (PLANO-V1 fase 6).
+# Instalada por scripts/implantar.sh em ~/.config/systemd/user/.
+# Só escuta em 127.0.0.1: o acesso de fora é pelo túnel SSH.
+[Unit]
+Description=Mikoshi web — a plataforma que mostra o trabalho da Arquiteta (127.0.0.1:47840)
+After=network.target
+
+[Service]
+WorkingDirectory=%h/mikoshi-web
+Environment=MIKOSHI_RAIZ=%h
+Environment=MIKOSHI_PORTA=47840
+Environment=MIKOSHI_HOST=127.0.0.1
+Environment=NODE_NO_WARNINGS=1
+ExecStart=/usr/bin/node servidor/principal.ts
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

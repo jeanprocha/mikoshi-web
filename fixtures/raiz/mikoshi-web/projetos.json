@@ -1,0 +1,5 @@
+[
+  { "apelido": "laboratorio", "pasta": "/home/jean/projetos/laboratorio", "notas": "O laboratorio da Mikoshi: CLI de tarefas em Node puro, para testar o ciclo da Arquiteta." },
+  { "apelido": "demo", "pasta": "/home/jean/projetos/laboratorio", "notas": "Projeto de demonstração das fixtures: o ok do plano esperando." },
+  { "apelido": "sandbox", "pasta": "/home/jean/projetos/sandbox", "notas": "Projeto livre das fixtures, para abrir uma atividade nova na simulação." }
+]

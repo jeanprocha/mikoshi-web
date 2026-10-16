@@ -12,10 +12,15 @@ export const ESTADO: Record<EstadoAtividade, string> = {
   cancelada: 'Cancelada'
 }
 export const ATOR: Record<Ator, string> = { arquiteta: 'Arquiteta', executor: 'Executor', revisor: 'Revisor', jean: 'Jean' }
-export const PROJETO: Record<string, string> = { laboratorio: 'Laboratório', demo: 'Demo', dkt: 'DKT', ctrle2: 'Ctrl-e' }
-export const SIGLA: Record<string, string> = { laboratorio: 'LAB', demo: 'DEM', dkt: 'DKT', ctrle2: 'CTE' }
+export const PROJETO: Record<string, string> = { laboratorio: 'Laboratório', demo: 'Demo', dkt: 'DKT', ctrle2: 'Ctrl-e', 'vps-teste': 'VPS teste' }
+export const SIGLA: Record<string, string> = { laboratorio: 'LAB', demo: 'DEM', dkt: 'DKT', ctrle2: 'CTE', 'vps-teste': 'VPS' }
 export const sigla = (apelido: string) => SIGLA[apelido] ?? apelido.slice(0, 3).toUpperCase()
-export const projeto = (apelido: string) => PROJETO[apelido] ?? apelido
+/** Os nomes dados na tela (projetos criados pela home), lidos do registro. */
+const NOMES = new Map<string, string>()
+export function registrarNomes(projetos: { apelido: string; nome?: string }[]) {
+  for (const p of projetos) if (p.nome) NOMES.set(p.apelido, p.nome)
+}
+export const projeto = (apelido: string) => NOMES.get(apelido) ?? PROJETO[apelido] ?? apelido
 
 const dois = (n: number) => String(n).padStart(2, '0')
 

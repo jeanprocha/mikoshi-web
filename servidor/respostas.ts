@@ -1,4 +1,5 @@
-// A única escrita da plataforma na VPS: a resposta do Jean para a Arquiteta,
+// Uma das duas escritas da plataforma na VPS (a outra, abrir atividade, mora em
+// projetos.ts): a resposta do Jean para a Arquiteta,
 // no mesmo arquivo e no mesmo formato que o app da v1 grava
 // (`mikoshi/src/main/trabalho.ts#responderArquiteta`):
 //
@@ -17,7 +18,8 @@ import { execFile } from 'node:child_process'
 import { existsSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { opcoesDe } from '../compartilhado/opcoes.ts'
-import { detalhe } from './atividades.ts'
+import type { Pergunta } from '../compartilhado/tipos.ts'
+import { detalhe, lerPergunta } from './atividades.ts'
 import { caminhos } from './config.ts'
 
 export const LIMITE_TEXTO = 4000
@@ -72,7 +74,20 @@ export async function responder(raiz: string, slug: string, pedido: unknown, che
   const p = pedido as Record<string, unknown>
   const d = detalhe(raiz, slug)
   if (!d) return recusa(404, 'atividade-inexistente', 'Atividade não encontrada.')
-  const pergunta = d.pergunta
+  return responderPergunta(raiz, d.resumo.apelido, d.pergunta, p, checar)
+}
+
+/**
+ * A pergunta de um projeto feita antes de existir atividade (no onboarding, a
+ * Arquiteta pergunta antes de conseguir abrir a atividade). Mesmo arquivo e
+ * mesmas regras da resposta numa atividade.
+ */
+export async function responderNoProjeto(raiz: string, apelido: string, pedido: unknown, checar: ChecarSessao): Promise<Resultado> {
+  if (!pedido || typeof pedido !== 'object') return recusa(400, 'pedido-invalido', 'Pedido inválido.')
+  return responderPergunta(raiz, apelido, lerPergunta(raiz, apelido), pedido as Record<string, unknown>, checar)
+}
+
+async function responderPergunta(raiz: string, apelido: string, pergunta: Pergunta | null, p: Record<string, unknown>, checar: ChecarSessao): Promise<Resultado> {
   if (!pergunta) return recusa(409, 'sem-pergunta', 'A Arquiteta não está esperando resposta nesta atividade. Talvez ela já tenha recebido a resposta por outro caminho.')
   if (typeof p.perguntaId !== 'string' || p.perguntaId !== pergunta.id)
     return recusa(409, 'pergunta-mudou', 'Esta pergunta já não é a que está aberta. A tela vai se atualizar com a pergunta atual.')
@@ -92,9 +107,9 @@ export async function responder(raiz: string, slug: string, pedido: unknown, che
   }
 
   const sessoes = caminhos(raiz).sessoes
-  const arquivo = join(sessoes, `arq-${d.resumo.apelido}.resposta.json`)
+  const arquivo = join(sessoes, `arq-${apelido}.resposta.json`)
   if (existsSync(arquivo)) return recusa(409, 'resposta-pendente', 'Já há uma resposta esperando a Arquiteta ler. Espere alguns segundos.')
-  if (!(await checar(d.resumo.apelido)))
+  if (!(await checar(apelido)))
     return recusa(409, 'sessao-parada', 'A sessão da Arquiteta não está de pé, então ninguém leria esta resposta. Responda pelo app da Mikoshi, que relança a sessão com a resposta.')
 
   // Escrita atômica: a ponte reage ao arquivo aparecer e não pode ler pela metade.
