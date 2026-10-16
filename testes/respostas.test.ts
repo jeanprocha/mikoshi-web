@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict'
+import { appendFileSync, existsSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import { criarServidor } from '../servidor/http.ts'
+import { textoDaPergunta, textoDoGate } from '../servidor/respostas.ts'
+import { abrirSse, DEMO, esperar, LAB, raizTemporaria, VENCIDAS } from './apoio.ts'
+
+// ------------------------------------------------------------------ regras de texto (as da v1)
+
+test('gate: aprovar sem comentário vira o texto da v1', () => {
+  assert.deepEqual(textoDoGate('aprovar', ''), { ok: true, aprovado: true, texto: 'Aprovado pela tela.' })
+  assert.deepEqual(textoDoGate('aprovar', '  ok, segue  '), { ok: true, aprovado: true, texto: 'ok, segue' })
+})
+
+test('gate: devolver exige comentário', () => {
+  assert.equal(textoDoGate('reprovar', '   ').ok, false)
+  assert.deepEqual(textoDoGate('reprovar', 'junte as fases 2 e 3'), { ok: true, aprovado: false, texto: 'junte as fases 2 e 3' })
+  assert.equal(textoDoGate('talvez', '').ok, false)
+})
+
+const OPCOES = [{ rotulo: 'Permitir', porque: 'flags independentes' }, { rotulo: 'Recusar' }, 'Texto antigo']
+
+test('pergunta: opção vira "rótulo — porquê", com o "outro" depois', () => {
+  assert.deepEqual(textoDaPergunta(OPCOES, 'Permitir', ''), { ok: true, texto: 'Permitir — flags independentes' })
+  assert.deepEqual(textoDaPergunta(OPCOES, 'Permitir', 'mas documente no README'), { ok: true, texto: 'Permitir — flags independentes. mas documente no README' })
+  assert.deepEqual(textoDaPergunta(OPCOES, 'Recusar', undefined), { ok: true, texto: 'Recusar' })
+  assert.deepEqual(textoDaPergunta(OPCOES, 'Texto antigo', ''), { ok: true, texto: 'Texto antigo' })
+})
+
+test('pergunta: porquê terminado em ponto não vira ponto duplo', () => {
+  assert.deepEqual(textoDaPergunta([{ rotulo: 'A', porque: 'porque sim.' }], 'A', 'e mais'), { ok: true, texto: 'A — porque sim. e mais' })
+})
+
+test('pergunta: só o "outro", opção inexistente e resposta vazia', () => {
+  assert.deepEqual(textoDaPergunta(OPCOES, undefined, ' faça as duas '), { ok: true, texto: 'faça as duas' })
+  assert.equal(textoDaPergunta(OPCOES, 'Inventada', '').ok, false)
+  assert.equal(textoDaPergunta(OPCOES, undefined, '').ok, false)
+  assert.equal(textoDaPergunta(OPCOES, undefined, 'x'.repeat(4001)).ok, false)
+})
+
+// ------------------------------------------------------------------ rota
+
+async function servidor(raiz: string, sessaoViva = true) {
+  const s = criarServidor({ raiz, porta: 0, host: '127.0.0.1', pastaWeb: null }, { intervaloMs: 100, pingMs: 60000, checarSessao: async () => sessaoViva })
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
+  after(() => {
+    s.closeAllConnections()
+    s.close()
+  })
+  return `http://127.0.0.1:${(s.address() as AddressInfo).port}`
+}
+
+const perguntaDe = (raiz: string, apelido: string) => JSON.parse(readFileSync(join(raiz, 'mikoshi-ponte/sessoes', `arq-${apelido}.pergunta.json`), 'utf8'))
+const respostaDe = (raiz: string, apelido: string) => join(raiz, 'mikoshi-ponte/sessoes', `arq-${apelido}.resposta.json`)
+
+function postar(base: string, slug: string, corpo: unknown, cabecalhos: Record<string, string> = {}) {
+  return fetch(`${base}/api/atividades/${slug}/responder`, { method: 'POST', headers: { 'content-type': 'application/json', ...cabecalhos }, body: JSON.stringify(corpo) })
+}
+
+test('aprovar o plano grava exatamente o que a v1 grava', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const p = perguntaDe(raiz, 'demo')
+  const r = await postar(base, DEMO, { tipo: 'gate', perguntaId: p.id, decisao: 'aprovar', comentario: '' })
+  assert.equal(r.status, 202)
+  assert.equal(readFileSync(respostaDe(raiz, 'demo'), 'utf8'), JSON.stringify({ id: p.id, texto: 'Aprovado pela tela.', aprovado: true }) + '\n')
+})
+
+test('responder a pergunta com opção grava id e texto, sem aprovado', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const p = perguntaDe(raiz, 'laboratorio')
+  const r = await postar(base, LAB, { tipo: 'pergunta', perguntaId: p.id, opcao: p.opcoes[0].rotulo, texto: '' })
+  assert.equal(r.status, 202)
+  const gravado = JSON.parse(readFileSync(respostaDe(raiz, 'laboratorio'), 'utf8'))
+  assert.deepEqual(Object.keys(gravado), ['id', 'texto'])
+  assert.equal(gravado.texto, `${p.opcoes[0].rotulo} — ${p.opcoes[0].porque}`)
+})
+
+test('recusas: pergunta errada, resposta pendente, sessão parada, tipo trocado, atividade sem pergunta', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const p = perguntaDe(raiz, 'laboratorio')
+  const erro = async (r: Response) => ({ status: r.status, erro: ((await r.json()) as { erro: string }).erro })
+
+  assert.deepEqual(await erro(await postar(base, LAB, { tipo: 'pergunta', perguntaId: 'velha', opcao: p.opcoes[0].rotulo })), { status: 409, erro: 'pergunta-mudou' })
+  assert.deepEqual(await erro(await postar(base, LAB, { tipo: 'gate', perguntaId: p.id, decisao: 'aprovar' })), { status: 400, erro: 'tipo-errado' })
+  assert.deepEqual(await erro(await postar(base, VENCIDAS, { tipo: 'pergunta', perguntaId: p.id, texto: 'x' })), { status: 409, erro: 'sem-pergunta' })
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', { tipo: 'pergunta', perguntaId: p.id, texto: 'x' })), { status: 404, erro: 'atividade-inexistente' })
+
+  writeFileSync(respostaDe(raiz, 'laboratorio'), '{"id":"outra"}\n')
+  assert.deepEqual(await erro(await postar(base, LAB, { tipo: 'pergunta', perguntaId: p.id, texto: 'x' })), { status: 409, erro: 'resposta-pendente' })
+  rmSync(respostaDe(raiz, 'laboratorio'))
+
+  const parada = await servidor(raiz, false)
+  assert.deepEqual(await erro(await postar(parada, LAB, { tipo: 'pergunta', perguntaId: p.id, texto: 'x' })), { status: 409, erro: 'sessao-parada' })
+  assert.equal(existsSync(respostaDe(raiz, 'laboratorio')), false, 'nada gravado quando a sessão está parada')
+})
+
+test('escrita protegida: outra origem e corpo que não é JSON', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const p = perguntaDe(raiz, 'laboratorio')
+  const outra = await postar(base, LAB, { tipo: 'pergunta', perguntaId: p.id, texto: 'x' }, { origin: 'https://site-qualquer.example' })
+  assert.equal(outra.status, 403)
+  const texto = await fetch(`${base}/api/atividades/${LAB}/responder`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' })
+  assert.equal(texto.status, 415)
+  assert.equal(existsSync(respostaDe(raiz, 'laboratorio')), false)
+  const mesma = await postar(base, LAB, { tipo: 'pergunta', perguntaId: p.id, texto: 'x' }, { origin: base })
+  assert.equal(mesma.status, 202)
+})
+
+// ------------------------------------------------------------------ com uma ponte falsa
+
+/**
+ * Faz o que `ponte-arquiteta.mjs#perguntar` faz ao esperar a resposta: observa
+ * a pasta, lê o `.resposta.json`, confere o id, apaga resposta e pergunta, e
+ * escreve o evento `resposta` no JSONL.
+ */
+function ponteFalsa(raiz: string, apelido: string) {
+  const sessoes = join(raiz, 'mikoshi-ponte/sessoes')
+  const pergunta = JSON.parse(readFileSync(join(sessoes, `arq-${apelido}.pergunta.json`), 'utf8'))
+  let resolvida: { texto: string; aprovado: boolean } | null = null
+  const w = watch(sessoes, () => {
+    const arq = join(sessoes, `arq-${apelido}.resposta.json`)
+    if (resolvida || !existsSync(arq)) return
+    let r: { id?: string; texto?: string; aprovado?: boolean }
+    try {
+      r = JSON.parse(readFileSync(arq, 'utf8'))
+    } catch {
+      return
+    }
+    if (r.id && r.id !== pergunta.id) return
+    resolvida = { texto: String(r.texto ?? ''), aprovado: r.aprovado === true }
+    rmSync(arq, { force: true })
+    rmSync(join(sessoes, `arq-${apelido}.pergunta.json`), { force: true })
+    appendFileSync(join(sessoes, `arq-${apelido}.jsonl`), JSON.stringify({ em: new Date().toISOString(), event: 'resposta', id: pergunta.id, tipo: pergunta.tipo, ...resolvida }) + '\n')
+  })
+  after(() => w.close())
+  return { resolvida: () => resolvida }
+}
+
+test('ponta a ponta: a tela responde, a ponte lê, e o SSE mostra a resposta e a pergunta fechada', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const ponte = ponteFalsa(raiz, 'laboratorio')
+  const sse = await abrirSse(`${base}/api/atividades/${LAB}/eventos`)
+  await sse.esperar((m) => m.evento === 'atividade' && m.dados.pergunta !== null)
+  const p = perguntaDe(raiz, 'laboratorio')
+
+  const r = await postar(base, LAB, { tipo: 'pergunta', perguntaId: p.id, opcao: p.opcoes[1].rotulo, texto: 'e avise no README' })
+  assert.equal(r.status, 202)
+  const ev = await sse.esperar((m) => m.evento === 'evento' && m.dados.event === 'resposta' && m.dados.id === p.id)
+  assert.equal(ev.dados.texto, `${p.opcoes[1].rotulo} — ${p.opcoes[1].porque.replace(/.$/, '')}. e avise no README`)
+  await sse.esperar((m) => m.evento === 'atividade' && m.dados.pergunta === null)
+  assert.equal(ponte.resolvida()?.aprovado, false)
+  await esperar(50)
+  sse.fechar()
+})

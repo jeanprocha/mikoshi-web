@@ -4,9 +4,18 @@
   "texto": "A fase 4 achou `--vencidas` combinado com `--ordem prazo` no mesmo comando. A SPEC não diz se isso é permitido.\n\nO que faço?",
   "frase": "Pergunta sobre a fase 4: vencidas com ordem por prazo.",
   "opcoes": [
-    "Permitir a combinação",
-    "Recusar com mensagem de erro",
-    "Deixar para uma atividade nova"
+    {
+      "rotulo": "Permitir a combinação",
+      "porque": "As duas flags são independentes; filtrar e ordenar juntos é o caso útil."
+    },
+    {
+      "rotulo": "Recusar com erro",
+      "porque": "Mantém a regra de um filtro por vez que o --vencidas já segue."
+    },
+    {
+      "rotulo": "Deixar para depois",
+      "porque": "Registra uma atividade nova e esta fase segue sem decidir."
+    }
   ],
   "recomendacao": "Permitir a combinação",
   "em": "2026-10-16T03:52:10.000Z"

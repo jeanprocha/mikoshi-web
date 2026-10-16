@@ -1,7 +1,9 @@
-// O servidor HTTP: API de leitura, SSE por atividade e o front estático.
+// O servidor HTTP: API de leitura, SSE por atividade, a resposta do Jean à
+// Arquiteta (a única escrita) e o front estático.
 //
-// Sem framework: são oito rotas GET e um fluxo SSE, e `node:http` cobre tudo
-// sem dependência nenhuma na VPS. Escuta só em loopback (config.host).
+// Sem framework: `node:http` cobre tudo sem dependência nenhuma na VPS. Escuta
+// só em loopback (config.host); a escrita ainda exige JSON e mesma origem,
+// para nenhuma outra página aberta no navegador do Jean conseguir postar aqui.
 
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -10,6 +12,7 @@ import { detalhe, listar, localizar, perguntasAbertas } from './atividades.ts'
 import type { Config } from './config.ts'
 import { listarDocumentos, lerDocumento } from './documentos.ts'
 import { fonteDoHistorico, lerHistorico, parsearLinha, Segmentador } from './historico.ts'
+import { checarSessaoTmux, type ChecarSessao, responder } from './respostas.ts'
 import { seguir } from './seguidor.ts'
 
 const VERSAO = '0.1.0'
@@ -28,7 +31,7 @@ function inteiro(v: string | null, padrao: number): number {
 
 // ------------------------------------------------------------------ SSE
 
-export type OpcoesSse = { intervaloMs?: number; pingMs?: number }
+export type OpcoesSse = { intervaloMs?: number; pingMs?: number; checarSessao?: ChecarSessao }
 
 /**
  * Um fluxo por atividade. Manda, nesta ordem: o estado atual (`atividade`), os
@@ -143,13 +146,75 @@ function estatico(cfg: Config, caminho: string, res: ServerResponse): boolean {
 // ------------------------------------------------------------------ rotas
 
 const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(documentos|historico|eventos)(?:\/(.+))?)?$/
+const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
+const LIMITE_CORPO = 16 * 1024
+
+/** Mesma origem: sem Origin (curl, o próprio servidor) ou Origin igual ao Host do pedido. */
+function mesmaOrigem(req: IncomingMessage): boolean {
+  const origem = req.headers.origin
+  if (!origem) return true
+  try {
+    return new URL(origem).host === req.headers.host
+  } catch {
+    return false
+  }
+}
+
+function lerCorpo(req: IncomingMessage): Promise<unknown> {
+  return new Promise((ok, falha) => {
+    let tamanho = 0
+    const partes: Buffer[] = []
+    req.on('data', (p: Buffer) => {
+      tamanho += p.length
+      if (tamanho > LIMITE_CORPO) {
+        falha(new Error('grande demais'))
+        req.destroy()
+        return
+      }
+      partes.push(p)
+    })
+    req.on('end', () => {
+      try {
+        ok(JSON.parse(Buffer.concat(partes).toString('utf8')))
+      } catch {
+        falha(new Error('json inválido'))
+      }
+    })
+    req.on('error', falha)
+  })
+}
+
+async function rotaResponder(cfg: Config, req: IncomingMessage, res: ServerResponse, slug: string, checar: ChecarSessao) {
+  if (!mesmaOrigem(req)) return json(res, 403, { erro: 'origem-recusada', mensagem: 'Pedido de outra origem.' })
+  if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return json(res, 415, { erro: 'tipo-recusado', mensagem: 'O corpo precisa ser JSON.' })
+  let corpo: unknown
+  try {
+    corpo = await lerCorpo(req)
+  } catch {
+    return json(res, 400, { erro: 'corpo-invalido', mensagem: 'Corpo inválido.' })
+  }
+  const r = await responder(cfg.raiz, slug, corpo, checar)
+  if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
+  const gate = r.gravado.aprovado === undefined ? '' : r.gravado.aprovado ? ' (plano aprovado)' : ' (plano devolvido)'
+  console.log(`[mikoshi-web] resposta gravada para ${slug}${gate}`)
+  return json(res, 202, { ok: true })
+}
 
 export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   return createServer((req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
-      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { erro: 'método não permitido' })
       const p = url.pathname
+      if (req.method === 'POST') {
+        const r = ROTA_RESPONDER.exec(p)
+        if (!r) return json(res, 405, { erro: 'método não permitido' })
+        rotaResponder(cfg, req, res, r[1] as string, op.checarSessao ?? checarSessaoTmux).catch((err: unknown) => {
+          if (!res.headersSent) json(res, 500, { erro: 'erro interno' })
+          console.error('[mikoshi-web]', err)
+        })
+        return
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { erro: 'método não permitido' })
 
       if (p === '/api/saude') return json(res, 200, { ok: true, versao: VERSAO })
       if (p === '/api/atividades') return json(res, 200, listar(cfg.raiz))

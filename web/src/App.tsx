@@ -6,7 +6,7 @@ import { useSlug } from './navegacao.ts'
 import { Trabalho } from './Trabalho.tsx'
 
 export function App() {
-  const { lista, erro } = useLista()
+  const { lista, erro, reler } = useLista()
   const [slug, ir] = useSlug()
   const agora = useAgora()
   const { detalhe, linhas, conexao, erro: erroAtividade, desdeVivo } = useAtividade(slug)
@@ -51,6 +51,13 @@ export function App() {
     setFase(null)
     setGaveta({ aberta: false, doc: null })
   }, [slug])
+
+  // Pergunta que abre ou fecha muda a ficha de grupo: a lista relê na hora.
+  const perguntaAberta = detalhe?.pergunta?.id ?? null
+  const estadoAtual = detalhe?.resumo.estado
+  useEffect(() => {
+    if (detalhe) reler()
+  }, [perguntaAberta, estadoAtual])
 
   useEffect(() => {
     document.title = detalhe ? `${detalhe.resumo.titulo} · Mikoshi` : 'Mikoshi'

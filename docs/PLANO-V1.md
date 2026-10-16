@@ -97,6 +97,16 @@ Ordem: 0 → 1 → 2 → 3 → 4 → 5 → 6. A fase 2 pode começar em paralelo
 - Lista de documentos relida a cada abertura; markdown com GFM, diff com numeração dos dois lados, JSON e JSONL formatados.
 - O filtro de fase deixou de usar View Transition (só a troca de atividade usa); `?sem-transicao` desliga todas, para capturas.
 
+**Fase 5 feita em 2026-10-16** (sem commit, esperando o teste do Jean).
+
+- `servidor/respostas.ts` + `POST /api/atividades/:slug/responder`: grava `arq-<apelido>.resposta.json` exatamente como `trabalho.ts#responderArquiteta` da v1 (`{ id, texto, aprovado }` no gate, `{ id, texto }` na pergunta), com as regras de texto portadas de `validarDecisaoDoPlano` e `textoFinalDaRespostaPergunta`. Escrita atômica (temporário + rename). Uma diferença deliberada: o porquê terminado em ponto não vira ponto duplo ao emendar o "outro".
+- Recusas: pergunta que não é a aberta, tipo trocado, atividade sem pergunta, resposta ainda não lida pela ponte, e **sessão tmux parada** (`mikoshi-arq-<apelido>`): a v1 relança a Arquiteta nesse caso, esta plataforma não; manda responder pelo app.
+- Segurança: só JSON e só mesma origem (outra página aberta no navegador não consegue postar no localhost).
+- Achado no caminho: as opções da pergunta na ponte real são `{ rotulo, porque }`, não texto; as fixtures estavam erradas e o front teria quebrado numa pergunta de verdade. `compartilhado/opcoes.ts` aceita os dois formatos.
+- Front (`web/src/Pedido.tsx`): gate com aprovar e devolver (devolver só com comentário); pergunta com uma opção por botão, o porquê ao lado, a recomendada cheia, e o "outro" que responde livre ou completa a opção; estados enviando, entregue e recusado. A lista relê na hora em que a pergunta fecha.
+- `npm run dev` agora faz também o papel da ponte na resposta (apaga a pergunta, grava o evento; no gate da demo, aprovar põe para executar e devolver faz o plano voltar refeito).
+- 61 testes, entre eles um ponta a ponta com uma ponte falsa que reage ao arquivo como a real.
+
 ## 5. Critérios de aceite da versão
 
 - **C1** Quando abro a plataforma pelo túnel, vejo todas as atividades em curso da VPS e o backlog, sem nenhuma chamada SSH do navegador.

@@ -44,7 +44,8 @@ export type Pergunta = {
   tipo: 'gate-plano' | 'pergunta' | string
   texto: string
   frase?: string
-  opcoes?: string[]
+  /** Na ponte da v1, `{ rotulo, porque }`; texto puro de um bundle antigo também vale. Ler com `opcoesDe`. */
+  opcoes?: (string | { rotulo: string; porque?: string })[]
   recomendacao?: string
   fases?: unknown[]
   decisoes?: unknown[]

@@ -97,7 +97,12 @@ function renomearSlug(ls, de, para, apelidoDe, apelidoPara) {
     texto:
       'A fase 4 achou `--vencidas` combinado com `--ordem prazo` no mesmo comando. A SPEC não diz se isso é permitido.\n\nO que faço?',
     frase: 'Pergunta sobre a fase 4: vencidas com ordem por prazo.',
-    opcoes: ['Permitir a combinação', 'Recusar com mensagem de erro', 'Deixar para uma atividade nova'],
+    // Formato real da ponte (perguntar_ao_jean, G.17 §A): { rotulo, porque }, e a recomendação é um rótulo.
+    opcoes: [
+      { rotulo: 'Permitir a combinação', porque: 'As duas flags são independentes; filtrar e ordenar juntos é o caso útil.' },
+      { rotulo: 'Recusar com erro', porque: 'Mantém a regra de um filtro por vez que o --vencidas já segue.' },
+      { rotulo: 'Deixar para depois', porque: 'Registra uma atividade nova e esta fase segue sem decidir.' }
+    ],
     recomendacao: 'Permitir a combinação',
     em: '2026-10-16T03:52:10.000Z'
   }

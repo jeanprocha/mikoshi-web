@@ -22,6 +22,7 @@ const LISTA_MS = 4000
 export function useLista() {
   const [lista, setLista] = useState<Lista | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  const [pedido, setPedido] = useState(0)
   useEffect(() => {
     let vivo = true
     const ler = () =>
@@ -34,8 +35,10 @@ export function useLista() {
       vivo = false
       clearInterval(t)
     }
-  }, [])
-  return { lista, erro }
+  }, [pedido])
+  /** Relê agora (por exemplo, quando uma pergunta fecha e a ficha muda de grupo). */
+  const reler = () => setPedido((n) => n + 1)
+  return { lista, erro, reler }
 }
 
 export type Conexao = 'conectando' | 'ao-vivo' | 'reconectando'
@@ -135,3 +138,20 @@ setInterval(() => {
 }, 1000)
 const assinar = (o: () => void) => (ouvintes.add(o), () => ouvintes.delete(o))
 export const useAgora = () => useSyncExternalStore(assinar, () => agoraAtual)
+
+// ------------------------------------------------------------------ resposta
+export type CorpoResposta =
+  | { tipo: 'gate'; perguntaId: string; decisao: 'aprovar' | 'reprovar'; comentario: string }
+  | { tipo: 'pergunta'; perguntaId: string; opcao?: string; texto: string }
+
+/** Entrega a resposta do Jean (fase 5). A recusa vem com a mensagem do servidor, pronta para mostrar. */
+export async function responder(slug: string, corpo: CorpoResposta): Promise<{ ok: true } | { ok: false; erro: string; mensagem: string }> {
+  try {
+    const r = await fetch(`/api/atividades/${slug}/responder`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
+    if (r.ok) return { ok: true }
+    const j = (await r.json().catch(() => ({}))) as { erro?: string; mensagem?: string }
+    return { ok: false, erro: j.erro ?? String(r.status), mensagem: j.mensagem ?? 'O servidor recusou a resposta.' }
+  } catch {
+    return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor. A resposta não foi entregue.' }
+  }
+}

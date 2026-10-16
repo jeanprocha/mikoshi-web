@@ -46,7 +46,7 @@ npm run dev
 
 Abre em `http://127.0.0.1:5173/`. `SIMULAR_INTERVALO_MS=400 npm run dev` acelera. Para produção, `npm run web:build` gera `web/dist`, que o servidor serve sozinho.
 
-## API (fase 1, só leitura)
+## API
 
 | Rota | O que devolve |
 |---|---|
@@ -57,6 +57,7 @@ Abre em `http://127.0.0.1:5173/`. `SIMULAR_INTERVALO_MS=400 npm run dev` acelera
 | `GET /api/atividades/:slug/documentos/:caminho` | conteúdo de `SPEC.md`, `PLAN.md`, `fases/fase-N.diff` etc. |
 | `GET /api/atividades/:slug/historico?desde=&limite=` | eventos do JSONL da atividade, paginados por `seq` |
 | `GET /api/atividades/:slug/eventos` | SSE: `atividade` (estado), `evento` (com `id` = `seq`), `reiniciar`; retoma com `Last-Event-ID` |
+| `POST /api/atividades/:slug/responder` | a única escrita: grava `sessoes/arq-<apelido>.resposta.json` no formato da v1. Corpo `{ tipo: "gate", perguntaId, decisao, comentario }` ou `{ tipo: "pergunta", perguntaId, opcao?, texto? }`. Exige JSON e mesma origem; recusa (409) pergunta que mudou, resposta ainda não lida e sessão tmux parada. `MIKOSHI_CHECAR_SESSAO=0` pula a conferência do tmux fora da VPS. |
 
 ## Fixtures
 

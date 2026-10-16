@@ -2,9 +2,8 @@
 // está rodando), o pedido dela quando espera o Jean, a rota de fases e a
 // frequência. Clicar numa fase só filtra a frequência.
 //
-// O pedido aparece inteiro, mas a resposta pela tela chega na fase 5 do
-// PLANO-V1; até lá, o Jean responde pelo app da Mikoshi, como hoje. Os
-// documentos abrem na gaveta (Gaveta.tsx), chamada pelo botão ou por "ver diff".
+// O pedido (ok do plano ou pergunta) mora em Pedido.tsx; os documentos abrem
+// na gaveta (Gaveta.tsx), chamada pelo botão ou por "ver diff".
 
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -12,6 +11,7 @@ import type { Fase } from '../../compartilhado/tipos.ts'
 import { type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import type { Conexao, DetalheCompleto } from './dados.ts'
 import { Frequencia } from './Frequencia.tsx'
+import { Pedido } from './Pedido.tsx'
 import { ATOR, ESTADO, projeto, relogio, sigla, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
@@ -109,7 +109,7 @@ export function Trabalho(p: Props) {
       </header>
 
       {agoraFaixa}
-      {pergunta && <Pedido texto={pergunta.texto} tipo={pergunta.tipo} opcoes={pergunta.opcoes ?? []} recomendacao={pergunta.recomendacao ?? null} decisoes={pergunta.decisoes ?? []} />}
+      {pergunta && <Pedido key={pergunta.id} slug={r.slug} pergunta={pergunta} />}
 
       {a.fases.length > 0 && <Rota fases={a.fases} medidas={medidas} fase={p.fase} aoFiltrar={p.aoFiltrar} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />}
 
@@ -129,39 +129,6 @@ export function Trabalho(p: Props) {
       </div>
       <Frequencia linhas={linhas} fase={p.fase} desdeVivo={p.desdeVivo} perguntaAberta={pergunta?.id ?? null} estado={r.estado} />
     </main>
-  )
-}
-
-function Pedido(p: { texto: string; tipo: string; opcoes: string[]; recomendacao: string | null; decisoes: unknown[] }) {
-  const gate = p.tipo === 'gate-plano'
-  return (
-    <section className="pedido" aria-live="polite">
-      <div className="rotulo">{gate ? 'Pede o seu ok' : 'Pergunta'}</div>
-      <div className="corpo">
-        <div className="texto">{md(p.texto)}</div>
-        {gate && p.decisoes.length > 0 && (
-          <div>
-            <div className="quem">Decidiu sem você</div>
-            <ul className="decisoes">
-              {p.decisoes.map((d, i) => (
-                <li key={i}>{md(String(d))}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {!gate && p.opcoes.length > 0 && (
-          <ul className="opcoes">
-            {p.opcoes.map((o) => (
-              <li key={o} className={o === p.recomendacao ? 'recomendada' : ''}>
-                {o}
-                {o === p.recomendacao && <span className="rec">recomendada</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="ainda-nao">Responder por esta tela chega na próxima etapa. Por enquanto, responda pelo app da Mikoshi.</p>
-      </div>
-    </section>
   )
 }
 

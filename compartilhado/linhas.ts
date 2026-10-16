@@ -12,6 +12,8 @@
 //   - texto com `tipo` (narracao, marco, achado) é da Arquiteta; sem `tipo`, de
 //     quem estiver com a vez, pela mesma regra.
 
+import { type Opcao, opcoesDe } from './opcoes.ts'
+
 export type Ator = 'arquiteta' | 'executor' | 'revisor' | 'jean'
 
 export type EventoCru = { seq: number; event: string; em?: string; [campo: string]: unknown }
@@ -23,7 +25,7 @@ export type Linha =
   | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string })
   | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string })
   | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean })
-  | (Base & { tipo: 'pergunta'; fase: number | null; perguntaId: string; texto: string; opcoes: string[]; recomendacao: string | null; gate: boolean })
+  | (Base & { tipo: 'pergunta'; fase: number | null; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean })
   | (Base & { tipo: 'resposta'; fase: number | null; texto: string })
   | (Base & { tipo: 'review'; fase: number | null; final: boolean; sintese: boolean; achados: { bloqueia: number; corrige: number; nit: number } | null; ms: number | null })
   | (Base & { tipo: 'conclusao'; fase: null; texto: string; custo: { fases: number; conducao: number; total: number } | null })
@@ -140,7 +142,7 @@ export class Normalizador {
         fase: this.fase,
         perguntaId: String(e.id ?? ''),
         texto: String(e.texto ?? ''),
-        opcoes: Array.isArray(e.opcoes) ? (e.opcoes as string[]) : [],
+        opcoes: opcoesDe(e.opcoes),
         recomendacao: typeof e.recomendacao === 'string' ? e.recomendacao : null,
         gate: e.tipo === 'gate-plano'
       })

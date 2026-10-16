@@ -49,7 +49,7 @@ test('caminhos maliciosos dão 404', async () => {
     assert.equal((await get(p)).status, 404, p)
 })
 
-test('só GET', async () => {
+test('POST fora da rota de resposta é 405', async () => {
   const r = await fetch(`${base}/api/atividades`, { method: 'POST' })
   assert.equal(r.status, 405)
 })

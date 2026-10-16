@@ -1,5 +1,6 @@
 // Desenvolvimento do front: o servidor com a simulação ao vivo (47840) e o
 // Vite (5173) juntos. Abra http://127.0.0.1:5173/. Ctrl+C encerra os dois.
+// Para rodar uma segunda instância: MIKOSHI_PORTA=47850 WEB_PORTA=5174.
 
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
