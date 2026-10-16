@@ -41,4 +41,4 @@ tar -cf - servidor compartilhado web/dist package.json implantacao/mikoshi-web.s
     done
     systemctl --user is-active mikoshi-web.service'
 
-echo "== pronto. Túnel: ssh -N -L 47840:127.0.0.1:47840 $HOST  e abra http://127.0.0.1:47840"
+echo "== pronto. Túnel: ssh -N -o ServerAliveInterval=30 -L 47840:127.0.0.1:47840 $HOST  e abra http://127.0.0.1:47840"

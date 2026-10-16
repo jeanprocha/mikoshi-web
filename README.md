@@ -31,7 +31,7 @@ Variáveis: `MIKOSHI_RAIZ` (onde estão `atividades/`, `backlog/` e `mikoshi-pon
 Do PC, com o servidor rodando na VPS:
 
 ```bash
-ssh -N -L 47840:127.0.0.1:47840 mikoshi
+ssh -N -o ServerAliveInterval=30 -L 47840:127.0.0.1:47840 mikoshi
 ```
 
 ## Implantar na VPS
@@ -45,7 +45,7 @@ Compila o front, copia o necessário para `~/mikoshi-web` na VPS `mikoshi` (ou `
 Para abrir do PC, o túnel e depois `http://127.0.0.1:47840` (se a 47840 do PC estiver ocupada pelo `npm run dev`, use `-L 47841:127.0.0.1:47840` e abra a 47841):
 
 ```bash
-ssh -N -L 47840:127.0.0.1:47840 mikoshi
+ssh -N -o ServerAliveInterval=30 -L 47840:127.0.0.1:47840 mikoshi
 ```
 
 ### Liberar a escrita num navegador

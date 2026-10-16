@@ -18,7 +18,7 @@ import { CABECALHO, chaveValida } from './chaves.ts'
 import { lerConfiguracao } from './configuracao.ts'
 import { type ClienteGitHub, githubDeVerdade } from './github.ts'
 import { clonar, criarProjeto, listarRepositorios, salvarGit } from './gitprojeto.ts'
-import { despachar, lancarOnboarding, limparFila } from './onboarding.ts'
+import { despachar, estadoOnboarding, lancarOnboarding, limparFila } from './onboarding.ts'
 import { lerProjetos } from './projetos.ts'
 import { abrirAtividade, lancarTmux, type Lancar, resumirProjetos } from './projetos.ts'
 import { checarSessaoTmux, type ChecarSessao, responder, responderNoProjeto } from './respostas.ts'
@@ -259,12 +259,16 @@ async function acaoOnboarding(raiz: string, apelido: string, corpo: unknown, che
   if (acao !== 'refazer') return { ok: false, status: 400, codigo: 'acao-invalida', mensagem: 'Ação desconhecida.' }
   if (!projeto.criadoEm) return { ok: false, status: 409, codigo: 'projeto-antigo', mensagem: 'O onboarding automático vale só para projeto criado pela tela.' }
   if (await checar(apelido)) return { ok: false, status: 409, codigo: 'arquiteta-ocupada', mensagem: 'A Arquiteta já está trabalhando neste projeto. Espere ela terminar.' }
+  let refazer = false
   try {
-    await lancarOnboarding(raiz, projeto, lancar, true)
+    // "Refazer" só quando já existe .IA para revisar; faltando, é o primeiro onboarding.
+    // No teste real, o modo refazer com a .IA vazia fez a Arquiteta estranhar o pedido.
+    refazer = !estadoOnboarding(raiz, apelido).falta
+    await lancarOnboarding(raiz, projeto, lancar, refazer)
   } catch (err) {
     return { ok: false, status: 500, codigo: 'falha-ao-lancar', mensagem: `Não consegui subir a Arquiteta: ${String((err as Error)?.message ?? err).slice(0, 300)}` }
   }
-  console.log(`[mikoshi-web] ${apelido}: onboarding refeito a pedido do Jean`)
+  console.log(`[mikoshi-web] ${apelido}: onboarding ${refazer ? 'refeito' : 'disparado'} a pedido do Jean`)
   return { ok: true }
 }
 

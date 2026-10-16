@@ -166,7 +166,21 @@ Ordem: 0 → 1 → 2 → 3 → 4 → 5 → 6. A fase 2 pode começar em paralelo
   - **Pergunta solta:** a Arquiteta perguntou antes de existir atividade, e a tela só mostrava perguntas dentro de uma. A Visão geral da workstation agora mostra a pergunta solta com o mesmo bloco de resposta (`POST /api/projetos/:apelido/responder`).
   - **Decisões como texto:** na ponte de verdade o `decisoes` do pedido de ok vem como um texto só, não lista; a página da atividade quebrava (tela preta). O bloco aceita os dois formatos.
   - A sessão da Arquiteta sobreviveu a três reimplantações seguidas: o `systemd-run --scope` funcionou como desenhado.
-- **Aberto:** o bloco automático da v1 no `state/session.md` do projeto continua dizendo "executando" depois da conclusão (a v1 não limpa); e o custo, alto para um site de três arquivos.
+- **Aberto:** o bloco automático da v1 no `state/session.md` do projeto continua dizendo "executando" depois da conclusão (a v1 não limpa).
+- **Regra de custo, validada no mesmo dia:** o pedido de onboarding passou a dizer quantos arquivos cada repositório versiona; em projeto pequeno (um repositório, até 40 arquivos) pede no máximo 3 fases, fases de documentação em Sonnet/Haiku, Opus só no review final, e que a Arquiteta leia o código uma vez e passe às fases o que elas precisam. Também passou a dizer se há pedido na fila só quando há (a frase fixa tinha feito a Arquiteta escrever um pedido inexistente no `session.md`). Refeito no Pessoal com a `.IA` antiga guardada em `~/mikoshi-web/backup/onboarding-pessoal-20261016-191640/`:
+
+  | | 1º onboarding | 2º onboarding |
+  |---|---|---|
+  | Custo | US$ 9,04 | US$ 6,19 |
+  | Fases (executor) | US$ 3,86 | US$ 2,91 |
+  | Condução (Opus) | US$ 5,18 | US$ 3,29 |
+  | Fases | 12 | 4 |
+  | Arquivos repo / projeto | 8 / 4 | 10 / 4 |
+
+  As fases já eram Sonnet no primeiro: a economia veio de menos fases e menos releitura. Mais da metade do custo que sobra é a condução, sempre em Opus. O segundo `ambientes.json` saiu com um campo `deploy` fora do formato da v1 e um `state/backlog.md`, que não é "só o presente".
+- **Botão de onboarding:** só manda o modo "refazer" quando a `.IA` já existe; faltando, é o primeiro onboarding (no reteste, o modo refazer com a `.IA` vazia fez a Arquiteta estranhar o pedido).
+- **Túnel:** os comandos de túnel do README e da implantação ganharam `ServerAliveInterval=30` (o túnel caiu parado uma vez).
+- **Do teste do "Abre PR":** a atividade do README publicou a branch `chore/readme-data-curriculo` e tentou abrir o PR, mas o GitHub recusou com 403: o token do Pessoal não tem "Pull requests: Read and write". A tela pede essa permissão para o nível, mas não consegue conferir sozinha num token fine-grained. Sem merge; `main` intacta.
 
 ## 5. Critérios de aceite da versão
 

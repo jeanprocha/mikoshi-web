@@ -14,6 +14,7 @@
 // Vale só para projeto criado pela tela; os antigos seguem como estão.
 // A .IA fica fora do git, como na v1 (`.git/info/exclude` de cada clone).
 
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { EstadoOnboarding, NivelGit, Projeto } from '../compartilhado/tipos.ts'
@@ -72,17 +73,48 @@ const NIVEL_TEXTO: Record<NivelGit, string> = {
   'merge-autonomo': 'merge autônomo (PR e merge depois da revisão)'
 }
 
-/** O pedido que a Arquiteta recebe para fazer o onboarding. */
+/** Até quantos arquivos versionados um projeto de um repositório conta como pequeno. */
+const LIMITE_PEQUENO = 40
+
+/** Quantos arquivos o git do repositório versiona; `null` se não deu para contar. */
+function arquivosVersionados(pasta: string): number | null {
+  try {
+    return execFileSync('git', ['-C', pasta, 'ls-files'], { timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .split('\n')
+      .filter(Boolean).length
+  } catch {
+    return null
+  }
+}
+
+/** O pedido que a Arquiteta recebe para fazer o onboarding. US$ 9 no primeiro teste real, para um site de três arquivos: daí as regras de custo. */
 export function pedidoDeOnboarding(raiz: string, projeto: Projeto, refazer = false): string {
   const e = estadoOnboarding(raiz, projeto.apelido)
   const git = estadoGit(raiz, projeto.apelido)
   const nome = projeto.nome ?? projeto.apelido
+  const tamanhos = e.repositorios.map((r) => arquivosVersionados(r.pasta))
+  const total = tamanhos.reduce<number>((s, n) => s + (n ?? 0), 0)
+  const pequeno = e.repositorios.length <= 1 && total > 0 && total <= LIMITE_PEQUENO
   const repos = e.repositorios.length
-    ? e.repositorios.map((r) => `- ${r.url.replace(/\.git$/, '')}, em \`${r.pasta}\`${r.principal ? ' (principal: é onde você trabalha nas próximas atividades)' : ''}: ${r.pronta ? (refazer ? '.IA existe, revise e atualize' : '.IA já existe, não refaça') : 'SEM .IA'}`).join('\n')
+    ? e.repositorios
+        .map((r, i) => `- ${r.url.replace(/\.git$/, '')}, em \`${r.pasta}\`${tamanhos[i] !== null ? `, ${tamanhos[i]} ${tamanhos[i] === 1 ? 'arquivo versionado' : 'arquivos versionados'}` : ''}${r.principal ? ' (principal: é onde você trabalha nas próximas atividades)' : ''}: ${r.pronta ? (refazer ? '.IA existe, revise e atualize' : '.IA já existe, não refaça') : 'SEM .IA'}`)
+        .join('\n')
     : '- nenhum repositório ainda (escreva só a .IA do projeto, dizendo isso)'
+  // Só diz que há pedido esperando quando há: no primeiro teste real, a frase
+  // fixa fez a Arquiteta escrever no session.md um pedido que não existia.
+  const naFila = lerFila(raiz, projeto.apelido).pedidos.length
+  const fila = naFila
+    ? `${naFila === 1 ? 'Um pedido do Jean espera' : `${naFila} pedidos do Jean esperam`} numa fila e ${naFila === 1 ? 'começa' : 'começam'} sozinho${naFila === 1 ? '' : 's'} quando você concluir esta.`
+    : 'Não há pedido do Jean esperando por esta atividade: ela foi disparada direto.'
+  const custo = pequeno
+    ? `Este projeto é pequeno (${total} ${total === 1 ? 'arquivo versionado' : 'arquivos versionados'}). Faça NO MÁXIMO 3 fases: (1) ambiente.md e ambientes.json, rodando os comandos candidatos; (2) o resto da .IA do repositório; (3) a .IA do projeto e os dois index.md.`
+    : 'Agrupe o trabalho em poucas fases, por domínio da .IA, e não em uma fase por arquivo.'
   return `Onboarding do projeto ${nome} (apelido \`${projeto.apelido}\`). ${refazer ? 'O Jean pediu para refazer o onboarding: revise a .IA que existe e atualize o que o código mostrar diferente.' : 'É a primeira vez da Arquiteta neste projeto, ou entrou um repositório sem documentação.'}
 
-Esta atividade NÃO muda código, não faz commit e não faz push. Ela escreve a documentação canônica que as próximas atividades vão ler. O pedido do Jean que veio junto espera numa fila e começa sozinho quando você concluir esta.
+Esta atividade NÃO muda código, não faz commit e não faz push. Ela escreve a documentação canônica que as próximas atividades vão ler. ${fila}
+
+Custo: documentação não precisa do modelo mais caro. ${custo} As fases que só escrevem documentação vão em Sonnet (Haiku para os arquivos curtos, como session.md e profile.yml); Opus só no review final, que é regra do método. Leia você mesma o código antes de planejar, com observar_projeto, e passe a cada fase o que ela precisa saber, para as fases não relerem o repositório inteiro.
 
 Título da atividade: "Onboarding de ${nome}".
 

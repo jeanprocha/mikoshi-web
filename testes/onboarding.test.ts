@@ -68,6 +68,10 @@ test('primeiro pedido: vai para a fila e o onboarding sobe na frente, sem a mens
   const p = pedidoGravado(raiz)
   assert.match(b64(p.pedidoBase64), /Onboarding do projeto App/)
   assert.match(b64(p.pedidoBase64), /NÃO muda código/)
+  assert.match(b64(p.pedidoBase64), /Um pedido do Jean espera numa fila/, 'com pedido na fila, o texto diz que há')
+  assert.ok(b64(p.pedidoBase64).includes('Este projeto é pequeno (1 arquivo versionado)'))
+  assert.match(b64(p.pedidoBase64), /NO MÁXIMO 3 fases/)
+  assert.match(b64(p.pedidoBase64), /Opus só no review final/)
   assert.equal(p.mensagemJeanBase64, undefined, 'o gate não mostra o pedido do Jean como se fosse este')
   const f = lerFila(raiz, 'app')
   assert.deepEqual(f.pedidos.map((x) => x.pedido), ['Acrescente uma linha no README.'])
@@ -135,4 +139,34 @@ test('a rota de abertura avisa a tela quando o pedido foi para a fila do onboard
   const r = await fetch(`http://127.0.0.1:${porta}/api/projetos/app/atividades`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pedido: 'x' }) })
   assert.equal(r.status, 202)
   assert.equal(((await r.json()) as { onboarding: boolean }).onboarding, true)
+})
+
+test('onboarding disparado direto não diz que há pedido na fila', async () => {
+  const { raiz } = await projetoComRepo()
+  const { pedidoDeOnboarding } = await import('../servidor/onboarding.ts')
+  const { lerProjetos } = await import('../servidor/projetos.ts')
+  const texto = pedidoDeOnboarding(raiz, lerProjetos(raiz).find((p) => p.apelido === 'app')!)
+  assert.match(texto, /Não há pedido do Jean esperando/)
+  assert.doesNotMatch(texto, /espera numa fila/)
+})
+
+test('o botão só manda "refazer" quando a .IA já existe', async () => {
+  const { raiz, repo } = await projetoComRepo()
+  const { criarServidor } = await import('../servidor/http.ts')
+  const s = criarServidor({ raiz, porta: 0, host: '127.0.0.1', pastaWeb: null }, { intervaloMs: 100, pingMs: 60000, autorizar: () => true, checarSessao: async () => false, lancar, despachoMs: 0 })
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
+  after(() => {
+    s.closeAllConnections()
+    s.close()
+  })
+  const porta = (s.address() as { port: number }).port
+  const botao = () => fetch(`http://127.0.0.1:${porta}/api/projetos/app/onboarding`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acao: 'refazer' }) })
+
+  assert.equal((await botao()).status, 202)
+  assert.doesNotMatch(b64(pedidoGravado(raiz).pedidoBase64), /pediu para refazer/, '.IA faltando: é o primeiro onboarding')
+
+  criarIA(join(repo, '.IA'))
+  criarIA(iaDoProjeto(raiz, 'app'))
+  assert.equal((await botao()).status, 202)
+  assert.match(b64(pedidoGravado(raiz).pedidoBase64), /pediu para refazer/, '.IA pronta: é revisão')
 })
