@@ -1,0 +1,20 @@
+{
+  "name": "mikoshi-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma web da Mikoshi v2: torna visual o trabalho da Arquiteta",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "servidor": "node servidor/principal.ts",
+    "servidor:fixtures": "node --env-file-if-exists=.env.fixtures servidor/principal.ts",
+    "test": "node --test --test-concurrency=1 \"testes/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.1",
+    "typescript": "^5.9.3"
+  }
+}

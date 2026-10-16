@@ -1,0 +1,7 @@
+- sem achados
+
+**Veredito:** `bin/tarefa.js` (comando `etiquetar`, opção `--etiqueta` em `nova`, filtro em `listar`) bate com o PLAN/SPEC da atividade: mensagens, códigos de saída e composição `etiqueta ? comEtiqueta(todas ? tarefas : semFechadas(tarefas), etiqueta) : ...` conferem linha a linha com a instrução da fase 5. `git diff --stat` mostra só `bin/tarefa.js`, `src/formatar.js`, `src/tarefas.js`, `testar.mjs` — nada fora do escopo tocado (README fica pra fase 6, ainda não rodada, consistente com a dependência do PLAN). `node testar.mjs` rodou e voltou "todos os casos passaram", incluindo os 6 casos de CLI (C1–C6) em `testar.mjs:1338-1446` que exercitam exatamente este arquivo via `execFileSync`. Conferi também `src/tarefas.js` (etiquetar/comEtiqueta/normalizarEtiquetas) e `src/formatar.js` (linha com etiquetas) por serem o que `bin/tarefa.js` chama — sem inconsistência com `.IA/architecture/camadas.md` (regra no domínio, porta só traduz) nem com `.IA/standards/estilo.md`.
+
+Vi por: `git diff`, leitura integral dos 4 arquivos alterados, `.IA/` (arquitetura, estilo, backlog, session), SPEC.md/PLAN.md da atividade, e execução real de `node testar.mjs`.
+
+Não consegui verificar: comportamento "à mão" fora da suíte (o teste final do PLAN pede alguns comandos manuais) — não rodei binário fora dos casos já cobertos por `testar.mjs`, mas eles cobrem os mesmos cenários C1–C7.

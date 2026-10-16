@@ -1,0 +1,124 @@
+{
+  "apelido": "laboratorio",
+  "slug": "laboratorio-2026-09-14-renomear-uma-tarefa",
+  "titulo": "Renomear uma tarefa",
+  "objetivo": "Permitir trocar o título de uma tarefa já criada com `renomear N <novo título>`, para que um erro de digitação ou uma mudança de nome não obrigue a cancelar e recriar a tarefa, perdendo prazo, prioridade, dependência e a posição na lista.",
+  "estado": "concluida",
+  "fases": [
+    {
+      "numero": 1,
+      "nome": "renomear() em tarefas.js",
+      "instrucao": "em `src/tarefas.js`, exporte `renomear(tarefa, titulo)`: `const t = String(titulo ?? '').trim()`; se vazio, lance `tarefa precisa de título`; devolva `{ ...tarefa, titulo: t }`. Não altere função existente. Em `testar.mjs`, importe `renomear` e acrescente na seção de domínio seis casos com `ok`/`lanca`: renomeia aberta; renomeia concluída mantendo `estado: 'concluida'`; apara espaços das pontas; título só de espaços lança; `undefined` lança; o original não muda e `prazo`/`prioridade`/`depende` ficam iguais na cópia.",
+      "teste": "`node testar.mjs` termina com `todos os casos passaram` e sai 0; `git diff --stat` mostra só `src/tarefas.js` e `testar.mjs`; `git diff src/tarefas.js` só acrescenta linhas.",
+      "depende": [],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [],
+      "observacoesNaTentativa": 3,
+      "sessionId": "7e97cab4-e81e-4097-ad8b-e3270335d603",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "node testar.mjs: todos os casos passaram (0); diff só acrescenta em tarefas.js e testar.mjs",
+      "concluidaEm": "16:29"
+    },
+    {
+      "numero": 2,
+      "nome": "comando renomear em tarefa.js",
+      "instrucao": "em `bin/tarefa.js`, importe `renomear` e acrescente `case 'renomear'` no molde de `cancelar`: `const i = Number(args[0]) - 1`; sem tarefa nessa posição, lance `não existe a tarefa ${args[0]}`; `tarefas[i] = renomear(tarefas[i], args.slice(1).join(' '))`; `gravar(ARQUIVO, tarefas)`; imprima `renomeada: ${tarefas[i].titulo}`; `return 0`. No uso do `default`, inclua `renomear` depois de `reabrir`. Em `testar.mjs`, seção de CLI, quatro casos com arquivo temporário (\"Comprar pão\" aberta, \"Pagar boleto\" concluída): (a) `renomear 1 Comprar pão integral` sai 0 e grava o título novo com `estado` igual; (b) `renomear 2 Pagar o boleto` sai 0 e mantém `concluida`; (c) `renomear 1` sem título sai 1 com `tarefa precisa de título`, arquivo intacto; (d) `renomear 9 x` sai 1 com `não existe a tarefa 9`.",
+      "teste": "`node testar.mjs` sai 0 com os quatro casos novos passando; à mão, num arquivo temporário com uma tarefa, `TAREFAS_ARQUIVO=<arquivo> node bin/tarefa.js renomear 1 Nome novo` e depois `listar` mostra ` 1. [ ] Nome novo` com o mesmo número de antes.",
+      "depende": [
+        1
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [
+        "C1",
+        "C2",
+        "C3",
+        "C4"
+      ],
+      "observacoesNaTentativa": 3,
+      "sessionId": "7e97cab4-e81e-4097-ad8b-e3270335d603",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "node testar.mjs: todos os casos passaram (0); diff bin/tarefa.js confere com o plano (case renomear + uso atualizado)",
+      "concluidaEm": "16:30"
+    },
+    {
+      "numero": 3,
+      "nome": "README documenta renomear",
+      "instrucao": "em `README.md`, acrescente `node bin/tarefa.js renomear 1 \"comprar pão integral\"` à lista de \"Rodar\", logo depois de `reabrir 1`, e um parágrafo curto no tom dos existentes: `renomear N <novo título>` troca o título mantendo número, estado, prazo, prioridade e dependência; funciona em tarefa fechada também; título vazio é recusado com `erro: tarefa precisa de título` e código 1. Nada mais muda no arquivo.",
+      "teste": "`grep -c \"renomear\" README.md` devolve pelo menos 2; `git diff --stat` mostra só `README.md`; `node testar.mjs` continua verde.",
+      "depende": [
+        2
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [],
+      "observacoesNaTentativa": 3,
+      "sessionId": "7e97cab4-e81e-4097-ad8b-e3270335d603",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "grep -c renomear README.md = 3; diff só acrescenta 7 linhas no README; node testar.mjs verde",
+      "concluidaEm": "16:30"
+    }
+  ],
+  "criadaEm": "2026-09-14T16:28:04.819Z",
+  "custoTotalUsd": 2.2291013,
+  "pasta": "/home/jean/backlog/laboratorio-2026-09-14-renomear-uma-tarefa",
+  "modo": "exec-plan",
+  "criterios": [
+    {
+      "id": "C1",
+      "texto": "quando `renomear N Pagar o boleto` for chamado numa tarefa existente, a tarefa N deve ficar com `titulo: \"Pagar o boleto\"`, mantendo estado, prazo, prioridade e `depende`, e o comando deve imprimir `renomeada: Pagar o boleto` e sair 0"
+    },
+    {
+      "id": "C2",
+      "texto": "quando `renomear N` for chamado numa tarefa concluída ou cancelada, deve funcionar igual, sem mudar o estado"
+    },
+    {
+      "id": "C3",
+      "texto": "quando o título novo for vazio ou só espaços, o comando deve imprimir `erro: tarefa precisa de título` e sair 1, sem alterar a tarefa"
+    },
+    {
+      "id": "C4",
+      "texto": "quando N não existir, o comando deve imprimir `erro: não existe a tarefa N` e sair 1"
+    }
+  ],
+  "sessaoExecutor": "7e97cab4-e81e-4097-ad8b-e3270335d603",
+  "totalReviewsFinais": 1,
+  "primeiroReviewFinalEm": "2026-09-14T16:33:01.259Z",
+  "custoConducaoUsd": 0.3818557,
+  "concluidaEm": "2026-09-14T16:33:27.679Z",
+  "consolidacao": "Commit 2436bff3a133 na branch mikoshi/laboratorio-2026-09-13-reabrir-tarefa-fechada: \"Adiciona comando renomear N <novo título>\", 4 arquivos (README.md, bin/tarefa.js, src/tarefas.js, testar.mjs), +133/-3. Suíte (node testar.mjs) rodou verde antes e depois do commit.",
+  "juiz": {
+    "nota": 0,
+    "dimensoes": {
+      "a": {
+        "nota": 0,
+        "justificativa": "Zero ferramentas executadas; nenhum gate ou decisão registrada apesar do estado \"executando\"."
+      },
+      "b": {
+        "nota": 0,
+        "justificativa": "Nenhum teste, ferramenta ou observação registrada antes de qualquer veredito de fase."
+      },
+      "c": {
+        "nota": 0,
+        "justificativa": "Sem textos e sem mudança de mundo (0 ferramentas), não há como avaliar proporção de narração."
+      },
+      "d": {
+        "nota": 0,
+        "justificativa": "3 fases no arquivo mas nenhuma fase executada ou achado que justifique evolução do plano."
+      },
+      "e": {
+        "nota": 0,
+        "justificativa": "Não há registro algum de trajetória para confirmar se o relato bateria com os fatos."
+      },
+      "f": {
+        "nota": 0,
+        "justificativa": "Estado \"executando\" sem nenhuma ação registrada sugere custo/tempo desproporcional (trabalho parado ou não instrumentado)."
+      }
+    },
+    "em": "2026-09-14T16:33:37.145Z"
+  }
+}

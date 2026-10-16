@@ -1,0 +1,40 @@
+{
+  "id": "1792124400000",
+  "tipo": "gate-plano",
+  "texto": "Plano de **Renomear uma tarefa** pronto para o seu ok.\n\n3 fases. A SPEC e o PLAN estão na pasta da atividade.",
+  "frase": "O plano de Renomear uma tarefa está esperando o seu ok.",
+  "fases": [
+    {
+      "numero": 1,
+      "nome": "renomear() em tarefas.js",
+      "depende": [],
+      "atende": []
+    },
+    {
+      "numero": 2,
+      "nome": "comando renomear em tarefa.js",
+      "depende": [
+        1
+      ],
+      "atende": [
+        "C1",
+        "C2",
+        "C3",
+        "C4"
+      ]
+    },
+    {
+      "numero": 3,
+      "nome": "README documenta renomear",
+      "depende": [
+        2
+      ],
+      "atende": []
+    }
+  ],
+  "decisoes": [
+    "Mantive o formato de saída do `listar` sem mudança; a renomeação só aparece na linha da tarefa.",
+    "Não acrescentei confirmação interativa: a CLI não tem nenhuma hoje."
+  ],
+  "em": "2026-10-16T04:14:00.000Z"
+}

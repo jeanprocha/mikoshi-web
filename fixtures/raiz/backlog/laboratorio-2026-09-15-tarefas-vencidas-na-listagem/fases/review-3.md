@@ -1,0 +1,4 @@
+sem achados
+
+- Como olhei: `git diff`/`git status` do repo, leitura completa de `src/tarefas.js` e `src/formatar.js` em volta das mudanças, `PLAN.md`/`historico.md`/`review-2.md` da atividade em `/home/jean/atividades/laboratorio-2026-09-15-tarefas-vencidas-na-listagem/` para confirmar o escopo das fases 1–3, `.IA/architecture/camadas.md` e `.IA/standards/estilo.md` para os padrões da casa, e rodei `node testar.mjs` (saiu "todos os casos passaram").
+- Não consegui verificar: as fases 4–6 (CLI `--vencidas`/`--ordem prazo` em `bin/tarefa.js` e o README) — não fazem parte dos arquivos desta fase e ainda não existem no working tree, o que é esperado pois o PLAN as marca como próximas fases.

@@ -1,0 +1,13 @@
+{
+  "id": "1792123200000",
+  "tipo": "pergunta",
+  "texto": "A fase 4 achou `--vencidas` combinado com `--ordem prazo` no mesmo comando. A SPEC não diz se isso é permitido.\n\nO que faço?",
+  "frase": "Pergunta sobre a fase 4: vencidas com ordem por prazo.",
+  "opcoes": [
+    "Permitir a combinação",
+    "Recusar com mensagem de erro",
+    "Deixar para uma atividade nova"
+  ],
+  "recomendacao": "Permitir a combinação",
+  "em": "2026-10-16T03:52:10.000Z"
+}

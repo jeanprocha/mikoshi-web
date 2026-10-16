@@ -1,0 +1,10 @@
+{
+  "apelido": "dkt",
+  "slug": "dkt-2026-10-15-exemplo-registrado-sem-fases",
+  "titulo": "Exemplo registrado sem fases",
+  "objetivo": "Atividade registrada a partir de um achado de outra, esperando a vez.",
+  "estado": "registrada",
+  "fases": [],
+  "criadaEm": "2026-10-15T18:00:00.000Z",
+  "custoFasesUsd": 0
+}

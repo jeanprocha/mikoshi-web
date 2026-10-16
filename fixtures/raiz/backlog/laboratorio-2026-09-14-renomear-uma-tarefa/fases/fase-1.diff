@@ -1,0 +1,58 @@
+diff --git a/src/tarefas.js b/src/tarefas.js
+index 2728f56..acf893f 100644
+--- a/src/tarefas.js
++++ b/src/tarefas.js
+@@ -184,3 +184,10 @@ export function buscar(tarefas, termo) {
+   if (!termoNormalizado) throw new Error('uso: tarefa buscar <texto>')
+   return tarefas.filter((tarefa) => normalizarBusca(tarefa.titulo).includes(termoNormalizado))
+ }
++
++/** Troca o título de uma tarefa existente. Mesmo tratamento de `criar`: apara espaços e recusa vazio. */
++export function renomear(tarefa, titulo) {
++  const t = String(titulo ?? '').trim()
++  if (!t) throw new Error('tarefa precisa de título')
++  return { ...tarefa, titulo: t }
++}
+diff --git a/testar.mjs b/testar.mjs
+index 22eb0ba..fb8ebc4 100644
+--- a/testar.mjs
++++ b/testar.mjs
+@@ -6,7 +6,7 @@
+  * ganhar: dependência nova aqui é complexidade que ninguém escolheu, e a graça
+  * do laboratório é a complexidade ser escolhida.
+  */
+-import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar } from './src/tarefas.js'
++import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar, renomear } from './src/tarefas.js'
+ import { linha, lista, listaPadrao } from './src/formatar.js'
+ import { carregar, gravar } from './src/armazenamento.js'
+ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs'
+@@ -777,6 +777,29 @@ ok(
+   tarefasBusca.length === antesBusca.length && tarefasBusca.every((tarefa, i) => tarefa === antesBusca[i]),
+ )
+ 
++// dominio: renomear
++const paraRenomear = criar('titulo antigo', { prazo: '2026-01-01', prioridade: 'alta', depende: null })
++const renomeada = renomear(paraRenomear, 'titulo novo')
++ok('renomear aberta troca o titulo', renomeada.titulo === 'titulo novo')
++
++const concluidaParaRenomear = concluir(criar('concluida antes de renomear'))
++const concluidaRenomeada = renomear(concluidaParaRenomear, 'concluida com titulo novo')
++ok('renomear concluida troca o titulo', concluidaRenomeada.titulo === 'concluida com titulo novo')
++ok('renomear concluida mantem o estado concluida', concluidaRenomeada.estado === 'concluida')
++
++ok('renomear apara espacos das pontas', renomear(criar('x'), '  espacado  ').titulo === 'espacado')
++
++lanca('renomear com titulo so de espacos e recusado', () => renomear(criar('x'), '   '))
++lanca('renomear com titulo undefined e recusado', () => renomear(criar('x'), undefined))
++
++ok('renomear nao muda o original', paraRenomear.titulo === 'titulo antigo')
++ok(
++  'renomear preserva prazo, prioridade e depende na copia',
++  renomeada.prazo === paraRenomear.prazo &&
++    renomeada.prioridade === paraRenomear.prioridade &&
++    renomeada.depende === paraRenomear.depende,
++)
++
+ // formatacao: listaPadrao (esconde fechadas por padrao, com aviso de quantas ficaram de fora)
+ const abertaCenario1 = criar('aberta 1')
+ const fechadaCenario1a = concluir(criar('fechada 1'))

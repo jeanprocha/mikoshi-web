@@ -1,0 +1,60 @@
+# mikoshi-web
+
+A plataforma web da Mikoshi v2: mostra ao vivo tudo o que a Arquiteta faz numa atividade (fases, histórico, documentos) e deixa o Jean decidir o gate do plano e responder às perguntas dela. A Arquiteta é a da v1 e não muda; esta plataforma só lê as pastas dela e escreve a resposta no mesmo arquivo que o app da v1 escreve.
+
+Plano: [`docs/PLANO-V1.md`](docs/PLANO-V1.md). Pesquisa de front: [`docs/PESQUISA-FRONT-2026-10.md`](docs/PESQUISA-FRONT-2026-10.md).
+
+## Rodar
+
+Requer Node 22.18 ou mais novo (roda TypeScript direto, sem build). No Windows, se o shell não achar o `node`, prefixar o PATH com `C:\Program Files\nodejs`.
+
+```bash
+npm install
+npm test
+npm run typecheck
+```
+
+Servidor contra as fixtures, em `http://127.0.0.1:47840`:
+
+```bash
+MIKOSHI_RAIZ=fixtures/raiz npm run servidor
+```
+
+Na VPS, contra os dados reais (padrão: o HOME do usuário):
+
+```bash
+npm run servidor
+```
+
+Variáveis: `MIKOSHI_RAIZ` (onde estão `atividades/`, `backlog/` e `mikoshi-ponte/sessoes/`), `MIKOSHI_PORTA` (47840), `MIKOSHI_HOST` (127.0.0.1; não mudar: o acesso de fora é por túnel SSH), `MIKOSHI_WEB` (pasta do front compilado; padrão `web/dist`).
+
+Do PC, com o servidor rodando na VPS:
+
+```bash
+ssh -N -L 47840:127.0.0.1:47840 mikoshi
+```
+
+## API (fase 1, só leitura)
+
+| Rota | O que devolve |
+|---|---|
+| `GET /api/saude` | `{ ok, versao }` |
+| `GET /api/atividades` | `{ emCurso, backlog }`, cada item um resumo (estado, fases, custo, pergunta aberta) |
+| `GET /api/perguntas` | perguntas abertas de todos os projetos, com a atividade dona |
+| `GET /api/atividades/:slug` | `{ resumo, atividade, pergunta, documentos }` |
+| `GET /api/atividades/:slug/documentos/:caminho` | conteúdo de `SPEC.md`, `PLAN.md`, `fases/fase-N.diff` etc. |
+| `GET /api/atividades/:slug/historico?desde=&limite=` | eventos do JSONL da atividade, paginados por `seq` |
+| `GET /api/atividades/:slug/eventos` | SSE: `atividade` (estado), `evento` (com `id` = `seq`), `reiniciar`; retoma com `Last-Event-ID` |
+
+## Fixtures
+
+`fixtures/raiz` imita o HOME da VPS: três atividades reais do projeto laboratorio trazidas do backlog, e três "vivas" montadas a partir delas (uma executando com pergunta aberta, uma esperando o ok do plano, uma registrada). Para atualizar: `bash scripts/trazer-fixtures.sh` (só lê a VPS; confere segredos antes de terminar).
+
+## Estrutura
+
+```
+servidor/   config, atividades, documentos, historico, seguidor (tail do JSONL), http (rotas + SSE), principal
+testes/     node:test contra cópias temporárias das fixtures
+scripts/    trazer-fixtures.sh, montar-vivas.mjs
+docs/       plano e pesquisa
+```

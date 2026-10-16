@@ -1,0 +1,457 @@
+diff --git a/bin/tarefa.js b/bin/tarefa.js
+index 7ce9ba3..0a8c55e 100644
+--- a/bin/tarefa.js
++++ b/bin/tarefa.js
+@@ -9,7 +9,7 @@
+ import { join } from 'path'
+ import { homedir } from 'os'
+ import { carregar, gravar } from '../src/armazenamento.js'
+-import { criar, concluir, cancelar, reabrir, filtrar, depender, validarDependenciaDeNova, priorizar, semFechadas, buscar, renomear, etiquetar, comEtiqueta, definirPrazo } from '../src/tarefas.js'
++import { criar, concluir, cancelar, reabrir, filtrar, depender, validarDependenciaDeNova, priorizar, semFechadas, buscar, renomear, etiquetar, comEtiqueta, definirPrazo, vencidas, ordenarPorPrazo } from '../src/tarefas.js'
+ import { lista, listaPadrao } from '../src/formatar.js'
+ 
+ const ARQUIVO = process.env.TAREFAS_ARQUIVO || join(homedir(), '.tarefas.json')
+@@ -30,27 +30,44 @@ function main() {
+       const etiqueta = opcao(args, 'etiqueta')
+       // '--todas' não tem valor, então não usa `opcao`: `opcao` leria o argumento seguinte como valor
+       const todas = args.includes('--todas')
++      // '--vencidas' também não tem valor, mesma razão de '--todas'
++      const soVencidas = args.includes('--vencidas')
++      const ordem = opcao(args, 'ordem')
+       // conflito é erro do dedo do usuário: mais perto dele do que a validade do valor de
+       // --estado, por isso é checado antes do filtrar (mesma ordem de `priorizar()`, que
+       // valida a prioridade antes do estado da tarefa) — senão "--todas --estado invalido"
+       // reportaria "estado desconhecido" em vez do conflito de verdade
+       if (todas && estado) throw new Error('use --todas ou --estado, nao os dois')
+       if (etiqueta && estado) throw new Error('use --estado ou --etiqueta, nao os dois')
++      // '--vencidas' é filtro explícito por si só; combinar com outro filtro deixaria
++      // ambíguo qual dos dois manda, por isso é conflito, mesma família das checagens acima
++      if (soVencidas && (todas || estado || etiqueta)) throw new Error('--vencidas nao combina com outro filtro')
++      // '--ordem' é ortogonal aos filtros acima (combina com todos); só o próprio valor
++      // pode estar errado, por isso a checagem vem depois dos conflitos entre filtros
++      if (ordem !== null && ordem !== 'prazo') throw new Error(`ordem desconhecida: ${ordem}`)
++      if (soVencidas) {
++        // filtro explícito: sem aviso de escondidas, mesma regra de --estado e --etiqueta
++        const v = vencidas(tarefas)
++        const vExibidas = ordem === 'prazo' ? ordenarPorPrazo(v) : v
++        console.log(vExibidas.length ? lista(vExibidas, tarefas) : 'nenhuma tarefa vencida.')
++        return 0
++      }
+       // sem --estado, a porta esconde as fechadas por padrão (e o aviso de quantas ficaram
+       // de fora sai da formatação); com --estado, o filtro foi pedido de propósito pelo
+       // usuário, e ele não precisa de aviso do que ele mesmo escolheu ver. '--todas' desfaz
+       // o esconderijo padrão: mostra tudo, sem nada pra avisar. '--etiqueta' é filtro
+       // explícito igual a '--estado': sem aviso, e '--todas' desfaz o esconderijo antes
+       // de filtrar por etiqueta
+-      console.log(
+-        etiqueta
+-          ? lista(comEtiqueta(todas ? tarefas : semFechadas(tarefas), etiqueta), tarefas)
+-          : estado
+-            ? lista(filtrar(tarefas, estado), tarefas)
+-            : todas
+-              ? lista(tarefas, tarefas)
+-              : listaPadrao(semFechadas(tarefas), tarefas),
+-      )
++      const exibidas = etiqueta
++        ? comEtiqueta(todas ? tarefas : semFechadas(tarefas), etiqueta)
++        : estado
++          ? filtrar(tarefas, estado)
++          : todas
++            ? tarefas
++            : semFechadas(tarefas)
++      // '--ordem prazo' ordena as exibidas de qualquer ramo acima, sem mexer no filtro nem no aviso
++      const ordenadas = ordem === 'prazo' ? ordenarPorPrazo(exibidas) : exibidas
++      console.log(etiqueta || estado || todas ? lista(ordenadas, tarefas) : listaPadrao(ordenadas, tarefas))
+       return 0
+     }
+     case 'nova': {
+diff --git a/src/formatar.js b/src/formatar.js
+index c789e9f..4d77d98 100644
+--- a/src/formatar.js
++++ b/src/formatar.js
+@@ -5,12 +5,12 @@
+  * não deveria arrastar regra de negócio junto.
+  */
+ 
+-import { bloqueada, etiquetasDe, prioridadeDe } from './tarefas.js'
++import { bloqueada, etiquetasDe, prioridadeDe, vencida } from './tarefas.js'
+ 
+ const MARCA = { aberta: '[ ]', concluida: '[x]', cancelada: '[-]' }
+ 
+ export function linha(tarefa, indice, tarefas = []) {
+-  const prazo = tarefa.prazo ? ` (até ${tarefa.prazo})` : ''
++  const prazo = tarefa.prazo ? ` (até ${tarefa.prazo}${vencida(tarefa) ? ', vencida' : ''})` : ''
+   // quem decide o que é bloqueio é o domínio; aqui só se traduz o veredito em marca e texto
+   const emBloqueio = bloqueada(tarefa, tarefas)
+   const marca = emBloqueio ? '[~]' : MARCA[tarefa.estado] ?? '[?]'
+diff --git a/src/tarefas.js b/src/tarefas.js
+index dec337b..7716bbf 100644
+--- a/src/tarefas.js
++++ b/src/tarefas.js
+@@ -282,3 +282,58 @@ export function definirPrazo(tarefa, prazo) {
+   if (tarefa.estado !== 'aberta') throw new Error(`tarefa já está ${tarefa.estado}`)
+   return { ...tarefa, prazo: valorFinal }
+ }
++
++/** Data de hoje no mesmo formato AAAA-MM-DD de `PRAZO_RE`, pra comparar com `prazo` como string. */
++export function hojeIso() {
++  return new Date().toISOString().slice(0, 10)
++}
++
++/**
++ * Vencida é aberta, com prazo no formato de `PRAZO_RE` e anterior a `hoje` (comparação
++ * de string funciona porque o formato é AAAA-MM-DD). Tolerante como `bloqueada`: prazo
++ * fora do formato (ex.: `01/09/2026` de arquivo editado à mão) não lança, só não conta
++ * como vencida.
++ */
++export function vencida(tarefa, hoje = hojeIso()) {
++  return (
++    tarefa?.estado === 'aberta' &&
++    typeof tarefa?.prazo === 'string' &&
++    PRAZO_RE.test(tarefa.prazo) &&
++    tarefa.prazo < hoje
++  )
++}
++
++/**
++ * Filtra as vencidas. Devolve as MESMAS referências (filter, nunca clona), mesma regra
++ * de `buscar()` e `comEtiqueta()` — a numeração de `lista()` depende da identidade dos
++ * objetos.
++ */
++export function vencidas(tarefas, hoje = hojeIso()) {
++  return tarefas.filter((t) => vencida(t, hoje))
++}
++
++/** Chave de ordenação de `ordenarPorPrazo`: `prazo` só conta se casar `PRAZO_RE`, senão `null`. */
++function chavePrazo(tarefa) {
++  return typeof tarefa?.prazo === 'string' && PRAZO_RE.test(tarefa.prazo) ? tarefa.prazo : null
++}
++
++/**
++ * Ordena por prazo crescente (comparação de string funciona porque o formato é
++ * AAAA-MM-DD); sem prazo ou com prazo em formato inválido vai para o fim, junto,
++ * como se não tivessem chave. `sort` é estável: comparador devolve 0 no empate
++ * (inclusive entre duas sem chave) e a ordem original se mantém sozinha. Devolve
++ * array novo (`[...tarefas].sort`), mas os objetos são os mesmos — nunca clona
++ * a tarefa, mesma regra de `buscar()` e `comEtiqueta()`.
++ */
++export function ordenarPorPrazo(tarefas) {
++  return [...tarefas].sort((a, b) => {
++    const chaveA = chavePrazo(a)
++    const chaveB = chavePrazo(b)
++    if (chaveA === null && chaveB === null) return 0
++    if (chaveA === null) return 1
++    if (chaveB === null) return -1
++    if (chaveA < chaveB) return -1
++    if (chaveA > chaveB) return 1
++    return 0
++  })
++}
+diff --git a/testar.mjs b/testar.mjs
+index 524547c..e755552 100644
+--- a/testar.mjs
++++ b/testar.mjs
+@@ -6,7 +6,7 @@
+  * ganhar: dependência nova aqui é complexidade que ninguém escolheu, e a graça
+  * do laboratório é a complexidade ser escolhida.
+  */
+-import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar, renomear, normalizarEtiquetas, etiquetasDe, etiquetar, comEtiqueta, definirPrazo } from './src/tarefas.js'
++import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar, renomear, normalizarEtiquetas, etiquetasDe, etiquetar, comEtiqueta, definirPrazo, vencida, vencidas, ordenarPorPrazo } from './src/tarefas.js'
+ import { linha, lista, listaPadrao } from './src/formatar.js'
+ import { carregar, gravar } from './src/armazenamento.js'
+ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs'
+@@ -234,6 +234,25 @@ ok('linha marca concluida', linha(feita, 1).includes('[x]'))
+ ok('linha mostra o prazo', linha(criar('z', { prazo: '2026-01-01' }), 0).includes('2026-01-01'))
+ ok('lista vazia tem texto proprio', lista([]) === 'nenhuma tarefa.')
+ 
++// formatacao: prazo vencido
++// prazos fixos, longe do relogio (2000 e 2999), pra nao depender da data de hoje
++ok(
++  'linha de tarefa aberta com prazo passado termina com ", vencida"',
++  linha(criar('z', { prazo: '2000-01-01' }), 0).endsWith(' (até 2000-01-01, vencida)'),
++)
++ok(
++  'linha de tarefa aberta com prazo futuro nao traz ", vencida"',
++  linha(criar('z', { prazo: '2999-12-31' }), 0).endsWith(' (até 2999-12-31)'),
++)
++ok(
++  'linha de tarefa concluida com prazo passado nao traz ", vencida"',
++  !linha(concluir(criar('z', { prazo: '2000-01-01' })), 0).includes(', vencida'),
++)
++ok(
++  'linha de tarefa aberta com prazo fora do formato mostra o prazo sem ", vencida" e sem lancar',
++  linha(criar('z', { prazo: '01/01/2000' }), 0).endsWith(' (até 01/01/2000)'),
++)
++
+ // formatacao: prioridade
+ ok(
+   'linha de tarefa alta traz ! e sufixo, string exata',
+@@ -252,8 +271,8 @@ ok(
+ ok('linha de tarefa baixa nao traz !', !linha(criar('x', { prioridade: 'baixa' }), 0).includes('!'))
+ ok(
+   'linha de tarefa alta com prazo: prioridade vem antes do prazo, string exata',
+-  linha(criar('comprar pao', { prioridade: 'alta', prazo: '2026-09-10' }), 2) ===
+-    ' 3. [ ] !comprar pao (prioridade alta) (até 2026-09-10)',
++  linha(criar('comprar pao', { prioridade: 'alta', prazo: '2999-12-31' }), 2) ===
++    ' 3. [ ] !comprar pao (prioridade alta) (até 2999-12-31)',
+ )
+ ok(
+   'linha de tarefa alta ja concluida continua com !, string exata',
+@@ -1074,6 +1093,85 @@ ok(
+ 
+ ok('definirPrazo nao muda o original', paraDefinirPrazo.prazo === null)
+ 
++// dominio: vencida / vencidas
++const hojeVencidas = '2026-09-15'
++const vencidaPrazoAnterior = criar('prazo anterior', { prazo: '2026-09-01' })
++ok('vencida com prazo anterior a hoje e vencida', vencida(vencidaPrazoAnterior, hojeVencidas))
++
++const naoVencidaPrazoIgual = criar('prazo igual a hoje', { prazo: '2026-09-15' })
++ok('vencida com prazo igual a hoje nao e vencida', !vencida(naoVencidaPrazoIgual, hojeVencidas))
++
++const naoVencidaPrazoFuturo = criar('prazo futuro', { prazo: '2026-09-16' })
++ok('vencida com prazo futuro nao e vencida', !vencida(naoVencidaPrazoFuturo, hojeVencidas))
++
++const concluidaPrazoAnterior = concluir(criar('concluida com prazo anterior', { prazo: '2026-09-01' }))
++ok('vencida em tarefa concluida com prazo anterior nao e vencida', !vencida(concluidaPrazoAnterior, hojeVencidas))
++
++const abertaSemPrazo = criar('sem prazo')
++ok('vencida sem prazo nao e vencida', !vencida(abertaSemPrazo, hojeVencidas))
++
++const prazoFormatoInvalido = { ...criar('prazo em formato invalido'), prazo: '01/09/2026' }
++ok(
++  'vencida com prazo em formato invalido (01/09/2026) nao e vencida e nao lanca',
++  !vencida(prazoFormatoInvalido, hojeVencidas),
++)
++
++const tarefasParaVencidas = [
++  vencidaPrazoAnterior,
++  naoVencidaPrazoIgual,
++  naoVencidaPrazoFuturo,
++  concluidaPrazoAnterior,
++  abertaSemPrazo,
++  prazoFormatoInvalido,
++]
++const resultadoVencidas = vencidas(tarefasParaVencidas, hojeVencidas)
++ok('vencidas devolve so a vencida, na ordem original', resultadoVencidas.length === 1 && resultadoVencidas[0] === vencidaPrazoAnterior)
++
++// dominio: ordenarPorPrazo
++const prazoMeio = criar('prazo meio', { prazo: '2026-09-10' })
++const prazoUltimo = criar('prazo ultimo', { prazo: '2026-09-20' })
++const prazoPrimeiro = criar('prazo primeiro', { prazo: '2026-09-01' })
++const foraDeOrdem = [prazoMeio, prazoUltimo, prazoPrimeiro]
++const ordenadas = ordenarPorPrazo(foraDeOrdem)
++ok(
++  'ordenarPorPrazo poe tres prazos fora de ordem em ordem crescente',
++  ordenadas[0] === prazoPrimeiro && ordenadas[1] === prazoMeio && ordenadas[2] === prazoUltimo,
++)
++
++const semPrazoParaOrdenar = criar('sem prazo para ordenar')
++const comPrazoParaOrdenar = criar('com prazo para ordenar', { prazo: '2026-09-05' })
++const ordenadasSemPrazo = ordenarPorPrazo([semPrazoParaOrdenar, comPrazoParaOrdenar])
++ok(
++  'ordenarPorPrazo poe a sem prazo no fim',
++  ordenadasSemPrazo[0] === comPrazoParaOrdenar && ordenadasSemPrazo[1] === semPrazoParaOrdenar,
++)
++
++const prazoInvalidoParaOrdenar = { ...criar('prazo invalido para ordenar'), prazo: '01/09/2026' }
++const semPrazoParaOrdenar2 = criar('sem prazo para ordenar 2')
++const comPrazoParaOrdenar2 = criar('com prazo para ordenar 2', { prazo: '2026-09-06' })
++const ordenadasInvalidoNoFim = ordenarPorPrazo([prazoInvalidoParaOrdenar, comPrazoParaOrdenar2, semPrazoParaOrdenar2])
++ok(
++  'ordenarPorPrazo poe prazo invalido no fim junto das sem prazo, na ordem original entre elas',
++  ordenadasInvalidoNoFim[0] === comPrazoParaOrdenar2 &&
++    ordenadasInvalidoNoFim[1] === prazoInvalidoParaOrdenar &&
++    ordenadasInvalidoNoFim[2] === semPrazoParaOrdenar2,
++)
++
++const empateA = criar('empate a', { prazo: '2026-09-08' })
++const empateB = criar('empate b', { prazo: '2026-09-08' })
++const ordenadasEmpate = ordenarPorPrazo([empateB, empateA])
++ok('ordenarPorPrazo mantem a ordem original no empate', ordenadasEmpate[0] === empateB && ordenadasEmpate[1] === empateA)
++
++const originalParaOrdenar = [prazoUltimo, prazoPrimeiro, prazoMeio]
++const copiaOriginalParaOrdenar = [...originalParaOrdenar]
++const resultadoOrdenado = ordenarPorPrazo(originalParaOrdenar)
++ok(
++  'ordenarPorPrazo nao muda o array original e devolve as mesmas referencias',
++  originalParaOrdenar.every((t, i) => t === copiaOriginalParaOrdenar[i]) &&
++    resultadoOrdenado !== originalParaOrdenar &&
++    resultadoOrdenado.every((t) => originalParaOrdenar.includes(t)),
++)
++
+ // formatacao: listaPadrao (esconde fechadas por padrao, com aviso de quantas ficaram de fora)
+ const abertaCenario1 = criar('aberta 1')
+ const fechadaCenario1a = concluir(criar('fechada 1'))
+@@ -1582,5 +1680,171 @@ ok(
+ 
+ rmSync(dirEtiquetaCli, { recursive: true, force: true })
+ 
++// cli: listar --vencidas
++const dirVencidasCli = criarDiretorioTemporario('lab-vencidas-cli-')
++const arquivoVencidasCli = join(dirVencidasCli, 'vencidas.json')
++const envVencidasCli = { ...process.env, TAREFAS_ARQUIVO: arquivoVencidasCli }
++const dadosVencidasCli = [
++  { titulo: 'aberta vencida cli', estado: 'aberta', prazo: '2000-01-01', depende: null, criadaEm: '2024-01-01T00:00:00.000Z' },
++  { titulo: 'aberta futura cli', estado: 'aberta', prazo: '2999-12-31', depende: null, criadaEm: '2024-01-01T00:00:00.000Z' },
++  {
++    titulo: 'concluida vencida cli',
++    estado: 'concluida',
++    prazo: '2000-01-01',
++    depende: null,
++    criadaEm: '2024-01-01T00:00:00.000Z',
++    fechadaEm: '2024-01-02T00:00:00.000Z',
++  },
++]
++writeFileSync(arquivoVencidasCli, `${JSON.stringify(dadosVencidasCli, null, 2)}\n`, 'utf8')
++
++try {
++  const saidaVencidasCli = execFileSync('node', [BIN, 'listar', '--vencidas'], { env: envVencidasCli, encoding: 'utf8' })
++  ok(
++    'cli listar --vencidas mostra so a 1, sem aviso de escondidas',
++    saidaVencidasCli.includes(' 1.') && !saidaVencidasCli.includes(' 2.') && !saidaVencidasCli.includes('escondida'),
++  )
++} catch (e) {
++  falhas++
++  console.log(`FALHOU: cli listar --vencidas deveria sair 0 (${e.message})`)
++}
++rmSync(dirVencidasCli, { recursive: true, force: true })
++
++// cli: listar --vencidas em arquivo sem nenhuma vencida
++const dirSemVencidasCli = criarDiretorioTemporario('lab-sem-vencidas-cli-')
++const arquivoSemVencidasCli = join(dirSemVencidasCli, 'sem-vencidas.json')
++const envSemVencidasCli = { ...process.env, TAREFAS_ARQUIVO: arquivoSemVencidasCli }
++writeFileSync(
++  arquivoSemVencidasCli,
++  `${JSON.stringify([{ titulo: 'aberta futura cli', estado: 'aberta', prazo: '2999-12-31', depende: null, criadaEm: '2024-01-01T00:00:00.000Z' }], null, 2)}\n`,
++  'utf8',
++)
++try {
++  const saidaSemVencidasCli = execFileSync('node', [BIN, 'listar', '--vencidas'], { env: envSemVencidasCli, encoding: 'utf8' })
++  ok('cli listar --vencidas sem nenhuma vencida imprime a mensagem', saidaSemVencidasCli.trim() === 'nenhuma tarefa vencida.')
++} catch (e) {
++  falhas++
++  console.log(`FALHOU: cli listar --vencidas (arquivo sem vencidas) deveria sair 0 (${e.message})`)
++}
++rmSync(dirSemVencidasCli, { recursive: true, force: true })
++
++// cli: --vencidas combinado com outro filtro e conflito, tem que falhar
++const dirVencidasConflitoCli = criarDiretorioTemporario('lab-vencidas-conflito-cli-')
++const arquivoVencidasConflitoCli = join(dirVencidasConflitoCli, 'conflito.json')
++const envVencidasConflitoCli = { ...process.env, TAREFAS_ARQUIVO: arquivoVencidasConflitoCli }
++writeFileSync(arquivoVencidasConflitoCli, `${JSON.stringify(dadosVencidasCli, null, 2)}\n`, 'utf8')
++
++for (const combinacao of [
++  ['--vencidas', '--todas'],
++  ['--vencidas', '--estado', 'aberta'],
++  ['--vencidas', '--etiqueta', 'x'],
++]) {
++  let status = null
++  let stderr = ''
++  try {
++    execFileSync('node', [BIN, 'listar', ...combinacao], {
++      env: envVencidasConflitoCli,
++      encoding: 'utf8',
++      stdio: ['ignore', 'pipe', 'pipe'],
++    })
++  } catch (e) {
++    status = e.status
++    stderr = e.stderr ?? ''
++  }
++  ok(`cli listar ${combinacao.join(' ')} sai com codigo 1`, status === 1)
++  ok(`cli listar ${combinacao.join(' ')} avisa o conflito no stderr`, stderr.includes('--vencidas nao combina com outro filtro'))
++}
++rmSync(dirVencidasConflitoCli, { recursive: true, force: true })
++
++// cli: listar --ordem prazo
++const dirOrdemCli = criarDiretorioTemporario('lab-ordem-cli-')
++const arquivoOrdemCli = join(dirOrdemCli, 'ordem.json')
++const envOrdemCli = { ...process.env, TAREFAS_ARQUIVO: arquivoOrdemCli }
++const dadosOrdemCli = [
++  { titulo: 'ordem tarefa 1', estado: 'aberta', prazo: '2026-03-01', depende: null, criadaEm: '2024-01-01T00:00:00.000Z' },
++  { titulo: 'ordem tarefa 2', estado: 'aberta', prazo: null, depende: null, criadaEm: '2024-01-01T00:00:00.000Z' },
++  { titulo: 'ordem tarefa 3', estado: 'aberta', prazo: '2026-01-01', depende: null, criadaEm: '2024-01-01T00:00:00.000Z' },
++  { titulo: 'ordem tarefa 4', estado: 'aberta', prazo: '01/02/2026', depende: null, criadaEm: '2024-01-01T00:00:00.000Z' },
++  {
++    titulo: 'ordem tarefa 5 concluida',
++    estado: 'concluida',
++    prazo: '2026-02-01',
++    depende: null,
++    criadaEm: '2024-01-01T00:00:00.000Z',
++    fechadaEm: '2024-01-02T00:00:00.000Z',
++  },
++]
++writeFileSync(arquivoOrdemCli, `${JSON.stringify(dadosOrdemCli, null, 2)}\n`, 'utf8')
++
++// --ordem prazo (sem --todas): esconde a 5 (concluida), ordena as abertas por prazo
++// (3, 1 pelos prazos validos; 2 e 4 sem chave valida, no fim, na ordem original) e mantem o aviso
++try {
++  const saidaOrdemCli = execFileSync('node', [BIN, 'listar', '--ordem', 'prazo'], { env: envOrdemCli, encoding: 'utf8' })
++  ok(
++    'cli listar --ordem prazo mostra 3, 1, 2, 4 nessa ordem, com numeros reais',
++    saidaOrdemCli.indexOf(' 3.') < saidaOrdemCli.indexOf(' 1.') &&
++      saidaOrdemCli.indexOf(' 1.') < saidaOrdemCli.indexOf(' 2.') &&
++      saidaOrdemCli.indexOf(' 2.') < saidaOrdemCli.indexOf(' 4.'),
++  )
++  ok('cli listar --ordem prazo (sem --todas) nao mostra a 5 (concluida)', !saidaOrdemCli.includes('ordem tarefa 5'))
++  ok('cli listar --ordem prazo (sem --todas) mantem o aviso de escondidas', saidaOrdemCli.includes('1 tarefa fechada escondida'))
++} catch (e) {
++  falhas++
++  console.log(`FALHOU: cli listar --ordem prazo deveria sair 0 (${e.message})`)
++}
++
++// --ordem prazo --todas: a 5 (concluida, prazo 2026-02-01) entra no lugar certo, entre a 3 e a 1
++try {
++  const saidaOrdemTodasCli = execFileSync('node', [BIN, 'listar', '--ordem', 'prazo', '--todas'], {
++    env: envOrdemCli,
++    encoding: 'utf8',
++  })
++  ok(
++    'cli listar --ordem prazo --todas inclui a 5 (concluida) entre a 3 e a 1',
++    saidaOrdemTodasCli.indexOf(' 3.') < saidaOrdemTodasCli.indexOf(' 5.') &&
++      saidaOrdemTodasCli.indexOf(' 5.') < saidaOrdemTodasCli.indexOf(' 1.'),
++  )
++  ok('cli listar --ordem prazo --todas nao imprime aviso de escondidas', !saidaOrdemTodasCli.includes('escondida'))
++} catch (e) {
++  falhas++
++  console.log(`FALHOU: cli listar --ordem prazo --todas deveria sair 0 (${e.message})`)
++}
++
++// --ordem prazo --vencidas: so as vencidas (1 e 3, prazo no passado), ordenadas por prazo (3 antes de 1)
++try {
++  const saidaOrdemVencidasCli = execFileSync('node', [BIN, 'listar', '--ordem', 'prazo', '--vencidas'], {
++    env: envOrdemCli,
++    encoding: 'utf8',
++  })
++  ok(
++    'cli listar --ordem prazo --vencidas mostra so 3 e 1, nessa ordem',
++    saidaOrdemVencidasCli.indexOf(' 3.') < saidaOrdemVencidasCli.indexOf(' 1.') &&
++      !saidaOrdemVencidasCli.includes(' 2.') &&
++      !saidaOrdemVencidasCli.includes(' 4.') &&
++      !saidaOrdemVencidasCli.includes(' 5.'),
++  )
++} catch (e) {
++  falhas++
++  console.log(`FALHOU: cli listar --ordem prazo --vencidas deveria sair 0 (${e.message})`)
++}
++
++// --ordem data: valor desconhecido, sai 1 com a mensagem
++let cliOrdemDesconhecidaStatus = null
++let cliOrdemDesconhecidaStderr = ''
++try {
++  execFileSync('node', [BIN, 'listar', '--ordem', 'data'], {
++    env: envOrdemCli,
++    encoding: 'utf8',
++    stdio: ['ignore', 'pipe', 'pipe'],
++  })
++} catch (e) {
++  cliOrdemDesconhecidaStatus = e.status
++  cliOrdemDesconhecidaStderr = e.stderr ?? ''
++}
++ok('cli listar --ordem data sai com codigo 1', cliOrdemDesconhecidaStatus === 1)
++ok('cli listar --ordem data avisa "ordem desconhecida: data" no stderr', cliOrdemDesconhecidaStderr.includes('ordem desconhecida: data'))
++
++rmSync(dirOrdemCli, { recursive: true, force: true })
++
+ console.log(falhas ? `${falhas} falha(s)` : 'todos os casos passaram')
+ process.exit(falhas ? 1 : 0)

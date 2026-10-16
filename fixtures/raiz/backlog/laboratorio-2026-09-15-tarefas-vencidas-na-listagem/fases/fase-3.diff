@@ -1,0 +1,218 @@
+diff --git a/src/formatar.js b/src/formatar.js
+index c789e9f..4d77d98 100644
+--- a/src/formatar.js
++++ b/src/formatar.js
+@@ -5,12 +5,12 @@
+  * não deveria arrastar regra de negócio junto.
+  */
+ 
+-import { bloqueada, etiquetasDe, prioridadeDe } from './tarefas.js'
++import { bloqueada, etiquetasDe, prioridadeDe, vencida } from './tarefas.js'
+ 
+ const MARCA = { aberta: '[ ]', concluida: '[x]', cancelada: '[-]' }
+ 
+ export function linha(tarefa, indice, tarefas = []) {
+-  const prazo = tarefa.prazo ? ` (até ${tarefa.prazo})` : ''
++  const prazo = tarefa.prazo ? ` (até ${tarefa.prazo}${vencida(tarefa) ? ', vencida' : ''})` : ''
+   // quem decide o que é bloqueio é o domínio; aqui só se traduz o veredito em marca e texto
+   const emBloqueio = bloqueada(tarefa, tarefas)
+   const marca = emBloqueio ? '[~]' : MARCA[tarefa.estado] ?? '[?]'
+diff --git a/src/tarefas.js b/src/tarefas.js
+index dec337b..7716bbf 100644
+--- a/src/tarefas.js
++++ b/src/tarefas.js
+@@ -282,3 +282,58 @@ export function definirPrazo(tarefa, prazo) {
+   if (tarefa.estado !== 'aberta') throw new Error(`tarefa já está ${tarefa.estado}`)
+   return { ...tarefa, prazo: valorFinal }
+ }
++
++/** Data de hoje no mesmo formato AAAA-MM-DD de `PRAZO_RE`, pra comparar com `prazo` como string. */
++export function hojeIso() {
++  return new Date().toISOString().slice(0, 10)
++}
++
++/**
++ * Vencida é aberta, com prazo no formato de `PRAZO_RE` e anterior a `hoje` (comparação
++ * de string funciona porque o formato é AAAA-MM-DD). Tolerante como `bloqueada`: prazo
++ * fora do formato (ex.: `01/09/2026` de arquivo editado à mão) não lança, só não conta
++ * como vencida.
++ */
++export function vencida(tarefa, hoje = hojeIso()) {
++  return (
++    tarefa?.estado === 'aberta' &&
++    typeof tarefa?.prazo === 'string' &&
++    PRAZO_RE.test(tarefa.prazo) &&
++    tarefa.prazo < hoje
++  )
++}
++
++/**
++ * Filtra as vencidas. Devolve as MESMAS referências (filter, nunca clona), mesma regra
++ * de `buscar()` e `comEtiqueta()` — a numeração de `lista()` depende da identidade dos
++ * objetos.
++ */
++export function vencidas(tarefas, hoje = hojeIso()) {
++  return tarefas.filter((t) => vencida(t, hoje))
++}
++
++/** Chave de ordenação de `ordenarPorPrazo`: `prazo` só conta se casar `PRAZO_RE`, senão `null`. */
++function chavePrazo(tarefa) {
++  return typeof tarefa?.prazo === 'string' && PRAZO_RE.test(tarefa.prazo) ? tarefa.prazo : null
++}
++
++/**
++ * Ordena por prazo crescente (comparação de string funciona porque o formato é
++ * AAAA-MM-DD); sem prazo ou com prazo em formato inválido vai para o fim, junto,
++ * como se não tivessem chave. `sort` é estável: comparador devolve 0 no empate
++ * (inclusive entre duas sem chave) e a ordem original se mantém sozinha. Devolve
++ * array novo (`[...tarefas].sort`), mas os objetos são os mesmos — nunca clona
++ * a tarefa, mesma regra de `buscar()` e `comEtiqueta()`.
++ */
++export function ordenarPorPrazo(tarefas) {
++  return [...tarefas].sort((a, b) => {
++    const chaveA = chavePrazo(a)
++    const chaveB = chavePrazo(b)
++    if (chaveA === null && chaveB === null) return 0
++    if (chaveA === null) return 1
++    if (chaveB === null) return -1
++    if (chaveA < chaveB) return -1
++    if (chaveA > chaveB) return 1
++    return 0
++  })
++}
+diff --git a/testar.mjs b/testar.mjs
+index 524547c..254974f 100644
+--- a/testar.mjs
++++ b/testar.mjs
+@@ -6,7 +6,7 @@
+  * ganhar: dependência nova aqui é complexidade que ninguém escolheu, e a graça
+  * do laboratório é a complexidade ser escolhida.
+  */
+-import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar, renomear, normalizarEtiquetas, etiquetasDe, etiquetar, comEtiqueta, definirPrazo } from './src/tarefas.js'
++import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar, renomear, normalizarEtiquetas, etiquetasDe, etiquetar, comEtiqueta, definirPrazo, vencida, vencidas, ordenarPorPrazo } from './src/tarefas.js'
+ import { linha, lista, listaPadrao } from './src/formatar.js'
+ import { carregar, gravar } from './src/armazenamento.js'
+ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs'
+@@ -234,6 +234,25 @@ ok('linha marca concluida', linha(feita, 1).includes('[x]'))
+ ok('linha mostra o prazo', linha(criar('z', { prazo: '2026-01-01' }), 0).includes('2026-01-01'))
+ ok('lista vazia tem texto proprio', lista([]) === 'nenhuma tarefa.')
+ 
++// formatacao: prazo vencido
++// prazos fixos, longe do relogio (2000 e 2999), pra nao depender da data de hoje
++ok(
++  'linha de tarefa aberta com prazo passado termina com ", vencida"',
++  linha(criar('z', { prazo: '2000-01-01' }), 0).endsWith(' (até 2000-01-01, vencida)'),
++)
++ok(
++  'linha de tarefa aberta com prazo futuro nao traz ", vencida"',
++  linha(criar('z', { prazo: '2999-12-31' }), 0).endsWith(' (até 2999-12-31)'),
++)
++ok(
++  'linha de tarefa concluida com prazo passado nao traz ", vencida"',
++  !linha(concluir(criar('z', { prazo: '2000-01-01' })), 0).includes(', vencida'),
++)
++ok(
++  'linha de tarefa aberta com prazo fora do formato mostra o prazo sem ", vencida" e sem lancar',
++  linha(criar('z', { prazo: '01/01/2000' }), 0).endsWith(' (até 01/01/2000)'),
++)
++
+ // formatacao: prioridade
+ ok(
+   'linha de tarefa alta traz ! e sufixo, string exata',
+@@ -252,8 +271,8 @@ ok(
+ ok('linha de tarefa baixa nao traz !', !linha(criar('x', { prioridade: 'baixa' }), 0).includes('!'))
+ ok(
+   'linha de tarefa alta com prazo: prioridade vem antes do prazo, string exata',
+-  linha(criar('comprar pao', { prioridade: 'alta', prazo: '2026-09-10' }), 2) ===
+-    ' 3. [ ] !comprar pao (prioridade alta) (até 2026-09-10)',
++  linha(criar('comprar pao', { prioridade: 'alta', prazo: '2999-12-31' }), 2) ===
++    ' 3. [ ] !comprar pao (prioridade alta) (até 2999-12-31)',
+ )
+ ok(
+   'linha de tarefa alta ja concluida continua com !, string exata',
+@@ -1074,6 +1093,85 @@ ok(
+ 
+ ok('definirPrazo nao muda o original', paraDefinirPrazo.prazo === null)
+ 
++// dominio: vencida / vencidas
++const hojeVencidas = '2026-09-15'
++const vencidaPrazoAnterior = criar('prazo anterior', { prazo: '2026-09-01' })
++ok('vencida com prazo anterior a hoje e vencida', vencida(vencidaPrazoAnterior, hojeVencidas))
++
++const naoVencidaPrazoIgual = criar('prazo igual a hoje', { prazo: '2026-09-15' })
++ok('vencida com prazo igual a hoje nao e vencida', !vencida(naoVencidaPrazoIgual, hojeVencidas))
++
++const naoVencidaPrazoFuturo = criar('prazo futuro', { prazo: '2026-09-16' })
++ok('vencida com prazo futuro nao e vencida', !vencida(naoVencidaPrazoFuturo, hojeVencidas))
++
++const concluidaPrazoAnterior = concluir(criar('concluida com prazo anterior', { prazo: '2026-09-01' }))
++ok('vencida em tarefa concluida com prazo anterior nao e vencida', !vencida(concluidaPrazoAnterior, hojeVencidas))
++
++const abertaSemPrazo = criar('sem prazo')
++ok('vencida sem prazo nao e vencida', !vencida(abertaSemPrazo, hojeVencidas))
++
++const prazoFormatoInvalido = { ...criar('prazo em formato invalido'), prazo: '01/09/2026' }
++ok(
++  'vencida com prazo em formato invalido (01/09/2026) nao e vencida e nao lanca',
++  !vencida(prazoFormatoInvalido, hojeVencidas),
++)
++
++const tarefasParaVencidas = [
++  vencidaPrazoAnterior,
++  naoVencidaPrazoIgual,
++  naoVencidaPrazoFuturo,
++  concluidaPrazoAnterior,
++  abertaSemPrazo,
++  prazoFormatoInvalido,
++]
++const resultadoVencidas = vencidas(tarefasParaVencidas, hojeVencidas)
++ok('vencidas devolve so a vencida, na ordem original', resultadoVencidas.length === 1 && resultadoVencidas[0] === vencidaPrazoAnterior)
++
++// dominio: ordenarPorPrazo
++const prazoMeio = criar('prazo meio', { prazo: '2026-09-10' })
++const prazoUltimo = criar('prazo ultimo', { prazo: '2026-09-20' })
++const prazoPrimeiro = criar('prazo primeiro', { prazo: '2026-09-01' })
++const foraDeOrdem = [prazoMeio, prazoUltimo, prazoPrimeiro]
++const ordenadas = ordenarPorPrazo(foraDeOrdem)
++ok(
++  'ordenarPorPrazo poe tres prazos fora de ordem em ordem crescente',
++  ordenadas[0] === prazoPrimeiro && ordenadas[1] === prazoMeio && ordenadas[2] === prazoUltimo,
++)
++
++const semPrazoParaOrdenar = criar('sem prazo para ordenar')
++const comPrazoParaOrdenar = criar('com prazo para ordenar', { prazo: '2026-09-05' })
++const ordenadasSemPrazo = ordenarPorPrazo([semPrazoParaOrdenar, comPrazoParaOrdenar])
++ok(
++  'ordenarPorPrazo poe a sem prazo no fim',
++  ordenadasSemPrazo[0] === comPrazoParaOrdenar && ordenadasSemPrazo[1] === semPrazoParaOrdenar,
++)
++
++const prazoInvalidoParaOrdenar = { ...criar('prazo invalido para ordenar'), prazo: '01/09/2026' }
++const semPrazoParaOrdenar2 = criar('sem prazo para ordenar 2')
++const comPrazoParaOrdenar2 = criar('com prazo para ordenar 2', { prazo: '2026-09-06' })
++const ordenadasInvalidoNoFim = ordenarPorPrazo([prazoInvalidoParaOrdenar, comPrazoParaOrdenar2, semPrazoParaOrdenar2])
++ok(
++  'ordenarPorPrazo poe prazo invalido no fim junto das sem prazo, na ordem original entre elas',
++  ordenadasInvalidoNoFim[0] === comPrazoParaOrdenar2 &&
++    ordenadasInvalidoNoFim[1] === prazoInvalidoParaOrdenar &&
++    ordenadasInvalidoNoFim[2] === semPrazoParaOrdenar2,
++)
++
++const empateA = criar('empate a', { prazo: '2026-09-08' })
++const empateB = criar('empate b', { prazo: '2026-09-08' })
++const ordenadasEmpate = ordenarPorPrazo([empateB, empateA])
++ok('ordenarPorPrazo mantem a ordem original no empate', ordenadasEmpate[0] === empateB && ordenadasEmpate[1] === empateA)
++
++const originalParaOrdenar = [prazoUltimo, prazoPrimeiro, prazoMeio]
++const copiaOriginalParaOrdenar = [...originalParaOrdenar]
++const resultadoOrdenado = ordenarPorPrazo(originalParaOrdenar)
++ok(
++  'ordenarPorPrazo nao muda o array original e devolve as mesmas referencias',
++  originalParaOrdenar.every((t, i) => t === copiaOriginalParaOrdenar[i]) &&
++    resultadoOrdenado !== originalParaOrdenar &&
++    resultadoOrdenado.every((t) => originalParaOrdenar.includes(t)),
++)
++
+ // formatacao: listaPadrao (esconde fechadas por padrao, com aviso de quantas ficaram de fora)
+ const abertaCenario1 = criar('aberta 1')
+ const fechadaCenario1a = concluir(criar('fechada 1'))
