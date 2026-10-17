@@ -28,6 +28,7 @@ export function Projeto(p: {
   agora: number
   aoAbrir: (slug: string) => void
   aoNova: () => void
+  aoConfig: () => void
 }) {
   const { apelido, lista, agora } = p
   const registrado = p.projetos?.find((x) => x.apelido === apelido) ?? null
@@ -93,13 +94,29 @@ export function Projeto(p: {
         )}
 
         {registrado && (
-          <button className="ir-nova" onClick={p.aoNova}>
-            <span className="mais" aria-hidden="true">+</span>
-            <span>
-              <strong>Nova atividade</strong>
-              <small>abre uma aba com o pedido para a Arquiteta, já neste projeto</small>
-            </span>
-          </button>
+          <div className="proj-acoes">
+            <button className="ir-nova" onClick={p.aoNova}>
+              <span className="mais" aria-hidden="true">+</span>
+              <span>
+                <strong>Nova atividade</strong>
+                <small>abre uma aba com o pedido para a Arquiteta, já neste projeto</small>
+              </span>
+            </button>
+            <button className="ir-nova ir-config" onClick={p.aoConfig}>
+              <span className="mais" aria-hidden="true">
+                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.4">
+                  <path d="M3 5h14M3 10h14M3 15h14" />
+                  <rect x="11" y="3" width="3" height="4" fill="currentColor" />
+                  <rect x="5" y="8" width="3" height="4" fill="currentColor" />
+                  <rect x="12" y="13" width="3" height="4" fill="currentColor" />
+                </svg>
+              </span>
+              <span>
+                <strong>Configuração</strong>
+                <small>{registrado.onboarding.falta ? 'git, integrações, VPN, banco · falta a .IA' : 'git, integrações, VPN, banco e variáveis'}</small>
+              </span>
+            </button>
+          </div>
         )}
 
         {!lista ? (

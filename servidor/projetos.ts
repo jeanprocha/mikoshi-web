@@ -25,6 +25,7 @@ import { join } from 'node:path'
 import type { Projeto, ResumoProjeto } from '../compartilhado/tipos.ts'
 import { lerPergunta, listar } from './atividades.ts'
 import { caminhos } from './config.ts'
+import { quantosRepositorios } from './gitprojeto.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
 import type { ChecarSessao } from './respostas.ts'
 
@@ -151,6 +152,8 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
 
   // Projeto novo sem .IA: o pedido espera na fila e o onboarding vai na frente.
   const precisa = estadoOnboarding(raiz, apelido).falta
+  // Sem repositório principal: com vários, a Arquiteta de hoje não sabe onde trabalhar.
+  if (!precisa && quantosRepositorios(raiz, apelido) > 1) return { ok: false, status: 409, codigo: 'varios-repositorios', mensagem: 'Este projeto tem mais de um repositório, e a Arquiteta de hoje trabalha num repositório só. Até ela aprender a trabalhar em vários (escolher o repositório de cada fase, uma branch e um PR em cada um), atividade com vários repositórios não pode ser aberta.' }
   try {
     if (precisa) {
       enfileirar(raiz, apelido, pedido)

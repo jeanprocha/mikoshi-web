@@ -6,7 +6,9 @@
 //     fechado. Fechada, ela volta sozinha quando passa a esperar o Jean de um
 //     jeito novo (outra pergunta, ou o ok do plano), para nada que pede você
 //     ficar escondido.
-// A memória (abertas, fechadas e a última aba vista) fica no navegador, por
+// A Configuração também é uma aba que se abre (pelo atalho da Visão geral ou
+// pelo endereço) e se fecha no ×.
+// A memória (abertas, fechadas, a Configuração e a última aba vista) fica no navegador, por
 // projeto. Sem armazenamento, vale só enquanto a página estiver aberta.
 
 import { useState } from 'react'
@@ -18,9 +20,9 @@ import type { Rota } from './navegacao.ts'
 /** `geral` é a Visão geral, `config` a Configuração, `nova` o "+"; o resto é o slug de uma atividade. */
 export type Ativa = 'geral' | 'config' | 'nova' | string
 
-type Memoria = { abertas: string[]; fechadas: Record<string, string>; ultima: Ativa }
+type Memoria = { abertas: string[]; fechadas: Record<string, string>; ultima: Ativa; config: boolean }
 
-const vazia = (): Memoria => ({ abertas: [], fechadas: {}, ultima: 'geral' })
+const vazia = (): Memoria => ({ abertas: [], fechadas: {}, ultima: 'geral', config: false })
 const chave = (apelido: string) => `mikoshi-web:abas:${apelido}`
 const emMemoria = new Map<string, Memoria>()
 
@@ -35,7 +37,8 @@ function ler(apelido: string): Memoria {
       m = {
         abertas: Array.isArray(j.abertas) ? j.abertas.filter((s): s is string => typeof s === 'string') : [],
         fechadas: j.fechadas && typeof j.fechadas === 'object' ? (j.fechadas as Record<string, string>) : {},
-        ultima: typeof j.ultima === 'string' ? j.ultima : 'geral'
+        ultima: typeof j.ultima === 'string' ? j.ultima : 'geral',
+        config: j.config === true
       }
     }
   } catch {
@@ -75,7 +78,7 @@ export function abasDe(apelido: string, lista: Lista | null): Resumo[] {
 export function rotaDaWorkstation(apelido: string, lista: Lista | null): Rota {
   const u = ler(apelido).ultima
   if (u === 'nova') return { tipo: 'nova', apelido }
-  if (u === 'config') return { tipo: 'config', apelido }
+  if (u === 'config' && ler(apelido).config) return { tipo: 'config', apelido }
   if (u !== 'geral' && u !== 'config' && abasDe(apelido, lista).some((a) => a.slug === u)) return { tipo: 'atividade', slug: u }
   return { tipo: 'projeto', apelido }
 }
@@ -89,6 +92,14 @@ export function useAbas(apelido: string | null, lista: Lista | null) {
   }
   return {
     abas: apelido ? abasDe(apelido, lista) : [],
+    /** A aba Configuração está na barra. */
+    config: apelido ? ler(apelido).config : false,
+    abrirConfig() {
+      if (apelido && !ler(apelido).config) mudar((m) => ({ ...m, config: true }))
+    },
+    fecharConfig() {
+      mudar((m) => ({ ...m, config: false, ultima: m.ultima === 'config' ? 'geral' : m.ultima }))
+    },
     /** Abre (ou traz de volta) a aba de uma atividade. */
     abrir(slug: string) {
       if (!apelido) return

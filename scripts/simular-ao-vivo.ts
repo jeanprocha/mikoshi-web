@@ -176,7 +176,7 @@ Repositório de mentira da simulação.
 `)
   git(['-c', 'user.name=sim', '-c', 'user.email=sim@sim', 'add', '.'], trab)
   git(['-c', 'user.name=sim', '-c', 'user.email=sim@sim', 'commit', '-q', '-m', 'primeiro'], trab)
-  git(['push', '-q', bare, 'HEAD:refs/heads/main'], trab)
+  git(['push', '-q', bare, 'HEAD:refs/heads/main', 'HEAD:refs/heads/develop'], trab)
 }
 const githubFalso: ClienteGitHub = {
   usuario: async (t) => (/^(ghp_|github_pat_)/.test(t) ? { login: 'jeanprocha', venceEm: null } : null),
@@ -187,10 +187,15 @@ const githubFalso: ClienteGitHub = {
   urlDeClone: (_dono, nome) => join(origem, `${nome}.git`)
 }
 
+// Vercel e Railway de mentira: qualquer token de 16+ caracteres que comece com "ok" passa.
+const servicoFalso = (usuario: string, projetos: string[]) => ({ testar: async (t: string) => (t.startsWith('ok') ? { usuario } : null), projetos: async () => projetos })
+const servicosFalsos = { vercel: servicoFalso('jeanprocha', ['loja-site', 'loja-painel', 'curriculo']), railway: servicoFalso('jean@example.com', ['loja-api']) }
+
 const servidor = criarServidor({ raiz, porta: PORTA, host: '127.0.0.1', pastaWeb: null }, {
   checarSessao: async (a) => vivas.has(a),
   lancar: arquitetaFalsa,
   github: githubFalso,
+  servicos: servicosFalsos,
   // Na simulação a escrita fica aberta; SIMULAR_COM_CHAVE=1 liga a trava de verdade
   // (servidor/chaves.ts) sobre a pasta temporária, para testar o "Liberar escrita".
   ...(process.env.SIMULAR_COM_CHAVE === '1' ? {} : { autorizar: () => true })

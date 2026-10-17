@@ -13,7 +13,7 @@ const NIVEIS: { id: NivelGit; titulo: string; texto: string }[] = [
   { id: 'merge-autonomo', titulo: 'Merge autônomo', texto: 'Abre o PR e faz o merge na base depois da revisão. Onde o merge publica sozinho, isto é deploy autônomo.' }
 ]
 
-type Repo = { dono: string; nome: string; privado: boolean; atualizadoEm: string }
+type Repo = { provedor: 'github' | 'azure'; id: string; dono: string; nome: string; privado: boolean; atualizadoEm: string | null }
 
 function Recusa({ texto }: { texto: string | null }) {
   return texto ? (
@@ -35,7 +35,6 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
   const [repos, setRepos] = useState<Repo[] | null>(null)
   const [filtro, setFiltro] = useState('')
   const [escolhido, setEscolhido] = useState<Repo | null>(null)
-  const [principal, setPrincipal] = useState(false)
 
   async function salvar(bloco: string, corpo: Record<string, unknown>, ok: string) {
     setOcupado(bloco)
@@ -62,7 +61,7 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
     if (!escolhido) return
     setOcupado('clonar')
     setErro((e) => ({ ...e, repos: null }))
-    const r = await escrever(`/api/projetos/${apelido}/repositorios`, { dono: escolhido.dono, nome: escolhido.nome, principal })
+    const r = await escrever(`/api/projetos/${apelido}/repositorios`, escolhido.provedor === 'azure' ? { provedor: 'azure', id: escolhido.id } : { dono: escolhido.dono, nome: escolhido.nome })
     setOcupado(null)
     if (!r.ok) return setErro((e) => ({ ...e, repos: r.mensagem }))
     setEscolhido(null)
@@ -83,7 +82,6 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
       </section>
     )
 
-  const temPrincipal = git.repositorios.some((r) => r.principal)
   const visiveis = (repos ?? []).filter((r) => `${r.dono}/${r.nome}`.toLowerCase().includes(filtro.trim().toLowerCase())).slice(0, 50)
 
   return (
@@ -139,6 +137,8 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
         </div>
       </section>
 
+      <ConfigAzure apelido={apelido} azure={git.azure} aoMudar={aoMudar} />
+
       <section className="cfg-bloco" aria-label="Permissão de git">
         <div className="rotulo">Permissão de git</div>
         <div className="corpo">
@@ -182,25 +182,31 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
                     {r.erro && <span className="recusa">{r.erro}</span>}
                   </span>
                   <span className="cfg-repo-estado">
-                    {r.principal && <span className="rec">principal</span>}
                     {r.estado === 'pronto' ? 'clonado' : r.estado === 'clonando' ? 'clonando…' : r.estado === 'erro' ? 'falhou' : 'pasta sumiu'}
                   </span>
+                  {r.estado === 'pronto' && <BranchBase apelido={apelido} pasta={r.pasta} base={r.branchBase ?? null} aoMudar={aoMudar} />}
                 </li>
               ))}
             </ul>
           ) : git.pastaEhRepositorio ? (
             <p className="cfg-linha">A pasta deste projeto já é um repositório. Vários repositórios num projeto assim ficam para depois.</p>
           ) : (
-            <p className="cfg-linha">Nenhum repositório ainda. O primeiro vira o principal: é onde a Arquiteta trabalha.</p>
+            <p className="cfg-linha">Nenhum repositório ainda.</p>
           )}
-          <p className="cfg-nota">Com mais de um, a Arquiteta trabalha só no principal por enquanto.</p>
+          {git.repositorios.filter((r) => r.estado === 'pronto').length > 1 ? (
+            <p className="aviso-onboarding parado">
+              Com mais de um repositório, a Arquiteta de hoje não sabe onde trabalhar: ela trabalha numa pasta só. O onboarding funciona, mas atividade comum fica recusada até ela aprender a trabalhar em vários (escolher o repositório de cada fase, uma branch e um PR em cada um).
+            </p>
+          ) : (
+            <p className="cfg-nota">Não existe repositório principal. Com um só, ele é a pasta onde a Arquiteta trabalha.</p>
+          )}
 
-          {git.conectado && !(git.pastaEhRepositorio && !git.repositorios.length) && (
+          {(git.conectado || git.azure) && !(git.pastaEhRepositorio && !git.repositorios.length) && (
             <>
               {repos === null ? (
                 <div className="cfg-linha-form">
                   <button className="botao" disabled={ocupado !== null} onClick={() => void carregarRepos()}>
-                    {ocupado === 'lista' ? 'Buscando no GitHub…' : 'Adicionar repositório'}
+                    {ocupado === 'lista' ? 'Buscando os repositórios…' : 'Adicionar repositório'}
                   </button>
                 </div>
               ) : (
@@ -209,12 +215,12 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
                   {visiveis.length ? (
                     <ul className="cfg-lista-gh" role="listbox" aria-label="Repositórios que o token enxerga">
                       {visiveis.map((r) => (
-                        <li key={`${r.dono}/${r.nome}`}>
-                          <button role="option" aria-selected={escolhido?.nome === r.nome && escolhido.dono === r.dono} onClick={() => setEscolhido(r)}>
+                        <li key={`${r.provedor}:${r.id}`}>
+                          <button role="option" aria-selected={escolhido?.id === r.id && escolhido.provedor === r.provedor} onClick={() => setEscolhido(r)}>
                             <b>
                               {r.dono}/{r.nome}
                             </b>
-                            <small>{r.privado ? 'privado' : 'público'}</small>
+                            <small>{r.provedor === 'azure' ? 'Azure DevOps' : 'GitHub'} · {r.privado ? 'privado' : 'público'}</small>
                           </button>
                         </li>
                       ))}
@@ -223,11 +229,6 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
                     <p className="cfg-nada">O token não enxerga nenhum repositório{filtro ? ' com esse nome' : ''}.</p>
                   )}
                   <div className="cfg-linha-form">
-                    {temPrincipal && (
-                      <label className="cfg-check">
-                        <input type="checkbox" checked={principal} onChange={(e) => setPrincipal(e.target.checked)} /> tornar o principal
-                      </label>
-                    )}
                     <button className="botao principal" disabled={!escolhido || ocupado !== null} onClick={() => void clonar()}>
                       {ocupado === 'clonar' ? 'Começando…' : escolhido ? `Clonar ${escolhido.nome}` : 'Escolha um repositório'}
                     </button>
@@ -243,5 +244,134 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
         </div>
       </section>
     </>
+  )
+}
+
+/** A branch de onde nascem as branches das atividades neste repositório; a lista vem do remoto. */
+function BranchBase({ apelido, pasta, base, aoMudar }: { apelido: string; pasta: string; base: string | null; aoMudar: () => void }) {
+  const nome = pasta.split(/[\\/]/).pop() ?? pasta
+  const [branches, setBranches] = useState<string[] | null>(null)
+  const [escolhida, setEscolhida] = useState(base ?? '')
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+
+  async function carregar() {
+    setOcupado(true)
+    setErro(null)
+    const r = await lerComChave<{ branches: string[]; base: string | null }>(`/api/projetos/${apelido}/repositorios/${encodeURIComponent(nome)}/branches`)
+    setOcupado(false)
+    if (!r.ok) return setErro(r.mensagem)
+    setBranches(r.dados.branches)
+    setEscolhida(r.dados.base ?? r.dados.branches[0] ?? '')
+  }
+
+  async function salvar() {
+    setOcupado(true)
+    setErro(null)
+    const r = await escrever<{ ambientesAtualizados: number }>(`/api/projetos/${apelido}/branch-base`, { repositorio: nome, branchBase: escolhida })
+    setOcupado(false)
+    if (!r.ok) return setErro(r.mensagem)
+    setAviso(r.ambientesAtualizados ? `Base salva, também no ambientes.json (${r.ambientesAtualizados} ambiente${r.ambientesAtualizados === 1 ? '' : 's'}).` : 'Base salva. O onboarding usa essa base ao escrever o ambientes.json.')
+    setBranches(null)
+    aoMudar()
+  }
+
+  return (
+    <div className="cfg-base">
+      <span className="cfg-nota">branch base</span>
+      {branches === null ? (
+        <>
+          <code>{base ?? 'não definida'}</code>
+          <button className="link" disabled={ocupado} onClick={() => void carregar()}>
+            {ocupado ? 'buscando…' : 'trocar'}
+          </button>
+        </>
+      ) : (
+        <>
+          <select className="campo-nome" value={escolhida} onChange={(e) => setEscolhida(e.target.value)} aria-label={`Branch base de ${nome}`}>
+            {branches.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+          <button className="botao principal" disabled={ocupado || !escolhida || escolhida === base} onClick={() => void salvar()}>
+            Salvar
+          </button>
+          <button className="link" onClick={() => setBranches(null)}>
+            cancelar
+          </button>
+        </>
+      )}
+      {aviso && <span className="cfg-ok">{aviso}</span>}
+      {erro && <span className="recusa">{erro}</span>}
+    </div>
+  )
+}
+
+/** O Azure DevOps do projeto: organização e token pessoal (PAT), testados antes de guardar. */
+function ConfigAzure({ apelido, azure, aoMudar }: { apelido: string; azure: EstadoGit['azure']; aoMudar: () => void }) {
+  const [org, setOrg] = useState(azure?.organizacao ?? '')
+  const [token, setToken] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+
+  async function conectar() {
+    setOcupado(true)
+    setErro(null)
+    setAviso(null)
+    const r = await escrever(`/api/projetos/${apelido}/git`, { provedor: 'azure', organizacao: org, token })
+    setOcupado(false)
+    if (!r.ok) return setErro(r.mensagem)
+    setToken('')
+    setAviso('Token testado no Azure DevOps e guardado.')
+    aoMudar()
+  }
+
+  return (
+    <section className="cfg-bloco" aria-label="Azure DevOps">
+      <div className="rotulo">Azure DevOps</div>
+      <div className="corpo">
+        <p className="cfg-linha">
+          {azure ? (
+            <>
+              Conectado à organização <b>{azure.organizacao}</b>
+              {azure.usuario ? <> como <b>{azure.usuario}</b></> : null}. O token fica em <code>~/acessos/_contas/web-{apelido}.env</code> e não volta para a tela.
+            </>
+          ) : (
+            <>
+              <b>Não conectado.</b> Para repositórios no Azure DevOps: crie um token pessoal (PAT) na organização, com o escopo <b>Code: Read & write</b>, e informe o nome da organização (o que vem depois de dev.azure.com/).
+            </>
+          )}
+        </p>
+        <div className="cfg-linha-form">
+          <input className="campo-nome" placeholder="organização" value={org} onChange={(e) => setOrg(e.target.value)} aria-label="Organização do Azure DevOps" maxLength={50} />
+          <input
+            className="campo-nome campo-token"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={azure ? 'Colar um token novo para trocar' : 'Token pessoal (PAT)'}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            aria-label="Token do Azure DevOps"
+          />
+          <button className="botao principal" disabled={!org.trim() || !token.trim() || ocupado} onClick={() => void conectar()}>
+            {ocupado ? 'Testando…' : azure ? 'Trocar token' : 'Conectar'}
+          </button>
+        </div>
+        {aviso && <p className="cfg-ok">{aviso}</p>}
+        {erro && (
+          <p className="recusa" role="alert">
+            {erro}
+          </p>
+        )}
+        <p className="cfg-nota">
+          O push e a branch das atividades funcionam com o Azure DevOps. Abrir PR e fazer merge lá a Arquiteta ainda não sabe: a ponte só tem a integração do GitHub.
+        </p>
+      </div>
+    </section>
   )
 }

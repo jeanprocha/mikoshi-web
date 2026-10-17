@@ -1,4 +1,5 @@
-// A barra de abas da workstation: Visão geral e Configuração fixas à esquerda, uma aba por
+// A barra de abas da workstation: Visão geral fixa à esquerda, a Configuração
+// logo depois quando aberta (pelo atalho da Visão geral; fecha no ×), uma aba por
 // atividade (o quadrado diz o estado: cheio e claro quando espera você,
 // pulsando quando roda, tracejado quando só registrada, vazio quando
 // concluída) e o "+" no fim, que abre a aba de atividade nova. Como no
@@ -24,7 +25,9 @@ export function Abas(p: {
   ativa: Ativa
   registrado: boolean
   aoGeral: () => void
+  config: boolean
   aoConfig: () => void
+  aoFecharConfig: () => void
   aoAbrir: (slug: string) => void
   aoFechar: (a: Resumo) => void
   aoNova: () => void
@@ -45,9 +48,26 @@ export function Abas(p: {
         <button role="tab" className="aba geral" aria-selected={p.ativa === 'geral'} onClick={p.aoGeral}>
           <span className="aba-titulo">Visão geral</span>
         </button>
-        <button role="tab" className="aba geral" aria-selected={p.ativa === 'config'} onClick={p.aoConfig}>
-          <span className="aba-titulo">Configuração</span>
-        </button>
+        {(p.config || p.ativa === 'config') && (
+          <div
+            className="aba geral aba-config"
+            role="tab"
+            aria-selected={p.ativa === 'config'}
+            onAuxClick={(e) => {
+              if (e.button === 1) {
+                e.preventDefault()
+                p.aoFecharConfig()
+              }
+            }}
+          >
+            <button className="aba-abrir" onClick={p.aoConfig}>
+              <span className="aba-titulo">Configuração</span>
+            </button>
+            <button className="aba-fechar" onClick={p.aoFecharConfig} aria-label="Fechar a aba Configuração" title="Fechar a aba">
+              ×
+            </button>
+          </div>
+        )}
         {p.abas.map((a) => {
           const estado = estadoDaAba(a)
           return (

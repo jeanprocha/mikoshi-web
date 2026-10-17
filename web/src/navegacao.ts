@@ -3,7 +3,7 @@
 //   /                  a home: todas as workstations e o pedido escolhendo o projeto
 //   /p/<apelido>       a workstation na aba Visão geral
 //   /p/<apelido>/nova  a workstation na aba de atividade nova (o "+")
-//   /p/<apelido>/config a workstation na aba Configuração (a ficha de acessos)
+//   /p/<apelido>/config[/<seção>] a workstation na aba Configuração, numa seção
 //   /a/<slug>          a workstation da atividade, com a aba dela aberta
 
 import { useEffect, useState } from 'react'
@@ -20,18 +20,18 @@ export function transicao(fn: () => void) {
   doc.startViewTransition(() => flushSync(fn))
 }
 
-export type Rota = { tipo: 'inicio' } | { tipo: 'projeto'; apelido: string } | { tipo: 'nova'; apelido: string } | { tipo: 'config'; apelido: string } | { tipo: 'atividade'; slug: string }
+export type Rota = { tipo: 'inicio' } | { tipo: 'projeto'; apelido: string } | { tipo: 'nova'; apelido: string } | { tipo: 'config'; apelido: string; secao?: string } | { tipo: 'atividade'; slug: string }
 
 function doEndereco(): Rota {
   const a = /^\/a\/([a-z0-9][a-z0-9-]{0,159})\/?$/.exec(location.pathname)
   if (a) return { tipo: 'atividade', slug: a[1]! }
-  const p = /^\/p\/([a-z0-9][a-z0-9._-]{0,40})(?:\/(nova|config))?\/?$/.exec(location.pathname)
-  if (p) return p[2] === 'nova' ? { tipo: 'nova', apelido: p[1]! } : p[2] === 'config' ? { tipo: 'config', apelido: p[1]! } : { tipo: 'projeto', apelido: p[1]! }
+  const p = /^\/p\/([a-z0-9][a-z0-9._-]{0,40})(?:\/(nova|config)(?:\/([a-z]{1,20}))?)?\/?$/.exec(location.pathname)
+  if (p) return p[2] === 'nova' ? { tipo: 'nova', apelido: p[1]! } : p[2] === 'config' ? { tipo: 'config', apelido: p[1]!, ...(p[3] ? { secao: p[3] } : {}) } : { tipo: 'projeto', apelido: p[1]! }
   return { tipo: 'inicio' }
 }
 
 const caminho = (r: Rota) =>
-  r.tipo === 'atividade' ? `/a/${r.slug}` : r.tipo === 'projeto' ? `/p/${r.apelido}` : r.tipo === 'nova' ? `/p/${r.apelido}/nova` : r.tipo === 'config' ? `/p/${r.apelido}/config` : '/'
+  r.tipo === 'atividade' ? `/a/${r.slug}` : r.tipo === 'projeto' ? `/p/${r.apelido}` : r.tipo === 'nova' ? `/p/${r.apelido}/nova` : r.tipo === 'config' ? `/p/${r.apelido}/config${r.secao ? `/${r.secao}` : ''}` : '/'
 
 export function useRota(): [Rota, (r: Rota, substituir?: boolean) => void] {
   const [rota, setRota] = useState<Rota>(doEndereco)

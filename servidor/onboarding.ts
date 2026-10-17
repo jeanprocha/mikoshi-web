@@ -20,7 +20,7 @@ import { basename, dirname, join } from 'node:path'
 import type { EstadoOnboarding, NivelGit, Projeto } from '../compartilhado/tipos.ts'
 import { listar } from './atividades.ts'
 import { caminhos } from './config.ts'
-import { estadoGit } from './gitprojeto.ts'
+import { estadoGit, quantosRepositorios } from './gitprojeto.ts'
 import { chaveDe, type Lancar, lancarArquiteta, lerProjetos } from './projetos.ts'
 import type { ChecarSessao } from './respostas.ts'
 
@@ -54,7 +54,10 @@ export function estadoOnboarding(raiz: string, apelido: string): EstadoOnboardin
   const repositorios = aplica
     ? estadoGit(raiz, apelido)
         .repositorios.filter((r) => r.estado === 'pronto')
-        .map((r) => ({ url: r.url, pasta: r.pasta, principal: r.principal, pronta: pronta(join(r.pasta, '.IA')) }))
+        .map((r) => {
+          const nav = testesDeNavegador(r.pasta)
+          return { url: r.url, pasta: r.pasta, pronta: pronta(join(r.pasta, '.IA')), ...(r.branchBase ? { branchBase: r.branchBase } : {}), ...(nav ? { navegador: nav } : {}) }
+        })
     : []
   const fila = lerFila(raiz, apelido)
   return {
@@ -71,6 +74,35 @@ const NIVEL_TEXTO: Record<NivelGit, string> = {
   'branch-da-atividade': 'branch da atividade (push só da branch; PR e merge são do Jean)',
   'abre-pr': 'abre PR (publica a branch e abre o PR; o merge é do Jean)',
   'merge-autonomo': 'merge autônomo (PR e merge depois da revisão)'
+}
+
+/**
+ * Os testes de navegador de um repositório, por arquivo: Playwright ou Cypress,
+ * pela dependência no package.json ou pelo arquivo de configuração. Vai no
+ * pedido de onboarding como pista certa (a Arquiteta não precisa adivinhar) e
+ * aparece na Configuração. Nenhum dos dois está entre os corredores que a v1
+ * aceita por padrão (`comandosDeTeste.ts`): o comando só roda na revisão se o
+ * onboarding o registrar, exato, no ambientes.json.
+ */
+export function testesDeNavegador(pasta: string): { ferramenta: 'Playwright' | 'Cypress'; onde: string; script: string | null } | null {
+  let pacote: { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; scripts?: Record<string, string> } = {}
+  try {
+    pacote = JSON.parse(readFileSync(join(pasta, 'package.json'), 'utf8'))
+  } catch {
+    /* sem package.json: só os arquivos de configuração contam */
+  }
+  const deps = { ...(pacote.dependencies ?? {}), ...(pacote.devDependencies ?? {}) }
+  const scripts = pacote.scripts ?? {}
+  const scriptCom = (re: RegExp) => Object.entries(scripts).find(([, cmd]) => re.test(String(cmd)))?.[0] ?? null
+  for (const [ferramenta, dep, configs, re] of [
+    ['Playwright', ['@playwright/test', 'playwright'], ['playwright.config.ts', 'playwright.config.js', 'playwright.config.mjs', 'playwright.config.cjs'], /\bplaywright\s+test\b/],
+    ['Cypress', ['cypress'], ['cypress.config.ts', 'cypress.config.js', 'cypress.config.mjs', 'cypress.config.cjs', 'cypress.json'], /\bcypress\s+run\b/]
+  ] as const) {
+    const config = configs.find((c) => existsSync(join(pasta, c)))
+    const temDep = dep.some((d) => d in deps)
+    if (config || temDep) return { ferramenta, onde: config ?? 'package.json', script: scriptCom(re) }
+  }
+  return null
 }
 
 /** Até quantos arquivos versionados um projeto de um repositório conta como pequeno. */
@@ -98,7 +130,7 @@ export function pedidoDeOnboarding(raiz: string, projeto: Projeto, refazer = fal
   const pequeno = e.repositorios.length <= 1 && total > 0 && total <= LIMITE_PEQUENO
   const repos = e.repositorios.length
     ? e.repositorios
-        .map((r, i) => `- ${r.url.replace(/\.git$/, '')}, em \`${r.pasta}\`${tamanhos[i] !== null ? `, ${tamanhos[i]} ${tamanhos[i] === 1 ? 'arquivo versionado' : 'arquivos versionados'}` : ''}${r.principal ? ' (principal: é onde você trabalha nas próximas atividades)' : ''}: ${r.pronta ? (refazer ? '.IA existe, revise e atualize' : '.IA já existe, não refaça') : 'SEM .IA'}`)
+        .map((r, i) => `- ${r.url.replace(/\.git$/, '')}, em \`${r.pasta}\`${tamanhos[i] !== null ? `, ${tamanhos[i]} ${tamanhos[i] === 1 ? 'arquivo versionado' : 'arquivos versionados'}` : ''}${r.branchBase ? `, branch base \`${r.branchBase}\` (de onde nascem as branches das atividades: use essa como branchBase em todos os ambientes do ambientes.json)` : ''}: ${r.pronta ? (refazer ? '.IA existe, revise e atualize' : '.IA já existe, não refaça') : 'SEM .IA'}`)
         .join('\n')
     : '- nenhum repositório ainda (escreva só a .IA do projeto, dizendo isso)'
   // Só diz que há pedido esperando quando há: no primeiro teste real, a frase
@@ -107,6 +139,16 @@ export function pedidoDeOnboarding(raiz: string, projeto: Projeto, refazer = fal
   const fila = naFila
     ? `${naFila === 1 ? 'Um pedido do Jean espera' : `${naFila} pedidos do Jean esperam`} numa fila e ${naFila === 1 ? 'começa' : 'começam'} sozinho${naFila === 1 ? '' : 's'} quando você concluir esta.`
     : 'Não há pedido do Jean esperando por esta atividade: ela foi disparada direto.'
+  // Testes de navegador: a plataforma já sabe quais repositórios têm; a regra é
+  // só registrar o que passa de verdade, e anotar o que depende de fora.
+  const comNavegador = e.repositorios.filter((r) => r.navegador)
+  const navegador = comNavegador.length
+    ? `5. Testes de navegador. ${comNavegador
+        .map((r) => `\`${basename(r.pasta)}\` tem ${r.navegador!.ferramenta} (${r.navegador!.onde}${r.navegador!.script ? `, script \`npm run ${r.navegador!.script}\`` : ''})`)
+        .join('; ')}. Numa fase, rode os testes de navegador de cada um (${comNavegador.some((r) => r.navegador!.ferramenta === 'Playwright') ? '`npx playwright test --reporter=line` para Playwright' : ''}${comNavegador.some((r) => r.navegador!.ferramenta === 'Cypress') ? '`npx cypress run` para Cypress' : ''}, ou o script do package.json). Se o navegador do Playwright faltar, a fase pode rodar \`npx playwright install chromium\` e anotar isso. Se passarem, registre o comando EXATO em \`comandosDeTeste\` do ambientes.json: sem isso a revisão não pode rodá-los, porque eles não estão entre os comandos de teste aceitos por padrão. Se dependerem de algo de fora (a aplicação rodando, homologação, VPN, um login), NÃO registre: escreva no ambiente.md o que falta para rodarem e ponha isso nos abertos.
+
+`
+    : ''
   const custo = pequeno
     ? `Este projeto é pequeno (${total} ${total === 1 ? 'arquivo versionado' : 'arquivos versionados'}). Faça NO MÁXIMO 3 fases: (1) ambiente.md e ambientes.json, rodando os comandos candidatos; (2) o resto da .IA do repositório; (3) a .IA do projeto e os dois index.md.`
     : 'Agrupe o trabalho em poucas fases, por domínio da .IA, e não em uma fase por arquivo.'
@@ -135,14 +177,14 @@ O que fazer:
    - \`decisions/\`, \`system/\`, \`prompts/\` e \`runbooks/\`: crie as pastas; escreva só o que o código já deixa claro.
 
 3. Crie a .IA DO PROJETO em \`${e.projeto.pasta}/\` (é nova, fica acima dos repositórios):
-   - \`index.md\`: o que é o projeto, para quem, quais são os repositórios, como eles se ligam e qual é o principal;
+   - \`index.md\`: o que é o projeto, para quem, quais são os repositórios e como eles se ligam (não existe repositório principal);
    - \`contract/profile.yml\`: com todos os repositórios;
    - \`standards/regras.md\`: as regras do projeto. Hoje: nível de git do Claude = ${NIVEL_TEXTO[git.nivel ?? 'branch-da-atividade']}; a ficha de acessos é \`~/acessos/${projeto.apelido}/ACESSOS.md\` (leia, nunca escreva; não abra nenhum .env);
    - \`state/session.md\`: o estado do projeto como um todo.
 
 4. A .IA fica FORA do git (cada clone já tem \`.IA/\` em \`.git/info/exclude\`). Não a adicione ao repositório.
 
-5. Ao concluir, resuma em poucas linhas o que aprendeu e liste o que ficou em aberto para o Jean decidir (por exemplo, um comando de teste que não roda ou uma configuração que falta).`
+${navegador}${navegador ? '6' : '5'}. Ao concluir, resuma em poucas linhas o que aprendeu e liste o que ficou em aberto para o Jean decidir (por exemplo, um comando de teste que não roda ou uma configuração que falta).`
 }
 
 /** As pastas do esqueleto v3 (`criarEsqueleto` da v1, `src/main/projetos.ts`). */
@@ -209,6 +251,11 @@ export async function despachar(raiz: string, checar: ChecarSessao, lancar: Lanc
         await lancarOnboarding(raiz, projeto, lancar)
         feitos.push(`${apelido}: onboarding`)
       }
+      continue
+    }
+    if (quantosRepositorios(raiz, apelido) > 1) {
+      gravarFila(raiz, apelido, { ...f, bloqueio: 'O onboarding terminou, mas o projeto tem mais de um repositório, e a Arquiteta de hoje trabalha num só. O pedido fica na fila até ela aprender a trabalhar em vários.' })
+      feitos.push(`${apelido}: bloqueado (vários repositórios)`)
       continue
     }
     const [primeiro, ...resto] = f.pedidos

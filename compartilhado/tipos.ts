@@ -90,7 +90,8 @@ export type Projeto = { apelido: string; pasta: string; notas?: string; /** O no
 /** O nível de git do Claude no projeto (servidor/gitprojeto.ts). */
 export type NivelGit = 'so-local' | 'branch-da-atividade' | 'abre-pr' | 'merge-autonomo'
 
-export type RepositorioDoProjeto = { url: string; pasta: string; principal: boolean }
+/** Não existe repositório principal; `branchBase` é de onde nascem as branches das atividades nele. */
+export type RepositorioDoProjeto = { url: string; pasta: string; branchBase?: string }
 
 export type EstadoGit = {
   /** A tela pode mexer: ficha com conta própria do projeto, ou ainda sem ficha. */
@@ -98,6 +99,8 @@ export type EstadoGit = {
   conta: string | null
   conectado: boolean
   usuario: string | null
+  /** O Azure DevOps do projeto (organização e, quando o token deixa ver, o e-mail), ou `null`. */
+  azure: { organizacao: string; usuario: string | null } | null
   nivel: NivelGit | null
   identidade: { nome: string; email: string } | null
   repositorios: (RepositorioDoProjeto & { estado: 'pronto' | 'clonando' | 'erro' | 'faltando'; erro?: string })[]
@@ -124,15 +127,41 @@ export type ConfiguracaoProjeto = {
   segredos: { caminho: string; nomes: string[] | null }
   conta: { nome: string; caminho: string; nomes: string[] | null } | null
   git: EstadoGit
+  /** Sem segredo: só se o token existe, o nível e os projetos. */
+  integracoes: EstadoIntegracoes
   onboarding: EstadoOnboarding
 }
+
+/** As integrações de conta além do git (servidor/integracoes.ts). */
+export type ServicoIntegracao = 'vercel' | 'railway'
+export type NivelIntegracao = 'nenhum' | 'leitura' | 'total'
+export type EstadoIntegracao = { conectado: boolean; usuario: string | null; nivel: NivelIntegracao; projetos: string[] }
+export type EstadoIntegracoes = { gerenciavel: boolean; vercel: EstadoIntegracao; railway: EstadoIntegracao }
+
+/** O ambiente de uma variável do projeto (servidor/variaveis.ts). */
+export type AmbienteVar = 'dev' | 'hml' | 'prod' | 'geral'
+
+/** Uma variável de ambiente do projeto. `valor` só vem quando NÃO é segredo. */
+export type Variavel = {
+  nome: string
+  ambiente: AmbienteVar
+  /** banco, plataforma, ssh, vpn ou avulsa */
+  grupo: string
+  descricao: string
+  segredo: boolean
+  definida: boolean
+  atualizadaEm: string | null
+  valor?: string
+}
+
+export type EstadoVariaveis = { caminho: string; existe: boolean; modificadoEm: number | null; itens: Variavel[] }
 
 /** O onboarding automático (servidor/onboarding.ts): a .IA do projeto e a de cada repositório, e a fila. */
 export type EstadoOnboarding = {
   /** Só projeto criado pela tela entra no onboarding automático. */
   aplica: boolean
   projeto: { pasta: string; pronta: boolean }
-  repositorios: { url: string; pasta: string; principal: boolean; pronta: boolean }[]
+  repositorios: { url: string; pasta: string; pronta: boolean; branchBase?: string; navegador?: { ferramenta: 'Playwright' | 'Cypress'; onde: string; script: string | null } }[]
   /** Alguma .IA falta: o próximo pedido começa pelo onboarding. */
   falta: boolean
   fila: { pedidos: { resumo: string; em: string }[]; onboardingEm: string | null; bloqueio: string | null }

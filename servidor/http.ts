@@ -16,8 +16,11 @@ import { listarDocumentos, lerDocumento } from './documentos.ts'
 import { fonteDoHistorico, lerHistorico, parsearLinha, Segmentador } from './historico.ts'
 import { CABECALHO, chaveValida } from './chaves.ts'
 import { lerConfiguracao } from './configuracao.ts'
+import { lerVariaveis, salvarVariavel } from './variaveis.ts'
+import { azureDeVerdade, type ClienteAzure } from './azure.ts'
+import { type Clientes, clientesDeVerdade, estadoIntegracoes, projetosDoServico, salvarIntegracao } from './integracoes.ts'
 import { type ClienteGitHub, githubDeVerdade } from './github.ts'
-import { clonar, criarProjeto, listarRepositorios, salvarGit } from './gitprojeto.ts'
+import { branchesDoRepositorio, clonar, criarProjeto, listarRepositorios, salvarBranchBase, salvarGit } from './gitprojeto.ts'
 import { despachar, estadoOnboarding, lancarOnboarding, limparFila } from './onboarding.ts'
 import { lerProjetos } from './projetos.ts'
 import { abrirAtividade, lancarTmux, type Lancar, resumirProjetos } from './projetos.ts'
@@ -50,6 +53,9 @@ export type OpcoesSse = {
   lancar?: Lancar
   autorizar?: Autorizar
   github?: ClienteGitHub
+  azure?: ClienteAzure
+  /** Vercel e Railway, injetáveis para os testes. */
+  servicos?: Clientes
   /** A cada quanto o despacho da fila do onboarding roda; 0 desliga (testes). */
   despachoMs?: number
 }
@@ -170,7 +176,9 @@ const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(docu
 const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
 const ROTA_ABRIR = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/atividades$/
 const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configuracao$/
-const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder)$/
+const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes)$/
+const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
+const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
 const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repositorios$/
 const LIMITE_CORPO = 16 * 1024
 /** O pedido de uma atividade nova pode ser um SPEC colado: 20 mil caracteres, em UTF-8 e escapados. */
@@ -288,6 +296,8 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const chaveDo = (req: IncomingMessage) => chaveValida(cfg.raiz, req.headers[CABECALHO])
   const autorizar: Autorizar = op.autorizar ?? ((req) => chaveDo(req) !== null)
   const github = op.github ?? githubDeVerdade
+  const azure = op.azure ?? azureDeVerdade
+  const servicos = op.servicos ?? clientesDeVerdade
   const servidor = createServer((req, res) => {
     const falhou = (err: unknown) => {
       if (!res.headersSent) json(res, 500, { erro: 'erro interno' })
@@ -305,10 +315,13 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         const g = ROTA_GIT.exec(p)
         if (g) {
           const apelido = g[1] as string
-          if (g[2] === 'git') return void rotaConfig(req, res, autorizar, (corpo) => salvarGit(cfg.raiz, apelido, corpo, github)).catch(falhou)
+          if (g[2] === 'git') return void rotaConfig(req, res, autorizar, (corpo) => salvarGit(cfg.raiz, apelido, corpo, github, azure)).catch(falhou)
+          if (g[2] === 'integracoes') return void rotaConfig(req, res, autorizar, (corpo) => salvarIntegracao(cfg.raiz, apelido, corpo, servicos)).catch(falhou)
+          if (g[2] === 'branch-base') return void rotaConfig(req, res, autorizar, (corpo) => salvarBranchBase(cfg.raiz, apelido, corpo)).catch(falhou)
+          if (g[2] === 'variaveis') return void rotaConfig(req, res, autorizar, (corpo) => salvarVariavel(cfg.raiz, apelido, corpo)).catch(falhou)
           if (g[2] === 'responder') return void rotaConfig(req, res, autorizar, (corpo) => responderNoProjeto(cfg.raiz, apelido, corpo, checar), 202).catch(falhou)
           if (g[2] === 'onboarding') return void rotaConfig(req, res, autorizar, (corpo) => acaoOnboarding(cfg.raiz, apelido, corpo, checar, lancar), 202).catch(falhou)
-          return void rotaConfig(req, res, autorizar, (corpo) => clonar(cfg.raiz, apelido, corpo, github), 202).catch(falhou)
+          return void rotaConfig(req, res, autorizar, (corpo) => clonar(cfg.raiz, apelido, corpo, github, azure), 202).catch(falhou)
         }
         return json(res, 405, { erro: 'método não permitido' })
       }
@@ -324,11 +337,31 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       if (p === '/api/atividades') return json(res, 200, listar(cfg.raiz))
       if (p === '/api/perguntas') return json(res, 200, perguntasAbertas(cfg.raiz))
       if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar).then((l) => json(res, 200, l), falhou)
+      const v = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/variaveis$/.exec(p)
+      if (v) {
+        // Traz valores que não são segredo (host, usuário): só para o navegador liberado.
+        if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
+        if (!lerProjetos(cfg.raiz).some((x) => x.apelido === v[1])) return naoEncontrado(res)
+        return json(res, 200, lerVariaveis(cfg.raiz, v[1] as string))
+      }
+      const ig = ROTA_INTEGRACOES.exec(p)
+      if (ig) {
+        if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
+        if (!lerProjetos(cfg.raiz).some((x) => x.apelido === ig[1])) return naoEncontrado(res)
+        if (!ig[2]) return json(res, 200, estadoIntegracoes(cfg.raiz, ig[1] as string))
+        return void projetosDoServico(cfg.raiz, ig[1] as string, ig[2], servicos).then((r) => (r.ok ? json(res, 200, r.projetos) : json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })), falhou)
+      }
+      const br = ROTA_BRANCHES.exec(p)
+      if (br) {
+        // Pergunta ao remoto com a credencial do projeto: só para o navegador liberado.
+        if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
+        return void branchesDoRepositorio(cfg.raiz, br[1] as string, br[2]).then((r) => (r.ok ? json(res, 200, { branches: r.branches, base: r.base }) : json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })), falhou)
+      }
       const gh = ROTA_GH_REPOS.exec(p)
       if (gh) {
         // Lista com o token do projeto: só para o navegador liberado.
         if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
-        return void listarRepositorios(cfg.raiz, gh[1] as string, github).then((r) => (r.ok ? json(res, 200, r.repositorios) : json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })), falhou)
+        return void listarRepositorios(cfg.raiz, gh[1] as string, github, azure).then((r) => (r.ok ? json(res, 200, r.repositorios) : json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })), falhou)
       }
       const conf = ROTA_CONFIGURACAO.exec(p)
       if (conf) return json(res, 200, lerConfiguracao(cfg.raiz, conf[1] as string))

@@ -60,6 +60,7 @@ export function App() {
   useEffect(() => {
     if (!ws) return
     if (slug) abas.abrir(slug)
+    if (ativa === 'config') abas.abrirConfig()
     abas.lembrar(ativa)
   }, [ws, ativa])
 
@@ -76,6 +77,11 @@ export function App() {
       ir(vizinha ? { tipo: 'atividade', slug: vizinha.slug } : { tipo: 'projeto', apelido: ws }, true)
     }
     abas.fechar(a)
+  }
+
+  const fecharConfig = () => {
+    if (ativa === 'config' && ws) ir({ tipo: 'projeto', apelido: ws }, true)
+    abas.fecharConfig()
   }
 
   const abrirGaveta = (doc?: string) => {
@@ -156,16 +162,24 @@ export function App() {
                 ativa={ativa}
                 registrado={registrado}
                 aoGeral={() => ir({ tipo: 'projeto', apelido: ws })}
+                config={abas.config}
                 aoConfig={() => ir({ tipo: 'config', apelido: ws })}
+                aoFecharConfig={fecharConfig}
                 aoAbrir={abrirAtividade}
                 aoFechar={fecharAba}
                 aoNova={() => novaNo(ws)}
               />
             )}
             {rota.tipo === 'projeto' ? (
-              <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoNova={() => novaNo(rota.apelido)} />
+              <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoNova={() => novaNo(rota.apelido)} aoConfig={() => ir({ tipo: 'config', apelido: rota.apelido })} />
             ) : rota.tipo === 'config' ? (
-              <Configuracao apelido={rota.apelido} agora={agora} falhou={projetos?.find((p) => p.apelido === rota.apelido)?.falhou ?? null} />
+              <Configuracao
+                apelido={rota.apelido}
+                secao={rota.secao}
+                aoSecao={(secao) => ir({ tipo: 'config', apelido: rota.apelido, secao })}
+                agora={agora}
+                falhou={projetos?.find((p) => p.apelido === rota.apelido)?.falhou ?? null}
+              />
             ) : rota.tipo === 'nova' ? (
               <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
             ) : detalhe ? (

@@ -25,8 +25,9 @@
 
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { EstadoGit, NivelGit, Projeto, RepositorioDoProjeto } from '../compartilhado/tipos.ts'
+import { azureDeVerdade, type ClienteAzure, ORGANIZACAO } from './azure.ts'
 import type { ClienteGitHub } from './github.ts'
 import { lerProjetos } from './projetos.ts'
 
@@ -65,7 +66,7 @@ type Politica = Record<string, unknown> & {
   conta?: unknown
   integracoes?: Record<string, { nivel?: string; projetos?: string[] }>
   deploy?: unknown
-  git?: { nivel?: NivelGit; usuario?: string; identidade?: { nome: string; email: string }; repositorios?: RepositorioDoProjeto[] }
+  git?: { nivel?: NivelGit; usuario?: string; identidade?: { nome: string; email: string }; repositorios?: RepositorioDoProjeto[]; azure?: { organizacao: string; usuario: string | null } }
 }
 
 function lerFicha(raiz: string, apelido: string): { texto: string; politica: Politica | null } | null {
@@ -173,6 +174,7 @@ export function estadoGit(raiz: string, apelido: string): EstadoGit {
     gerenciavel: gerenciavel(raiz, apelido),
     conta,
     conectado: temVariavel(caminhoConta(raiz, contaDoProjeto), 'GITHUB_PAT'),
+    azure: pol?.git?.azure && temVariavel(caminhoConta(raiz, contaDoProjeto), 'AZURE_DEVOPS_PAT') ? { organizacao: pol.git.azure.organizacao, usuario: pol.git.azure.usuario } : null,
     usuario: pol?.git?.usuario ?? null,
     nivel: nivelDaPolitica(pol),
     identidade: pol?.git?.identidade ?? null,
@@ -234,11 +236,33 @@ function projetoOuRecusa(raiz: string, apelido: string): Projeto | Recusa {
   return p
 }
 
-export async function salvarGit(raiz: string, apelido: string, corpo: unknown, github: ClienteGitHub): Promise<{ ok: true } | Recusa> {
+export async function salvarGit(raiz: string, apelido: string, corpo: unknown, github: ClienteGitHub, azure: ClienteAzure = azureDeVerdade): Promise<{ ok: true } | Recusa> {
   const p = projetoOuRecusa(raiz, apelido)
   if ('ok' in p) return p
   const c = (corpo && typeof corpo === 'object' ? corpo : {}) as Record<string, unknown>
   const mudancas: ((pol: Politica) => Politica)[] = []
+
+  // Só escreve numa conta que a própria tela criou para este projeto.
+  const arquivoConta = caminhoConta(raiz, contaWeb(apelido))
+  const contaAlheia = () => existsSync(arquivoConta) && lerFicha(raiz, apelido)?.politica?.conta !== contaWeb(apelido)
+
+  if (c.provedor === 'azure') {
+    const org = typeof c.organizacao === 'string' ? c.organizacao.trim() : ''
+    const token = typeof c.token === 'string' ? c.token.trim() : ''
+    if (!ORGANIZACAO.test(org)) return recusa(400, 'organizacao-invalida', 'Informe o nome da organização do Azure DevOps (o que vem depois de dev.azure.com/).')
+    if (!/^[A-Za-z0-9]{20,100}$/.test(token)) return recusa(400, 'token-invalido', 'Isso não parece um token pessoal (PAT) do Azure DevOps.')
+    let quem: Awaited<ReturnType<ClienteAzure['testar']>>
+    try {
+      quem = await azure.testar(token, org)
+    } catch (e) {
+      return recusa(500, 'azure-fora', `Não consegui falar com o Azure DevOps para testar o token: ${String((e as Error).message).slice(0, 160)}`)
+    }
+    if (!quem) return recusa(400, 'token-recusado', `O Azure DevOps recusou este token para a organização "${org}". Confira a organização, a validade do token e se ele tem o escopo Code (Read & write).`)
+    if (contaAlheia()) return recusa(409, 'conta-alheia', `Já existe uma conta ${contaWeb(apelido)} que não foi criada por esta tela. Nada foi gravado.`)
+    gravarVariavel(arquivoConta, 'AZURE_DEVOPS_PAT', token)
+    gravarPolitica(raiz, apelido, p.nome ?? apelido, (pol) => ({ ...pol, conta: contaWeb(apelido), git: { ...(pol.git ?? {}), azure: { organizacao: org, usuario: quem!.usuario } } }))
+    return { ok: true }
+  }
 
   if (c.token !== undefined) {
     if (typeof c.token !== 'string' || !TOKEN_GH.test(c.token.trim())) return recusa(400, 'token-invalido', 'Isso não parece um token do GitHub.')
@@ -250,11 +274,8 @@ export async function salvarGit(raiz: string, apelido: string, corpo: unknown, g
       return recusa(500, 'github-fora', `Não consegui falar com o GitHub para testar o token: ${String((e as Error).message).slice(0, 160)}`)
     }
     if (!quem) return recusa(400, 'token-recusado', 'O GitHub recusou este token. Confira se ele não venceu e se foi copiado inteiro.')
-    // Só escreve numa conta que a própria tela criou para este projeto.
-    const arquivo = caminhoConta(raiz, contaWeb(apelido))
-    if (existsSync(arquivo) && lerFicha(raiz, apelido)?.politica?.conta !== contaWeb(apelido))
-      return recusa(409, 'conta-alheia', `Já existe uma conta ${contaWeb(apelido)} que não foi criada por esta tela. Nada foi gravado.`)
-    gravarVariavel(arquivo, 'GITHUB_PAT', token)
+    if (contaAlheia()) return recusa(409, 'conta-alheia', `Já existe uma conta ${contaWeb(apelido)} que não foi criada por esta tela. Nada foi gravado.`)
+    gravarVariavel(arquivoConta, 'GITHUB_PAT', token)
     mudancas.push((pol) => ({ ...pol, conta: contaWeb(apelido), git: { ...(pol.git ?? {}), usuario: quem!.login } }))
   }
   if (c.identidade !== undefined) {
@@ -277,16 +298,32 @@ export async function salvarGit(raiz: string, apelido: string, corpo: unknown, g
   return { ok: true }
 }
 
-export async function listarRepositorios(raiz: string, apelido: string, github: ClienteGitHub) {
+/** Um repositório que dá para clonar, do GitHub ou do Azure DevOps. `id` é o que a tela devolve para clonar. */
+export type RepositorioRemoto = { provedor: 'github' | 'azure'; id: string; dono: string; nome: string; privado: boolean; atualizadoEm: string | null }
+
+/** Os repositórios do Azure DevOps da organização do projeto, ou `null` sem conexão. */
+async function reposAzure(raiz: string, apelido: string, azure: ClienteAzure) {
+  const token = lerVariavel(caminhoConta(raiz, contaWeb(apelido)), 'AZURE_DEVOPS_PAT')
+  const org = lerFicha(raiz, apelido)?.politica?.git?.azure?.organizacao
+  if (!token || !org) return null
+  return (await azure.repositorios(token, org)).filter((r) => !r.desativado)
+}
+
+export async function listarRepositorios(raiz: string, apelido: string, github: ClienteGitHub, azure: ClienteAzure = azureDeVerdade) {
   const p = projetoOuRecusa(raiz, apelido)
   if ('ok' in p) return p
-  const token = lerVariavel(caminhoConta(raiz, contaWeb(apelido)), 'GITHUB_PAT')
-  if (!token) return recusa(409, 'sem-github', 'Conecte o GitHub do projeto primeiro.')
+  const tokenGh = lerVariavel(caminhoConta(raiz, contaWeb(apelido)), 'GITHUB_PAT')
+  const temAzure = !!lerFicha(raiz, apelido)?.politica?.git?.azure
+  if (!tokenGh && !temAzure) return recusa(409, 'sem-git', 'Conecte o GitHub ou o Azure DevOps do projeto primeiro.')
+  const lista: RepositorioRemoto[] = []
   try {
-    return { ok: true as const, repositorios: await github.repositorios(token) }
+    if (tokenGh) for (const r of await github.repositorios(tokenGh)) lista.push({ provedor: 'github', id: `${r.dono}/${r.nome}`, dono: r.dono, nome: r.nome, privado: r.privado, atualizadoEm: r.atualizadoEm })
+    const az = await reposAzure(raiz, apelido, azure)
+    if (az) for (const r of az) lista.push({ provedor: 'azure', id: r.id, dono: r.projeto, nome: r.nome, privado: true, atualizadoEm: null })
   } catch (e) {
-    return recusa(500, 'github-fora', String((e as Error).message).slice(0, 200))
+    return recusa(500, 'git-fora', String((e as Error).message).slice(0, 200))
   }
+  return { ok: true as const, repositorios: lista }
 }
 
 // ------------------------------------------------------------------ clonar
@@ -317,24 +354,42 @@ async function configurarClone(raiz: string, pasta: string, conta: string, ident
   }
 }
 
-export function clonar(raiz: string, apelido: string, corpo: unknown, github: ClienteGitHub): { ok: true; repo: RepositorioDoProjeto } | Recusa {
+export async function clonar(raiz: string, apelido: string, corpo: unknown, github: ClienteGitHub, azure: ClienteAzure = azureDeVerdade): Promise<{ ok: true; repo: RepositorioDoProjeto } | Recusa> {
   const p = projetoOuRecusa(raiz, apelido)
   if ('ok' in p) return p
   const c = (corpo && typeof corpo === 'object' ? corpo : {}) as Record<string, unknown>
-  if (typeof c.dono !== 'string' || typeof c.nome !== 'string' || !NOME_GH.test(c.dono) || !NOME_GH.test(c.nome) || c.nome.startsWith('.'))
-    return recusa(400, 'repositorio-invalido', 'Repositório inválido.')
-  if (!lerVariavel(caminhoConta(raiz, contaWeb(apelido)), 'GITHUB_PAT')) return recusa(409, 'sem-github', 'Conecte o GitHub do projeto primeiro.')
   const estado = estadoGit(raiz, apelido)
   if (estado.pastaEhRepositorio && !estado.repositorios.length)
     return recusa(409, 'pasta-ja-e-repositorio', 'A pasta deste projeto já é um repositório. Vários repositórios num projeto assim ficam para depois.')
-  const url = github.urlDeClone(c.dono, c.nome)
+  let url: string
+  let nomePasta: string
+  if (c.provedor === 'azure') {
+    // Do Azure, clona só o que a própria lista da organização devolve: nada de endereço vindo da tela.
+    if (typeof c.id !== 'string') return recusa(400, 'repositorio-invalido', 'Repositório inválido.')
+    let az: Awaited<ReturnType<typeof reposAzure>>
+    try {
+      az = await reposAzure(raiz, apelido, azure)
+    } catch (e) {
+      return recusa(500, 'azure-fora', String((e as Error).message).slice(0, 200))
+    }
+    if (!az) return recusa(409, 'sem-azure', 'Conecte o Azure DevOps do projeto primeiro.')
+    const r = az.find((x) => x.id === c.id)
+    if (!r) return recusa(404, 'repositorio-inexistente', 'Esse repositório não está na organização do Azure DevOps do projeto.')
+    url = r.urlClone
+    nomePasta = r.nome.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[.-]+/, '').slice(0, 100) || 'repositorio'
+  } else {
+    if (typeof c.dono !== 'string' || typeof c.nome !== 'string' || !NOME_GH.test(c.dono) || !NOME_GH.test(c.nome) || c.nome.startsWith('.'))
+      return recusa(400, 'repositorio-invalido', 'Repositório inválido.')
+    if (!lerVariavel(caminhoConta(raiz, contaWeb(apelido)), 'GITHUB_PAT')) return recusa(409, 'sem-github', 'Conecte o GitHub do projeto primeiro.')
+    url = github.urlDeClone(c.dono, c.nome)
+    nomePasta = c.nome
+  }
   if (estado.repositorios.some((r) => r.url === url)) return recusa(409, 'ja-esta-no-projeto', 'Este repositório já está no projeto.')
 
-  const pasta = join(raiz, 'projetos', apelido, c.nome)
-  if (existsSync(pasta) && readdirSync(pasta).length) return recusa(409, 'pasta-ocupada', `Já existe uma pasta ${c.nome} no projeto.`)
-  const principal = c.principal === true || !estado.repositorios.some((r) => r.principal)
-  const repo: RepositorioDoProjeto = { url, pasta, principal }
-  const chave = `${raiz}|${apelido}/${c.nome}`
+  const pasta = join(raiz, 'projetos', apelido, nomePasta)
+  if (existsSync(pasta) && readdirSync(pasta).length) return recusa(409, 'pasta-ocupada', `Já existe uma pasta ${nomePasta} no projeto.`)
+  const repo: RepositorioDoProjeto = { url, pasta }
+  const chave = `${raiz}|${apelido}/${nomePasta}`
   clones.set(chave, { estado: 'clonando', repo })
   const helper = `${caminhoHelper(raiz)} ${contaWeb(apelido)}`
 
@@ -343,24 +398,146 @@ export function clonar(raiz: string, apelido: string, corpo: unknown, github: Cl
       // O helper do projeto vale já no clone, na frente de qualquer helper global.
       await rodarGit(['-c', 'credential.helper=', '-c', `credential.helper=${helper}`, 'clone', '--quiet', url, pasta])
       await configurarClone(raiz, pasta, contaWeb(apelido), estadoGit(raiz, apelido).identidade)
-      gravarPolitica(raiz, apelido, p.nome ?? apelido, (pol) => {
-        const lista = (pol.git?.repositorios ?? []).map((r) => (principal ? { ...r, principal: false } : r))
-        return { ...pol, git: { ...(pol.git ?? {}), repositorios: [...lista, repo] } }
-      })
-      // O principal é onde a Arquiteta trabalha: vira a pasta do projeto no registro.
-      if (principal) gravarRegistro(raiz, lerProjetos(raiz).map((x) => (x.apelido === apelido ? { ...x, pasta } : x)))
+      // A base começa na branch padrão do remoto; o Jean troca na Configuração.
+      const base = await branchPadrao(pasta)
+      const comBase: RepositorioDoProjeto = { ...repo, ...(base ? { branchBase: base } : {}) }
+      gravarPolitica(raiz, apelido, p.nome ?? apelido, (pol) => ({ ...pol, git: { ...(pol.git ?? {}), repositorios: [...(pol.git?.repositorios ?? []), comBase] } }))
+      atualizarPastaDoProjeto(raiz, apelido)
       clones.delete(chave)
-      console.log(`[mikoshi-web] ${apelido}: clonado ${c.dono}/${c.nome}${principal ? ' (principal)' : ''}`)
+      console.log(`[mikoshi-web] ${apelido}: clonado ${nomePasta}${base ? `, base ${base}` : ''}`)
     } catch (e) {
       clones.set(chave, { estado: 'erro', erro: String((e as Error).message).slice(0, 300), repo })
-      console.error(`[mikoshi-web] ${apelido}: o clone de ${c.dono}/${c.nome} falhou`)
+      console.error(`[mikoshi-web] ${apelido}: o clone de ${nomePasta} falhou`)
     }
   })()
   return { ok: true, repo }
+}
+
+// ------------------------------------------------------------------ pasta do projeto e branch base
+
+/**
+ * Não existe repositório principal. A pasta que a Arquiteta recebe é o próprio
+ * repositório quando o projeto tem um só (é o que a Arquiteta de hoje sabe
+ * usar), e a pasta do projeto, acima dos repositórios, quando tem vários (o que
+ * pede a Arquiteta aprender a trabalhar em vários repositórios). Só para
+ * projeto criado pela tela.
+ */
+export function atualizarPastaDoProjeto(raiz: string, apelido: string) {
+  const projetos = lerProjetos(raiz)
+  const p = projetos.find((x) => x.apelido === apelido)
+  if (!p?.criadoEm) return
+  const repos = (lerFicha(raiz, apelido)?.politica?.git?.repositorios ?? []).filter((r) => existsSync(join(r.pasta, '.git')))
+  const pasta = repos.length === 1 ? repos[0]!.pasta : join(raiz, 'projetos', apelido)
+  if (pasta !== p.pasta) gravarRegistro(raiz, projetos.map((x) => (x.apelido === apelido ? { ...x, pasta } : x)))
+}
+
+/** Quantos repositórios clonados o projeto tem (a abertura de atividade recusa mais de um, por enquanto). */
+export const quantosRepositorios = (raiz: string, apelido: string) => estadoGit(raiz, apelido).repositorios.filter((r) => r.estado === 'pronto').length
+
+const BRANCH = /^(?!\/|.*\.\.|.*\/\/|.*\/$|.*\.lock$)[A-Za-z0-9._/-]{1,100}$/
+
+async function saidaGit(args: string[], cwd: string): Promise<string> {
+  return new Promise((ok, falha) =>
+    execFile('git', args, { cwd, timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (erro, saida, stderr) =>
+      erro ? falha(new Error(String(stderr).trim().split('\n').slice(-2).join(' ') || erro.message)) : ok(String(saida))
+    )
+  )
+}
+
+/** A branch padrão do remoto (`origin/HEAD`), ou `null`. */
+async function branchPadrao(pasta: string): Promise<string | null> {
+  try {
+    return (await saidaGit(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], pasta)).trim().replace(/^origin\//, '') || null
+  } catch {
+    return null
+  }
+}
+
+/** As branches do remoto de um repositório do projeto, perguntando ao GitHub com a credencial do projeto. */
+export async function branchesDoRepositorio(raiz: string, apelido: string, nome: unknown): Promise<{ ok: true; branches: string[]; base: string | null } | Recusa> {
+  const p = projetoOuRecusa(raiz, apelido)
+  if ('ok' in p) return p
+  const repo = (lerFicha(raiz, apelido)?.politica?.git?.repositorios ?? []).find((r) => basename(r.pasta) === nome)
+  if (!repo || !existsSync(join(repo.pasta, '.git'))) return recusa(404, 'repositorio-inexistente', 'Repositório não encontrado neste projeto.')
+  try {
+    const saida = await saidaGit(['ls-remote', '--heads', 'origin'], repo.pasta)
+    const branches = saida
+      .split('\n')
+      .map((l) => /refs\/heads\/(.+)$/.exec(l.trim())?.[1])
+      .filter((b): b is string => !!b)
+      .sort((a, b) => a.localeCompare(b))
+    return { ok: true, branches, base: repo.branchBase ?? null }
+  } catch (e) {
+    return recusa(409, 'remoto-fora', `Não consegui listar as branches do remoto: ${String((e as Error).message).slice(0, 200)}`)
+  }
+}
+
+/**
+ * A branch de onde nascem as branches das atividades naquele repositório.
+ * Vai para a ficha e também para o `ambientes.json` da `.IA` do repositório,
+ * que é de onde a Arquiteta de hoje lê a base (`criarBranchDaAtividade`): em
+ * todos os ambientes dele, porque a regra aqui é uma base por repositório.
+ */
+export async function salvarBranchBase(raiz: string, apelido: string, corpo: unknown): Promise<{ ok: true; ambientesAtualizados: number } | Recusa> {
+  const p = projetoOuRecusa(raiz, apelido)
+  if ('ok' in p) return p
+  const c = (corpo && typeof corpo === 'object' ? corpo : {}) as Record<string, unknown>
+  if (typeof c.branchBase !== 'string' || !BRANCH.test(c.branchBase)) return recusa(400, 'branch-invalida', 'Nome de branch inválido.')
+  const lista = await branchesDoRepositorio(raiz, apelido, c.repositorio)
+  if (!lista.ok) return lista
+  if (!lista.branches.includes(c.branchBase)) return recusa(400, 'branch-inexistente', `A branch "${c.branchBase}" não existe no remoto. As que existem: ${lista.branches.slice(0, 15).join(', ')}.`)
+  const base = c.branchBase
+  gravarPolitica(raiz, apelido, p.nome ?? apelido, (pol) => ({
+    ...pol,
+    git: { ...(pol.git ?? {}), repositorios: (pol.git?.repositorios ?? []).map((r) => (basename(r.pasta) === c.repositorio ? { ...r, branchBase: base } : r)) }
+  }))
+  // O ambientes.json do repositório, se o onboarding já o escreveu.
+  const repo = (lerFicha(raiz, apelido)?.politica?.git?.repositorios ?? []).find((r) => basename(r.pasta) === c.repositorio)!
+  const arq = join(repo.pasta, '.IA', 'environment', 'ambientes.json')
+  let atualizados = 0
+  if (existsSync(arq)) {
+    try {
+      const amb = JSON.parse(readFileSync(arq, 'utf8')) as Record<string, Record<string, unknown>>
+      for (const k of Object.keys(amb)) if (amb[k] && typeof amb[k] === 'object') {
+        amb[k]!.branchBase = base
+        atualizados++
+      }
+      writeFileSync(arq, JSON.stringify(amb, null, 2) + '\n')
+    } catch {
+      /* ambientes.json estragado: a ficha já tem a base; o onboarding refeito acerta o arquivo */
+    }
+  }
+  return { ok: true, ambientesAtualizados: atualizados }
 }
 
 /** Para os testes: espera os clones em andamento. */
 export async function esperarClones(ms = 20_000) {
   const ate = Date.now() + ms
   while ([...clones.values()].some((c) => c.estado === 'clonando') && Date.now() < ate) await new Promise((r) => setTimeout(r, 50))
+}
+
+// ------------------------------------------------------------------ apoio às outras integrações (servidor/integracoes.ts)
+
+/** A política da ficha, para quem precisa ler (as integrações). */
+export const lerPoliticaDaTela = (raiz: string, apelido: string): Record<string, unknown> | null => lerFicha(raiz, apelido)?.politica ?? null
+
+/** Grava na ficha que a tela cuida, mantendo o resto do documento. */
+export function gravarPoliticaDaTela(raiz: string, apelido: string, nome: string, mudar: (p: Record<string, unknown> & { integracoes?: unknown }) => Record<string, unknown>) {
+  gravarPolitica(raiz, apelido, nome, (pol) => mudar(pol) as Politica)
+}
+
+export const lerTokenDaConta = (raiz: string, apelido: string, variavel: string) => lerVariavel(caminhoConta(raiz, contaWeb(apelido)), variavel)
+/** Na conta que a ficha usa (a compartilhada, nas fichas feitas à mão); sem ficha, na do projeto. */
+export function temTokenNaConta(raiz: string, apelido: string, variavel: string): boolean {
+  const conta = lerFicha(raiz, apelido)?.politica?.conta
+  return temVariavel(caminhoConta(raiz, typeof conta === 'string' && /^[a-z0-9-]{1,40}$/.test(conta) ? conta : contaWeb(apelido)), variavel)
+}
+
+/** Grava um token na conta do projeto; nunca numa conta que a tela não criou. */
+export function gravarTokenDaConta(raiz: string, apelido: string, variavel: string, valor: string): { ok: true } | { ok: false; mensagem: string } {
+  const arquivo = caminhoConta(raiz, contaWeb(apelido))
+  if (existsSync(arquivo) && lerFicha(raiz, apelido)?.politica?.conta !== contaWeb(apelido))
+    return { ok: false, mensagem: `Já existe uma conta ${contaWeb(apelido)} que não foi criada por esta tela. Nada foi gravado.` }
+  gravarVariavel(arquivo, variavel, valor)
+  return { ok: true }
 }

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ClienteGitHub } from '../servidor/github.ts'
 import { apelidoDe, criarProjeto, esperarClones, estadoGit, salvarGit } from '../servidor/gitprojeto.ts'
@@ -129,9 +129,9 @@ test('clonar: o repositório vem com o helper do projeto na frente e a identidad
   const helpers = execFileSync('git', ['config', '--local', '--get-all', 'credential.helper'], { cwd: pasta }).toString().split('\n').filter((_, i, a) => i < a.length - 1)
   assert.deepEqual(helpers, ['', `${join(raiz, 'acessos', 'bin', 'git-credencial-conta.sh')} web-app`])
   assert.equal(execFileSync('git', ['config', '--local', 'user.email'], { cwd: pasta }).toString().trim(), 'jean@example.com')
-  assert.equal(lerProjetos(raiz).find((p) => p.apelido === 'app')?.pasta, pasta, 'o principal vira a pasta onde a Arquiteta trabalha')
+  assert.equal(lerProjetos(raiz).find((p) => p.apelido === 'app')?.pasta, pasta, 'com um repositório só, ele é a pasta onde a Arquiteta trabalha')
   const e = estadoGit(raiz, 'app')
-  assert.deepEqual(e.repositorios.map((x) => [x.estado, x.principal]), [['pronto', true]])
+  assert.deepEqual(e.repositorios.map((x) => [x.estado, x.branchBase]), [['pronto', 'main']], 'a base começa na branch padrão do remoto')
   const de_novo = await fetch(`${base}/api/projetos/app/repositorios`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dono: 'jeanprocha', nome: 'app' }) })
   assert.equal(de_novo.status, 409)
 })
@@ -177,4 +177,56 @@ test('a conta do projeto nunca é uma conta feita à mão: o caso do projeto "Pe
   // Nomes reservados ganham outro apelido.
   const bin = criarProjeto(raiz, { nome: 'bin' })
   assert.equal(bin.ok && bin.projeto.apelido, 'bin-2')
+})
+
+test('sem repositório principal: dois repositórios, a base de cada um e a recusa de atividade', async () => {
+  const raiz = raizTemporaria()
+  const fora = mkdtempSync(join(tmpdir(), 'mikoshi-varios-'))
+  after(() => rmSync(fora, { recursive: true, force: true }))
+  const g = (args: string[], cwd?: string) => execFileSync('git', args, { cwd, stdio: 'pipe' })
+  const bare = (nome: string) => {
+    const b = join(fora, `${nome}.git`)
+    const t = join(fora, `${nome}-t`)
+    g(['init', '-q', '--bare', '-b', 'main', b])
+    g(['init', '-q', '-b', 'main', t])
+    writeFileSync(join(t, 'README.md'), `# ${nome}
+`)
+    g(['-c', 'user.name=x', '-c', 'user.email=x@x', 'add', '.'], t)
+    g(['-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-q', '-m', 'um'], t)
+    g(['push', '-q', b, 'HEAD:refs/heads/main', 'HEAD:refs/heads/develop'], t)
+    return b
+  }
+  const origens: Record<string, string> = { api: bare('api'), web: bare('web') }
+  const gh: ClienteGitHub = { usuario: async () => ({ login: 'jeanprocha', venceEm: null }), repositorios: async () => [], urlDeClone: (_d, n) => origens[n]! }
+  criarProjeto(raiz, { nome: 'Rein' })
+  await salvarGit(raiz, 'rein', { token: TOKEN }, gh)
+  const { clonar, branchesDoRepositorio, salvarBranchBase } = await import('../servidor/gitprojeto.ts')
+  assert.ok((await clonar(raiz, 'rein', { dono: 'x', nome: 'api' }, gh)).ok)
+  await esperarClones()
+  assert.equal(lerProjetos(raiz).find((p) => p.apelido === 'rein')?.pasta, join(raiz, 'projetos', 'rein', 'api'), 'um só: a pasta é ele')
+  assert.ok((await clonar(raiz, 'rein', { dono: 'x', nome: 'web' }, gh)).ok)
+  await esperarClones()
+  assert.equal(lerProjetos(raiz).find((p) => p.apelido === 'rein')?.pasta, join(raiz, 'projetos', 'rein'), 'vários: a pasta do projeto, acima deles')
+
+  const b = await branchesDoRepositorio(raiz, 'rein', 'api')
+  assert.ok(b.ok)
+  assert.deepEqual(b.ok && b.branches, ['develop', 'main'])
+  // Com ambientes.json escrito pelo onboarding, a base vai para todos os ambientes dele.
+  mkdirSync(join(raiz, 'projetos/rein/api/.IA/environment'), { recursive: true })
+  writeFileSync(join(raiz, 'projetos/rein/api/.IA/environment/ambientes.json'), JSON.stringify({ hml: { host: 'x', pasta: 'y', branchBase: 'main' }, prod: { host: 'x', pasta: 'y', branchBase: 'main' } }))
+  assert.deepEqual(await salvarBranchBase(raiz, 'rein', { repositorio: 'api', branchBase: 'develop' }), { ok: true, ambientesAtualizados: 2 })
+  const amb = JSON.parse(readFileSync(join(raiz, 'projetos/rein/api/.IA/environment/ambientes.json'), 'utf8'))
+  assert.deepEqual([amb.hml.branchBase, amb.prod.branchBase], ['develop', 'develop'])
+  assert.deepEqual(estadoGit(raiz, 'rein').repositorios.map((r) => [basename(r.pasta), r.branchBase]), [['api', 'develop'], ['web', 'main']])
+  const inexistente = await salvarBranchBase(raiz, 'rein', { repositorio: 'api', branchBase: 'release' })
+  assert.equal(!inexistente.ok && inexistente.codigo, 'branch-inexistente')
+
+  // Com a .IA pronta, atividade comum é recusada até a Arquiteta trabalhar em vários repositórios.
+  for (const p of ['projetos/rein/.IA', 'projetos/rein/api/.IA', 'projetos/rein/web/.IA']) {
+    mkdirSync(join(raiz, p), { recursive: true })
+    writeFileSync(join(raiz, p, 'index.md'), '# .IA\n')
+  }
+  const { abrirAtividade } = await import('../servidor/projetos.ts')
+  const r = await abrirAtividade(raiz, 'rein', { pedido: 'x' }, async () => false, async () => {})
+  assert.equal(!r.ok && r.codigo, 'varios-repositorios')
 })

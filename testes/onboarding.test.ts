@@ -29,7 +29,7 @@ async function projetoComRepo() {
   const gh: ClienteGitHub = { usuario: async () => ({ login: 'jeanprocha', venceEm: null }), repositorios: async () => [], urlDeClone: () => bare }
   criarProjeto(raiz, { nome: 'App' })
   await salvarGit(raiz, 'app', { token: TOKEN }, gh)
-  assert.ok(clonar(raiz, 'app', { dono: 'jeanprocha', nome: 'app' }, gh).ok)
+  assert.ok((await clonar(raiz, 'app', { dono: 'jeanprocha', nome: 'app' }, gh)).ok)
   await esperarClones()
   const repo = join(raiz, 'projetos', 'app', 'app')
   return { raiz, repo }
@@ -169,4 +169,45 @@ test('o botão só manda "refazer" quando a .IA já existe', async () => {
   criarIA(iaDoProjeto(raiz, 'app'))
   assert.equal((await botao()).status, 202)
   assert.match(b64(pedidoGravado(raiz).pedidoBase64), /pediu para refazer/, '.IA pronta: é revisão')
+})
+
+test('testes de navegador: detecta Playwright e Cypress por arquivo', async () => {
+  const { testesDeNavegador } = await import('../servidor/onboarding.ts')
+  const { mkdtempSync } = await import('node:fs')
+  const nova = () => {
+    const d = mkdtempSync(join(tmpdir(), 'mikoshi-nav-'))
+    after(() => rmSync(d, { recursive: true, force: true }))
+    return d
+  }
+  const a = nova()
+  writeFileSync(join(a, 'package.json'), JSON.stringify({ devDependencies: { '@playwright/test': '^1.50.0' }, scripts: { 'test:e2e': 'playwright test', test: 'vitest run' } }))
+  assert.deepEqual(testesDeNavegador(a), { ferramenta: 'Playwright', onde: 'package.json', script: 'test:e2e' })
+  const b = nova()
+  writeFileSync(join(b, 'playwright.config.ts'), 'export default {}\n')
+  assert.deepEqual(testesDeNavegador(b), { ferramenta: 'Playwright', onde: 'playwright.config.ts', script: null })
+  const c = nova()
+  writeFileSync(join(c, 'package.json'), JSON.stringify({ devDependencies: { cypress: '^13' }, scripts: { e2e: 'cypress run' } }))
+  assert.deepEqual(testesDeNavegador(c), { ferramenta: 'Cypress', onde: 'package.json', script: 'e2e' })
+  const d = nova()
+  writeFileSync(join(d, 'package.json'), JSON.stringify({ devDependencies: { vitest: '^2' } }))
+  assert.equal(testesDeNavegador(d), null)
+})
+
+test('o pedido de onboarding manda rodar e registrar os testes de navegador só quando existem', async () => {
+  const { raiz, repo } = await projetoComRepo()
+  const { pedidoDeOnboarding } = await import('../servidor/onboarding.ts')
+  const { lerProjetos } = await import('../servidor/projetos.ts')
+  const projeto = () => lerProjetos(raiz).find((p) => p.apelido === 'app')!
+  const sem = pedidoDeOnboarding(raiz, projeto())
+  assert.doesNotMatch(sem, /Testes de navegador/)
+  assert.match(sem, /\n5\. Ao concluir/)
+
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ devDependencies: { '@playwright/test': '^1.50.0' }, scripts: { 'test:e2e': 'playwright test' } }))
+  const com = pedidoDeOnboarding(raiz, projeto())
+  assert.match(com, /5\. Testes de navegador\. `app` tem Playwright \(package\.json, script `npm run test:e2e`\)/)
+  assert.match(com, /npx playwright test --reporter=line/)
+  assert.match(com, /registre o comando EXATO em `comandosDeTeste`/)
+  assert.match(com, /NÃO registre/)
+  assert.match(com, /\n6\. Ao concluir/)
+  assert.equal(estadoOnboarding(raiz, 'app').repositorios[0]!.navegador?.ferramenta, 'Playwright')
 })

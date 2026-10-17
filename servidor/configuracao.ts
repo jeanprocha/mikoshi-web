@@ -14,6 +14,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ConfiguracaoProjeto } from '../compartilhado/tipos.ts'
 import { estadoGit } from './gitprojeto.ts'
+import { estadoIntegracoes } from './integracoes.ts'
 import { estadoOnboarding } from './onboarding.ts'
 import { lerProjetos } from './projetos.ts'
 
@@ -43,6 +44,7 @@ export function lerConfiguracao(raiz: string, apelido: string): ConfiguracaoProj
     segredos: { caminho: `~/acessos/${apelido}/segredos.env`, nomes: nomesDoEnv(join(pasta, 'segredos.env')) },
     conta: null,
     git: estadoGit(raiz, apelido),
+    integracoes: estadoIntegracoes(raiz, apelido),
     onboarding: estadoOnboarding(raiz, apelido)
   }
   if (!existsSync(arqFicha)) return cfg
