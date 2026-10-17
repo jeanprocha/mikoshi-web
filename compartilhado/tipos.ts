@@ -129,6 +129,8 @@ export type ConfiguracaoProjeto = {
   git: EstadoGit
   /** Sem segredo: só se o token existe, o nível e os projetos. */
   integracoes: EstadoIntegracoes
+  /** A VPN do projeto (tipo, perfil e o que conferir); sem segredo. */
+  rede: ConfigRede
   onboarding: EstadoOnboarding
 }
 
@@ -181,3 +183,28 @@ export type ResumoProjeto = Projeto & {
   /** Pergunta da Arquiteta feita antes de existir atividade em curso (no onboarding, por exemplo). */
   perguntaSolta: Pergunta | null
 }
+
+/** A VPN do projeto (servidor/rede.ts). `snx-rs` é a da DKT, pelo vpn.sh da ponte. */
+export type TipoVpn = 'nenhuma' | 'openvpn3' | 'snx-rs'
+export type ConfigRede = { tipo: TipoVpn; perfil: string | null; alvos: string[] }
+export type EstadoRede = ConfigRede & { perfis: string[]; snxDisponivel: boolean; atualizadaEm: string | null }
+/** Uma linha do que aconteceu no teste: `ok` null é só informação. */
+export type EtapaTeste = { texto: string; ok: boolean | null }
+export type ResultadoRede = { ok: boolean; etapas: EtapaTeste[]; ms: number }
+
+/** O banco de um ambiente, montado das variáveis <prefixo>DB_* (servidor/banco.ts). Sem a senha. */
+export type TipoBanco = 'mariadb' | 'sqlserver' | 'postgres'
+export type ConjuntoBanco = {
+  prefixo: string
+  ambiente: AmbienteVar
+  host: string | null
+  porta: string | null
+  base: string | null
+  usuario: string | null
+  temSenha: boolean
+  tipo: TipoBanco | null
+  /** Campos que faltam para testar. */
+  falta: string[]
+}
+export type EstadoBanco = { conjuntos: ConjuntoBanco[]; vpn: TipoVpn; tiposDisponiveis: TipoBanco[] }
+export type ResultadoBanco = { ok: boolean; etapas: EtapaTeste[]; versao: string | null; tabelas: number | null; ms: number }

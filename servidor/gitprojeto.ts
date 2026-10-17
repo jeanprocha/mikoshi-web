@@ -214,7 +214,9 @@ export function criarProjeto(raiz: string, corpo: unknown): { ok: true; projeto:
   const base = apelidoDe(limpo)
   if (!APELIDO_NOVO.test(base)) return recusa(400, 'nome-invalido', 'O nome precisa ter pelo menos uma letra ou número.')
   const existentes = lerProjetos(raiz)
-  const ocupado = (a: string) => existentes.some((p) => p.apelido === a) || existsSync(join(raiz, 'projetos', a)) || existsSync(join(raiz, 'acessos', a)) || RESERVADOS.has(a)
+  // Uma pasta em ~/acessos só ocupa o nome se for de um projeto (ficha ou segredos); só a vpn/ preparada antes não ocupa.
+  const acessosDeProjeto = (a: string) => ['ACESSOS.md', 'segredos.env', 'variaveis.json'].some((f) => existsSync(join(raiz, 'acessos', a, f)))
+  const ocupado = (a: string) => existentes.some((p) => p.apelido === a) || existsSync(join(raiz, 'projetos', a)) || acessosDeProjeto(a) || RESERVADOS.has(a)
   let apelido = base
   for (let n = 2; ocupado(apelido); n++) apelido = `${base.slice(0, 36)}-${n}`
   const pasta = join(raiz, 'projetos', apelido)

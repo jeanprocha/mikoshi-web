@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import type { ConfiguracaoProjeto } from '../compartilhado/tipos.ts'
 import { estadoGit } from './gitprojeto.ts'
 import { estadoIntegracoes } from './integracoes.ts'
+import { lerConfigRede } from './rede.ts'
 import { estadoOnboarding } from './onboarding.ts'
 import { lerProjetos } from './projetos.ts'
 
@@ -45,6 +46,7 @@ export function lerConfiguracao(raiz: string, apelido: string): ConfiguracaoProj
     conta: null,
     git: estadoGit(raiz, apelido),
     integracoes: estadoIntegracoes(raiz, apelido),
+    rede: lerConfigRede(raiz, apelido),
     onboarding: estadoOnboarding(raiz, apelido)
   }
   if (!existsSync(arqFicha)) return cfg

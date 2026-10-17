@@ -834,3 +834,30 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .ir-config:hover strong { color: var(--fundo); }
 .aba.geral.aba-config { padding: 0; }
 .aba-config .aba-abrir { padding: 0 4px 0 16px; }
+
+/* ------------------------------------------------ VPN e banco: testar conexão */
+.cfg-campo-curto { max-width: 320px; }
+.cfg-campo-curto select { width: 100%; }
+.cfg-alvos { min-height: 72px; font: 12.5px/1.5 var(--mono); padding: 8px 10px; max-width: 420px; color: var(--texto); background: var(--fundo); border: 1px solid var(--linha-forte); }
+.cfg-alvos::placeholder { color: var(--texto-3); }
+.pagina-config .campo-texto span { color: var(--texto-3); }
+.teste { border: 1px solid var(--linha-forte); padding: 10px 12px; display: grid; gap: 8px; animation: cfg-entra var(--medio) var(--saida); }
+.teste[data-ok="true"] { border-color: var(--texto-2); }
+.teste-cab { display: flex; align-items: center; gap: 8px; }
+.teste-cab .marca { width: 9px; height: 9px; border: 1px solid currentColor; }
+.teste[data-ok="true"] .teste-cab .marca { background: currentColor; }
+.teste-cab strong { font: 600 13px/1 var(--cond); letter-spacing: 0.12em; text-transform: uppercase; }
+.teste-cab small { margin-left: auto; font: 400 11px var(--mono); color: var(--texto-3); }
+.teste ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font: 400 12px/1.45 var(--mono); color: var(--texto-3); }
+.teste li { padding-left: 16px; position: relative; overflow-wrap: anywhere; }
+.teste li::before { content: '·'; position: absolute; left: 4px; }
+.teste li[data-ok="true"] { color: var(--texto); }
+.teste li[data-ok="true"]::before { content: '✓'; left: 0; }
+.teste li[data-ok="false"] { color: var(--texto); font-weight: 600; }
+.teste li[data-ok="false"]::before { content: '✗'; left: 0; }
+.bancos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.banco { border: 1px solid var(--linha); padding: 10px 12px; display: grid; gap: 8px; }
+.banco-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.banco-cab strong { font: 600 13px/1.2 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; }
+.banco select { min-width: 200px; }
+@media (prefers-reduced-motion: reduce) { .teste { animation: none; } }

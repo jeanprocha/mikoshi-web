@@ -174,3 +174,10 @@ function sincronizarFicha(raiz: string, apelido: string) {
   const novo = i >= 0 && f > i ? texto.slice(0, i) + secao + texto.slice(f + MARCA_FIM.length) : `${texto.trimEnd()}\n\n${secao}\n`
   gravar600(arq, novo)
 }
+
+// ------------------------------------------------------------------ para o servidor
+
+/** Os valores, por nome, para uso do servidor (o teste do banco). Nunca vão para a tela. */
+export const valoresDoProjeto = (raiz: string, apelido: string) => lerEnv(raiz, apelido)
+/** O ambiente e o grupo de cada variável conhecida. */
+export const metasDoProjeto = (raiz: string, apelido: string) => lerMeta(raiz, apelido).map(({ nome, ambiente, grupo }) => ({ nome, ambiente, grupo }))

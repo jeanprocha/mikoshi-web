@@ -15,6 +15,7 @@ import type { ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
 import { ConfigGit } from './ConfigGit.tsx'
 import { ConfigIntegracoes } from './ConfigIntegracoes.tsx'
+import { ConfigRede, TestarBanco } from './ConfigRede.tsx'
 import { ConfigOnboarding } from './ConfigOnboarding.tsx'
 import { ConfigVariaveis, ehDeOutraSecao, useVariaveis, type Variaveis } from './ConfigVariaveis.tsx'
 import { projeto as nomeDoProjeto } from './formatos.ts'
@@ -74,8 +75,8 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
 type IdSecao = 'integracoes' | 'vpn' | 'banco' | 'variaveis' | 'ficha'
 const SECOES: { id: IdSecao; nome: string; texto: string }[] = [
   { id: 'integracoes', nome: 'Integrações', texto: 'Onde estão os repositórios, o que o Claude pode fazer neles e as contas de deploy. Cada projeto tem as suas: os tokens ficam na conta do projeto na VPS e não voltam para a tela.' },
-  { id: 'vpn', nome: 'VPN', texto: 'As credenciais da VPN de cada ambiente, para a VPS alcançar a rede do cliente.' },
-  { id: 'banco', nome: 'Base de dados', texto: 'Host, base, usuário e senha do banco de cada ambiente.' },
+  { id: 'vpn', nome: 'VPN', texto: 'Como a VPS alcança a rede do cliente: o tipo de VPN, o que conferir e o teste. Embaixo, as credenciais de VPN de cada ambiente, se precisar.' },
+  { id: 'banco', nome: 'Base de dados', texto: 'Host, base, usuário e senha do banco de cada ambiente, e o teste que confere se a VPS entra com eles.' },
   { id: 'variaveis', nome: 'Variáveis de ambiente', texto: 'O resto do que o projeto precisa por ambiente: login da plataforma, servidor e SSH, e variáveis avulsas.' },
   { id: 'ficha', nome: 'Ficha e documentação', texto: 'A documentação (.IA) que o onboarding escreve e a ficha de acessos que a Arquiteta recebe ao começar cada sessão.' }
 ]
@@ -88,9 +89,10 @@ function resumoDaSecao(id: IdSecao, cfg: ConfiguracaoProjeto, v: Variaveis): { t
     return ligadas.length ? { texto: ligadas.join(' · '), estado: 'ok' } : { texto: 'nenhuma conectada', estado: 'vazio' }
   }
   if (id === 'ficha') return cfg.onboarding.aplica && cfg.onboarding.falta ? { texto: 'falta a .IA', estado: 'atencao' } : { texto: cfg.ficha ? 'ficha em dia' : 'sem ficha', estado: cfg.ficha ? 'ok' : 'vazio' }
+  if (id === 'vpn' && cfg.rede.tipo !== 'nenhuma') return { texto: cfg.rede.tipo === 'openvpn3' ? `OpenVPN 3 · ${cfg.rede.perfil ?? '?'}` : 'Check Point (snx-rs)', estado: 'ok' }
   if (!v.estado) return { texto: v.erro ? 'navegador sem chave' : 'lendo…', estado: 'vazio' }
   const itens = v.estado.itens.filter((x) => (id === 'variaveis' ? !ehDeOutraSecao(x.grupo) : x.grupo === (id === 'vpn' ? 'vpn' : 'banco')))
-  if (!itens.length) return { texto: 'nada ainda', estado: 'vazio' }
+  if (!itens.length) return { texto: id === 'vpn' ? 'sem VPN' : 'nada ainda', estado: 'vazio' }
   if (id === 'variaveis') return { texto: `${itens.length} variáve${itens.length === 1 ? 'l' : 'is'}`, estado: 'ok' }
   return { texto: [...new Set(itens.map((x) => x.ambiente))].join(' · '), estado: 'ok' }
 }
@@ -104,17 +106,6 @@ function Grupo({ nome, texto }: { nome: string; texto: string }) {
   )
 }
 
-function EmBreve({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  return (
-    <section className="cfg-bloco em-breve" aria-label={titulo}>
-      <div className="rotulo">{titulo}</div>
-      <div className="corpo">
-        <p className="cfg-linha">{children}</p>
-        <span className="cfg-nota">próximo passo · ainda não funciona</span>
-      </div>
-    </section>
-  )
-}
 
 export function Configuracao({ apelido, secao, aoSecao, agora, falhou }: { apelido: string; secao?: string; aoSecao: (s: IdSecao) => void; agora: number; falhou: ResumoProjeto['falhou'] }) {
   const { cfg, erro, reler } = useConfiguracao(apelido)
@@ -183,18 +174,14 @@ export function Configuracao({ apelido, secao, aoSecao, agora, falhou }: { apeli
             )}
             {atual === 'vpn' && (
               <>
+                <ConfigRede apelido={apelido} aoMudar={reler} />
                 <ConfigVariaveis apelido={apelido} v={v} titulo="Credenciais" grupos={(g) => g === 'vpn'} modelos={['vpn']} avulsa={false} />
-                <EmBreve titulo="Conexão">
-                  O tipo de VPN do projeto (<b>snx-rs</b>, como a da DKT, ou <b>openvpn3</b>, como a da REIN) e o botão <b>Testar conexão</b>: a VPS sobe a VPN, confere que a rede respondeu e derruba.
-                </EmBreve>
               </>
             )}
             {atual === 'banco' && (
               <>
                 <ConfigVariaveis apelido={apelido} v={v} titulo="Credenciais" grupos={(g) => g === 'banco'} modelos={['banco']} avulsa={false} />
-                <EmBreve titulo="Teste">
-                  O botão <b>Testar conexão</b> em cada ambiente: com a VPN do projeto de pé quando precisar, a VPS entra no banco com as credenciais salvas e diz se ficou acessível.
-                </EmBreve>
+                <TestarBanco apelido={apelido} versao={v.estado?.modificadoEm ?? null} aoMudar={v.reler} />
               </>
             )}
             {atual === 'variaveis' && (

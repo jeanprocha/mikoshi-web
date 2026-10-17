@@ -191,11 +191,29 @@ const githubFalso: ClienteGitHub = {
 const servicoFalso = (usuario: string, projetos: string[]) => ({ testar: async (t: string) => (t.startsWith('ok') ? { usuario } : null), projetos: async () => projetos })
 const servicosFalsos = { vercel: servicoFalso('jeanprocha', ['loja-site', 'loja-painel', 'curriculo']), railway: servicoFalso('jean@example.com', ['loja-api']) }
 
+// VPN e banco de mentira: a VPN "sobe" em 1,5 s, só 192.168.2.89:22 responde, e o banco entra se tiver senha.
+const pausa = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
+let vpnDePe = false
+const redeFalsa = {
+  perfis: async () => ['ReinVPN'],
+  snxDisponivel: () => true,
+  dePe: async () => vpnDePe,
+  subir: async () => (await pausa(1500), (vpnDePe = true), { ok: true, linhas: ['VPN ReinVPN: de pé; cai sozinha em 5 min (300 s).', '  rota: 10.11.0.0/24', '  rota: 192.168.2.0/24'] }),
+  descer: async () => ((vpnDePe = false), { linhas: ['VPN ReinVPN: derrubada.'] }),
+  tcp: async (h: string, p: number) => (await pausa(300), vpnDePe && h === '192.168.2.89' && p === 22)
+}
+const bancoFalso = {
+  disponiveis: async () => ['mariadb', 'sqlserver'] as ('mariadb' | 'sqlserver')[],
+  consultar: async (c: { senha: string }) => (await pausa(800), c.senha ? { ok: true as const, versao: '10.6.23-MariaDB', tabelas: 276 } : { ok: false as const, erro: 'Access denied' })
+}
+
 const servidor = criarServidor({ raiz, porta: PORTA, host: '127.0.0.1', pastaWeb: null }, {
   checarSessao: async (a) => vivas.has(a),
   lancar: arquitetaFalsa,
   github: githubFalso,
   servicos: servicosFalsos,
+  rede: redeFalsa,
+  banco: bancoFalso,
   // Na simulação a escrita fica aberta; SIMULAR_COM_CHAVE=1 liga a trava de verdade
   // (servidor/chaves.ts) sobre a pasta temporária, para testar o "Liberar escrita".
   ...(process.env.SIMULAR_COM_CHAVE === '1' ? {} : { autorizar: () => true })

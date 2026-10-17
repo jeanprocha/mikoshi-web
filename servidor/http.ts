@@ -18,6 +18,8 @@ import { CABECALHO, chaveValida } from './chaves.ts'
 import { lerConfiguracao } from './configuracao.ts'
 import { lerVariaveis, salvarVariavel } from './variaveis.ts'
 import { azureDeVerdade, type ClienteAzure } from './azure.ts'
+import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
+import { estadoRede, type ExecutorRede, executorDeVerdade, salvarRede, testarRede } from './rede.ts'
 import { type Clientes, clientesDeVerdade, estadoIntegracoes, projetosDoServico, salvarIntegracao } from './integracoes.ts'
 import { type ClienteGitHub, githubDeVerdade } from './github.ts'
 import { branchesDoRepositorio, clonar, criarProjeto, listarRepositorios, salvarBranchBase, salvarGit } from './gitprojeto.ts'
@@ -56,6 +58,9 @@ export type OpcoesSse = {
   azure?: ClienteAzure
   /** Vercel e Railway, injetáveis para os testes. */
   servicos?: Clientes
+  /** A VPN e o banco de verdade; os testes trocam por falsos. */
+  rede?: ExecutorRede
+  banco?: ExecutorBanco
   /** A cada quanto o despacho da fila do onboarding roda; 0 desliga (testes). */
   despachoMs?: number
 }
@@ -176,7 +181,8 @@ const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(docu
 const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
 const ROTA_ABRIR = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/atividades$/
 const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configuracao$/
-const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes)$/
+const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes|rede|testar-rede|testar-banco)$/
+const ROTA_REDE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(rede|banco)$/
 const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
 const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
 const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repositorios$/
@@ -298,6 +304,8 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const github = op.github ?? githubDeVerdade
   const azure = op.azure ?? azureDeVerdade
   const servicos = op.servicos ?? clientesDeVerdade
+  const rede = op.rede ?? executorDeVerdade(cfg.raiz)
+  const banco = op.banco ?? bancoDeVerdade
   const servidor = createServer((req, res) => {
     const falhou = (err: unknown) => {
       if (!res.headersSent) json(res, 500, { erro: 'erro interno' })
@@ -316,6 +324,9 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         if (g) {
           const apelido = g[1] as string
           if (g[2] === 'git') return void rotaConfig(req, res, autorizar, (corpo) => salvarGit(cfg.raiz, apelido, corpo, github, azure)).catch(falhou)
+          if (g[2] === 'rede') return void rotaConfig(req, res, autorizar, (corpo) => salvarRede(cfg.raiz, apelido, corpo, rede)).catch(falhou)
+          if (g[2] === 'testar-rede') return void rotaConfig(req, res, autorizar, () => testarRede(cfg.raiz, apelido, rede)).catch(falhou)
+          if (g[2] === 'testar-banco') return void rotaConfig(req, res, autorizar, (corpo) => testarBanco(cfg.raiz, apelido, corpo, banco, rede)).catch(falhou)
           if (g[2] === 'integracoes') return void rotaConfig(req, res, autorizar, (corpo) => salvarIntegracao(cfg.raiz, apelido, corpo, servicos)).catch(falhou)
           if (g[2] === 'branch-base') return void rotaConfig(req, res, autorizar, (corpo) => salvarBranchBase(cfg.raiz, apelido, corpo)).catch(falhou)
           if (g[2] === 'variaveis') return void rotaConfig(req, res, autorizar, (corpo) => salvarVariavel(cfg.raiz, apelido, corpo)).catch(falhou)
@@ -343,6 +354,13 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
         if (!lerProjetos(cfg.raiz).some((x) => x.apelido === v[1])) return naoEncontrado(res)
         return json(res, 200, lerVariaveis(cfg.raiz, v[1] as string))
+      }
+      const rb = ROTA_REDE_BANCO.exec(p)
+      if (rb) {
+        if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
+        if (!lerProjetos(cfg.raiz).some((x) => x.apelido === rb[1])) return naoEncontrado(res)
+        const leitura = rb[2] === 'rede' ? estadoRede(cfg.raiz, rb[1]!, rede) : estadoBanco(cfg.raiz, rb[1]!, banco)
+        return void leitura.then((e) => json(res, 200, e), falhou)
       }
       const ig = ROTA_INTEGRACOES.exec(p)
       if (ig) {

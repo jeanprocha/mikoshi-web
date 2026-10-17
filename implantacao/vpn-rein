@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# A VPN da REIN na VPS (perfil ReinVPN do openvpn3). Quem liga é o Jean
+# (regra da REIN, .IA/REDE-VPN.md §4). Ex.: vpn-rein testar | estado | descer
+VPN_PROJETO=rein exec "$HOME/acessos/bin/vpn-openvpn3.sh" ReinVPN "$@"

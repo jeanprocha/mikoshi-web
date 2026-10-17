@@ -21,7 +21,7 @@ echo "== compilando o front"
 npm run --silent web:build
 
 echo "== enviando para $HOST:~/mikoshi-web"
-tar -cf - servidor compartilhado web/dist package.json implantacao/mikoshi-web.service implantacao/git-credencial-conta.sh |
+tar -cf - servidor compartilhado web/dist package.json implantacao/mikoshi-web.service implantacao/git-credencial-conta.sh implantacao/vpn-openvpn3.sh implantacao/vpn-rein |
   ssh -o BatchMode=yes "$HOST" 'set -e
     mkdir -p ~/mikoshi-web
     cd ~/mikoshi-web
@@ -32,6 +32,9 @@ tar -cf - servidor compartilhado web/dist package.json implantacao/mikoshi-web.s
     # O helper do git por conta mora no cofre (~/acessos, que o envelope dos agentes recusa tocar).
     mkdir -p ~/acessos/bin && chmod 700 ~/acessos ~/acessos/bin
     install -m 700 implantacao/git-credencial-conta.sh ~/acessos/bin/git-credencial-conta.sh
+    # A VPN por openvpn3 (sobe, opera, derruba) e o atalho da REIN.
+    install -m 700 implantacao/vpn-openvpn3.sh ~/acessos/bin/vpn-openvpn3.sh
+    install -m 700 implantacao/vpn-rein ~/acessos/bin/vpn-rein
     systemctl --user daemon-reload
     systemctl --user enable mikoshi-web.service >/dev/null 2>&1
     systemctl --user restart mikoshi-web.service
