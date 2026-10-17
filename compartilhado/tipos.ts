@@ -91,7 +91,15 @@ export type Projeto = { apelido: string; pasta: string; notas?: string; /** O no
 export type NivelGit = 'so-local' | 'branch-da-atividade' | 'abre-pr' | 'merge-autonomo'
 
 /** Não existe repositório principal; `branchBase` é de onde nascem as branches das atividades nele. */
-export type RepositorioDoProjeto = { url: string; pasta: string; branchBase?: string }
+export type RepositorioDoProjeto = {
+  url: string
+  pasta: string
+  branchBase?: string
+  /** Nada de commit, push, branch ou PR (servidor/protecao.ts). */
+  somenteLeitura?: boolean
+  /** Arquivos que o Claude não lê, relativos ao repositório. */
+  protegidos?: string[]
+}
 
 export type EstadoGit = {
   /** A tela pode mexer: ficha com conta própria do projeto, ou ainda sem ficha. */
@@ -103,7 +111,7 @@ export type EstadoGit = {
   azure: { organizacao: string; usuario: string | null } | null
   nivel: NivelGit | null
   identidade: { nome: string; email: string } | null
-  repositorios: (RepositorioDoProjeto & { estado: 'pronto' | 'clonando' | 'erro' | 'faltando'; erro?: string })[]
+  repositorios: (RepositorioDoProjeto & { estado: 'pronto' | 'clonando' | 'erro' | 'faltando'; erro?: string; /** A branch em que o clone está agora. */ branchAtual?: string | null })[]
   /** A pasta do projeto já é um repositório (projeto antigo, de um repositório só). */
   pastaEhRepositorio: boolean
   niveisDisponiveis: NivelGit[]
@@ -163,7 +171,7 @@ export type EstadoOnboarding = {
   /** Só projeto criado pela tela entra no onboarding automático. */
   aplica: boolean
   projeto: { pasta: string; pronta: boolean }
-  repositorios: { url: string; pasta: string; pronta: boolean; branchBase?: string; navegador?: { ferramenta: 'Playwright' | 'Cypress'; onde: string; script: string | null } }[]
+  repositorios: { url: string; pasta: string; /** Onde a .IA dele mora (docs/.IA). */ ia: string; pronta: boolean; /** Tem o environment/ambientes.json da Mikoshi. */ ambiente: boolean; branchBase?: string; somenteLeitura?: boolean; protegidos?: string[]; navegador?: { ferramenta: 'Playwright' | 'Cypress'; onde: string; script: string | null } }[]
   /** Alguma .IA falta: o próximo pedido começa pelo onboarding. */
   falta: boolean
   fila: { pedidos: { resumo: string; em: string }[]; onboardingEm: string | null; bloqueio: string | null }

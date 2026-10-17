@@ -150,6 +150,16 @@ function gravarVariavel(arquivo: string, nome: string, valor: string) {
 
 // ------------------------------------------------------------------ o estado que a tela mostra
 
+/** A branch do clone, lida do HEAD. */
+function branchDoHead(pasta: string): string | null {
+  try {
+    const m = /^ref: refs\/heads\/(.+)$/m.exec(readFileSync(join(pasta, '.git', 'HEAD'), 'utf8'))
+    return m ? m[1]!.trim() : null
+  } catch {
+    return null
+  }
+}
+
 const clones = new Map<string, { estado: 'clonando' | 'erro'; erro?: string; repo: RepositorioDoProjeto }>()
 
 export function estadoGit(raiz: string, apelido: string): EstadoGit {
@@ -161,7 +171,8 @@ export function estadoGit(raiz: string, apelido: string): EstadoGit {
   const registrados = pol?.git?.repositorios ?? []
   const repositorios: EstadoGit['repositorios'] = registrados.map((r) => ({
     ...r,
-    estado: existsSync(join(r.pasta, '.git')) ? 'pronto' : 'faltando'
+    estado: existsSync(join(r.pasta, '.git')) ? 'pronto' : 'faltando',
+    branchAtual: branchDoHead(r.pasta)
   }))
   for (const [chave, c] of clones) {
     if (!chave.startsWith(`${raiz}|${apelido}/`)) continue
@@ -338,15 +349,26 @@ const rodarGit = (args: string[], cwd?: string, timeout = 10 * 60_000) =>
   )
 
 /** Liga o helper da conta do projeto no clone (passando na frente do helper global) e a identidade. */
-async function configurarClone(raiz: string, pasta: string, conta: string, identidade: { nome: string; email: string } | null) {
-  // A .IA do repositório fica fora do git, como na v1: `.git/info/exclude`, nunca o .gitignore.
+/**
+ * A docs/.IA é versionada, menos o que é só da Mikoshi nesta máquina: environment/
+ * (o ambientes.json tem caminhos e host da VPS), state/ e rascunho/. Vai no
+ * `.git/info/exclude`, nunca no .gitignore. A `.IA/` da raiz (formato antigo) também.
+ * Idempotente: o onboarding chama de novo em cada clone, para os que vieram antes da regra.
+ */
+export function garantirExcludeDaIA(pasta: string) {
+  if (!existsSync(join(pasta, '.git'))) return
   const exclude = join(pasta, '.git', 'info', 'exclude')
   const atual = existsSync(exclude) ? readFileSync(exclude, 'utf8') : ''
-  if (!/^\/?\.IA\/?$/m.test(atual)) {
+  const faltam = ['.IA/', 'docs/.IA/environment/', 'docs/.IA/state/', 'docs/.IA/rascunho/'].filter((l) => !atual.split('\n').includes(l))
+  if (faltam.length) {
     mkdirSync(dirname(exclude), { recursive: true })
     const quebra = atual && !atual.endsWith('\n') ? '\n' : ''
-    writeFileSync(exclude, `${atual}${quebra}# a .IA da Mikoshi (documentação canônica) não é versionada\n.IA/\n`)
+    writeFileSync(exclude, `${atual}${quebra}# o que é só da Mikoshi nesta máquina não é versionado\n${faltam.join('\n')}\n`)
   }
+}
+
+async function configurarClone(raiz: string, pasta: string, conta: string, identidade: { nome: string; email: string } | null) {
+  garantirExcludeDaIA(pasta)
   await rodarGit(['config', '--local', '--unset-all', 'credential.helper'], pasta).catch(() => {})
   await rodarGit(['config', '--local', '--add', 'credential.helper', ''], pasta)
   await rodarGit(['config', '--local', '--add', 'credential.helper', `${caminhoHelper(raiz)} ${conta}`], pasta)
@@ -495,7 +517,7 @@ export async function salvarBranchBase(raiz: string, apelido: string, corpo: unk
   }))
   // O ambientes.json do repositório, se o onboarding já o escreveu.
   const repo = (lerFicha(raiz, apelido)?.politica?.git?.repositorios ?? []).find((r) => basename(r.pasta) === c.repositorio)!
-  const arq = join(repo.pasta, '.IA', 'environment', 'ambientes.json')
+  const arq = join(existsSync(join(repo.pasta, 'docs', '.IA')) || !existsSync(join(repo.pasta, '.IA')) ? join(repo.pasta, 'docs', '.IA') : join(repo.pasta, '.IA'), 'environment', 'ambientes.json')
   let atualizados = 0
   if (existsSync(arq)) {
     try {

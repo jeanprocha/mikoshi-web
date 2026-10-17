@@ -177,14 +177,18 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
                 <li key={r.url} data-estado={r.estado}>
                   <span className="marca-aba" aria-hidden="true" />
                   <span className="cfg-repo-nome">
-                    <b>{r.url.replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '')}</b>
+                    <b>
+                      {r.url.replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '')}
+                      {r.somenteLeitura && <span className="selo">só leitura</span>}
+                    </b>
                     <code>{r.pasta}</code>
                     {r.erro && <span className="recusa">{r.erro}</span>}
                   </span>
                   <span className="cfg-repo-estado">
                     {r.estado === 'pronto' ? 'clonado' : r.estado === 'clonando' ? 'clonando…' : r.estado === 'erro' ? 'falhou' : 'pasta sumiu'}
                   </span>
-                  {r.estado === 'pronto' && <BranchBase apelido={apelido} pasta={r.pasta} base={r.branchBase ?? null} aoMudar={aoMudar} />}
+                  {r.estado === 'pronto' && <BranchBase apelido={apelido} pasta={r.pasta} base={r.branchBase ?? null} atual={r.branchAtual ?? null} aoMudar={aoMudar} />}
+                  {r.estado === 'pronto' && <RegrasRepo apelido={apelido} r={r} aoMudar={aoMudar} />}
                 </li>
               ))}
             </ul>
@@ -248,7 +252,7 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
 }
 
 /** A branch de onde nascem as branches das atividades neste repositório; a lista vem do remoto. */
-function BranchBase({ apelido, pasta, base, aoMudar }: { apelido: string; pasta: string; base: string | null; aoMudar: () => void }) {
+function BranchBase({ apelido, pasta, base, atual, aoMudar }: { apelido: string; pasta: string; base: string | null; atual: string | null; aoMudar: () => void }) {
   const nome = pasta.split(/[\\/]/).pop() ?? pasta
   const [branches, setBranches] = useState<string[] | null>(null)
   const [escolhida, setEscolhida] = useState(base ?? '')
@@ -266,13 +270,14 @@ function BranchBase({ apelido, pasta, base, aoMudar }: { apelido: string; pasta:
     setEscolhida(r.dados.base ?? r.dados.branches[0] ?? '')
   }
 
-  async function salvar() {
+  async function salvar(qual = escolhida) {
     setOcupado(true)
     setErro(null)
-    const r = await escrever<{ ambientesAtualizados: number }>(`/api/projetos/${apelido}/branch-base`, { repositorio: nome, branchBase: escolhida })
+    const r = await escrever<{ ambientesAtualizados: number; checkout?: { feito: boolean; mensagem: string } }>(`/api/projetos/${apelido}/branch-base`, { repositorio: nome, branchBase: qual })
     setOcupado(false)
     if (!r.ok) return setErro(r.mensagem)
-    setAviso(r.ambientesAtualizados ? `Base salva, também no ambientes.json (${r.ambientesAtualizados} ambiente${r.ambientesAtualizados === 1 ? '' : 's'}).` : 'Base salva. O onboarding usa essa base ao escrever o ambientes.json.')
+    const co = r.checkout ? ` ${r.checkout.feito ? 'Clone' : 'Checkout não feito'}: ${r.checkout.mensagem.replace(/^clone /, '')}.` : ''
+    setAviso(`${r.ambientesAtualizados ? `Base salva, também no ambientes.json (${r.ambientesAtualizados} ambiente${r.ambientesAtualizados === 1 ? '' : 's'}).` : 'Base salva.'}${co}`)
     setBranches(null)
     aoMudar()
   }
@@ -286,6 +291,14 @@ function BranchBase({ apelido, pasta, base, aoMudar }: { apelido: string; pasta:
           <button className="link" disabled={ocupado} onClick={() => void carregar()}>
             {ocupado ? 'buscando…' : 'trocar'}
           </button>
+          {base && atual && atual !== base && (
+            <>
+              <span className="recusa">o clone está em {atual}</span>
+              <button className="link" disabled={ocupado} onClick={() => void salvar(base)}>
+                {ocupado ? 'levando…' : `levar para ${base}`}
+              </button>
+            </>
+          )}
         </>
       ) : (
         <>
@@ -296,7 +309,7 @@ function BranchBase({ apelido, pasta, base, aoMudar }: { apelido: string; pasta:
               </option>
             ))}
           </select>
-          <button className="botao principal" disabled={ocupado || !escolhida || escolhida === base} onClick={() => void salvar()}>
+          <button className="botao principal" disabled={ocupado || !escolhida || (escolhida === base && atual === base)} onClick={() => void salvar()}>
             Salvar
           </button>
           <button className="link" onClick={() => setBranches(null)}>
@@ -305,6 +318,65 @@ function BranchBase({ apelido, pasta, base, aoMudar }: { apelido: string; pasta:
         </>
       )}
       {aviso && <span className="cfg-ok">{aviso}</span>}
+      {erro && <span className="recusa">{erro}</span>}
+    </div>
+  )
+}
+
+/** Só leitura e arquivos protegidos de um repositório (servidor/protecao.ts). */
+function RegrasRepo({ apelido, r, aoMudar }: { apelido: string; r: EstadoGit['repositorios'][number]; aoMudar: () => void }) {
+  const nome = r.pasta.split(/[\\/]/).pop() ?? r.pasta
+  const [aberto, setAberto] = useState(false)
+  const [leitura, setLeitura] = useState(!!r.somenteLeitura)
+  const [protegidos, setProtegidos] = useState((r.protegidos ?? []).join('\n'))
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+
+  async function salvar() {
+    setOcupado(true)
+    setErro(null)
+    const lista = protegidos.split('\n').map((l) => l.trim()).filter(Boolean)
+    const res = await escrever<{ notas: string[] }>(`/api/projetos/${apelido}/repositorio-regras`, { repositorio: nome, somenteLeitura: leitura, protegidos: lista })
+    setOcupado(false)
+    if (!res.ok) return setErro(res.mensagem)
+    setAviso(['Regras salvas e aplicadas no clone.', ...res.notas].join(' '))
+    setAberto(false)
+    aoMudar()
+  }
+
+  const resumo = [r.somenteLeitura ? 'só leitura' : 'pode commitar', r.protegidos?.length ? `${r.protegidos.length} protegido${r.protegidos.length === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')
+  return (
+    <div className="cfg-regras">
+      {!aberto ? (
+        <>
+          <span className="cfg-nota">regras</span>
+          <code>{resumo}</code>
+          <button className="link" onClick={() => setAberto(true)}>
+            mudar
+          </button>
+          {aviso && <span className="cfg-ok">{aviso}</span>}
+        </>
+      ) : (
+        <div className="cfg-regras-form">
+          <label className="cfg-check">
+            <input type="checkbox" checked={leitura} onChange={(e) => setLeitura(e.target.checked)} disabled={ocupado} /> só leitura: nada de commit, push, branch ou PR (travado no próprio git)
+          </label>
+          <label className="campo-texto">
+            <span>Arquivos protegidos · o Claude não lê; um caminho por linha, relativo ao repositório</span>
+            <textarea className="comentario cfg-alvos" rows={3} spellCheck={false} value={protegidos} onChange={(e) => setProtegidos(e.target.value)} placeholder="app/config/config.php" disabled={ocupado} />
+          </label>
+          <div className="cfg-linha-form">
+            <button className="botao principal" disabled={ocupado} onClick={() => void salvar()}>
+              {ocupado ? 'Aplicando…' : 'Salvar regras'}
+            </button>
+            <button className="link" disabled={ocupado} onClick={() => (setAberto(false), setErro(null))}>
+              cancelar
+            </button>
+          </div>
+          <p className="cfg-nota">Protegido fica sem permissão de leitura no disco e fora do onboarding. Um agente com acesso ao terminal ainda conseguiria desfazer; travar de vez é uma mudança na ponte.</p>
+        </div>
+      )}
       {erro && <span className="recusa">{erro}</span>}
     </div>
   )

@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ClienteGitHub } from '../servidor/github.ts'
 import { clonar, criarProjeto, esperarClones, salvarGit } from '../servidor/gitprojeto.ts'
-import { despachar, estadoOnboarding, iaDoProjeto, lerFila } from '../servidor/onboarding.ts'
-import { abrirAtividade } from '../servidor/projetos.ts'
+import { despachar, estadoOnboarding, iaDoProjeto, lerFila, pedidoDeOnboarding } from '../servidor/onboarding.ts'
+import { abrirAtividade, lerProjetos } from '../servidor/projetos.ts'
 import { raizTemporaria } from './apoio.ts'
 
 const TOKEN = 'ghp_' + 'a'.repeat(36)
@@ -39,10 +39,31 @@ const lancadas: string[] = []
 const lancar = async (chave: string) => void lancadas.push(chave)
 const pedidoGravado = (raiz: string) => JSON.parse(readFileSync(join(raiz, 'mikoshi-ponte/sessoes/arq-app.pedido.json'), 'utf8'))
 const b64 = (t: string) => Buffer.from(t, 'base64').toString('utf8')
+/** Uma docs/.IA pronta: o README.md do padrão da REIN e o environment/ da Mikoshi. */
 const criarIA = (pasta: string) => {
-  mkdirSync(pasta, { recursive: true })
-  writeFileSync(join(pasta, 'index.md'), '# .IA\n')
+  mkdirSync(join(pasta, 'environment'), { recursive: true })
+  writeFileSync(join(pasta, 'README.md'), '# .IA\n')
+  writeFileSync(join(pasta, 'environment', 'ambientes.json'), '{}\n')
 }
+
+test('docs/.IA que já existe sem o environment/ ainda pede onboarding; a .IA antiga na raiz ainda vale', async () => {
+  const { raiz, repo } = await projetoComRepo()
+  criarIA(iaDoProjeto(raiz, 'app'))
+  mkdirSync(join(repo, 'docs', '.IA'), { recursive: true })
+  writeFileSync(join(repo, 'docs', '.IA', 'README.md'), '# padrão da REIN\n')
+  const e = estadoOnboarding(raiz, 'app')
+  assert.deepEqual(e.repositorios.map((r) => [r.pronta, r.ambiente]), [[true, false]])
+  assert.equal(e.falta, true, 'falta o environment/ da Mikoshi')
+  assert.match(pedidoDeOnboarding(raiz, lerProjetos(raiz).find((x) => x.apelido === 'app')!), /docs\/\.IA existe \(não reescreva\), FALTA o environment\//)
+
+  // A .IA antiga (raiz, index.md) de um projeto que ainda não migrou continua valendo.
+  rmSync(join(repo, 'docs'), { recursive: true })
+  mkdirSync(join(repo, '.IA', 'environment'), { recursive: true })
+  writeFileSync(join(repo, '.IA', 'index.md'), '# v3\n')
+  writeFileSync(join(repo, '.IA', 'environment', 'ambientes.json'), '{}\n')
+  assert.equal(estadoOnboarding(raiz, 'app').falta, false)
+  assert.equal(estadoOnboarding(raiz, 'app').repositorios[0]!.ia, join(repo, '.IA'))
+})
 
 test('detecção: projeto novo sem .IA precisa de onboarding; projeto antigo nunca entra', async () => {
   const { raiz, repo } = await projetoComRepo()
@@ -50,9 +71,11 @@ test('detecção: projeto novo sem .IA precisa de onboarding; projeto antigo nun
   assert.equal(e.aplica, true)
   assert.equal(e.falta, true)
   assert.deepEqual(e.repositorios.map((r) => r.pronta), [false])
-  assert.match(readFileSync(join(repo, '.git/info/exclude'), 'utf8'), /^\.IA\/$/m, 'a .IA fica fora do git no clone')
+  const exclude = readFileSync(join(repo, '.git/info/exclude'), 'utf8')
+  assert.match(exclude, /^docs\/\.IA\/environment\/$/m, 'o environment/ (caminhos da VPS) fica fora do git')
+  assert.doesNotMatch(exclude, /^docs\/\.IA\/$/m, 'a docs/.IA em si é versionada')
 
-  criarIA(join(repo, '.IA'))
+  criarIA(join(repo, 'docs', '.IA'))
   assert.equal(estadoOnboarding(raiz, 'app').falta, true, 'ainda falta a do projeto')
   criarIA(iaDoProjeto(raiz, 'app'))
   assert.equal(estadoOnboarding(raiz, 'app').falta, false)
@@ -78,10 +101,11 @@ test('primeiro pedido: vai para a fila e o onboarding sobe na frente, sem a mens
   assert.ok(f.onboardingEm)
   // A semente: as pastas do esqueleto v3, sem arquivo nenhum, para iniciar_atividade não recusar.
   const { existsSync, readdirSync } = await import('node:fs')
-  for (const pastaIA of [iaDoProjeto(raiz, 'app'), join(raiz, 'projetos', 'app', 'app', '.IA')]) {
-    assert.ok(existsSync(join(pastaIA, 'contract')) && existsSync(join(pastaIA, 'environment')), pastaIA)
-    assert.equal(existsSync(join(pastaIA, 'index.md')), false)
+  for (const pastaIA of [iaDoProjeto(raiz, 'app'), join(raiz, 'projetos', 'app', 'app', 'docs', '.IA')]) {
+    assert.ok(existsSync(join(pastaIA, 'decisoes')) && existsSync(join(pastaIA, 'environment')), pastaIA)
+    assert.equal(existsSync(join(pastaIA, 'README.md')), false)
   }
+  assert.match(b64(p.pedidoBase64), /docs\/\.IA\/environment\//, 'o pedido manda criar o environment/ local')
   assert.equal(estadoOnboarding(raiz, 'app').falta, true, 'só pastas não contam como .IA pronta')
   void readdirSync
 })
@@ -96,7 +120,7 @@ test('despacho: espera a Arquiteta terminar e só então sobe o pedido da fila',
   rmSync(join(raiz, 'mikoshi-ponte/sessoes/arq-app.pergunta.json'))
 
   // O onboarding escreveu a .IA e terminou.
-  criarIA(join(repo, '.IA'))
+  criarIA(join(repo, 'docs', '.IA'))
   criarIA(iaDoProjeto(raiz, 'app'))
   assert.deepEqual(await despachar(raiz, async () => false, lancar), ['app: pedido da fila'])
   const p = pedidoGravado(raiz)
@@ -118,7 +142,7 @@ test('despacho: onboarding que terminou sem a .IA bloqueia a fila em vez de repe
 
 test('pedido com a .IA pronta vai direto, sem onboarding', async () => {
   const { raiz, repo } = await projetoComRepo()
-  criarIA(join(repo, '.IA'))
+  criarIA(join(repo, 'docs', '.IA'))
   criarIA(iaDoProjeto(raiz, 'app'))
   const r = await abrirAtividade(raiz, 'app', { pedido: 'direto' }, async () => false, lancar)
   assert.ok(r.ok && !r.onboarding)
@@ -165,7 +189,7 @@ test('o botão só manda "refazer" quando a .IA já existe', async () => {
   assert.equal((await botao()).status, 202)
   assert.doesNotMatch(b64(pedidoGravado(raiz).pedidoBase64), /pediu para refazer/, '.IA faltando: é o primeiro onboarding')
 
-  criarIA(join(repo, '.IA'))
+  criarIA(join(repo, 'docs', '.IA'))
   criarIA(iaDoProjeto(raiz, 'app'))
   assert.equal((await botao()).status, 202)
   assert.match(b64(pedidoGravado(raiz).pedidoBase64), /pediu para refazer/, '.IA pronta: é revisão')

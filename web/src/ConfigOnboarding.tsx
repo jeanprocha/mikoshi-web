@@ -62,9 +62,9 @@ export function ConfigOnboarding({ apelido, onb, agora, aoMudar }: { apelido: st
         </p>
         <ul className="cfg-repos">
           {linha('O projeto', onb.projeto.pasta, onb.projeto.pronta)}
-          {onb.repositorios.map((r) => linha(r.pasta.split(/[\\/]/).pop() ?? r.pasta, `${r.pasta}/.IA`, r.pronta, [r.branchBase ? `base ${r.branchBase}` : '', r.navegador ? `testes de navegador: ${r.navegador.ferramenta}` : ''].filter(Boolean).join(' · ') || undefined))}
+          {onb.repositorios.map((r) => linha(r.pasta.split(/[\\/]/).pop() ?? r.pasta, r.ia, r.pronta && (r.ambiente || !!r.somenteLeitura), [r.somenteLeitura ? 'só leitura' : '', r.pronta && !r.ambiente && !r.somenteLeitura ? 'falta o environment/' : '', r.branchBase ? `base ${r.branchBase}` : '', r.navegador ? `testes de navegador: ${r.navegador.ferramenta}` : ''].filter(Boolean).join(' · ') || undefined))}
         </ul>
-        <p className="cfg-nota">A .IA fica fora do git, em cada clone (.git/info/exclude), como na v1.</p>
+        <p className="cfg-nota">A .IA mora em docs/.IA, no padrão da REIN, e é versionada; environment/, state/ e rascunho/ ficam só nesta máquina (.git/info/exclude). Nos repositórios só leitura, ela é toda local.</p>
 
         {onb.fila.pedidos.length > 0 && (
           <div className="cfg-fila">

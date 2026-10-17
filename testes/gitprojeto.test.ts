@@ -222,9 +222,10 @@ test('sem repositório principal: dois repositórios, a base de cada um e a recu
   assert.equal(!inexistente.ok && inexistente.codigo, 'branch-inexistente')
 
   // Com a .IA pronta, atividade comum é recusada até a Arquiteta trabalhar em vários repositórios.
-  for (const p of ['projetos/rein/.IA', 'projetos/rein/api/.IA', 'projetos/rein/web/.IA']) {
-    mkdirSync(join(raiz, p), { recursive: true })
-    writeFileSync(join(raiz, p, 'index.md'), '# .IA\n')
+  for (const p of ['projetos/rein/docs/.IA', 'projetos/rein/api/docs/.IA', 'projetos/rein/web/docs/.IA']) {
+    mkdirSync(join(raiz, p, 'environment'), { recursive: true })
+    writeFileSync(join(raiz, p, 'README.md'), '# .IA\n')
+    writeFileSync(join(raiz, p, 'environment', 'ambientes.json'), '{}\n')
   }
   const { abrirAtividade } = await import('../servidor/projetos.ts')
   const r = await abrirAtividade(raiz, 'rein', { pedido: 'x' }, async () => false, async () => {})

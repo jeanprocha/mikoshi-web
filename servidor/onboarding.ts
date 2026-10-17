@@ -7,12 +7,19 @@
 // Arquiteta, pelo fluxo de sempre, com o ok do plano. A ponte não muda: o
 // onboarding chega como um pedido com instruções fixas.
 //
-//   ~/projetos/<apelido>/.IA/             a .IA do projeto (nova): o que ele é e como os repositórios se ligam
-//   ~/projetos/<apelido>/<repo>/.IA/      a .IA de cada repositório, no esqueleto v3 da v1
-//   ~/mikoshi-web/fila/<apelido>.json     os pedidos esperando o onboarding
+//   ~/projetos/<apelido>/docs/.IA/          a .IA do projeto: o que ele é e como os repositórios se ligam
+//   ~/projetos/<apelido>/<repo>/docs/.IA/   a .IA de cada repositório
+//   ~/mikoshi-web/fila/<apelido>.json       os pedidos esperando o onboarding
 //
 // Vale só para projeto criado pela tela; os antigos seguem como estão.
-// A .IA fica fora do git, como na v1 (`.git/info/exclude` de cada clone).
+//
+// A .IA mora em `docs/.IA` e segue o padrão da REIN (PADRAO-IA: README,
+// CONTEXTO, ARQUITETURA, PADROES, REGRAS-NEGOCIO, ANDAMENTO, decisoes/,
+// atividades/, revisoes/, historico/, rascunho/). É versionada nos
+// repositórios que podem commitar; nos só leitura fica local. O que é só da
+// Mikoshi nesta máquina (`environment/`, `state/`, `rascunho/`) fica fora
+// do git pelo `.git/info/exclude`: o ambientes.json tem caminhos e host da VPS.
+// A `.IA` na raiz (formato antigo da v1) ainda é lida onde já existe.
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -20,15 +27,25 @@ import { basename, dirname, join } from 'node:path'
 import type { EstadoOnboarding, NivelGit, Projeto } from '../compartilhado/tipos.ts'
 import { listar } from './atividades.ts'
 import { caminhos } from './config.ts'
-import { estadoGit, quantosRepositorios } from './gitprojeto.ts'
+import { estadoGit, garantirExcludeDaIA, quantosRepositorios } from './gitprojeto.ts'
+import { aplicarRegras } from './protecao.ts'
 import { chaveDe, type Lancar, lancarArquiteta, lerProjetos } from './projetos.ts'
 import type { ChecarSessao } from './respostas.ts'
 
 type Fila = { pedidos: { pedido: string; em: string }[]; onboardingEm: string | null; bloqueio: string | null }
 
 const caminhoFila = (raiz: string, apelido: string) => join(raiz, 'mikoshi-web', 'fila', `${apelido}.json`)
-export const iaDoProjeto = (raiz: string, apelido: string) => join(raiz, 'projetos', apelido, '.IA')
-const pronta = (pastaIA: string) => existsSync(join(pastaIA, 'index.md'))
+/** Onde a .IA de uma pasta mora: `docs/.IA`; a `.IA` na raiz (formato antigo da v1) só quando já existe e a nova não. */
+export function pastaIA(pasta: string): string {
+  const nova = join(pasta, 'docs', '.IA')
+  if (existsSync(nova)) return nova
+  return existsSync(join(pasta, '.IA', 'index.md')) ? join(pasta, '.IA') : nova
+}
+export const iaDoProjeto = (raiz: string, apelido: string) => pastaIA(join(raiz, 'projetos', apelido))
+/** README.md no padrão da REIN; index.md no formato antigo. */
+const pronta = (ia: string) => existsSync(join(ia, 'README.md')) || existsSync(join(ia, 'index.md'))
+/** O que a Arquiteta precisa para trabalhar no repositório: os ambientes e os comandos de teste. */
+const comAmbiente = (ia: string) => existsSync(join(ia, 'environment', 'ambientes.json'))
 
 export function lerFila(raiz: string, apelido: string): Fila {
   try {
@@ -56,7 +73,8 @@ export function estadoOnboarding(raiz: string, apelido: string): EstadoOnboardin
         .repositorios.filter((r) => r.estado === 'pronto')
         .map((r) => {
           const nav = testesDeNavegador(r.pasta)
-          return { url: r.url, pasta: r.pasta, pronta: pronta(join(r.pasta, '.IA')), ...(r.branchBase ? { branchBase: r.branchBase } : {}), ...(nav ? { navegador: nav } : {}) }
+          const ia = pastaIA(r.pasta)
+          return { url: r.url, pasta: r.pasta, ia, pronta: pronta(ia), ambiente: comAmbiente(ia), ...(r.branchBase ? { branchBase: r.branchBase } : {}), ...(r.somenteLeitura ? { somenteLeitura: true } : {}), ...(r.protegidos?.length ? { protegidos: r.protegidos } : {}), ...(nav ? { navegador: nav } : {}) }
         })
     : []
   const fila = lerFila(raiz, apelido)
@@ -64,7 +82,8 @@ export function estadoOnboarding(raiz: string, apelido: string): EstadoOnboardin
     aplica,
     projeto: { pasta: iaProjeto, pronta: aplica && pronta(iaProjeto) },
     repositorios,
-    falta: aplica && (!pronta(iaProjeto) || repositorios.some((r) => !r.pronta)),
+    // Repositório que pode commitar também precisa do environment/; só leitura, só da documentação.
+    falta: aplica && (!pronta(iaProjeto) || repositorios.some((r) => !r.pronta || (!r.somenteLeitura && !r.ambiente))),
     fila: { pedidos: fila.pedidos.map((p) => ({ resumo: p.pedido.replace(/\s+/g, ' ').slice(0, 140), em: p.em })), onboardingEm: fila.onboardingEm, bloqueio: fila.bloqueio }
   }
 }
@@ -130,9 +149,9 @@ export function pedidoDeOnboarding(raiz: string, projeto: Projeto, refazer = fal
   const pequeno = e.repositorios.length <= 1 && total > 0 && total <= LIMITE_PEQUENO
   const repos = e.repositorios.length
     ? e.repositorios
-        .map((r, i) => `- ${r.url.replace(/\.git$/, '')}, em \`${r.pasta}\`${tamanhos[i] !== null ? `, ${tamanhos[i]} ${tamanhos[i] === 1 ? 'arquivo versionado' : 'arquivos versionados'}` : ''}${r.branchBase ? `, branch base \`${r.branchBase}\` (de onde nascem as branches das atividades: use essa como branchBase em todos os ambientes do ambientes.json)` : ''}: ${r.pronta ? (refazer ? '.IA existe, revise e atualize' : '.IA já existe, não refaça') : 'SEM .IA'}`)
+        .map((r, i) => `- ${r.url.replace(/\.git$/, '')}, em \`${r.pasta}\`${tamanhos[i] !== null ? `, ${tamanhos[i]} ${tamanhos[i] === 1 ? 'arquivo versionado' : 'arquivos versionados'}` : ''}${r.branchBase ? `, branch base \`${r.branchBase}\` (de onde nascem as branches das atividades: use essa como branchBase em todos os ambientes do ambientes.json)` : ''}${r.somenteLeitura ? ', **SÓ LEITURA**: nenhuma fase faz commit, push, branch ou PR nele; a .IA dele é só documentação, fora do repositório' : ''}${r.protegidos?.length ? `, **arquivos protegidos — não leia, não abra, não cite e não tente mudar a permissão deles**: ${r.protegidos.map((x) => `\`${x}\``).join(', ')} (estão sem permissão de leitura de propósito; documente o que eles configuram pelo uso no código, nunca pelo conteúdo)` : ''}: ${r.pronta ? `docs/.IA existe${refazer ? ' (revise e atualize)' : ' (não reescreva)'}${!r.somenteLeitura && !r.ambiente ? ', FALTA o environment/' : ''}` : 'SEM docs/.IA'}`)
         .join('\n')
-    : '- nenhum repositório ainda (escreva só a .IA do projeto, dizendo isso)'
+    : '- nenhum repositório ainda (escreva só a docs/.IA do projeto, dizendo isso)'
   // Só diz que há pedido esperando quando há: no primeiro teste real, a frase
   // fixa fez a Arquiteta escrever no session.md um pedido que não existia.
   const naFila = lerFila(raiz, projeto.apelido).pedidos.length
@@ -150,13 +169,13 @@ export function pedidoDeOnboarding(raiz: string, projeto: Projeto, refazer = fal
 `
     : ''
   const custo = pequeno
-    ? `Este projeto é pequeno (${total} ${total === 1 ? 'arquivo versionado' : 'arquivos versionados'}). Faça NO MÁXIMO 3 fases: (1) ambiente.md e ambientes.json, rodando os comandos candidatos; (2) o resto da .IA do repositório; (3) a .IA do projeto e os dois index.md.`
+    ? `Este projeto é pequeno (${total} ${total === 1 ? 'arquivo versionado' : 'arquivos versionados'}). Faça NO MÁXIMO 3 fases: (1) environment/ (ambiente.md e ambientes.json), rodando os comandos candidatos; (2) o resto da docs/.IA do repositório; (3) a docs/.IA do projeto e os README.md.`
     : 'Agrupe o trabalho em poucas fases, por domínio da .IA, e não em uma fase por arquivo.'
   return `Onboarding do projeto ${nome} (apelido \`${projeto.apelido}\`). ${refazer ? 'O Jean pediu para refazer o onboarding: revise a .IA que existe e atualize o que o código mostrar diferente.' : 'É a primeira vez da Arquiteta neste projeto, ou entrou um repositório sem documentação.'}
 
-Esta atividade NÃO muda código, não faz commit e não faz push. Ela escreve a documentação canônica que as próximas atividades vão ler. ${fila}
+Esta atividade NÃO muda código, não faz commit e não faz push: a documentação nova fica na cópia de trabalho de cada repositório, para o Jean revisar e commitar. Ela escreve a documentação canônica que as próximas atividades vão ler. ${fila}
 
-Custo: documentação não precisa do modelo mais caro. ${custo} As fases que só escrevem documentação vão em Sonnet (Haiku para os arquivos curtos, como session.md e profile.yml); Opus só no review final, que é regra do método. Leia você mesma o código antes de planejar, com observar_projeto, e passe a cada fase o que ela precisa saber, para as fases não relerem o repositório inteiro.
+Custo: documentação não precisa do modelo mais caro. ${custo} As fases que só escrevem documentação vão em Sonnet (Haiku para os arquivos curtos, como o README.md de índice e o ambiente.md); Opus só no review final, que é regra do método. Leia você mesma o código antes de planejar, com observar_projeto, e passe a cada fase o que ela precisa saber, para as fases não relerem o repositório inteiro.
 
 Título da atividade: "Onboarding de ${nome}".
 
@@ -167,49 +186,50 @@ O que fazer:
 
 1. Conheça cada repositório lendo o código (pode usar fases só de leitura): stack e versões, como instalar, como rodar, como testar, estrutura de pastas, convenções que o código já segue, integrações externas e o que parece inacabado.
 
-2. Para cada repositório SEM .IA, crie \`<pasta do repositório>/.IA/\` no esqueleto v3 da Mikoshi:
-   - \`index.md\`: o mapa da .IA, com o que existe em cada pasta;
-   - \`state/session.md\`: o que está vivo agora (e só isso);
-   - \`contract/profile.yml\`: \`project\`, \`seed_version: "3.0"\`, \`execution_host: mikoshi\`, \`repositories\` com o caminho e a stack;
-   - \`architecture/overview.md\`: como o código está organizado e por quê;
-   - \`environment/ambientes.json\`: no formato que \`lerAmbientes\` valida (\`host\`, \`pasta\` e \`branchBase\` obrigatórios; \`comandosDeTeste\` com os comandos EXATOS, sem \`cd\`, pipe, \`timeout\` ou \`2>&1\`, e só os que você confirmou rodando numa fase);
-   - \`standards/\`: as convenções que o código já segue (não invente regra nova);
-   - \`decisions/\`, \`system/\`, \`prompts/\` e \`runbooks/\`: crie as pastas; escreva só o que o código já deixa claro.
+2. A .IA de cada repositório mora em \`<pasta do repositório>/docs/.IA/\` e segue o padrão da REIN (PADRAO-IA), em português:
+   - \`README.md\`: o índice (uma linha por arquivo de topo e por subpasta) e as regras de manutenção;
+   - \`CONTEXTO.md\` (o que é, para quem, a fronteira com os outros repositórios), \`ARQUITETURA.md\` (stack com versões, mapa de pastas, fluxo dos dados, integrações, comandos), \`PADROES.md\` (o padrão REAL, medido no código, com contagem de aderência; boa prática que o projeto não pratica não entra), \`REGRAS-NEGOCIO.md\`, \`DESIGN.md\` (só em web e mobile) e \`ANDAMENTO.md\` (estado atual e próximo passo);
+   - as pastas \`decisoes/\` (uma decisão por arquivo, AAAA-MM-DD-titulo.md), \`atividades/\`, \`revisoes/\`, \`historico/\` e \`rascunho/\`;
+   - em todo arquivo, logo abaixo do título: \`> Última revisão: AAAA-MM-DD · por: <modelo> · contra o commit: <hash curto>\`; no máximo ~300 linhas por arquivo; nenhum segredo, host real, IP interno ou dado de cliente.
+   Repositório que JÁ TEM docs/.IA: não reescreva nem reorganize; siga as regras do README.md dela e só acrescente o que falta. Repositório SEM docs/.IA: crie no padrão acima, com o que o código deixa claro.
+   Em todo repositório que pode commitar, crie também \`docs/.IA/environment/\`, que é só da Mikoshi e LOCAL (já está no \`.git/info/exclude\`; não versione): \`ambiente.md\` (como instalar, rodar e testar nesta VPS) e \`ambientes.json\` no formato que \`lerAmbientes\` valida (\`host\`, \`pasta\` e \`branchBase\` obrigatórios; \`comandosDeTeste\` com os comandos EXATOS, sem \`cd\`, pipe, \`timeout\` ou \`2>&1\`, e só os que você confirmou rodando numa fase).
 
-3. Crie a .IA DO PROJETO em \`${e.projeto.pasta}/\` (é nova, fica acima dos repositórios):
-   - \`index.md\`: o que é o projeto, para quem, quais são os repositórios e como eles se ligam (não existe repositório principal);
-   - \`contract/profile.yml\`: com todos os repositórios;
-   - \`standards/regras.md\`: as regras do projeto. Hoje: nível de git do Claude = ${NIVEL_TEXTO[git.nivel ?? 'branch-da-atividade']}; a ficha de acessos é \`~/acessos/${projeto.apelido}/ACESSOS.md\` (leia, nunca escreva; não abra nenhum .env);
-   - \`state/session.md\`: o estado do projeto como um todo.
+3. A .IA DO PROJETO mora em \`${e.projeto.pasta}/\` (acima dos repositórios, fora de qualquer git). ${e.projeto.pronta ? 'Ela JÁ EXISTE (o Jean a trouxe): não reescreva nem reorganize. Só registre no ANDAMENTO.md dela o resultado deste onboarding e acrescente o que faltar sobre como os repositórios se ligam.' : 'Crie no mesmo padrão: README.md, CONTEXTO.md (o que é o projeto, para quem, quais são os repositórios e como eles se ligam; não existe repositório principal), ANDAMENTO.md e decisoes/.'} Registre nela as regras de hoje: nível de git do Claude = ${NIVEL_TEXTO[git.nivel ?? 'branch-da-atividade']}; a ficha de acessos é \`~/acessos/${projeto.apelido}/ACESSOS.md\` (leia, nunca escreva; não abra nenhum .env).
 
-4. A .IA fica FORA do git (cada clone já tem \`.IA/\` em \`.git/info/exclude\`). Não a adicione ao repositório.
+4. Git: nos repositórios que podem commitar, a docs/.IA é versionada (menos \`environment/\`, \`state/\` e \`rascunho/\`, que são locais). Nos repositórios SÓ LEITURA, a docs/.IA inteira é local e nada é commitado.
 
 ${navegador}${navegador ? '6' : '5'}. Ao concluir, resuma em poucas linhas o que aprendeu e liste o que ficou em aberto para o Jean decidir (por exemplo, um comando de teste que não roda ou uma configuração que falta).`
 }
 
-/** As pastas do esqueleto v3 (`criarEsqueleto` da v1, `src/main/projetos.ts`). */
-const PASTAS_V3 = ['system', 'architecture', 'environment', 'standards', 'decisions', 'state', 'prompts', 'runbooks', 'contract']
+/** As pastas do padrão da REIN, mais o environment/ da Mikoshi. */
+const PASTAS = ['decisoes', 'atividades', 'revisoes', 'historico', 'rascunho', 'environment']
 
 /**
- * Planta a semente: as pastas vazias do esqueleto v3, na .IA do projeto e na de
- * cada repositório que ainda não tem. Sem ela, `iniciar_atividade` recusa abrir
+ * Planta a semente: as pastas vazias da docs/.IA, na do projeto e na de cada
+ * repositório (só as que faltam; nada que exista é tocado). Sem ela, `iniciar_atividade` recusa abrir
  * a atividade ("ainda não existe .IA … o onboarding precisa ter rodado antes"),
  * e criar a .IA é justamente o trabalho do onboarding: foi o que travou o
  * primeiro onboarding de verdade, em 2026-10-16. Na v1, o onboarding da Mikoshi
  * local plantava o esqueleto antes de a Arquiteta entrar.
  *
- * Só pastas, nenhum arquivo: a detecção olha o `index.md`, então a .IA continua
- * "faltando" até a Arquiteta escrever o conteúdo.
+ * Só pastas, nenhum arquivo: a detecção olha o `README.md` (e o
+ * environment/ambientes.json), então a .IA continua "faltando" até a Arquiteta
+ * escrever o conteúdo.
  */
-export function plantarSemente(raiz: string, apelido: string) {
+export async function plantarSemente(raiz: string, apelido: string) {
+  // Os clones de antes da regra da docs/.IA ganham o exclude e as proteções em dia.
+  for (const r of estadoGit(raiz, apelido).repositorios.filter((x) => x.estado === 'pronto')) {
+    garantirExcludeDaIA(r.pasta)
+    await aplicarRegras(r)
+  }
   const e = estadoOnboarding(raiz, apelido)
-  for (const pastaIA of [e.projeto.pasta, ...e.repositorios.map((r) => join(r.pasta, '.IA'))])
-    for (const p of PASTAS_V3) mkdirSync(join(pastaIA, p), { recursive: true })
+  for (const ia of [e.projeto.pasta, ...e.repositorios.map((r) => r.ia)])
+    for (const p of PASTAS) mkdirSync(join(ia, p), { recursive: true })
 }
 
 /** Sobe o onboarding agora. Quem chama já conferiu que a Arquiteta está livre. */
 export async function lancarOnboarding(raiz: string, projeto: Projeto, lancar: Lancar, refazer = false) {
-  plantarSemente(raiz, projeto.apelido)
+  await plantarSemente(raiz, projeto.apelido)
   // Sem mensagem literal do Jean: o gate não deve mostrar o pedido dele como se fosse este.
   await lancarArquiteta(raiz, projeto, pedidoDeOnboarding(raiz, projeto, refazer), null, lancar)
   const f = lerFila(raiz, projeto.apelido)

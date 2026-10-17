@@ -206,6 +206,17 @@ Ordem: 0 → 1 → 2 → 3 → 4 → 5 → 6. A fase 2 pode começar em paralelo
   - A seção Base de dados monta um banco por prefixo das variáveis `<prefixo>DB_*`. O **Testar conexão** dele sobe a VPN do projeto, entra só lendo (versão e número de tabelas) e guarda o tipo em `<prefixo>DB_TIPO`. Os tipos são MariaDB/MySQL, pelo `mariadb-client`, e SQL Server, pelo `pdo_sqlsrv`.
   - A senha vai por arquivo de opções 600 ou pelo ambiente do processo, nunca na linha de comando nem na tela.
   - Um teste por vez em cada projeto, tudo atrás da trava: quem liga a VPN é quem aperta o botão.
+- **Repositório só leitura e checkout da base (2026-10-17, `servidor/protecao.ts`):**
+  - Trocar a branch base leva o clone para ela (fetch, checkout e avanço rápido), só sem mudança local.
+  - **Só leitura:** o push vai para um endereço que não existe, e os ganchos `pre-commit` e `pre-push` recusam com o motivo.
+  - **Arquivos protegidos:** ficam com permissão 000 no disco, saem do pedido do onboarding e entram na ficha como "não leia".
+  - Na REIN, Ctrle e Core são só leitura; no Core ficam protegidos `app/config/config.php` e `app/config/integracao.php`.
+- **A `.IA` em `docs/.IA`, no padrão da REIN (decisão do Jean, 2026-10-17):**
+  - **Formato:** README, CONTEXTO, ARQUITETURA, PADROES, REGRAS-NEGOCIO, ANDAMENTO, decisoes/, atividades/, revisoes/, historico/ e rascunho/, em todos os projetos.
+  - **Git:** versionada nos repositórios que podem commitar; `environment/`, `state/` e `rascunho/` são só desta máquina, no `.git/info/exclude`, porque o ambientes.json tem caminhos e host da VPS. Nos repositórios só leitura, a `docs/.IA` inteira é local.
+  - **Formato antigo:** a `.IA` da raiz ainda vale onde existe e a nova não.
+  - **Ponte da v1:** passa a resolver o caminho por `src/main/pastaIA.ts`. A worktree de cada fase recebe só as partes locais, e o que a fase escreve na parte versionada entra no diff dela.
+  - **Rein:** a `.IA` do projeto veio do host linux para `~/projetos/rein/docs/.IA`.
 - **Pedidos do Jean ainda abertos, com desenho proposto:** VPN por projeto por tipos conhecidos (`snx-rs`, `openvpn3`), nunca comando livre, pelo padrão do `vpn.sh` da v1 (sobe, faz uma operação, derruba); "Testar conexão" do banco com as credenciais salvas (o PHP da VPS tem o driver de SQL Server; Postgres e MySQL precisam de driver).
 
 ## 5. Critérios de aceite da versão

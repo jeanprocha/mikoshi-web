@@ -19,6 +19,7 @@ import { lerConfiguracao } from './configuracao.ts'
 import { lerVariaveis, salvarVariavel } from './variaveis.ts'
 import { azureDeVerdade, type ClienteAzure } from './azure.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
+import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
 import { estadoRede, type ExecutorRede, executorDeVerdade, salvarRede, testarRede } from './rede.ts'
 import { type Clientes, clientesDeVerdade, estadoIntegracoes, projetosDoServico, salvarIntegracao } from './integracoes.ts'
 import { type ClienteGitHub, githubDeVerdade } from './github.ts'
@@ -181,7 +182,7 @@ const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(docu
 const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
 const ROTA_ABRIR = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/atividades$/
 const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configuracao$/
-const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes|rede|testar-rede|testar-banco)$/
+const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes|rede|testar-rede|testar-banco|repositorio-regras)$/
 const ROTA_REDE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(rede|banco)$/
 const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
 const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
@@ -324,11 +325,18 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         if (g) {
           const apelido = g[1] as string
           if (g[2] === 'git') return void rotaConfig(req, res, autorizar, (corpo) => salvarGit(cfg.raiz, apelido, corpo, github, azure)).catch(falhou)
+          if (g[2] === 'repositorio-regras') return void rotaConfig(req, res, autorizar, (corpo) => salvarRegrasRepositorio(cfg.raiz, apelido, corpo)).catch(falhou)
           if (g[2] === 'rede') return void rotaConfig(req, res, autorizar, (corpo) => salvarRede(cfg.raiz, apelido, corpo, rede)).catch(falhou)
           if (g[2] === 'testar-rede') return void rotaConfig(req, res, autorizar, () => testarRede(cfg.raiz, apelido, rede)).catch(falhou)
           if (g[2] === 'testar-banco') return void rotaConfig(req, res, autorizar, (corpo) => testarBanco(cfg.raiz, apelido, corpo, banco, rede)).catch(falhou)
           if (g[2] === 'integracoes') return void rotaConfig(req, res, autorizar, (corpo) => salvarIntegracao(cfg.raiz, apelido, corpo, servicos)).catch(falhou)
-          if (g[2] === 'branch-base') return void rotaConfig(req, res, autorizar, (corpo) => salvarBranchBase(cfg.raiz, apelido, corpo)).catch(falhou)
+          if (g[2] === 'branch-base')
+            return void rotaConfig(req, res, autorizar, async (corpo) => {
+              const r = await salvarBranchBase(cfg.raiz, apelido, corpo)
+              if (!r.ok) return r
+              // Salva a base e leva o clone para ela (se não houver mudança local).
+              return { ...r, checkout: await aposTrocarBase(cfg.raiz, apelido, (corpo as { repositorio?: unknown } | null)?.repositorio) }
+            }).catch(falhou)
           if (g[2] === 'variaveis') return void rotaConfig(req, res, autorizar, (corpo) => salvarVariavel(cfg.raiz, apelido, corpo)).catch(falhou)
           if (g[2] === 'responder') return void rotaConfig(req, res, autorizar, (corpo) => responderNoProjeto(cfg.raiz, apelido, corpo, checar), 202).catch(falhou)
           if (g[2] === 'onboarding') return void rotaConfig(req, res, autorizar, (corpo) => acaoOnboarding(cfg.raiz, apelido, corpo, checar, lancar), 202).catch(falhou)

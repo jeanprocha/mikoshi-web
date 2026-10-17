@@ -1,0 +1,214 @@
+// As regras de cada repositório de um projeto, além da permissão de git do
+// projeto inteiro:
+//
+//   só leitura   nada de commit, push, branch ou PR. Garantido no próprio git:
+//                o endereço de push aponta para um destino que não existe e os
+//                ganchos pre-commit e pre-push recusam com o motivo. Um agente
+//                com Bash ainda poderia desfazer; travar de vez é coisa da ponte.
+//   protegidos   arquivos que o Claude não lê (credenciais versionadas, como o
+//                config do Core): ficam sem permissão nenhuma no disco (000),
+//                saem do onboarding e aparecem na ficha como "não ler".
+//
+// E o checkout da branch base: trocar a base na tela faz o clone ir para ela
+// (fetch + checkout + avanço rápido), se não houver mudança local. Depois de
+// qualquer checkout as proteções são reaplicadas, porque o git recria os
+// arquivos com a permissão padrão.
+
+import { execFile } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, join, normalize, sep } from 'node:path'
+import type { RepositorioDoProjeto } from '../compartilhado/tipos.ts'
+import { gravarPoliticaDaTela, lerPoliticaDaTela } from './gitprojeto.ts'
+import { lerProjetos } from './projetos.ts'
+
+type Recusa = { ok: false; status: 400 | 404 | 409 | 500; codigo: string; mensagem: string }
+const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Recusa => ({ ok: false, status, codigo, mensagem })
+
+const MARCA_GANCHO = '# mikoshi-web: repositório só leitura'
+const PUSH_BLOQUEADO = 'somente-leitura://mikoshi-web'
+const CAMINHO = /^[A-Za-z0-9._@+-][A-Za-z0-9._@+/-]{0,199}$/
+
+function saidaGit(args: string[], cwd: string, timeout = 120_000): Promise<{ ok: boolean; saida: string }> {
+  return new Promise((ok) =>
+    execFile('git', args, { cwd, timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (erro, stdout, stderr) =>
+      ok({ ok: !erro, saida: erro ? String(stderr).trim().split('\n').slice(-3).join(' ') || String(erro.message) : String(stdout) })
+    )
+  )
+}
+
+/** A branch em que o clone está, lida do HEAD (sem rodar git). */
+export function branchAtual(pasta: string): string | null {
+  try {
+    const m = /^ref: refs\/heads\/(.+)$/m.exec(readFileSync(join(pasta, '.git', 'HEAD'), 'utf8'))
+    return m ? m[1]!.trim() : null
+  } catch {
+    return null
+  }
+}
+
+const repositorios = (raiz: string, apelido: string) => ((lerPoliticaDaTela(raiz, apelido)?.git as { repositorios?: RepositorioDoProjeto[] } | undefined)?.repositorios ?? [])
+
+/** Um caminho relativo ao repositório que não sai dele. */
+function dentro(pasta: string, rel: string): string | null {
+  if (!CAMINHO.test(rel) || rel.split('/').some((p) => p === '..' || p === '.' || p === '')) return null
+  const abs = normalize(join(pasta, rel))
+  return abs.startsWith(normalize(pasta) + sep) && !abs.includes(`${sep}.git${sep}`) ? abs : null
+}
+
+/** Aplica no disco e no git as regras de um repositório. `antes` são as regras anteriores (para desfazer o que saiu). */
+export async function aplicarRegras(r: RepositorioDoProjeto, antes?: RepositorioDoProjeto): Promise<string[]> {
+  const notas: string[] = []
+  const pasta = r.pasta
+  if (!existsSync(join(pasta, '.git'))) return ['o clone não está na pasta']
+  // Mudança de permissão não vira diferença no git.
+  await saidaGit(['config', '--local', 'core.fileMode', 'false'], pasta)
+
+  // Só leitura: a docs/.IA inteira fica local (nunca vira mudança no git).
+  const exclude = join(pasta, '.git', 'info', 'exclude')
+  // O exclude do git não aceita comentário na mesma linha: o marcador vai na linha de cima.
+  const linhas = existsSync(exclude) ? readFileSync(exclude, 'utf8').split('\n') : []
+  const MARCA = '# mikoshi-web: repositório só leitura, a docs/.IA é local'
+  const sem: string[] = []
+  for (let i = 0; i < linhas.length; i++) {
+    if (linhas[i] === MARCA) {
+      if (linhas[i + 1] === 'docs/.IA/') i++
+      continue
+    }
+    sem.push(linhas[i]!)
+  }
+  while (sem.length && sem[sem.length - 1] === '') sem.pop()
+  const novo = r.somenteLeitura ? [...sem, MARCA, 'docs/.IA/', ''] : [...sem, '']
+  if (novo.join('\n') !== linhas.join('\n')) {
+    mkdirSync(join(pasta, '.git', 'info'), { recursive: true })
+    writeFileSync(exclude, novo.join('\n'))
+  }
+
+  const ganchos = join(pasta, '.git', 'hooks')
+  if (r.somenteLeitura) {
+    await saidaGit(['config', '--local', 'remote.origin.pushurl', PUSH_BLOQUEADO], pasta)
+    mkdirSync(ganchos, { recursive: true })
+    for (const g of ['pre-commit', 'pre-push']) {
+      writeFileSync(
+        join(ganchos, g),
+        `#!/bin/sh\n${MARCA_GANCHO}\necho "Este repositório é só leitura na Mikoshi (Configuração > Integrações > Repositórios): nada de ${g === 'pre-commit' ? 'commit' : 'push'}." >&2\nexit 1\n`,
+        { mode: 0o755 }
+      )
+    }
+  } else {
+    const atual = await saidaGit(['config', '--local', '--get', 'remote.origin.pushurl'], pasta)
+    if (atual.ok && atual.saida.trim() === PUSH_BLOQUEADO) await saidaGit(['config', '--local', '--unset', 'remote.origin.pushurl'], pasta)
+    for (const g of ['pre-commit', 'pre-push']) {
+      const arq = join(ganchos, g)
+      if (existsSync(arq) && readFileSync(arq, 'utf8').includes(MARCA_GANCHO)) unlinkSync(arq)
+    }
+  }
+
+  const agora = new Set(r.protegidos ?? [])
+  for (const rel of antes?.protegidos ?? []) {
+    if (agora.has(rel)) continue
+    const abs = dentro(pasta, rel)
+    if (abs && existsSync(abs)) chmodSync(abs, 0o644)
+  }
+  for (const rel of agora) {
+    const abs = dentro(pasta, rel)
+    if (!abs) continue
+    if (!existsSync(abs)) {
+      notas.push(`${rel} não existe nesta branch (fica protegido quando aparecer)`)
+      continue
+    }
+    if (statSync(abs).isFile()) chmodSync(abs, 0o000)
+  }
+  return notas
+}
+
+/** Leva o clone para a branch base, se não houver mudança local, e reaplica as proteções. */
+export async function checkoutDaBase(r: RepositorioDoProjeto): Promise<{ feito: boolean; mensagem: string }> {
+  const base = r.branchBase
+  if (!base) return { feito: false, mensagem: 'sem branch base' }
+  const pasta = r.pasta
+  if (branchAtual(pasta) === base) {
+    await aplicarRegras(r)
+    return { feito: true, mensagem: `já estava em ${base}` }
+  }
+  // Os protegidos voltam a ser legíveis só para o git poder trocar a branch.
+  for (const rel of r.protegidos ?? []) {
+    const abs = dentro(pasta, rel)
+    if (abs && existsSync(abs)) chmodSync(abs, 0o644)
+  }
+  try {
+    const sujo = await saidaGit(['status', '--porcelain', '--untracked-files=no'], pasta)
+    if (!sujo.ok) return { feito: false, mensagem: `não consegui ler o estado do clone: ${sujo.saida}` }
+    if (sujo.saida.trim()) return { feito: false, mensagem: `há mudanças locais no clone; ele continua em ${branchAtual(pasta) ?? '?'}` }
+    const f = await saidaGit(['fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`], pasta, 10 * 60_000)
+    if (!f.ok) return { feito: false, mensagem: `fetch de ${base} falhou: ${f.saida}` }
+    const existe = (await saidaGit(['rev-parse', '--verify', '--quiet', `refs/heads/${base}`], pasta)).ok
+    const c = existe ? await saidaGit(['checkout', '--quiet', base], pasta) : await saidaGit(['checkout', '--quiet', '-b', base, '--track', `origin/${base}`], pasta)
+    if (!c.ok) return { feito: false, mensagem: `checkout de ${base} falhou: ${c.saida}` }
+    if (existe) {
+      const ff = await saidaGit(['merge', '--ff-only', '--quiet', `origin/${base}`], pasta)
+      if (!ff.ok) return { feito: true, mensagem: `em ${base}, mas não avançou até origin/${base} (${ff.saida})` }
+    }
+    return { feito: true, mensagem: `clone em ${base}` }
+  } finally {
+    await aplicarRegras(r)
+  }
+}
+
+const MARCA_INICIO = '<!-- repositorios:inicio (mantido pela mikoshi-web; não edite à mão) -->'
+const MARCA_FIM = '<!-- repositorios:fim -->'
+
+/** A seção da ficha que a Arquiteta lê: o que é só leitura e o que não se lê. */
+function sincronizarFicha(raiz: string, apelido: string) {
+  const arq = join(raiz, 'acessos', apelido, 'ACESSOS.md')
+  if (!existsSync(arq)) return
+  const texto = readFileSync(arq, 'utf8')
+  const repos = repositorios(raiz, apelido)
+  const linhas = repos.map((r) => {
+    const nome = basename(r.pasta)
+    const partes = [`- \`${nome}\` (\`${r.pasta}\`): base \`${r.branchBase ?? '?'}\``]
+    partes.push(r.somenteLeitura ? '**só leitura**: nada de commit, push, branch ou PR' : 'pode commitar conforme o nível de git do projeto')
+    if (r.protegidos?.length) partes.push(`**não leia, não abra e não cite**: ${r.protegidos.map((p) => `\`${p}\``).join(', ')}`)
+    return partes.join(' · ')
+  })
+  const secao = `${MARCA_INICIO}\n## Repositórios\n\n${linhas.length ? linhas.join('\n') : 'Nenhum ainda.'}\n${MARCA_FIM}`
+  const i = texto.indexOf(MARCA_INICIO)
+  const f = texto.indexOf(MARCA_FIM)
+  const novo = i >= 0 && f > i ? texto.slice(0, i) + secao + texto.slice(f + MARCA_FIM.length) : `${texto.trimEnd()}\n\n${secao}\n`
+  writeFileSync(arq, novo, { mode: 0o600 })
+}
+
+export async function salvarRegrasRepositorio(raiz: string, apelido: string, corpo: unknown): Promise<{ ok: true; notas: string[] } | Recusa> {
+  const p = lerProjetos(raiz).find((x) => x.apelido === apelido)
+  if (!p) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
+  const c = (corpo && typeof corpo === 'object' ? corpo : {}) as Record<string, unknown>
+  const antes = repositorios(raiz, apelido).find((r) => basename(r.pasta) === c.repositorio)
+  if (!antes) return recusa(404, 'repositorio-inexistente', 'Repositório não encontrado neste projeto.')
+  if (typeof c.somenteLeitura !== 'boolean') return recusa(400, 'regra-invalida', 'Diga se o repositório é só leitura.')
+  const brutos = Array.isArray(c.protegidos) ? c.protegidos : []
+  if (brutos.length > 30) return recusa(400, 'protegidos-demais', 'Até 30 arquivos protegidos.')
+  const protegidos: string[] = []
+  for (const b of brutos) {
+    const t = typeof b === 'string' ? b.trim().replace(/^\.?\//, '') : ''
+    if (!t) continue
+    if (!dentro(antes.pasta, t)) return recusa(400, 'caminho-invalido', `"${String(b).slice(0, 80)}" não é um caminho dentro do repositório (ex.: app/config/config.php).`)
+    if (existsSync(join(antes.pasta, t)) && statSync(join(antes.pasta, t)).isDirectory()) return recusa(400, 'caminho-e-pasta', `"${t}" é uma pasta; proteja os arquivos dela, um por linha.`)
+    if (!protegidos.includes(t)) protegidos.push(t)
+  }
+  const depois: RepositorioDoProjeto = { ...antes, somenteLeitura: c.somenteLeitura, protegidos }
+  gravarPoliticaDaTela(raiz, apelido, p.nome ?? apelido, (pol) => {
+    const git = (pol.git ?? {}) as { repositorios?: RepositorioDoProjeto[] }
+    return { ...pol, git: { ...git, repositorios: (git.repositorios ?? []).map((r) => (r.pasta === antes.pasta ? depois : r)) } }
+  })
+  const notas = await aplicarRegras(depois, antes)
+  sincronizarFicha(raiz, apelido)
+  return { ok: true, notas }
+}
+
+/** Depois de salvar a base: leva o clone para ela. */
+export async function aposTrocarBase(raiz: string, apelido: string, repositorio: unknown): Promise<{ feito: boolean; mensagem: string }> {
+  const r = repositorios(raiz, apelido).find((x) => basename(x.pasta) === repositorio)
+  if (!r) return { feito: false, mensagem: 'repositório não encontrado' }
+  const res = await checkoutDaBase(r)
+  sincronizarFicha(raiz, apelido)
+  return res
+}
