@@ -83,7 +83,8 @@ export function estadoOnboarding(raiz: string, apelido: string): EstadoOnboardin
     projeto: { pasta: iaProjeto, pronta: aplica && pronta(iaProjeto) },
     repositorios,
     // Repositório que pode commitar também precisa do environment/; só leitura, só da documentação.
-    falta: aplica && (!pronta(iaProjeto) || repositorios.some((r) => !r.pronta || (!r.somenteLeitura && !r.ambiente))),
+    // Só leitura é referência (decisão do Jean, 2026-10-17): não exige docs/.IA própria.
+    falta: aplica && (!pronta(iaProjeto) || repositorios.some((r) => !r.somenteLeitura && (!r.pronta || !r.ambiente))),
     fila: { pedidos: fila.pedidos.map((p) => ({ resumo: p.pedido.replace(/\s+/g, ' ').slice(0, 140), em: p.em })), onboardingEm: fila.onboardingEm, bloqueio: fila.bloqueio }
   }
 }
@@ -149,7 +150,7 @@ export function pedidoDeOnboarding(raiz: string, projeto: Projeto, refazer = fal
   const pequeno = e.repositorios.length <= 1 && total > 0 && total <= LIMITE_PEQUENO
   const repos = e.repositorios.length
     ? e.repositorios
-        .map((r, i) => `- ${r.url.replace(/\.git$/, '')}, em \`${r.pasta}\`${tamanhos[i] !== null ? `, ${tamanhos[i]} ${tamanhos[i] === 1 ? 'arquivo versionado' : 'arquivos versionados'}` : ''}${r.branchBase ? `, branch base \`${r.branchBase}\` (de onde nascem as branches das atividades: use essa como branchBase em todos os ambientes do ambientes.json)` : ''}${r.somenteLeitura ? ', **SÓ LEITURA**: nenhuma fase faz commit, push, branch ou PR nele; a .IA dele é só documentação, fora do repositório' : ''}${r.protegidos?.length ? `, **arquivos protegidos — não leia, não abra, não cite e não tente mudar a permissão deles**: ${r.protegidos.map((x) => `\`${x}\``).join(', ')} (estão sem permissão de leitura de propósito; documente o que eles configuram pelo uso no código, nunca pelo conteúdo)` : ''}: ${r.pronta ? `docs/.IA existe${refazer ? ' (revise e atualize)' : ' (não reescreva)'}${!r.somenteLeitura && !r.ambiente ? ', FALTA o environment/' : ''}` : 'SEM docs/.IA'}`)
+        .map((r, i) => `- ${r.url.replace(/\.git$/, '')}, em \`${r.pasta}\`${tamanhos[i] !== null ? `, ${tamanhos[i]} ${tamanhos[i] === 1 ? 'arquivo versionado' : 'arquivos versionados'}` : ''}${r.branchBase && r.somenteLeitura ? `, na branch \`${r.branchBase}\`` : ''}${r.branchBase && !r.somenteLeitura ? `, branch base \`${r.branchBase}\` (de onde nascem as branches das atividades: use essa como branchBase em todos os ambientes do ambientes.json)` : ''}${r.somenteLeitura ? ', **SÓ LEITURA, só referência**: não documente, não crie docs/.IA nele e nenhuma fase faz commit, push, branch ou PR; consulte o código dele só se precisar entender uma integração (a .IA do projeto já diz o que ele é)' : ''}${r.protegidos?.length ? `, **arquivos protegidos — não leia, não abra, não cite e não tente mudar a permissão deles**: ${r.protegidos.map((x) => `\`${x}\``).join(', ')} (estão sem permissão de leitura de propósito; documente o que eles configuram pelo uso no código, nunca pelo conteúdo)` : ''}: ${r.somenteLeitura ? 'fica como está' : r.pronta ? `docs/.IA existe${refazer ? ' (revise e atualize)' : ' (não reescreva)'}${!r.somenteLeitura && !r.ambiente ? ', FALTA o environment/' : ''}` : 'SEM docs/.IA'}`)
         .join('\n')
     : '- nenhum repositório ainda (escreva só a docs/.IA do projeto, dizendo isso)'
   // Só diz que há pedido esperando quando há: no primeiro teste real, a frase
@@ -168,7 +169,10 @@ export function pedidoDeOnboarding(raiz: string, projeto: Projeto, refazer = fal
 
 `
     : ''
-  const custo = pequeno
+  const soAmbiente = e.projeto.pronta && e.repositorios.every((r) => r.somenteLeitura || r.pronta)
+  const custo = soAmbiente && !refazer
+    ? `A documentação já existe: o que falta é só o environment/ dos repositórios que podem commitar (${e.repositorios.filter((r) => !r.somenteLeitura && !r.ambiente).map((r) => basename(r.pasta)).join(', ') || 'nenhum'}). Faça NO MÁXIMO uma fase por repositório (podem ser paralelas), cada uma descobrindo e RODANDO os comandos de instalar, rodar e testar, e escrevendo ambiente.md e ambientes.json. Não reescreva nada da docs/.IA existente.`
+    : pequeno
     ? `Este projeto é pequeno (${total} ${total === 1 ? 'arquivo versionado' : 'arquivos versionados'}). Faça NO MÁXIMO 3 fases: (1) environment/ (ambiente.md e ambientes.json), rodando os comandos candidatos; (2) o resto da docs/.IA do repositório; (3) a docs/.IA do projeto e os README.md.`
     : 'Agrupe o trabalho em poucas fases, por domínio da .IA, e não em uma fase por arquivo.'
   return `Onboarding do projeto ${nome} (apelido \`${projeto.apelido}\`). ${refazer ? 'O Jean pediu para refazer o onboarding: revise a .IA que existe e atualize o que o código mostrar diferente.' : 'É a primeira vez da Arquiteta neste projeto, ou entrou um repositório sem documentação.'}
@@ -184,7 +188,7 @@ ${repos}
 
 O que fazer:
 
-1. Conheça cada repositório lendo o código (pode usar fases só de leitura): stack e versões, como instalar, como rodar, como testar, estrutura de pastas, convenções que o código já segue, integrações externas e o que parece inacabado.
+1. Conheça cada repositório que pode commitar lendo o código (pode usar fases só de leitura; nos que já têm docs/.IA, comece por ela): stack e versões, como instalar, como rodar, como testar, estrutura de pastas, convenções que o código já segue, integrações externas e o que parece inacabado.
 
 2. A .IA de cada repositório mora em \`<pasta do repositório>/docs/.IA/\` e segue o padrão da REIN (PADRAO-IA), em português:
    - \`README.md\`: o índice (uma linha por arquivo de topo e por subpasta) e as regras de manutenção;
@@ -223,7 +227,7 @@ export async function plantarSemente(raiz: string, apelido: string) {
     await aplicarRegras(r)
   }
   const e = estadoOnboarding(raiz, apelido)
-  for (const ia of [e.projeto.pasta, ...e.repositorios.map((r) => r.ia)])
+  for (const ia of [e.projeto.pasta, ...e.repositorios.filter((r) => !r.somenteLeitura).map((r) => r.ia)])
     for (const p of PASTAS) mkdirSync(join(ia, p), { recursive: true })
 }
 

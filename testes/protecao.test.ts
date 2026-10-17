@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ClienteGitHub } from '../servidor/github.ts'
 import { clonar, criarProjeto, esperarClones, estadoGit, salvarBranchBase, salvarGit } from '../servidor/gitprojeto.ts'
-import { pedidoDeOnboarding } from '../servidor/onboarding.ts'
+import { estadoOnboarding, pedidoDeOnboarding } from '../servidor/onboarding.ts'
 import { lerProjetos } from '../servidor/projetos.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from '../servidor/protecao.ts'
 import { raizTemporaria } from './apoio.ts'
@@ -103,6 +103,13 @@ test('só leitura: commit e push recusados no próprio git; protegidos sem leitu
   assert.match(pedido, /SÓ LEITURA/)
   assert.match(pedido, /não leia, não abra, não cite.*app\/config\/config\.php/)
   assert.ok(!pedido.includes('fixture-nao-e-real'), 'o conteúdo do arquivo protegido nunca vai para o pedido')
+
+  // Só leitura é referência: sem docs/.IA própria, não pede onboarding quando a do projeto existe.
+  const iaProjeto = join(raiz, 'projetos', 'rein', 'docs', '.IA')
+  mkdirSync(iaProjeto, { recursive: true })
+  writeFileSync(join(iaProjeto, 'README.md'), '# Rein\n')
+  assert.equal(estadoOnboarding(raiz, 'rein').falta, false, 'o Core só leitura não exige docs/.IA')
+  assert.match(pedido, /só referência/)
 
   // Desligar o só leitura devolve o push e tira os ganchos; o protegido que saiu da lista volta a ser legível.
   const volta = await salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'Core', somenteLeitura: false, protegidos: [] })
