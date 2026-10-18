@@ -108,6 +108,7 @@ export async function aplicarRegras(r: RepositorioDoProjeto, antes?: Repositorio
     if (agora.has(rel)) continue
     const abs = dentro(pasta, rel)
     if (abs && existsSync(abs)) chmodSync(abs, 0o644)
+    if (abs) await saidaGit(['update-index', '--no-skip-worktree', '--', rel], pasta)
   }
   for (const rel of agora) {
     const abs = dentro(pasta, rel)
@@ -116,7 +117,12 @@ export async function aplicarRegras(r: RepositorioDoProjeto, antes?: Repositorio
       notas.push(`${rel} não existe nesta branch (fica protegido quando aparecer)`)
       continue
     }
-    if (statSync(abs).isFile()) chmodSync(abs, 0o000)
+    if (statSync(abs).isFile()) {
+      chmodSync(abs, 0o000)
+      // Sem leitura, o git não consegue comparar o arquivo e o marca como modificado
+      // (visto no Core em 2026-10-18). skip-worktree: ele nem tenta ler.
+      await saidaGit(['update-index', '--skip-worktree', '--', rel], pasta)
+    }
   }
   return notas
 }
@@ -134,6 +140,7 @@ export async function checkoutDaBase(r: RepositorioDoProjeto): Promise<{ feito: 
   for (const rel of r.protegidos ?? []) {
     const abs = dentro(pasta, rel)
     if (abs && existsSync(abs)) chmodSync(abs, 0o644)
+    if (abs) await saidaGit(['update-index', '--no-skip-worktree', '--', rel], pasta)
   }
   try {
     const sujo = await saidaGit(['status', '--porcelain', '--untracked-files=no'], pasta)

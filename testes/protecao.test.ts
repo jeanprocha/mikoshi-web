@@ -96,6 +96,7 @@ test('só leitura: commit e push recusados no próprio git; protegidos sem leitu
 
   if (process.platform !== 'win32') assert.equal(statSync(join(pasta, 'app/config/config.php')).mode & 0o777, 0, 'sem permissão nenhuma')
   assert.equal(g(['status', '--porcelain'], pasta).trim(), '', 'a permissão não aparece como mudança no git')
+  assert.match(g(['ls-files', '-v', 'app/config/config.php'], pasta), /^S /, 'o protegido fica com skip-worktree: o git nem tenta ler')
 
   const ficha = readFileSync(join(raiz, 'acessos/rein/ACESSOS.md'), 'utf8')
   assert.match(ficha, /`Core`.*\*\*só leitura\*\*.*não leia.*`app\/config\/config\.php`/)
@@ -116,4 +117,5 @@ test('só leitura: commit e push recusados no próprio git; protegidos sem leitu
   assert.ok(volta.ok)
   assert.equal(spawnSync('git', ['config', '--local', 'remote.origin.pushurl'], { cwd: pasta }).status, 1, 'pushurl removida')
   assert.match(readFileSync(join(pasta, 'app/config/config.php'), 'utf8'), /fixture/)
+  assert.match(g(['ls-files', '-v', 'app/config/config.php'], pasta), /^H /, 'e o skip-worktree sai junto')
 })

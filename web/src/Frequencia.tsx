@@ -62,11 +62,11 @@ function Pista({ ator }: { ator: string }) {
 
 function LinhaDaFrequencia({ l, nova, perguntaAberta }: { l: Linha; nova: boolean; perguntaAberta: string | null }) {
   const h = <span className="h">{hora(l.em)}</span>
-  const cls = `linha${nova ? ' nova' : ''}`
+  const cls = `linha${nova ? ' chegou' : ''}`
   switch (l.tipo) {
     case 'fase-inicio':
       return (
-        <li className={`separador${nova ? ' nova' : ''}`}>
+        <li className={`separador${nova ? ' chegou' : ''}`}>
           Fase {l.fase} · {l.nome} {l.tentativa > 1 && <small>tentativa {l.tentativa}</small>}
           <small>{hora(l.em)}</small>
         </li>

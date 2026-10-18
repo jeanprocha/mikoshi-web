@@ -72,6 +72,10 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
           </div>
         )}
 
+        {/* O pé (comentário e botões) fica preso embaixo do cartão: com um plano longo, o
+            cartão rola por dentro e os botões continuam à vista (no Rein, em 2026-10-18,
+            o plano passou da tela e o Aprovar sumiu). */}
+        <div className="pedido-pe">
         <label className="campo-texto">
           <span>{gate ? 'Comentário' : opcoes.length ? 'Outro, ou um complemento para a opção escolhida' : 'Sua resposta'}</span>
           <textarea
@@ -107,6 +111,7 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
             {estado.mensagem}
           </p>
         )}
+        </div>
       </div>
     </section>
   )
