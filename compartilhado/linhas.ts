@@ -13,6 +13,7 @@
 //     quem estiver com a vez, pela mesma regra.
 
 import { type Opcao, opcoesDe } from './opcoes.ts'
+import { ehGate } from './tipos.ts'
 
 export type Ator = 'arquiteta' | 'executor' | 'revisor' | 'jean'
 
@@ -24,7 +25,7 @@ export type Linha =
   | (Base & { tipo: 'ferramentas'; ator: Ator; fase: number | null; itens: { nome: string; alvo: string }[] })
   | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string })
   | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string })
-  | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean })
+  | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean; /** O ok do plano ou o do merge na base. */ alvo: 'plano' | 'merge' })
   | (Base & { tipo: 'pergunta'; fase: number | null; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean })
   | (Base & { tipo: 'resposta'; fase: number | null; texto: string })
   | (Base & { tipo: 'review'; fase: number | null; final: boolean; sintese: boolean; achados: { bloqueia: number; corrige: number; nit: number } | null; ms: number | null })
@@ -144,13 +145,14 @@ export class Normalizador {
         texto: String(e.texto ?? ''),
         opcoes: opcoesDe(e.opcoes),
         recomendacao: typeof e.recomendacao === 'string' ? e.recomendacao : null,
-        gate: e.tipo === 'gate-plano'
+        gate: ehGate(e.tipo as string | undefined)
       })
       return
     }
     if (e.event === 'resposta') {
       this.grupo = -1
-      if (e.tipo === 'gate-plano') this.push({ id, seq: e.seq, em: e.em, tipo: 'gate', fase: null, aprovado: e.aprovado === true, texto: String(e.texto ?? ''), previa: e.previa === true })
+      if (ehGate(e.tipo as string | undefined))
+        this.push({ id, seq: e.seq, em: e.em, tipo: 'gate', fase: null, aprovado: e.aprovado === true, texto: String(e.texto ?? ''), previa: e.previa === true, alvo: e.tipo === 'gate-merge' ? 'merge' : 'plano' })
       else this.push({ id, seq: e.seq, em: e.em, tipo: 'resposta', fase: this.fase, texto: String(e.texto ?? '') })
       return
     }

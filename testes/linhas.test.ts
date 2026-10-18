@@ -68,6 +68,17 @@ test('mudança troca o objeto da linha (para o React comparar por referência)',
   assert.equal(antes[1], grupo, 'o array antigo não muda')
 })
 
+test('ok do merge: a pergunta é um gate e a resposta vira a linha do merge', () => {
+  const ls = linhasDe([
+    ev('pergunta', { id: '5', tipo: 'gate-merge', texto: 'Merge na base' }),
+    ev('resposta', { id: '5', tipo: 'gate-merge', texto: 'pode', aprovado: true }),
+    ev('resposta', { tipo: 'gate-plano', aprovado: false, texto: 'mude' })
+  ])
+  assert.ok(ls[0]?.tipo === 'pergunta' && ls[0].gate)
+  assert.ok(ls[1]?.tipo === 'gate' && ls[1].alvo === 'merge' && ls[1].aprovado)
+  assert.ok(ls[2]?.tipo === 'gate' && ls[2].alvo === 'plano' && !ls[2].aprovado)
+})
+
 test('pergunta e resposta, gate prévio', () => {
   const ls = linhasDe([
     ev('resposta', { tipo: 'gate-plano', aprovado: true, previa: true, texto: 'ok' }),

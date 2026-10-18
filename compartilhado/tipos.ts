@@ -50,8 +50,15 @@ export type Pergunta = {
   fases?: unknown[]
   /** Lista nas fixtures; texto único (markdown) na ponte de verdade. Ler com cuidado. */
   decisoes?: unknown[] | string
+  /** Só no `gate-merge` (ok do merge na base, docs/PLANO-MERGE-MULTI-REPO.md da v1): o que entra em cada base. */
+  repositorios?: RepositorioDoMerge[]
   em?: string
 }
+
+export type RepositorioDoMerge = { nome: string; branch: string; base: string; commits: { sha: string; assunto: string }[] }
+
+/** Os pedidos de ok: o do plano e o do merge na base. Os dois se respondem com aprovar ou devolver. */
+export const ehGate = (tipo: string | undefined) => tipo === 'gate-plano' || tipo === 'gate-merge'
 
 export type Local = 'atividades' | 'backlog'
 

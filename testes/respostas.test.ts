@@ -68,6 +68,26 @@ test('aprovar o plano grava exatamente o que a v1 grava', async () => {
   assert.equal(readFileSync(respostaDe(raiz, 'demo'), 'utf8'), JSON.stringify({ id: p.id, texto: 'Aprovado pela tela.', aprovado: true }) + '\n')
 })
 
+test('ok do merge (gate-merge): responde como gate, aprovar ou devolver com o que falta', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const arquivo = join(raiz, 'mikoshi-ponte/sessoes', 'arq-demo.pergunta.json')
+  const p = { id: '777', tipo: 'gate-merge', texto: '**Merge na base**', repositorios: [{ nome: 'api', branch: 'feat/x', base: 'homolog', commits: [{ sha: 'abc1234', assunto: 'feat: x' }] }] }
+  writeFileSync(arquivo, JSON.stringify(p))
+  const erro = async (r: Response) => ({ status: r.status, corpo: (await r.json()) as { erro: string; mensagem: string } })
+
+  const comoPergunta = await erro(await postar(base, DEMO, { tipo: 'pergunta', perguntaId: '777', texto: 'pode' }))
+  assert.equal(comoPergunta.corpo.erro, 'tipo-errado')
+  assert.match(comoPergunta.corpo.mensagem, /ok do merge/)
+  const semDizer = await erro(await postar(base, DEMO, { tipo: 'gate', perguntaId: '777', decisao: 'reprovar', comentario: '' }))
+  assert.equal(semDizer.status, 400)
+  assert.match(semDizer.corpo.mensagem, /devolver o merge/)
+
+  const r = await postar(base, DEMO, { tipo: 'gate', perguntaId: '777', decisao: 'aprovar', comentario: 'pode mergear' })
+  assert.equal(r.status, 202)
+  assert.equal(readFileSync(respostaDe(raiz, 'demo'), 'utf8'), JSON.stringify({ id: '777', texto: 'pode mergear', aprovado: true }) + '\n')
+})
+
 test('responder a pergunta com opção grava id e texto, sem aprovado', async () => {
   const raiz = raizTemporaria()
   const base = await servidor(raiz)

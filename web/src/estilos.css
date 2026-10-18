@@ -175,6 +175,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .pedido ul.decisoes { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
 .pedido ul.decisoes li { padding-left: 14px; position: relative; }
 .pedido ul.decisoes li::before { content: ''; position: absolute; left: 0; top: 0.65em; width: 6px; height: 1px; background: currentColor; }
+/* O ok do merge: um bloco por repositório, com a régua do cartão entre eles. */
+.pedido ul.merge-repos { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--pede-regua); }
+.pedido ul.merge-repos > li { padding: 10px 0; border-bottom: 1px solid var(--pede-regua); display: grid; gap: 6px; }
+.merge-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.merge-cab strong { font: 700 13px/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; }
+.merge-cab code { overflow-wrap: anywhere; }
+.merge-cab span { margin-left: auto; font: 400 11.5px var(--mono); color: var(--pede-tinta-2); }
+.pedido ul.merge-commits { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 13.5px; }
+.pedido ul.merge-commits code { border-bottom: 0; color: var(--pede-tinta-2); margin-right: 6px; }
 .acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .botao { font: 600 13px/1 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; padding: 10px 14px; border: 1px solid currentColor; transition: background var(--rapido), color var(--rapido), transform var(--rapido); }
 .botao:active { transform: translateY(1px); }

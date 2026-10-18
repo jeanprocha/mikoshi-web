@@ -11,7 +11,7 @@ import { useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
-import type { Pergunta } from '../../compartilhado/tipos.ts'
+import { ehGate, type Pergunta, type RepositorioDoMerge } from '../../compartilhado/tipos.ts'
 import { type CorpoResposta, responder } from './dados.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
@@ -20,7 +20,10 @@ type Estado = { fase: 'pronto' } | { fase: 'enviando' } | { fase: 'entregue' } |
 
 /** `caminho`: para responder fora de uma atividade (a pergunta solta de um projeto). */
 export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pergunta; caminho?: string }) {
-  const gate = pergunta.tipo === 'gate-plano'
+  const gate = ehGate(pergunta.tipo)
+  // O ok do merge na base (docs/PLANO-MERGE-MULTI-REPO.md da v1): a lista do que entra em cada base vem estruturada.
+  const merge = pergunta.tipo === 'gate-merge'
+  const repos = merge && Array.isArray(pergunta.repositorios) ? pergunta.repositorios : []
   const [texto, setTexto] = useState('')
   const [estado, setEstado] = useState<Estado>({ fase: 'pronto' })
   const ocupado = estado.fase === 'enviando' || estado.fase === 'entregue'
@@ -39,9 +42,9 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
 
   return (
     <section className="pedido" aria-live="polite">
-      <div className="rotulo">{gate ? 'Pede o seu ok' : 'Pergunta'}</div>
+      <div className="rotulo">{merge ? 'Pede o seu ok para o merge' : gate ? 'Pede o seu ok' : 'Pergunta'}</div>
       <div className="corpo">
-        <div className="texto">{md(pergunta.texto)}</div>
+        {repos.length > 0 ? <PedidoDeMerge texto={pergunta.texto} repos={repos} /> : <div className="texto">{md(pergunta.texto)}</div>}
 
         {gate && decisoesTexto && <div className="texto">{md(decisoesTexto)}</div>}
         {gate && decisoes.length > 0 && (
@@ -83,7 +86,7 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
             value={texto}
             disabled={ocupado}
             onChange={(e) => setTexto(e.target.value)}
-            placeholder={gate ? 'Opcional para aprovar. Para devolver, diga o que mudar.' : 'Escreva aqui.'}
+            placeholder={merge ? 'Opcional para fazer o merge. Para devolver, diga o que falta.' : gate ? 'Opcional para aprovar. Para devolver, diga o que mudar.' : 'Escreva aqui.'}
             maxLength={4000}
           />
         </label>
@@ -92,7 +95,7 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
           {gate ? (
             <>
               <button className="botao principal" disabled={ocupado} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'aprovar', comentario: texto })}>
-                Aprovar plano
+                {merge ? 'Fazer o merge' : 'Aprovar plano'}
               </button>
               <button className="botao" disabled={ocupado || !texto.trim()} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'reprovar', comentario: texto })} title={texto.trim() ? undefined : 'Escreva o que mudar para poder devolver'}>
                 Devolver com comentário
@@ -114,5 +117,49 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
         </div>
       </div>
     </section>
+  )
+}
+
+/**
+ * O corpo do ok do merge: o que entra em cada base, repositório a repositório
+ * (nome, branch → base, os commits), e depois o resto do texto da ponte — o que
+ * fica de fora e o resultado da atividade. A lista em prosa que a ponte também
+ * manda no texto (para quem lê por outro canal) não se repete aqui.
+ */
+function PedidoDeMerge({ texto, repos }: { texto: string; repos: RepositorioDoMerge[] }) {
+  const [antes, ...depois] = texto.split(/\n\n---\n\n/)
+  const i = antes?.indexOf('**Fica de fora:**') ?? -1
+  const fora = i >= 0 ? antes!.slice(i) : ''
+  const resto = depois.join('\n\n---\n\n')
+  return (
+    <>
+      <div className="texto">
+        <p>
+          Com o seu ok, a Arquiteta faz o merge (fast-forward) {repos.length === 1 ? 'deste repositório' : `destes ${repos.length} repositórios`}:
+        </p>
+      </div>
+      <ul className="merge-repos">
+        {repos.map((r) => (
+          <li key={r.nome}>
+            <div className="merge-cab">
+              <strong>{r.nome}</strong>
+              <code>
+                {r.branch} → {r.base}
+              </code>
+              <span>{r.commits.length === 1 ? '1 commit' : `${r.commits.length} commits`}</span>
+            </div>
+            <ul className="merge-commits">
+              {r.commits.map((c) => (
+                <li key={c.sha}>
+                  <code>{c.sha}</code> {c.assunto}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      {fora && <div className="texto">{md(fora)}</div>}
+      {resto && <div className="texto">{md(resto)}</div>}
+    </>
   )
 }

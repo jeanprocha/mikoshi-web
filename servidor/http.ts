@@ -292,7 +292,7 @@ async function rotaResponder(cfg: Config, req: IncomingMessage, res: ServerRespo
   if (!c) return
   const r = await responder(cfg.raiz, slug, c.corpo, checar)
   if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
-  const gate = r.gravado.aprovado === undefined ? '' : r.gravado.aprovado ? ' (plano aprovado)' : ' (plano devolvido)'
+  const gate = r.gravado.aprovado === undefined ? '' : r.gravado.aprovado ? ' (ok dado)' : ' (devolvido)'
   console.log(`[mikoshi-web] resposta gravada para ${slug}${gate}`)
   return json(res, 202, { ok: true })
 }
