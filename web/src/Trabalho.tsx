@@ -86,6 +86,7 @@ export function Trabalho(p: Props) {
             <div className="sub">
               {ESTADO[r.estado]} · {r.slug}
             </div>
+            <Branches atividade={a} />
           </div>
           <div className="campo">
             <span>Tempo</span>
@@ -132,6 +133,31 @@ export function Trabalho(p: Props) {
   )
 }
 
+/** A branch da atividade; com vários repositórios, uma por repositório tocado (`branches` da v1). */
+function Branches({ atividade }: { atividade: DetalheCompleto['atividade'] }) {
+  const mapa = atividade.branches && typeof atividade.branches === 'object' ? Object.entries(atividade.branches as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string') : []
+  if (mapa.length) {
+    return (
+      <ul className="branches" aria-label="Branches por repositório">
+        {mapa.map(([repo, b]) => (
+          <li key={repo}>
+            <span>{repo}</span>
+            <code>{b}</code>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  if (typeof atividade.branch !== 'string' || !atividade.branch) return null
+  return (
+    <ul className="branches" aria-label="Branch">
+      <li>
+        <code>{atividade.branch}</code>
+      </li>
+    </ul>
+  )
+}
+
 function Rota(p: { fases: Fase[]; medidas: ReturnType<typeof medidasDasFases>; fase: number | null; aoFiltrar: (f: number | null) => void; diffs: Set<string>; aoVerDiff: (n: number) => void }) {
   const total = p.fases.reduce((s, f) => s + (p.medidas[String(f.numero)]?.ms ?? 0), 0)
   return (
@@ -151,6 +177,7 @@ function Rota(p: { fases: Fase[]; medidas: ReturnType<typeof medidasDasFases>; f
                 </span>
               </span>
               <span className="t">{f.nome}</span>
+              {typeof f.repositorio === 'string' && <span className="r">{f.repositorio}</span>}
               <span className="d">
                 <span>{f.estado === 'ok' ? (m?.codigo === 0 ? 'passou' : 'ok') : f.estado === 'em-curso' ? 'em curso' : 'pendente'}</span>
                 <span>{m?.ms != null ? relogio(m.ms) : '—'}</span>

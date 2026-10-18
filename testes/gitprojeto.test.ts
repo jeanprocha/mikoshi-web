@@ -179,7 +179,7 @@ test('a conta do projeto nunca é uma conta feita à mão: o caso do projeto "Pe
   assert.equal(bin.ok && bin.projeto.apelido, 'bin-2')
 })
 
-test('sem repositório principal: dois repositórios, a base de cada um e a recusa de atividade', async () => {
+test('sem repositório principal: dois repositórios, a base de cada um e a atividade com a lista de repositórios', async () => {
   const raiz = raizTemporaria()
   const fora = mkdtempSync(join(tmpdir(), 'mikoshi-varios-'))
   after(() => rmSync(fora, { recursive: true, force: true }))
@@ -221,13 +221,24 @@ test('sem repositório principal: dois repositórios, a base de cada um e a recu
   const inexistente = await salvarBranchBase(raiz, 'rein', { repositorio: 'api', branchBase: 'release' })
   assert.equal(!inexistente.ok && inexistente.codigo, 'branch-inexistente')
 
-  // Com a .IA pronta, atividade comum é recusada até a Arquiteta trabalhar em vários repositórios.
+  // Com a .IA pronta, a atividade comum abre e leva a lista de repositórios à Arquiteta.
   for (const p of ['projetos/rein/docs/.IA', 'projetos/rein/api/docs/.IA', 'projetos/rein/web/docs/.IA']) {
     mkdirSync(join(raiz, p, 'environment'), { recursive: true })
     writeFileSync(join(raiz, p, 'README.md'), '# .IA\n')
     writeFileSync(join(raiz, p, 'environment', 'ambientes.json'), '{}\n')
   }
-  const { abrirAtividade } = await import('../servidor/projetos.ts')
-  const r = await abrirAtividade(raiz, 'rein', { pedido: 'x' }, async () => false, async () => {})
-  assert.equal(!r.ok && r.codigo, 'varios-repositorios')
+  const { salvarRegrasRepositorio } = await import('../servidor/protecao.ts')
+  assert.ok((await salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'web', somenteLeitura: true, protegidos: [] })).ok)
+  const { abrirAtividade, chaveDe } = await import('../servidor/projetos.ts')
+  const { caminhos } = await import('../servidor/config.ts')
+  const lancados: string[] = []
+  const r = await abrirAtividade(raiz, 'rein', { pedido: 'x' }, async () => false, async (chave) => void lancados.push(chave))
+  assert.ok(r.ok, JSON.stringify(r))
+  assert.deepEqual(lancados, [chaveDe('rein')])
+  const pedido = JSON.parse(readFileSync(join(caminhos(raiz).sessoes, `${chaveDe('rein')}.pedido.json`), 'utf8'))
+  assert.equal(pedido.projeto.pasta, join(raiz, 'projetos', 'rein'))
+  assert.deepEqual(pedido.projeto.repositorios, [
+    { nome: 'api', pasta: join(raiz, 'projetos', 'rein', 'api'), branchBase: 'develop' },
+    { nome: 'web', pasta: join(raiz, 'projetos', 'rein', 'web'), branchBase: 'main', somenteLeitura: true }
+  ])
 })

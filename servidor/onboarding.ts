@@ -27,7 +27,7 @@ import { basename, dirname, join } from 'node:path'
 import type { EstadoOnboarding, NivelGit, Projeto } from '../compartilhado/tipos.ts'
 import { listar } from './atividades.ts'
 import { caminhos } from './config.ts'
-import { estadoGit, garantirExcludeDaIA, quantosRepositorios } from './gitprojeto.ts'
+import { estadoGit, garantirExcludeDaIA } from './gitprojeto.ts'
 import { aplicarRegras } from './protecao.ts'
 import { chaveDe, type Lancar, lancarArquiteta, lerProjetos } from './projetos.ts'
 import type { ChecarSessao } from './respostas.ts'
@@ -277,13 +277,8 @@ export async function despachar(raiz: string, checar: ChecarSessao, lancar: Lanc
       }
       continue
     }
-    if (quantosRepositorios(raiz, apelido) > 1) {
-      gravarFila(raiz, apelido, { ...f, bloqueio: 'O onboarding terminou, mas o projeto tem mais de um repositório, e a Arquiteta de hoje trabalha num só. O pedido fica na fila até ela aprender a trabalhar em vários.' })
-      feitos.push(`${apelido}: bloqueado (vários repositórios)`)
-      continue
-    }
     const [primeiro, ...resto] = f.pedidos
-    await lancarArquiteta(raiz, projeto, primeiro!.pedido, primeiro!.pedido, lancar)
+    await lancarArquiteta(raiz, projeto, primeiro!.pedido, primeiro!.pedido, lancar, { comRepositorios: true })
     gravarFila(raiz, apelido, { pedidos: resto, onboardingEm: null, bloqueio: null })
     feitos.push(`${apelido}: pedido da fila`)
   }

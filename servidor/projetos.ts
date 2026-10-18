@@ -25,7 +25,7 @@ import { join } from 'node:path'
 import type { Projeto, ResumoProjeto } from '../compartilhado/tipos.ts'
 import { lerPergunta, listar } from './atividades.ts'
 import { caminhos } from './config.ts'
-import { quantosRepositorios } from './gitprojeto.ts'
+import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
 import type { ChecarSessao } from './respostas.ts'
 
@@ -114,7 +114,7 @@ export function homeDe(pasta: string): string {
 }
 
 /** A abertura `iniciar` que a `ponte-arquiteta.mjs` lê do stdin, no formato da v1. */
-export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | null = pedido): string {
+export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | null = pedido, repositorios: RepositorioDaArquiteta[] = []): string {
   const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64')
   // Na v1 o `pedido` é redigido pelo roteador e a mensagem literal vai à parte;
   // aqui quem escreve é o Jean, então os dois são o mesmo texto. Sem mensagem
@@ -124,7 +124,8 @@ export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | nu
       cmd: 'iniciar',
       pedidoBase64: b64(pedido),
       ...(mensagemDoJean ? { mensagemJeanBase64: b64(mensagemDoJean) } : {}),
-      projeto: { apelido: p.apelido, pasta: p.pasta },
+      // Com dois ou mais, a Arquiteta trabalha em vários repositórios: cada fase no seu.
+      projeto: { apelido: p.apelido, pasta: p.pasta, ...(repositorios.length >= 2 ? { repositorios } : {}) },
       home: homeDe(p.pasta)
     }) + '\n'
   )
@@ -152,13 +153,11 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
 
   // Projeto novo sem .IA: o pedido espera na fila e o onboarding vai na frente.
   const precisa = estadoOnboarding(raiz, apelido).falta
-  // Sem repositório principal: com vários, a Arquiteta de hoje não sabe onde trabalhar.
-  if (!precisa && quantosRepositorios(raiz, apelido) > 1) return { ok: false, status: 409, codigo: 'varios-repositorios', mensagem: 'Este projeto tem mais de um repositório, e a Arquiteta de hoje trabalha num repositório só. Até ela aprender a trabalhar em vários (escolher o repositório de cada fase, uma branch e um PR em cada um), atividade com vários repositórios não pode ser aberta.' }
   try {
     if (precisa) {
       enfileirar(raiz, apelido, pedido)
       await lancarOnboarding(raiz, projeto, lancar)
-    } else await lancarArquiteta(raiz, projeto, pedido, pedido, lancar)
+    } else await lancarArquiteta(raiz, projeto, pedido, pedido, lancar, { comRepositorios: true })
   } catch (err) {
     const msg = String(err instanceof Error ? err.message : err).slice(0, 300)
     return { ok: false, status: 500, codigo: 'falha-ao-lancar', mensagem: `Não consegui subir a Arquiteta: ${msg}` }
@@ -170,12 +169,16 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
  * Grava o pedido e sobe a Arquiteta, na ordem da v1: pedido, limpeza dos
  * sentinelas da sessão anterior (o `.aviso.json` fica: é o outbox), `.jsonl`
  * zerado e o tmux. Quem chama já conferiu que a sessão está livre.
+ *
+ * `comRepositorios`: atividade comum leva a lista de repositórios do projeto.
+ * O onboarding não leva — a .IA do projeto mora acima dos repositórios, fora
+ * de qualquer um, e no modo de vários repositórios toda fase tem o seu.
  */
-export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: string, mensagemDoJean: string | null, lancar: Lancar) {
+export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: string, mensagemDoJean: string | null, lancar: Lancar, opcoes: { comRepositorios?: boolean } = {}) {
   const chave = chaveDe(projeto.apelido)
   const arq = (sufixo: string) => join(caminhos(raiz).sessoes, `${chave}${sufixo}`)
   const temporario = `${arq('.pedido.json')}.web-${process.pid}-${Date.now()}`
-  writeFileSync(temporario, abertura(projeto, pedido, mensagemDoJean), 'utf8')
+  writeFileSync(temporario, abertura(projeto, pedido, mensagemDoJean, opcoes.comRepositorios ? repositoriosDaArquiteta(raiz, projeto.apelido) : []), 'utf8')
   renameSync(temporario, arq('.pedido.json'))
   for (const s of ['.interromper', '.jsonl.visto', '.pergunta.json', '.resposta.json', '.recado.json']) rmSync(arq(s), { force: true })
   writeFileSync(arq('.jsonl'), '')

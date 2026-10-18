@@ -441,10 +441,9 @@ export async function clonar(raiz: string, apelido: string, corpo: unknown, gith
 
 /**
  * Não existe repositório principal. A pasta que a Arquiteta recebe é o próprio
- * repositório quando o projeto tem um só (é o que a Arquiteta de hoje sabe
- * usar), e a pasta do projeto, acima dos repositórios, quando tem vários (o que
- * pede a Arquiteta aprender a trabalhar em vários repositórios). Só para
- * projeto criado pela tela.
+ * repositório quando o projeto tem um só, e a pasta do projeto, acima dos
+ * repositórios, quando tem vários (aí a lista de `repositoriosDaArquiteta` diz
+ * onde cada fase trabalha). Só para projeto criado pela tela.
  */
 export function atualizarPastaDoProjeto(raiz: string, apelido: string) {
   const projetos = lerProjetos(raiz)
@@ -455,8 +454,26 @@ export function atualizarPastaDoProjeto(raiz: string, apelido: string) {
   if (pasta !== p.pasta) gravarRegistro(raiz, projetos.map((x) => (x.apelido === apelido ? { ...x, pasta } : x)))
 }
 
-/** Quantos repositórios clonados o projeto tem (a abertura de atividade recusa mais de um, por enquanto). */
-export const quantosRepositorios = (raiz: string, apelido: string) => estadoGit(raiz, apelido).repositorios.filter((r) => r.estado === 'pronto').length
+/** Um repositório como a Arquiteta da v1 o recebe (`src/main/repositorios.ts` de lá). */
+export type RepositorioDaArquiteta = { nome: string; pasta: string; branchBase?: string; somenteLeitura?: boolean; protegidos?: string[] }
+
+/**
+ * A lista que vai à Arquiteta numa atividade comum (docs/PLANO-MULTI-REPO.md
+ * da v1, fase 7): os repositórios clonados, com o nome da pasta, a base, o só
+ * leitura e os protegidos da Configuração. Vazia com um só — aí a pasta do
+ * projeto já é o repositório e tudo segue como sempre.
+ */
+export function repositoriosDaArquiteta(raiz: string, apelido: string): RepositorioDaArquiteta[] {
+  const prontos = estadoGit(raiz, apelido).repositorios.filter((r) => r.estado === 'pronto')
+  if (prontos.length < 2) return []
+  return prontos.map((r) => ({
+    nome: basename(r.pasta),
+    pasta: r.pasta,
+    ...(r.branchBase ? { branchBase: r.branchBase } : {}),
+    ...(r.somenteLeitura ? { somenteLeitura: true } : {}),
+    ...(r.protegidos?.length ? { protegidos: r.protegidos } : {})
+  }))
+}
 
 const BRANCH = /^(?!\/|.*\.\.|.*\/\/|.*\/$|.*\.lock$)[A-Za-z0-9._/-]{1,100}$/
 

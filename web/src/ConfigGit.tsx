@@ -198,8 +198,8 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
             <p className="cfg-linha">Nenhum repositório ainda.</p>
           )}
           {git.repositorios.filter((r) => r.estado === 'pronto').length > 1 ? (
-            <p className="aviso-onboarding parado">
-              Com mais de um repositório, a Arquiteta de hoje não sabe onde trabalhar: ela trabalha numa pasta só. O onboarding funciona, mas atividade comum fica recusada até ela aprender a trabalhar em vários (escolher o repositório de cada fase, uma branch e um PR em cada um).
+            <p className="cfg-nota">
+              Não existe repositório principal. Cada fase da atividade trabalha num repositório, e cada repositório tocado ganha a sua branch, publicada no remoto dele. Os só leitura entram como consulta: a Arquiteta lê e não escreve neles.
             </p>
           ) : (
             <p className="cfg-nota">Não existe repositório principal. Com um só, ele é a pasta onde a Arquiteta trabalha.</p>

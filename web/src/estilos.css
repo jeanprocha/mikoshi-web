@@ -127,6 +127,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .ficha-grande .ind small { display: block; margin-top: 6px; font: 400 10px var(--mono); letter-spacing: 0; opacity: 0.75; }
 .ficha-grande h1 { margin: 0; font: 600 28px/1.05 var(--cond); text-wrap: balance; }
 .ficha-grande .sub { margin-top: 6px; font: 400 11.5px var(--mono); color: var(--t2); }
+.branches { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; font: 400 11.5px var(--mono); color: var(--t2); }
+.branches li { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.branches span { font: 600 10px/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; }
+.branches code { font: inherit; color: var(--t); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .campo { display: grid; align-content: center; justify-items: end; gap: 5px; min-width: 104px; }
 .campo span { font: 600 10.5px/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--t2); }
 .campo b { font: 400 19px/1 var(--mono); }
@@ -194,6 +198,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .fixo .ver:hover { background: var(--texto); color: var(--fundo); }
 .fixo.ativo .ver { border-color: currentColor; color: inherit; }
 .fixo.ativo .ver:hover { background: var(--fundo); color: var(--texto); }
+.fixo .r { font: 600 10px/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-3); }
+.fixo.ativo .r { color: inherit; }
 .fixo .d { display: flex; justify-content: space-between; font: 400 11.5px var(--mono); color: var(--texto-3); }
 .fixo.pendente .n, .fixo.pendente .t { color: var(--texto-3); }
 .fixo.curso { box-shadow: inset 0 -2px 0 var(--texto); }
