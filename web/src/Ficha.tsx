@@ -26,7 +26,7 @@ export function Ficha({ a, agora, aoAbrir }: { a: Resumo; agora: number; aoAbrir
       </span>
       <span className="num">
         <b>{a.local === 'backlog' ? data(a.concluidaEm) : relativo(a.criadaEm, agora)}</b>
-        {usd(a.custo.totalUsd)}
+        {a.custo.aoVivo ? '≈ ' : ''}{usd(a.custo.totalUsd)}
       </span>
     </button>
   )

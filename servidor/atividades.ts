@@ -69,6 +69,14 @@ export function lerAtividade(pasta: string): Atividade | null {
  */
 export function custo(a: Atividade): Resumo['custo'] {
   const conducaoUsd = a.custoConducaoUsd ?? 0
+  // Custo ao vivo (ponte de 2026-10-19): enquanto a atividade não fecha, a ponte
+  // grava a estimativa do total — fases fechadas, fases em curso e condução. Sem
+  // ela, a tela ficava em US$ 0 até a primeira fase terminar.
+  const aberta = a.estado !== 'concluida' && a.estado !== 'cancelada' && a.custoTotalUsd === undefined
+  if (aberta && typeof a.custoAoVivoUsd === 'number') {
+    const fasesUsd = typeof a.custoFasesUsd === 'number' ? a.custoFasesUsd : 0
+    if (a.custoAoVivoUsd > fasesUsd + conducaoUsd) return { fasesUsd, conducaoUsd, totalUsd: a.custoAoVivoUsd, aoVivo: true }
+  }
   if (typeof a.custoFasesUsd === 'number') {
     const fasesUsd = a.custoFasesUsd
     return { fasesUsd, conducaoUsd, totalUsd: a.custoTotalUsd ?? fasesUsd + conducaoUsd }

@@ -89,7 +89,7 @@ export type Resumo = {
   concluidaEm: string | null
   fases: { total: number; ok: number; emCurso: number; acrescentadas: number }
   criterios: number
-  custo: { fasesUsd: number; conducaoUsd: number; totalUsd: number }
+  custo: { fasesUsd: number; conducaoUsd: number; totalUsd: number; /** Estimativa ao vivo (a atividade está rodando): a tela mostra "≈". */ aoVivo?: boolean }
   perguntaAberta: { id: string; tipo: string } | null
 }
 

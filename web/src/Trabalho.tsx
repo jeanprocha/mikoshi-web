@@ -94,7 +94,7 @@ export function Trabalho(p: Props) {
           </div>
           <div className="campo">
             <span>Custo</span>
-            <b>{usd(r.custo.totalUsd)}</b>
+            <b title={r.custo.aoVivo ? 'Estimativa enquanto a atividade roda; o valor exato entra ao concluir.' : undefined}>{r.custo.aoVivo ? '≈ ' : ''}{usd(r.custo.totalUsd)}</b>
           </div>
           <div className="campo">
             <span>Critérios</span>

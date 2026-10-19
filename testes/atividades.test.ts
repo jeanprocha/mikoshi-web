@@ -45,6 +45,16 @@ test('custo de atividade antiga: custoTotalUsd sem custoFasesUsd era só fases',
   })
 })
 
+test('custo ao vivo: enquanto a atividade roda, a estimativa da ponte vale e vem marcada', () => {
+  const d = detalhe(raiz, RENOMEAR)!
+  const rodando = { ...d.atividade, estado: 'executando' as const, custoFasesUsd: 1, custoConducaoUsd: 0, custoTotalUsd: undefined }
+  assert.deepEqual(custo({ ...rodando, custoAoVivoUsd: 3.2 }), { fasesUsd: 1, conducaoUsd: 0, totalUsd: 3.2, aoVivo: true })
+  // Estimativa atrasada (menor que o já gravado) não esconde o número real.
+  assert.deepEqual(custo({ ...rodando, custoAoVivoUsd: 0.5 }), { fasesUsd: 1, conducaoUsd: 0, totalUsd: 1 })
+  // Fechada, vale o total gravado no concluir.
+  assert.deepEqual(custo({ ...rodando, estado: 'concluida' as const, custoTotalUsd: 2.5, custoAoVivoUsd: 3.2 }), { fasesUsd: 1, conducaoUsd: 0, totalUsd: 2.5 })
+})
+
 test('backlog não tem pergunta, mesmo com arquivo de pergunta do projeto', () => {
   assert.equal(detalhe(raiz, VENCIDAS)?.pergunta, null)
 })
