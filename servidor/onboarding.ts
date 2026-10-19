@@ -179,7 +179,7 @@ export function pedidoDeOnboarding(raiz: string, projeto: Projeto, refazer = fal
 
 Esta atividade NÃO muda código, não faz commit e não faz push: a documentação nova fica na cópia de trabalho de cada repositório, para o Jean revisar e commitar. Ela escreve a documentação canônica que as próximas atividades vão ler. ${fila}
 
-Custo: documentação não precisa do modelo mais caro. ${custo} As fases que só escrevem documentação vão em Sonnet (Haiku para os arquivos curtos, como o README.md de índice e o ambiente.md); Opus só no review final, que é regra do método. Leia você mesma o código antes de planejar, com observar_projeto, e passe a cada fase o que ela precisa saber, para as fases não relerem o repositório inteiro.
+Custo: documentação não precisa do modelo mais caro. ${custo} As fases que só escrevem documentação vão em Sonnet (Haiku para os arquivos curtos, como o README.md de índice e o ambiente.md); Opus só no review final, que é regra do método. Abra a atividade logo e conheça o código antes de planejar pelo observar_projeto: cada chamada é um observador Sonnet que devolve só o que você pediu, então junte até 10 comandos por objetivo. Passe a cada fase o que ela precisa saber, para as fases não relerem o repositório inteiro.
 
 Título da atividade: "Onboarding de ${nome}".
 
