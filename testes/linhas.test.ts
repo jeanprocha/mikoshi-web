@@ -79,6 +79,17 @@ test('ok do merge: a pergunta é um gate e a resposta vira a linha do merge', ()
   assert.ok(ls[2]?.tipo === 'gate' && ls[2].alvo === 'plano' && !ls[2].aprovado)
 })
 
+test('ok da SPEC: a pergunta é um gate e a resposta vira a linha da SPEC', () => {
+  const ls = linhasDe([
+    ev('pergunta', { id: '6', tipo: 'gate-spec', texto: 'SPEC' }),
+    ev('resposta', { id: '6', tipo: 'gate-spec', texto: 'rota pública', aprovado: false }),
+    ev('resposta', { id: '7', tipo: 'gate-spec', texto: 'ok', aprovado: true })
+  ])
+  assert.ok(ls[0]?.tipo === 'pergunta' && ls[0].gate)
+  assert.ok(ls[1]?.tipo === 'gate' && ls[1].alvo === 'spec' && !ls[1].aprovado)
+  assert.ok(ls[2]?.tipo === 'gate' && ls[2].alvo === 'spec' && ls[2].aprovado)
+})
+
 test('pergunta e resposta, gate prévio', () => {
   const ls = linhasDe([
     ev('resposta', { tipo: 'gate-plano', aprovado: true, previa: true, texto: 'ok' }),

@@ -889,7 +889,25 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .pedido .corpo { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0; align-content: start; }
 .pedido-pe { position: sticky; bottom: 0; display: grid; gap: 10px; margin: 0 -18px; padding: 12px 18px 16px; background: var(--pede); border-top: 1px solid var(--pede-regua); box-shadow: 0 -10px 16px -12px var(--pede-regua); }
 .pedido .rotulo { align-self: start; }
+/* O pé acompanha o respiro do cartão, que cai para 16px a partir de 1100px (senão sobram 2px e aparece rolagem lateral). */
+@media (max-width: 1100px) {
+  .pedido-pe { margin: 0 -16px; padding: 10px 16px 12px; }
+}
 @media (max-width: 860px) {
   .pedido { max-height: 78vh; }
-  .pedido-pe { margin: 0 -16px; padding: 10px 16px 12px; }
+}
+
+/* O ok da SPEC: critérios com o id à esquerda, escopo em duas colunas, as decisões dela marcadas por uma régua grossa. */
+.pedido ul.spec-criterios { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
+.pedido ul.spec-criterios li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); align-items: baseline; }
+.pedido ul.spec-criterios code { border-bottom: 0; color: var(--pede-tinta-2); }
+.pedido ul.spec-criterios p, .pedido ul.decisoes p { margin: 0; }
+.spec-escopo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 24px; }
+.spec-decisoes { border-left: 3px solid var(--pede-tinta); padding-left: 12px; }
+.pedido .spec-vazio { margin: 0; font-size: 14px; color: var(--pede-tinta-2); }
+.spec-discovery summary { cursor: pointer; font: 600 11px/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--pede-tinta-2); }
+.spec-discovery[open] summary { margin-bottom: 6px; }
+.spec-junto { display: grid; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--pede-regua); }
+@media (max-width: 860px) {
+  .spec-escopo { grid-template-columns: 1fr; }
 }

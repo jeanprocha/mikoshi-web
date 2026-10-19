@@ -88,6 +88,37 @@ test('ok do merge (gate-merge): responde como gate, aprovar ou devolver com o qu
   assert.equal(readFileSync(respostaDe(raiz, 'demo'), 'utf8'), JSON.stringify({ id: '777', texto: 'pode mergear', aprovado: true }) + '\n')
 })
 
+test('ok da SPEC (gate-spec): responde como gate; devolver pede o que está errado ou faltando', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const arquivo = join(raiz, 'mikoshi-ponte/sessoes', 'arq-demo.pergunta.json')
+  const spec = { objetivo: 'mostrar a versão', dentro: ['a tela de configurações'], fora: [], criterios: [{ id: 'C1', texto: 'quando abro, vejo a versão' }], decisoes: ['rota autenticada'], lido: ['web/src/'], naoVerificado: [] }
+  writeFileSync(arquivo, JSON.stringify({ id: '888', tipo: 'gate-spec', texto: '**Objetivo:** mostrar a versão', spec }))
+  const erro = async (r: Response) => ({ status: r.status, corpo: (await r.json()) as { erro: string; mensagem: string } })
+
+  const comoPergunta = await erro(await postar(base, DEMO, { tipo: 'pergunta', perguntaId: '888', texto: 'pode' }))
+  assert.equal(comoPergunta.corpo.erro, 'tipo-errado')
+  assert.match(comoPergunta.corpo.mensagem, /ok da SPEC/)
+  const semDizer = await erro(await postar(base, DEMO, { tipo: 'gate', perguntaId: '888', decisao: 'reprovar', comentario: '  ' }))
+  assert.equal(semDizer.status, 400)
+  assert.match(semDizer.corpo.mensagem, /devolver a SPEC/)
+
+  const r = await postar(base, DEMO, { tipo: 'gate', perguntaId: '888', decisao: 'reprovar', comentario: 'a rota é pública' })
+  assert.equal(r.status, 202)
+  assert.equal(readFileSync(respostaDe(raiz, 'demo'), 'utf8'), JSON.stringify({ id: '888', texto: 'a rota é pública', aprovado: false }) + '\n')
+})
+
+test('textoDoGate: cada alvo pede o seu motivo para devolver', () => {
+  const msg = (alvo: 'spec' | 'plano' | 'merge') => {
+    const v = textoDoGate('reprovar', '', alvo)
+    return v.ok ? '' : v.mensagem
+  }
+  assert.match(msg('spec'), /SPEC/)
+  assert.match(msg('plano'), /plano/)
+  assert.match(msg('merge'), /merge/)
+  assert.deepEqual(textoDoGate('aprovar', undefined, 'spec'), { ok: true, aprovado: true, texto: 'Aprovado pela tela.' })
+})
+
 test('responder a pergunta com opção grava id e texto, sem aprovado', async () => {
   const raiz = raizTemporaria()
   const base = await servidor(raiz)

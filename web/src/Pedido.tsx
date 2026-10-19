@@ -1,17 +1,19 @@
-// O pedido da Arquiteta quando ela espera o Jean: o ok do plano ou uma
-// pergunta. A resposta vai para o mesmo arquivo que o app da v1 grava; quando
-// a ponte lê, ela apaga a pergunta e o SSE tira este bloco da tela sozinho.
+// O pedido da Arquiteta quando ela espera o Jean: o ok da SPEC, do plano ou do
+// merge, ou uma pergunta. A resposta vai para o mesmo arquivo que o app da v1
+// grava; quando a ponte lê, ela apaga a pergunta e o SSE tira este bloco da
+// tela sozinho.
 //
-// Ok do plano: aprovar (comentário opcional) ou devolver (comentário
-// obrigatório). Pergunta: cada opção é um botão com o porquê ao lado, a
-// recomendada vem cheia, e o campo "outro" responde livre ou completa a opção
-// escolhida.
+// Ok (SPEC, plano, merge): aprovar (comentário opcional) ou devolver
+// (comentário obrigatório). Pergunta: cada opção é um botão com o porquê ao
+// lado, a recomendada vem cheia, e o campo "outro" responde livre ou completa
+// a opção escolhida.
 
 import { useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
-import { ehGate, type Pergunta, type RepositorioDoMerge } from '../../compartilhado/tipos.ts'
+import { pedidoDoJean, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
+import { alvoDoGate, ehGate, type Pergunta, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
 import { type CorpoResposta, responder } from './dados.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
@@ -24,6 +26,11 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
   // O ok do merge na base (docs/PLANO-MERGE-MULTI-REPO.md da v1): a lista do que entra em cada base vem estruturada.
   const merge = pergunta.tipo === 'gate-merge'
   const repos = merge && Array.isArray(pergunta.repositorios) ? pergunta.repositorios : []
+  // O ok da SPEC (docs/PLANO-GATE-SPEC.md da v1): a SPEC vem estruturada. No ok do
+  // plano, ela vem junto quando é trivial, e aprovar marca as duas.
+  const alvo = alvoDoGate(pergunta.tipo)
+  const spec = gate && alvo !== 'merge' ? specDe(pergunta.spec) : null
+  const fundida = alvo === 'plano' && spec !== null
   const [texto, setTexto] = useState('')
   const [estado, setEstado] = useState<Estado>({ fase: 'pronto' })
   const ocupado = estado.fase === 'enviando' || estado.fase === 'entregue'
@@ -42,9 +49,22 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
 
   return (
     <section className="pedido" aria-live="polite">
-      <div className="rotulo">{merge ? 'Pede o seu ok para o merge' : gate ? 'Pede o seu ok' : 'Pergunta'}</div>
+      <div className="rotulo">
+        {merge ? 'Pede o seu ok para o merge' : alvo === 'spec' && gate ? 'Pede o seu ok na SPEC' : fundida ? 'Pede o seu ok na SPEC e no plano' : gate ? 'Pede o seu ok' : 'Pergunta'}
+      </div>
       <div className="corpo">
-        {repos.length > 0 ? <PedidoDeMerge texto={pergunta.texto} repos={repos} /> : <div className="texto">{md(pergunta.texto)}</div>}
+        {repos.length > 0 ? (
+          <PedidoDeMerge texto={pergunta.texto} repos={repos} />
+        ) : alvo === 'spec' && spec ? (
+          <PedidoDeSpec texto={pergunta.texto} spec={spec} />
+        ) : fundida && spec ? (
+          <>
+            <SpecJunto spec={spec} />
+            <div className="texto">{md(semSpecJunto(pergunta.texto))}</div>
+          </>
+        ) : (
+          <div className="texto">{md(pergunta.texto)}</div>
+        )}
 
         {gate && decisoesTexto && <div className="texto">{md(decisoesTexto)}</div>}
         {gate && decisoes.length > 0 && (
@@ -86,7 +106,15 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
             value={texto}
             disabled={ocupado}
             onChange={(e) => setTexto(e.target.value)}
-            placeholder={merge ? 'Opcional para fazer o merge. Para devolver, diga o que falta.' : gate ? 'Opcional para aprovar. Para devolver, diga o que mudar.' : 'Escreva aqui.'}
+            placeholder={
+              merge
+                ? 'Opcional para fazer o merge. Para devolver, diga o que falta.'
+                : alvo === 'spec' && gate
+                  ? 'Opcional para aprovar. Para devolver, diga o que está errado ou faltando.'
+                  : gate
+                    ? 'Opcional para aprovar. Para devolver, diga o que mudar.'
+                    : 'Escreva aqui.'
+            }
             maxLength={4000}
           />
         </label>
@@ -95,7 +123,7 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
           {gate ? (
             <>
               <button className="botao principal" disabled={ocupado} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'aprovar', comentario: texto })}>
-                {merge ? 'Fazer o merge' : 'Aprovar plano'}
+                {merge ? 'Fazer o merge' : alvo === 'spec' ? 'Aprovar SPEC' : fundida ? 'Aprovar SPEC e plano' : 'Aprovar plano'}
               </button>
               <button className="botao" disabled={ocupado || !texto.trim()} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'reprovar', comentario: texto })} title={texto.trim() ? undefined : 'Escreva o que mudar para poder devolver'}>
                 Devolver com comentário
@@ -161,5 +189,96 @@ function PedidoDeMerge({ texto, repos }: { texto: string; repos: RepositorioDoMe
       {fora && <div className="texto">{md(fora)}</div>}
       {resto && <div className="texto">{md(resto)}</div>}
     </>
+  )
+}
+
+/** Uma lista curta do cartão da SPEC; vazia, diz o `vazio` em vez de sumir (o defeito que a seção conserta é de omissão). */
+function ListaDaSpec({ itens, vazio }: { itens: string[]; vazio: string }) {
+  if (itens.length === 0) return <p className="spec-vazio">{vazio}</p>
+  return (
+    <ul className="decisoes">
+      {itens.map((d, i) => (
+        <li key={i}>{md(d)}</li>
+      ))}
+    </ul>
+  )
+}
+
+/** O objetivo e os critérios: o que o Jean está aprovando como contrato da atividade. */
+function ObjetivoECriterios({ spec }: { spec: SpecDoGate }) {
+  return (
+    <>
+      {spec.objetivo && (
+        <div>
+          <div className="quem">Objetivo</div>
+          <div className="texto">{md(spec.objetivo)}</div>
+        </div>
+      )}
+      <div>
+        <div className="quem">Como saber que ficou certo</div>
+        <ul className="spec-criterios">
+          {spec.criterios.map((c) => (
+            <li key={c.id}>
+              <code>{c.id}</code>
+              <span>{md(c.texto)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
+  )
+}
+
+/**
+ * O corpo do ok da SPEC, antes do plano: o objetivo, o escopo (dentro e fora),
+ * os critérios, o que a Arquiteta decidiu sem perguntar (em destaque: é o que
+ * o Jean confirma ou troca), o discovery (o "não verificado" à vista, o que leu
+ * recolhido) e, no fim, o pedido dele como escreveu.
+ */
+function PedidoDeSpec({ texto, spec }: { texto: string; spec: SpecDoGate }) {
+  const pedido = pedidoDoJean(texto)
+  return (
+    <>
+      <ObjetivoECriterios spec={spec} />
+      <div className="spec-escopo">
+        <div>
+          <div className="quem">Dentro</div>
+          <ListaDaSpec itens={spec.dentro} vazio="—" />
+        </div>
+        <div>
+          <div className="quem">Fora</div>
+          <ListaDaSpec itens={spec.fora} vazio="Nada fica de fora." />
+        </div>
+      </div>
+      <div className="spec-decisoes">
+        <div className="quem">Decidiu sem você</div>
+        <ListaDaSpec itens={spec.decisoes} vazio="Nada: a SPEC é o que você pediu." />
+      </div>
+      {spec.naoVerificado.length > 0 && (
+        <div>
+          <div className="quem">Não conseguiu verificar</div>
+          <ListaDaSpec itens={spec.naoVerificado} vazio="" />
+        </div>
+      )}
+      {spec.lido.length > 0 && (
+        <details className="spec-discovery">
+          <summary>O que leu ({spec.lido.length === 1 ? '1 item' : `${spec.lido.length} itens`})</summary>
+          <ListaDaSpec itens={spec.lido} vazio="" />
+        </details>
+      )}
+      {pedido && <div className="texto">{md(pedido)}</div>}
+    </>
+  )
+}
+
+/** No ok do plano com a SPEC trivial junto: a SPEC em cima, separada do plano por uma régua. */
+function SpecJunto({ spec }: { spec: SpecDoGate }) {
+  return (
+    <div className="spec-junto">
+      <div className="texto">
+        <p>A SPEC é trivial e vem junto com o plano: aprovar marca as duas; devolver volta para a SPEC.</p>
+      </div>
+      <ObjetivoECriterios spec={spec} />
+    </div>
   )
 }

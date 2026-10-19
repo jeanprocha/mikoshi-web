@@ -130,7 +130,7 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta }: { l: Linha; nova: boolea
           <div className="c">
             <div className="quem">Jean</div>
             <div className="fala marco">
-              {l.alvo === 'merge' ? (l.aprovado ? 'Merge autorizado' : 'Merge devolvido') : l.aprovado ? 'Plano aprovado' : 'Plano devolvido'}
+              {l.alvo === 'merge' ? (l.aprovado ? 'Merge autorizado' : 'Merge devolvido') : l.alvo === 'spec' ? (l.aprovado ? 'SPEC aprovada' : 'SPEC devolvida') : l.aprovado ? 'Plano aprovado' : 'Plano devolvido'}
               {l.previa ? ' antes de começar (/exec-plan)' : ''}.
             </div>
           </div>

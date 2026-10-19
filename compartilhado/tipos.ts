@@ -52,13 +52,30 @@ export type Pergunta = {
   decisoes?: unknown[] | string
   /** Só no `gate-merge` (ok do merge na base, docs/PLANO-MERGE-MULTI-REPO.md da v1): o que entra em cada base. */
   repositorios?: RepositorioDoMerge[]
+  /** No `gate-spec` (ok da SPEC antes do plano, docs/PLANO-GATE-SPEC.md da v1), e no `gate-plano` quando a SPEC trivial vai junto. */
+  spec?: SpecDoGate
   em?: string
 }
 
 export type RepositorioDoMerge = { nome: string; branch: string; base: string; commits: { sha: string; assunto: string }[] }
 
-/** Os pedidos de ok: o do plano e o do merge na base. Os dois se respondem com aprovar ou devolver. */
-export const ehGate = (tipo: string | undefined) => tipo === 'gate-plano' || tipo === 'gate-merge'
+/** A SPEC no pedido de ok: objetivo e critérios vêm do disco; escopo, decisões e discovery, da Arquiteta. */
+export type SpecDoGate = {
+  objetivo: string
+  dentro: string[]
+  fora: string[]
+  criterios: { id: string; texto: string }[]
+  decisoes: string[]
+  lido: string[]
+  naoVerificado: string[]
+}
+
+/** Os pedidos de ok: o da SPEC, o do plano e o do merge na base. Os três se respondem com aprovar ou devolver. */
+export const ehGate = (tipo: string | undefined) => tipo === 'gate-spec' || tipo === 'gate-plano' || tipo === 'gate-merge'
+
+/** Sobre o que é o ok pedido. */
+export type AlvoDoGate = 'spec' | 'plano' | 'merge'
+export const alvoDoGate = (tipo: string | undefined): AlvoDoGate => (tipo === 'gate-spec' ? 'spec' : tipo === 'gate-merge' ? 'merge' : 'plano')
 
 export type Local = 'atividades' | 'backlog'
 

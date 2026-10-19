@@ -18,7 +18,7 @@ import { execFile } from 'node:child_process'
 import { existsSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { opcoesDe } from '../compartilhado/opcoes.ts'
-import { ehGate, type Pergunta } from '../compartilhado/tipos.ts'
+import { type AlvoDoGate, alvoDoGate, ehGate, type Pergunta } from '../compartilhado/tipos.ts'
 import { detalhe, lerPergunta } from './atividades.ts'
 import { caminhos } from './config.ts'
 
@@ -43,13 +43,18 @@ export const checarSessaoTmux: ChecarSessao = (apelido) =>
 const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Resultado => ({ ok: false, status, codigo, mensagem })
 
 /** `validarDecisaoDoPlano` da v1. */
-export function textoDoGate(decisao: unknown, comentario: unknown, alvo: 'plano' | 'merge' = 'plano'): { ok: true; aprovado: boolean; texto: string } | { ok: false; mensagem: string } {
+const DEVOLVER_SEM_DIZER: Record<AlvoDoGate, string> = {
+  spec: 'Para devolver a SPEC, diga o que está errado ou faltando: é o que a Arquiteta usa para voltar ao discovery.',
+  plano: 'Para devolver o plano, diga o que mudar: é o que a Arquiteta usa para refazê-lo.',
+  merge: 'Para devolver o merge, diga o que falta: é o que a Arquiteta usa para decidir o próximo passo.'
+}
+
+export function textoDoGate(decisao: unknown, comentario: unknown, alvo: AlvoDoGate = 'plano'): { ok: true; aprovado: boolean; texto: string } | { ok: false; mensagem: string } {
   if (decisao !== 'aprovar' && decisao !== 'reprovar') return { ok: false, mensagem: 'A decisão precisa ser aprovar ou reprovar.' }
   if (comentario !== undefined && (typeof comentario !== 'string' || comentario.length > LIMITE_TEXTO))
     return { ok: false, mensagem: `O comentário vai até ${LIMITE_TEXTO} caracteres.` }
   const texto = (comentario ?? '').trim()
-  if (decisao === 'reprovar' && !texto)
-    return { ok: false, mensagem: alvo === 'merge' ? 'Para devolver o merge, diga o que falta: é o que a Arquiteta usa para decidir o próximo passo.' : 'Para devolver o plano, diga o que mudar: é o que a Arquiteta usa para refazê-lo.' }
+  if (decisao === 'reprovar' && !texto) return { ok: false, mensagem: DEVOLVER_SEM_DIZER[alvo] }
   return { ok: true, aprovado: decisao === 'aprovar', texto: texto || 'Aprovado pela tela.' }
 }
 
@@ -93,10 +98,10 @@ async function responderPergunta(raiz: string, apelido: string, pergunta: Pergun
   if (typeof p.perguntaId !== 'string' || p.perguntaId !== pergunta.id)
     return recusa(409, 'pergunta-mudou', 'Esta pergunta já não é a que está aberta. A tela vai se atualizar com a pergunta atual.')
 
-  // O ok do plano e o ok do merge na base respondem igual: aprovar ou devolver.
+  // O ok da SPEC, o do plano e o do merge na base respondem igual: aprovar ou devolver.
   const gate = ehGate(pergunta.tipo)
-  const alvo = pergunta.tipo === 'gate-merge' ? 'merge' : 'plano'
-  if ((p.tipo === 'gate') !== gate) return recusa(400, 'tipo-errado', gate ? `Esta pergunta é o ok do ${alvo}.` : 'Esta pergunta não é um pedido de ok.')
+  const alvo = alvoDoGate(pergunta.tipo)
+  if ((p.tipo === 'gate') !== gate) return recusa(400, 'tipo-errado', gate ? `Esta pergunta é o ok ${alvo === 'spec' ? 'da SPEC' : `do ${alvo}`}.` : 'Esta pergunta não é um pedido de ok.')
 
   let gravado: { id: string; texto: string; aprovado?: boolean }
   if (gate) {
