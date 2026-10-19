@@ -14,7 +14,7 @@ import remarkGfm from 'remark-gfm'
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
 import { pedidoDoJean, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
 import { alvoDoGate, ehGate, type Pergunta, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
-import { type CorpoResposta, responder } from './dados.ts'
+import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -54,7 +54,7 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
       </div>
       <div className="corpo">
         {repos.length > 0 ? (
-          <PedidoDeMerge texto={pergunta.texto} repos={repos} />
+          <PedidoDeMerge slug={slug} texto={pergunta.texto} repos={repos} />
         ) : alvo === 'spec' && spec ? (
           <PedidoDeSpec texto={pergunta.texto} spec={spec} />
         ) : fundida && spec ? (
@@ -154,10 +154,18 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
  * fica de fora e o resultado da atividade. A lista em prosa que a ponte também
  * manda no texto (para quem lê por outro canal) não se repete aqui.
  */
-function PedidoDeMerge({ texto, repos }: { texto: string; repos: RepositorioDoMerge[] }) {
-  const [antes, ...depois] = texto.split(/\n\n---\n\n/)
-  const i = antes?.indexOf('**Fica de fora:**') ?? -1
-  const fora = i >= 0 ? antes!.slice(i) : ''
+// O que a ponte põe depois da lista de repositórios, em blocos que começam assim.
+const BLOCOS_DO_MERGE = ['**Fica de fora:**', '**Preview:**', '**Roteiro para você testar:**']
+const LINHA_PREVIEW = /\n*\*\*Preview:\*\* \[[^\]]*\]\(([^)\s]+)\)([^\n]*)/
+
+function PedidoDeMerge({ slug, texto, repos }: { slug: string; texto: string; repos: RepositorioDoMerge[] }) {
+  const [antes = '', ...depois] = texto.split(/\n\n---\n\n/)
+  // Tudo o que vem depois da lista (a ponte manda a lista estruturada à parte).
+  // Antes, só aparecia a partir de "Fica de fora" — sem ele, o roteiro sumia.
+  const inicios = BLOCOS_DO_MERGE.map((b) => antes.indexOf(b)).filter((i) => i >= 0)
+  let apos = inicios.length ? antes.slice(Math.min(...inicios)) : ''
+  const preview = LINHA_PREVIEW.exec(apos)
+  if (preview) apos = apos.replace(preview[0], '')
   const resto = depois.join('\n\n---\n\n')
   return (
     <>
@@ -186,9 +194,41 @@ function PedidoDeMerge({ texto, repos }: { texto: string; repos: RepositorioDoMe
           </li>
         ))}
       </ul>
-      {fora && <div className="texto">{md(fora)}</div>}
+      {preview && <PreviewDoMerge slug={slug} url={preview[1]!} nota={preview[2]!.replace(/^\s*—\s*/, '')} />}
+      {apos.trim() && <div className="texto">{md(apos.trim())}</div>}
       {resto && <div className="texto">{md(resto)}</div>}
     </>
+  )
+}
+
+/** Caminho relativo: o link vale pela origem que o Jean estiver usando, não pela que a ponte supôs. */
+function caminhoDoPreview(url: string): string {
+  try {
+    const u = new URL(url, window.location.origin)
+    return u.pathname.startsWith('/preview/') ? `${u.pathname}${u.search}` : url
+  } catch {
+    return url
+  }
+}
+
+function PreviewDoMerge({ slug, url, nota }: { slug: string; url: string; nota: string }) {
+  const [estado, setEstado] = useState<'de-pe' | 'derrubando' | 'derrubado' | { erro: string }>('de-pe')
+  async function derrubar() {
+    setEstado('derrubando')
+    const r = await derrubarPreview(slug)
+    setEstado(r.ok ? 'derrubado' : { erro: r.mensagem })
+  }
+  if (estado === 'derrubado') return <p className="merge-preview">Preview derrubado.</p>
+  return (
+    <div className="merge-preview">
+      <a className="botao principal" href={caminhoDoPreview(url)} target="_blank" rel="noopener">
+        Abrir o preview
+      </a>
+      <button className="botao" disabled={estado === 'derrubando'} onClick={derrubar}>
+        {estado === 'derrubando' ? 'Derrubando…' : 'Derrubar preview'}
+      </button>
+      <span>{typeof estado === 'object' ? estado.erro : nota}</span>
+    </div>
   )
 }
 

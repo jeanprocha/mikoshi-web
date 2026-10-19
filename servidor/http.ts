@@ -29,6 +29,7 @@ import { lerProjetos } from './projetos.ts'
 import { abrirAtividade, lancarTmux, type Lancar, resumirProjetos } from './projetos.ts'
 import { checarSessaoTmux, type ChecarSessao, responder, responderNoProjeto } from './respostas.ts'
 import { seguir } from './seguidor.ts'
+import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
 
 const VERSAO = '0.1.0'
 
@@ -180,6 +181,7 @@ function estatico(cfg: Config, caminho: string, res: ServerResponse): boolean {
 
 const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(documentos|historico|eventos)(?:\/(.+))?)?$/
 const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
+const ROTA_DERRUBAR_PREVIEW = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/preview\/derrubar$/
 const ROTA_ABRIR = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/atividades$/
 const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configuracao$/
 const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes|rede|testar-rede|testar-banco|repositorio-regras)$/
@@ -315,7 +317,12 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const p = url.pathname
+      // O preview da atividade aceita todo método (a API dele escreve na demonstração).
+      const pv = ROTA_PREVIEW.exec(p)
+      if (pv) return rotaPreview(cfg.raiz, req, res, pv[1] as string, pv[2] ?? '', url.search)
       if (req.method === 'POST') {
+        const dp = ROTA_DERRUBAR_PREVIEW.exec(p)
+        if (dp) return void rotaConfig(req, res, autorizar, () => derrubarPreviewDaAtividade(cfg.raiz, dp[1] as string)).catch(falhou)
         const r = ROTA_RESPONDER.exec(p)
         if (r) return void rotaResponder(cfg, req, res, r[1] as string, checar, autorizar).catch(falhou)
         const a = ROTA_ABRIR.exec(p)

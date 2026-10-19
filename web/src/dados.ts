@@ -163,6 +163,18 @@ export async function responder(slug: string, corpo: CorpoResposta, caminho = `/
   }
 }
 
+/** O "Derrubar preview" do cartão do merge: o sistema da branch cai antes da resposta. */
+export async function derrubarPreview(slug: string): Promise<{ ok: true } | { ok: false; mensagem: string }> {
+  try {
+    const r = await fetch(`/api/atividades/${slug}/preview/derrubar`, { method: 'POST', headers: cabecalhosDeEscrita(), body: '{}' })
+    if (r.ok) return { ok: true }
+    const j = (await r.json().catch(() => ({}))) as { mensagem?: string }
+    return { ok: false, mensagem: j.mensagem ?? 'O servidor recusou.' }
+  } catch {
+    return { ok: false, mensagem: 'Não consegui falar com o servidor.' }
+  }
+}
+
 // ------------------------------------------------------------------ projetos (home)
 const PROJETOS_MS = 4000
 
