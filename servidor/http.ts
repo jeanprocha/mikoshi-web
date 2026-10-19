@@ -233,14 +233,19 @@ const SEM_CHAVE =
 
 /** As escritas passam pela mesma porta: chave do navegador, mesma origem, JSON e tamanho. `null` quando já respondeu a recusa. */
 async function corpoDeEscrita(req: IncomingMessage, res: ServerResponse, autorizar: Autorizar, limite?: number): Promise<{ corpo: unknown } | null> {
-  if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE }), null
-  if (!mesmaOrigem(req)) return json(res, 403, { erro: 'origem-recusada', mensagem: 'Pedido de outra origem.' }), null
-  if (!String(req.headers['content-type'] ?? '').startsWith('application/json'))
-    return json(res, 415, { erro: 'tipo-recusado', mensagem: 'O corpo precisa ser JSON.' }), null
+  // Toda escrita recusada vai ao log: em 2026-10-19, um pedido e um ok da SPEC
+  // "sumiram" — a tela não chegou à VPS ou foi recusada, e o log não dizia qual.
+  const recusar = (status: number, erro: string, mensagem: string) => {
+    console.log(`[mikoshi-web] escrita recusada (${erro}): ${req.method} ${req.url} · origem ${req.headers.origin ?? '-'} · host ${req.headers.host ?? '-'}`)
+    return json(res, status, { erro, mensagem }), null
+  }
+  if (!autorizar(req)) return recusar(401, 'sem-chave', SEM_CHAVE)
+  if (!mesmaOrigem(req)) return recusar(403, 'origem-recusada', 'Pedido de outra origem.')
+  if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return recusar(415, 'tipo-recusado', 'O corpo precisa ser JSON.')
   try {
     return { corpo: await lerCorpo(req, limite) }
   } catch {
-    return json(res, 400, { erro: 'corpo-invalido', mensagem: 'Corpo inválido.' }), null
+    return recusar(400, 'corpo-invalido', 'Corpo inválido.')
   }
 }
 
