@@ -190,26 +190,27 @@ O que fazer:
 
 1. Conheça cada repositório que pode commitar lendo o código (pode usar fases só de leitura; nos que já têm docs/.IA, comece por ela): stack e versões, como instalar, como rodar, como testar, estrutura de pastas, convenções que o código já segue, integrações externas e o que parece inacabado.
 
-2. A .IA de cada repositório mora em \`<pasta do repositório>/docs/.IA/\` e segue o padrão da REIN (PADRAO-IA), em português:
-   - \`README.md\`: o índice (uma linha por arquivo de topo e por subpasta) e as regras de manutenção;
-   - \`CONTEXTO.md\` (o que é, para quem, a fronteira com os outros repositórios), \`ARQUITETURA.md\` (stack com versões, mapa de pastas, fluxo dos dados, integrações, comandos), \`PADROES.md\` (o padrão REAL, medido no código, com contagem de aderência; boa prática que o projeto não pratica não entra), \`REGRAS-NEGOCIO.md\`, \`DESIGN.md\` (só em web e mobile) e \`ANDAMENTO.md\` (estado atual e próximo passo);
-   - as pastas \`decisoes/\` (uma decisão por arquivo, AAAA-MM-DD-titulo.md), \`atividades/\`, \`revisoes/\`, \`historico/\` e \`rascunho/\`;
-   - em todo arquivo, logo abaixo do título: \`> Última revisão: AAAA-MM-DD · por: <modelo> · contra o commit: <hash curto>\`; no máximo ~300 linhas por arquivo; nenhum segredo, host real, IP interno ou dado de cliente.
-   Repositório que JÁ TEM docs/.IA: não reescreva nem reorganize; siga as regras do README.md dela e só acrescente o que falta. Repositório SEM docs/.IA: crie no padrão acima, com o que o código deixa claro.
+2. Siga o padrão da .IA ENXUTA (skill \`padrao-ia\`; docs/PADRAO-IA.md no repositório mikoshi), em português. A .IA é base de conhecimento pequena: guarda só o que o código não diz e o que faria um agente errar se faltasse. Em cada repositório que pode commitar:
+   - \`CLAUDE.md\` na raiz, até 120 linhas: os comandos exatos (instalar, testar — quanto tempo leva e como rodar um arquivo só —, lint, build), as regras de ouro fora do padrão (cada uma com o teste ou hook que a garante, se houver), as armadilhas que mais pegam (uma linha cada) e o ponteiro para a docs/.IA. Nada de visão geral, árvore de pastas ou tutorial. E \`AGENTS.md\` com duas linhas apontando para o CLAUDE.md e a docs/.IA;
+   - \`docs/.IA/README.md\` (até 40 linhas: o que é, para quem, e o mapa desta pasta), \`REGRAS-NEGOCIO.md\` (as regras do domínio que o código não deixa claras, cada uma citando onde o código a aplica), \`ARMADILHAS.md\` (o que já fez alguém errar: sintoma, causa, como evitar) e \`decisoes/\` (ADR: uma decisão por arquivo, AAAA-MM-DD-titulo.md, no máximo uma página, nunca editada — uma nova "supera" a antiga);
+   - NÃO entram: visão geral do código, mapa de pastas, inventário de rotas/telas/arquivos, contagens, cabeçalho "revisado contra o commit", ANDAMENTO, revisões, histórico, planos de atividade. O que for regra que precisa valer sempre vira teste ou lint (anote como aberto), não texto;
+   - nenhum segredo, host real, IP interno ou dado de cliente.
+   Repositório que JÁ TEM docs/.IA: não reescreva; acrescente só o que falta no molde. Repositório SEM docs/.IA: crie no molde, com o que o código deixa claro — pouco e certo vale mais que muito.
    Em todo repositório que pode commitar, crie também \`docs/.IA/environment/\`, que é só da Mikoshi e LOCAL (já está no \`.git/info/exclude\`; não versione): \`ambiente.md\` (como instalar, rodar e testar nesta VPS) e \`ambientes.json\` no formato que \`lerAmbientes\` valida (\`host\`, \`pasta\` e \`branchBase\` obrigatórios; \`comandosDeTeste\` com os comandos EXATOS, sem \`cd\`, pipe, \`timeout\` ou \`2>&1\`, e só os que você confirmou rodando numa fase).
+   Toda fase que escreve na docs/.IA, no CLAUDE.md ou no AGENTS.md leva \`documentacao: true\` no definir_fases: só fase de documentação escreve ali (o envelope recusa nas outras).
 
-3. A .IA DO PROJETO mora em \`${e.projeto.pasta}/\` (acima dos repositórios, fora de qualquer git). ${e.projeto.pronta ? 'Ela JÁ EXISTE (o Jean a trouxe): não reescreva nem reorganize. Só registre no ANDAMENTO.md dela o resultado deste onboarding e acrescente o que faltar sobre como os repositórios se ligam.' : 'Crie no mesmo padrão: README.md, CONTEXTO.md (o que é o projeto, para quem, quais são os repositórios e como eles se ligam; não existe repositório principal), ANDAMENTO.md e decisoes/.'} Registre nela as regras de hoje: nível de git do Claude = ${NIVEL_TEXTO[git.nivel ?? 'branch-da-atividade']}; a ficha de acessos é \`~/acessos/${projeto.apelido}/ACESSOS.md\` (leia, nunca escreva; não abra nenhum .env).
+3. A .IA DO PROJETO mora em \`${e.projeto.pasta}/\` (acima dos repositórios, fora de qualquer git). ${e.projeto.pronta ? 'Ela JÁ EXISTE (o Jean a trouxe): não reescreva nem reorganize. Acrescente só o que faltar sobre como os repositórios se ligam.' : 'Crie no mesmo molde: CLAUDE.md (até 80 linhas: os repositórios, como se ligam, o que vale para todos) e docs/.IA com README.md, REGRAS-NEGOCIO.md, ARMADILHAS.md (rede, VPN, banco, deploy) e decisoes/; não existe repositório principal.'} Registre nela as regras de hoje: nível de git do Claude = ${NIVEL_TEXTO[git.nivel ?? 'branch-da-atividade']}; a ficha de acessos é \`~/acessos/${projeto.apelido}/ACESSOS.md\` (leia, nunca escreva; não abra nenhum .env).
 
 4. Git: nos repositórios que podem commitar, a docs/.IA é versionada (menos \`environment/\`, \`state/\` e \`rascunho/\`, que são locais). Nos repositórios SÓ LEITURA, a docs/.IA inteira é local e nada é commitado.
 
 ${navegador}${navegador ? '6' : '5'}. Ao concluir, resuma em poucas linhas o que aprendeu e liste o que ficou em aberto para o Jean decidir (por exemplo, um comando de teste que não roda ou uma configuração que falta).`
 }
 
-/** As pastas do padrão da REIN, mais o environment/ da Mikoshi. */
-const PASTAS = ['decisoes', 'atividades', 'revisoes', 'historico', 'rascunho', 'environment']
+/** As pastas da .IA enxuta (docs/PADRAO-IA.md da v1), mais o environment/ da Mikoshi, que é local. */
+const PASTAS = ['decisoes', 'environment']
 
 /**
- * Planta a semente: as pastas vazias da docs/.IA, na do projeto e na de cada
+ * Planta a semente: as pastas vazias da docs/.IA (decisoes/ e environment/), na do projeto e na de cada
  * repositório (só as que faltam; nada que exista é tocado). Sem ela, `iniciar_atividade` recusa abrir
  * a atividade ("ainda não existe .IA … o onboarding precisa ter rodado antes"),
  * e criar a .IA é justamente o trabalho do onboarding: foi o que travou o
