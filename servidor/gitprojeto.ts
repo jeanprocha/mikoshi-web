@@ -352,19 +352,25 @@ const rodarGit = (args: string[], cwd?: string, timeout = 10 * 60_000) =>
 /**
  * A docs/.IA é versionada, menos o que é só da Mikoshi nesta máquina: environment/
  * (o ambientes.json tem caminhos e host da VPS), state/ e rascunho/. Vai no
- * `.git/info/exclude`, nunca no .gitignore. A `.IA/` da raiz (formato antigo) também.
+ * `.git/info/exclude`, nunca no .gitignore. A `/.IA/` da raiz (formato antigo) também —
+ * ancorada: sem a barra, `.IA/` casava com `docs/.IA/` e todo documento NOVO da .IA
+ * versionada sumia do `git status` (achado no REIN em 2026-10-18). A linha antiga, sem
+ * âncora, é trocada aqui.
  * Idempotente: o onboarding chama de novo em cada clone, para os que vieram antes da regra.
  */
 export function garantirExcludeDaIA(pasta: string) {
   if (!existsSync(join(pasta, '.git'))) return
   const exclude = join(pasta, '.git', 'info', 'exclude')
-  const atual = existsSync(exclude) ? readFileSync(exclude, 'utf8') : ''
-  const faltam = ['.IA/', 'docs/.IA/environment/', 'docs/.IA/state/', 'docs/.IA/rascunho/'].filter((l) => !atual.split('\n').includes(l))
-  if (faltam.length) {
-    mkdirSync(dirname(exclude), { recursive: true })
-    const quebra = atual && !atual.endsWith('\n') ? '\n' : ''
-    writeFileSync(exclude, `${atual}${quebra}# o que é só da Mikoshi nesta máquina não é versionado\n${faltam.join('\n')}\n`)
-  }
+  const lido = existsSync(exclude) ? readFileSync(exclude, 'utf8') : ''
+  const atual = lido
+    .split('\n')
+    .map((l) => (l === '.IA/' ? '/.IA/' : l))
+    .join('\n')
+  const faltam = ['/.IA/', 'docs/.IA/environment/', 'docs/.IA/state/', 'docs/.IA/rascunho/'].filter((l) => !atual.split('\n').includes(l))
+  if (!faltam.length && atual === lido) return
+  mkdirSync(dirname(exclude), { recursive: true })
+  const quebra = atual && !atual.endsWith('\n') ? '\n' : ''
+  writeFileSync(exclude, faltam.length ? `${atual}${quebra}# o que é só da Mikoshi nesta máquina não é versionado\n${faltam.join('\n')}\n` : atual)
 }
 
 async function configurarClone(raiz: string, pasta: string, conta: string, identidade: { nome: string; email: string } | null) {

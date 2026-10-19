@@ -65,6 +65,17 @@ test('docs/.IA que já existe sem o environment/ ainda pede onboarding; a .IA an
   assert.equal(estadoOnboarding(raiz, 'app').repositorios[0]!.ia, join(repo, '.IA'))
 })
 
+test('exclude antigo: ".IA/" sem âncora vira "/.IA/", sem duplicar e sem mexer no resto', async () => {
+  const { repo } = await projetoComRepo()
+  const { garantirExcludeDaIA } = await import('../servidor/gitprojeto.ts')
+  const arq = join(repo, '.git/info/exclude')
+  writeFileSync(arq, '# do git\n*.local\n# o que é só da Mikoshi nesta máquina não é versionado\n.IA/\ndocs/.IA/environment/\ndocs/.IA/state/\ndocs/.IA/rascunho/\n')
+  garantirExcludeDaIA(repo)
+  garantirExcludeDaIA(repo)
+  const linhas = readFileSync(arq, 'utf8').split('\n')
+  assert.deepEqual(linhas, ['# do git', '*.local', '# o que é só da Mikoshi nesta máquina não é versionado', '/.IA/', 'docs/.IA/environment/', 'docs/.IA/state/', 'docs/.IA/rascunho/', ''])
+})
+
 test('detecção: projeto novo sem .IA precisa de onboarding; projeto antigo nunca entra', async () => {
   const { raiz, repo } = await projetoComRepo()
   const e = estadoOnboarding(raiz, 'app')
@@ -74,6 +85,18 @@ test('detecção: projeto novo sem .IA precisa de onboarding; projeto antigo nun
   const exclude = readFileSync(join(repo, '.git/info/exclude'), 'utf8')
   assert.match(exclude, /^docs\/\.IA\/environment\/$/m, 'o environment/ (caminhos da VPS) fica fora do git')
   assert.doesNotMatch(exclude, /^docs\/\.IA\/$/m, 'a docs/.IA em si é versionada')
+  assert.match(exclude, /^\/\.IA\/$/m, 'a .IA antiga só na raiz, ancorada')
+  assert.doesNotMatch(exclude, /^\.IA\/$/m, 'sem âncora, ".IA/" esconderia a docs/.IA também (REIN, 2026-10-18)')
+  // Na prática: um documento novo da docs/.IA aparece no git; o da .IA antiga, na raiz, não.
+  mkdirSync(join(repo, 'docs', '.IA', 'decisoes'), { recursive: true })
+  writeFileSync(join(repo, 'docs', '.IA', 'decisoes', 'nova.md'), '# nova\n')
+  mkdirSync(join(repo, '.IA'), { recursive: true })
+  writeFileSync(join(repo, '.IA', 'velha.md'), '# velha\n')
+  const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: repo, encoding: 'utf8' })
+  assert.match(status, /docs\/\.IA\/decisoes\/nova\.md/, status)
+  assert.doesNotMatch(status, /^\?\? \.IA\//m, status)
+  rmSync(join(repo, 'docs', '.IA', 'decisoes'), { recursive: true })
+  rmSync(join(repo, '.IA'), { recursive: true })
 
   criarIA(join(repo, 'docs', '.IA'))
   assert.equal(estadoOnboarding(raiz, 'app').falta, true, 'ainda falta a do projeto')
