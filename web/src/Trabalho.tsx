@@ -1,7 +1,8 @@
 // A mesa: a ficha grande da atividade aberta, o pedido dela quando espera o
-// Jean e, embaixo, a frequência com a rota de fases em lista à direita (a fase
-// em curso é a que pulsa ali; a faixa AGORA saiu em 2026-10-20, a pedido do Jean). Clicar numa fase só filtra a
-// frequência.
+// Jean e, embaixo, a frequência com a coluna da rota à direita: no topo o
+// status da atividade (a bolinha verde, amarela ou vermelha), embaixo as fases
+// em lista. A faixa AGORA saiu em 2026-10-20, a pedido do Jean: o status da
+// coluna faz o papel dela. Clicar numa fase só filtra a frequência.
 //
 // O pedido (ok do plano ou pergunta) mora em Pedido.tsx; os documentos abrem
 // na gaveta (Gaveta.tsx), chamada pelo botão ou por "ver diff".
@@ -9,7 +10,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { Fase } from '../../compartilhado/tipos.ts'
+import type { Fase, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import type { Conexao, DetalheCompleto } from './dados.ts'
 import { Frequencia } from './Frequencia.tsx'
@@ -28,6 +29,47 @@ export type Props = {
   aoFiltrar: (fase: number | null) => void
   gavetaAberta: boolean
   aoChamarPasta: (doc?: string) => void
+  /** Do resumo do projeto: se a sessão da Arquiteta está de pé, e se a última caiu com erro. */
+  arquiteta?: ResumoProjeto['arquiteta']
+  falhou?: ResumoProjeto['falhou']
+}
+
+/**
+ * O status da atividade numa bolinha (pedido do Jean, 2026-10-20):
+ * verde, ela está trabalhando e tudo certo; amarelo, parada esperando o Jean;
+ * vermelho, erro (a sessão caiu, ou a atividade diz que roda e a sessão não
+ * está de pé sem nada perguntado); neutro, acabou ou nem começou.
+ */
+export type Sinal = {
+  cor: 'verde' | 'amarelo' | 'vermelho' | 'neutro'
+  rotulo: string
+  /** O que se espera do Jean, ou o erro. */
+  motivo: string | null
+  /** A fase em curso, quando há (em verde, amarelo e vermelho). */
+  fase: string | null
+  /** Desde quando a fase em curso roda: o relógio do bloco. */
+  desde: string | null
+}
+
+const ESPERA: Record<string, string> = { 'gate-spec': 'O seu ok na SPEC', 'gate-plano': 'O seu ok no plano', 'gate-merge': 'O seu ok no merge' }
+
+function sinalDaAtividade(d: DetalheCompleto, medidas: ReturnType<typeof medidasDasFases>, arquiteta: Props['arquiteta'], falhou: Props['falhou']): Sinal {
+  const r = d.resumo
+  const emCurso = d.atividade.fases.find((f) => f.estado === 'em-curso') ?? null
+  const fase = emCurso ? `Fase ${emCurso.numero} · ${emCurso.nome}` : null
+  const desde = emCurso ? (medidas[String(emCurso.numero)]?.inicio ?? null) : null
+  const vivo = { fase, desde }
+  if (r.estado === 'concluida') return { cor: 'neutro', rotulo: 'Concluída', motivo: null, fase: null, desde: null }
+  if (r.estado === 'cancelada') return { cor: 'neutro', rotulo: 'Cancelada', motivo: null, fase: null, desde: null }
+  if (d.pergunta) return { cor: 'amarelo', rotulo: 'Esperando você', motivo: ESPERA[d.pergunta.tipo] ?? 'Uma pergunta da Arquiteta', ...vivo }
+  if (falhou) return { cor: 'vermelho', rotulo: 'A sessão da Arquiteta caiu', motivo: falhou.mensagem, ...vivo }
+  if (r.estado === 'aguardando-ok') return { cor: 'amarelo', rotulo: 'Esperando você', motivo: 'O seu ok', ...vivo }
+  if ((r.estado === 'executando' || r.estado === 'spec') && arquiteta === 'livre') {
+    return { cor: 'vermelho', rotulo: 'A Arquiteta parou', motivo: 'A sessão dela não está rodando, e nada foi perguntado.', ...vivo }
+  }
+  if (r.estado === 'executando') return { cor: 'verde', rotulo: 'Executando', motivo: fase ? null : 'Entre uma fase e outra', ...vivo }
+  if (r.estado === 'spec') return { cor: 'verde', rotulo: 'Escrevendo a SPEC', motivo: null, fase: null, desde: null }
+  return { cor: 'neutro', rotulo: ESTADO[r.estado], motivo: null, fase: null, desde: null }
 }
 
 /**
@@ -114,7 +156,7 @@ export function Trabalho(p: Props) {
 
       {pergunta && <Pedido key={pergunta.id} slug={r.slug} pergunta={pergunta} />}
 
-      <div className={`corpo${a.fases.length > 0 ? ' com-rota' : ''}`}>
+      <div className="corpo com-rota">
         <section className="leitura" aria-label="Frequência">
           <div className="freq-cab">
             <h2>Frequência</h2>
@@ -133,7 +175,7 @@ export function Trabalho(p: Props) {
           <Frequencia linhas={linhas} fase={p.fase} desdeVivo={p.desdeVivo} perguntaAberta={pergunta?.id ?? null} estado={r.estado} />
         </section>
 
-        {a.fases.length > 0 && <Rota fases={a.fases} medidas={medidas} fase={p.fase} aoFiltrar={p.aoFiltrar} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />}
+        <Rota sinal={sinalDaAtividade(detalhe, medidas, p.arquiteta, p.falhou)} agora={agora} conexao={p.conexao} fases={a.fases} medidas={medidas} fase={p.fase} aoFiltrar={p.aoFiltrar} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />
       </div>
     </main>
   )
@@ -170,7 +212,7 @@ function Branches({ atividade }: { atividade: DetalheCompleto['atividade'] }) {
  * (uma atividade de documentação chegou a 18 fases), mexendo só na rolagem da
  * própria lista: a página e a frequência ficam onde o Jean deixou.
  */
-function Rota(p: { fases: Fase[]; medidas: ReturnType<typeof medidasDasFases>; fase: number | null; aoFiltrar: (f: number | null) => void; diffs: Set<string>; aoVerDiff: (n: number) => void }) {
+function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[]; medidas: ReturnType<typeof medidasDasFases>; fase: number | null; aoFiltrar: (f: number | null) => void; diffs: Set<string>; aoVerDiff: (n: number) => void }) {
   const total = p.fases.reduce((s, f) => s + (p.medidas[String(f.numero)]?.ms ?? 0), 0)
   const feitas = p.fases.filter((f) => f.estado === 'ok').length
   const emCurso = p.fases.find((f) => f.estado === 'em-curso')?.numero ?? null
@@ -188,14 +230,23 @@ function Rota(p: { fases: Fase[]; medidas: ReturnType<typeof medidasDasFases>; f
   }, [emCurso])
 
   return (
-    <nav className="rota" aria-label="Fases">
+    <nav className="rota" aria-label="Status e fases">
+      <section className="estado-atual" data-cor={p.sinal.cor} aria-live="polite" aria-label="Status da atividade">
+        <div className="ea-linha">
+          <span className="bolinha" aria-hidden="true" />
+          <strong>{p.sinal.rotulo}</strong>
+          {p.sinal.desde && <span className="ea-tempo" title="Há quanto tempo a fase em curso roda">{relogio(p.agora - Date.parse(p.sinal.desde))}</span>}
+        </div>
+        {p.sinal.motivo && <p>{p.sinal.motivo}</p>}
+        {p.sinal.fase && <p className="ea-fase">{p.sinal.fase}</p>}
+        {p.conexao === 'reconectando' && <p className="ea-aviso">Sem conexão com o servidor: o status pode estar velho.</p>}
+      </section>
       <div className="rota-cab">
         <h2>Fases</h2>
-        <span title="Fases concluídas de todas, e o tempo somado delas">
-          {feitas}/{p.fases.length} · {relogio(total)}
-        </span>
+        <span title="Fases concluídas de todas, e o tempo somado delas">{p.fases.length ? `${feitas}/${p.fases.length} · ${relogio(total)}` : '—'}</span>
       </div>
-      <ol ref={lista}>
+      {p.fases.length === 0 && <p className="rota-vazia">As fases aparecem aqui quando a Arquiteta definir o plano.</p>}
+      <ol ref={lista} hidden={p.fases.length === 0}>
         {p.fases.map((f) => {
           const m = p.medidas[String(f.numero)]
           const tentativa = m?.tentativa ?? f.tentativa ?? 1

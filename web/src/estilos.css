@@ -51,6 +51,12 @@
   --gaveta-sombra: -28px 0 60px -24px oklch(0 0 0 / 0.9);
   --selecao: oklch(0.90 0 0);
   --selecao-tinta: oklch(0.12 0 0);
+  /* As únicas cores da tela: o status da atividade (verde trabalhando, amarelo
+     esperando o Jean, vermelho erro). Pedido do Jean, 2026-10-20. */
+  --sinal-verde: oklch(0.78 0.17 152);
+  --sinal-amarelo: oklch(0.86 0.15 88);
+  --sinal-vermelho: oklch(0.68 0.2 27);
+  --sinal-neutro: oklch(0.60 0 0);
 }
 
 * { box-sizing: border-box; }
@@ -202,6 +208,25 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .leitura { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
 .rota { min-height: 0; display: flex; flex-direction: column; margin-right: 32px; border-left: 1px solid var(--linha); }
+/* O status da atividade, primeiro bloco da coluna: a bolinha e o tingido dizem
+   o estado de longe; o texto diz o mesmo para quem lê (e para o leitor de tela). */
+.estado-atual { --s: var(--sinal-neutro); margin: 0 0 18px; padding: 13px 12px 14px 18px; border-top: 2px solid var(--s); background: color-mix(in oklch, var(--s) 11%, transparent); transition: background var(--medio), border-color var(--medio); }
+.estado-atual[data-cor="verde"] { --s: var(--sinal-verde); }
+.estado-atual[data-cor="amarelo"] { --s: var(--sinal-amarelo); }
+.estado-atual[data-cor="vermelho"] { --s: var(--sinal-vermelho); }
+.estado-atual[data-cor="neutro"] { background: transparent; border-top-color: var(--linha-forte); }
+.ea-linha { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.bolinha { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--s); }
+.estado-atual[data-cor="verde"] .bolinha { animation: respira 2.4s var(--saida) infinite; }
+.estado-atual[data-cor="amarelo"] .bolinha { animation: pulso 1.6s ease-in-out infinite; }
+.ea-linha strong { min-width: 0; font: 600 15px/1.1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ea-tempo { margin-left: auto; font: 400 13px/1 var(--mono); color: var(--texto); font-variant-numeric: tabular-nums; }
+.estado-atual p { margin: 7px 0 0 20px; font: 500 13.5px/1.35 var(--sans); color: var(--texto-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.estado-atual p + p { margin-top: 3px; }
+.estado-atual .ea-fase { color: var(--texto); }
+.estado-atual .ea-aviso { font: 400 11.5px/1.3 var(--mono); color: var(--texto-3); }
+.rota-vazia { margin: 0; padding: 12px 0 0 18px; font: 400 13.5px/1.4 var(--sans); color: var(--texto-3); border-top: 1px solid var(--linha); }
+@keyframes respira { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--s) 60%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
 .rota-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 0 8px 18px; }
 .rota-cab h2 { margin: 0; font: 600 11px/1 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--texto-3); }
 .rota-cab span { font: 400 11.5px var(--mono); color: var(--texto-3); font-variant-numeric: tabular-nums; }
@@ -384,6 +409,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .corpo, .corpo.com-rota { display: flex; flex-direction: column; }
   .rota { order: -1; margin: 0 16px 18px; border-left: 0; }
   .rota-cab { padding-left: 0; }
+  .rota-vazia { padding-left: 0; }
   .rota ol { max-height: 40vh; padding-bottom: 0; border-bottom: 1px solid var(--linha); }
   .passo { padding-left: 0; padding-right: 4px; }
   .pedido { grid-template-columns: 1fr; }

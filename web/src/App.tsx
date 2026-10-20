@@ -183,7 +183,7 @@ export function App() {
             ) : rota.tipo === 'nova' ? (
               <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
             ) : detalhe ? (
-              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} fase={fase} aoFiltrar={setFase} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} />
+              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} fase={fase} aoFiltrar={setFase} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (
               <main className="trabalho">
                 <div className="vazio">
