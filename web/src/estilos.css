@@ -148,23 +148,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .chamar-pasta kbd { font: 500 10px var(--mono); border: 1px solid currentColor; padding: 1px 4px; margin-left: 6px; opacity: 0.8; }
 
 .conteudo { max-width: 1180px; }
-.agora { margin: 14px 32px 0; display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; border-top: 1px solid var(--texto); border-bottom: 1px solid var(--linha); }
-.agora > * { padding: 14px 0; }
-.agora .rotulo { font: 600 11px/1.2 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--texto-2); display: flex; align-items: center; gap: 8px; }
-.agora .rotulo .ponto { width: 7px; height: 7px; background: var(--texto); animation: pulso 2.4s ease-in-out infinite; }
-.agora .oque { min-width: 0; padding-right: 16px; }
-.agora .oque strong { display: block; font: 600 20px/1.2 var(--cond); }
-.agora .oque p { margin: 4px 0 0; color: var(--texto-2); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agora .oque code { font: 12.5px var(--mono); color: var(--texto); }
-.agora .tempo { display: grid; align-content: center; justify-items: end; font: 400 26px/1 var(--mono); }
-.agora .tempo small { font: 600 10.5px var(--cond); letter-spacing: 0.16em; color: var(--texto-3); text-transform: uppercase; margin-top: 6px; }
-
-.agora.compacta { margin-top: 14px; }
-.agora.compacta > * { padding: 8px 0; }
-.agora.compacta .oque strong { font-size: 16px; display: inline; }
-.agora.compacta .oque p { display: inline; margin-left: 10px; }
-.agora.compacta .tempo { font-size: 18px; }
-.agora + .pedido { margin-top: 10px; }
 .pedido { margin: 14px 32px 0; background: var(--pede); color: var(--pede-tinta); display: grid; grid-template-columns: 104px minmax(0, 1fr); }
 .pedido > * { padding: 16px 18px; }
 .pedido .rotulo { border-right: 1px solid var(--pede-regua); font: 700 11px/1.2 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; }
@@ -347,7 +330,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .ficha-grande .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cab { padding-top: 16px; }
   .chamar-pasta { min-width: 112px; padding: 0 14px; }
-  .agora, .pedido, .freq-cab { margin-left: 24px; margin-right: 24px; }
+  .pedido, .freq-cab { margin-left: 24px; margin-right: 24px; }
   .cab, .freq { padding-left: 24px; padding-right: 24px; }
   .pedido { grid-template-columns: 1fr; }
   .pedido .rotulo { border-right: 0; border-bottom: 1px solid var(--pede-regua); padding-bottom: 10px; }
@@ -357,8 +340,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .rota { margin-right: 24px; }
   .passo { padding: 9px 10px 9px 14px; column-gap: 8px; }
   .rota-cab { padding-left: 14px; }
-  .agora.compacta { grid-template-columns: 84px minmax(0, 1fr) auto; }
-  .agora.compacta .oque strong, .agora.compacta .oque p { display: block; margin-left: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pedido > * { padding: 12px 16px; }
   .pedido .corpo { gap: 8px; }
 }
@@ -369,15 +350,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .grupo ul { padding-right: 20px; }
   .ficha.espera { transform: translateX(8px); }
   .ficha-grande .ind small { display: none; }
-  .agora.compacta { grid-template-columns: minmax(0, 1fr) auto; }
-  .agora.compacta .rotulo { grid-column: 1 / -1; padding-bottom: 0; }
   .cab { grid-template-columns: 1fr; }
   .chamar-pasta { justify-self: start; padding: 10px 14px; }
   .ficha-grande { grid-template-columns: 56px minmax(0, 1fr) auto; }
   .ficha-grande .campo:nth-of-type(n + 3) { display: none; }
   .ficha-grande h1 { font-size: 22px; }
   .cab, .freq { padding-left: 16px; padding-right: 16px; }
-  .agora, .pedido, .freq-cab { margin-left: 16px; margin-right: 16px; }
+  .pedido, .freq-cab { margin-left: 16px; margin-right: 16px; }
   /* No celular a página rola inteira: a lista de fases sobe para cima da
      frequência, com altura limitada, e a frequência segue embaixo. */
   .corpo, .corpo.com-rota { display: flex; flex-direction: column; }
@@ -385,7 +364,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .rota-cab { padding-left: 0; }
   .rota ol { max-height: 40vh; padding-bottom: 0; border-bottom: 1px solid var(--linha); }
   .passo { padding-left: 0; padding-right: 4px; }
-  .agora, .pedido { grid-template-columns: 1fr; }
+  .pedido { grid-template-columns: 1fr; }
   .pedido .rotulo { border-right: 0; border-bottom: 1px solid var(--pede-regua); }
   .linha { grid-template-columns: 52px 38px minmax(0, 1fr); }
   .gaveta { width: 100vw; }

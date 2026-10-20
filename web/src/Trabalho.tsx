@@ -1,6 +1,6 @@
-// A mesa: a ficha grande da atividade aberta, a faixa AGORA (sempre que ela
-// está rodando), o pedido dela quando espera o Jean e, embaixo, a frequência
-// com a rota de fases em lista à direita. Clicar numa fase só filtra a
+// A mesa: a ficha grande da atividade aberta, o pedido dela quando espera o
+// Jean e, embaixo, a frequência com a rota de fases em lista à direita (a fase
+// em curso é a que pulsa ali; a faixa AGORA saiu em 2026-10-20, a pedido do Jean). Clicar numa fase só filtra a
 // frequência.
 //
 // O pedido (ok do plano ou pergunta) mora em Pedido.tsx; os documentos abrem
@@ -14,7 +14,7 @@ import { type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import type { Conexao, DetalheCompleto } from './dados.ts'
 import { Frequencia } from './Frequencia.tsx'
 import { Pedido } from './Pedido.tsx'
-import { ATOR, ESTADO, projeto, relogio, sigla, usd } from './formatos.ts'
+import { ESTADO, projeto, relogio, sigla, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -30,18 +30,6 @@ export type Props = {
   aoChamarPasta: (doc?: string) => void
 }
 
-function passoAtual(linhas: readonly Linha[]): string {
-  for (let i = linhas.length - 1; i >= 0; i--) {
-    const l = linhas[i]!
-    if (l.tipo === 'ferramentas') {
-      const u = l.itens.at(-1)
-      return `${ATOR[l.ator]}: ${u?.alvo || u?.nome || ''}`
-    }
-    if (l.tipo === 'fala') return `${ATOR[l.ator]}: ${l.texto.replace(/[#*`>]/g, '').replace(/\s+/g, ' ').slice(0, 160)}`
-  }
-  return ''
-}
-
 export function Trabalho(p: Props) {
   const { detalhe, linhas, agora } = p
   const r = detalhe.resumo
@@ -51,29 +39,7 @@ export function Trabalho(p: Props) {
   const inicio = linhas.find((l) => l.em)?.em ?? a.criadaEm
   const fim = a.concluidaEm ? Date.parse(a.concluidaEm) : r.local === 'atividades' && r.estado !== 'registrada' ? agora : null
   const duracao = fim ? fim - Date.parse(inicio) : null
-  const emCurso = a.fases.find((f) => f.estado === 'em-curso') ?? null
-  const inicioFase = emCurso ? (medidas[String(emCurso.numero)]?.inicio ?? null) : null
-  const vivo = r.local === 'atividades' && r.estado === 'executando' && emCurso !== null
   const espera = pergunta !== null
-
-  const agoraFaixa = vivo && (
-    <section className={`agora${espera ? ' compacta' : ''}`} aria-live="polite">
-      <div className="rotulo">
-        <span className="ponto" />
-        Agora
-      </div>
-      <div className="oque">
-        <strong>
-          Fase {emCurso!.numero} · {emCurso!.nome}
-        </strong>
-        <p>{passoAtual(linhas)}</p>
-      </div>
-      <div className="tempo">
-        <span>{inicioFase ? relogio(agora - Date.parse(inicioFase)) : '—'}</span>
-        {!espera && <small>nesta fase</small>}
-      </div>
-    </section>
-  )
 
   return (
     <main className="trabalho">
@@ -111,7 +77,6 @@ export function Trabalho(p: Props) {
         </button>
       </header>
 
-      {agoraFaixa}
       {pergunta && <Pedido key={pergunta.id} slug={r.slug} pergunta={pergunta} />}
 
       <div className={`corpo${a.fases.length > 0 ? ' com-rota' : ''}`}>
