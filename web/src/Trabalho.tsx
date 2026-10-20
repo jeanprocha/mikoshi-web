@@ -6,7 +6,7 @@
 // O pedido (ok do plano ou pergunta) mora em Pedido.tsx; os documentos abrem
 // na gaveta (Gaveta.tsx), chamada pelo botão ou por "ver diff".
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Fase } from '../../compartilhado/tipos.ts'
@@ -30,6 +30,19 @@ export type Props = {
   aoChamarPasta: (doc?: string) => void
 }
 
+/**
+ * A ficha da atividade nasce recolhida (só o título, numa linha) e abre por um
+ * botão. A escolha é do navegador: aberta numa atividade, aberta nas próximas.
+ */
+const CHAVE_FICHA = 'mikoshi.ficha-aberta'
+function fichaAbertaGuardada(): boolean {
+  try {
+    return localStorage.getItem(CHAVE_FICHA) === '1'
+  } catch {
+    return false
+  }
+}
+
 export function Trabalho(p: Props) {
   const { detalhe, linhas, agora } = p
   const r = detalhe.resumo
@@ -40,34 +53,56 @@ export function Trabalho(p: Props) {
   const fim = a.concluidaEm ? Date.parse(a.concluidaEm) : r.local === 'atividades' && r.estado !== 'registrada' ? agora : null
   const duracao = fim ? fim - Date.parse(inicio) : null
   const espera = pergunta !== null
+  const [aberta, setAberta] = useState(fichaAbertaGuardada)
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHAVE_FICHA, aberta ? '1' : '0')
+    } catch {
+      // sem armazenamento (janela anônima, dados bloqueados): a escolha vale só nesta tela
+    }
+  }, [aberta])
 
   return (
     <main className="trabalho">
       <header className="cab">
-        <div className={`ficha-grande${espera ? ' espera' : ''}`} data-estado={r.estado} style={{ viewTransitionName: `f-${r.slug}` }}>
+        <div className={`ficha-grande${espera ? ' espera' : ''}`} data-estado={r.estado} data-aberta={aberta || undefined} style={{ viewTransitionName: `f-${r.slug}` }}>
           <div className="ind">
             {sigla(r.apelido)}
             <small>{projeto(r.apelido)}</small>
           </div>
-          <div>
-            <h1>{r.titulo}</h1>
-            <div className="sub">
-              {ESTADO[r.estado]} · {r.slug}
-            </div>
-            <Branches atividade={a} />
+          <div className="titulo" id="ficha-detalhes">
+            <h1 title={aberta ? undefined : r.titulo}>{r.titulo}</h1>
+            {aberta && (
+              <>
+                <div className="sub">
+                  {ESTADO[r.estado]} · {r.slug}
+                </div>
+                <Branches atividade={a} />
+              </>
+            )}
           </div>
-          <div className="campo">
-            <span>Tempo</span>
-            <b>{relogio(duracao)}</b>
-          </div>
-          <div className="campo">
-            <span>Custo</span>
-            <b title={r.custo.aoVivo ? 'Estimativa enquanto a atividade roda; o valor exato entra ao concluir.' : undefined}>{r.custo.aoVivo ? '≈ ' : ''}{usd(r.custo.totalUsd)}</b>
-          </div>
-          <div className="campo">
-            <span>Critérios</span>
-            <b>{r.criterios || '—'}</b>
-          </div>
+          {aberta && (
+            <>
+              <div className="campo">
+                <span>Tempo</span>
+                <b>{relogio(duracao)}</b>
+              </div>
+              <div className="campo">
+                <span>Custo</span>
+                <b title={r.custo.aoVivo ? 'Estimativa enquanto a atividade roda; o valor exato entra ao concluir.' : undefined}>{r.custo.aoVivo ? '≈ ' : ''}{usd(r.custo.totalUsd)}</b>
+              </div>
+              <div className="campo">
+                <span>Critérios</span>
+                <b>{r.criterios || '—'}</b>
+              </div>
+            </>
+          )}
+          <button className="expandir" onClick={() => setAberta((v) => !v)} aria-expanded={aberta} aria-controls="ficha-detalhes" aria-label={aberta ? 'Recolher os detalhes da atividade' : 'Ver os detalhes da atividade'} title={aberta ? 'Recolher os detalhes' : 'Estado, branches, tempo, custo e critérios'}>
+            <span>{aberta ? 'Recolher' : 'Detalhes'}</span>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
+            </svg>
+          </button>
         </div>
         <button className="chamar-pasta" onClick={() => p.aoChamarPasta()} aria-expanded={p.gavetaAberta} aria-controls="gaveta">
           <strong>

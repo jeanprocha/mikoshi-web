@@ -135,6 +135,21 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .campo span { font: 600 10.5px/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--t2); }
 .campo b { font: 400 19px/1 var(--mono); }
 
+/* A ficha da mesa (só a do Trabalho, dentro de .cab): recolhida é uma linha com
+   o projeto e o título; o botão à direita abre o resto. */
+.cab .ficha-grande { grid-template-columns: auto minmax(0, 1fr) auto; }
+.cab .ficha-grande[data-aberta] { grid-template-columns: 72px minmax(0, 1fr) repeat(3, auto) auto; }
+.cab .ficha-grande .titulo { min-width: 0; align-self: center; }
+.cab .ficha-grande[data-aberta] .titulo > * { animation: entra var(--medio) var(--saida) both; }
+.cab .ficha-grande:not([data-aberta]) > * { padding-top: 11px; padding-bottom: 11px; }
+.cab .ficha-grande:not([data-aberta]) .ind { display: flex; align-items: baseline; justify-content: center; gap: 8px; min-width: 72px; font-size: 16px; }
+.cab .ficha-grande:not([data-aberta]) .ind small { margin-top: 0; }
+.cab .ficha-grande:not([data-aberta]) h1 { font-size: 22px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.expandir { display: flex; align-items: center; gap: 8px; font: 600 11px/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--t2); transition: background var(--rapido), color var(--rapido); }
+.expandir:hover { background: var(--t); color: var(--b); }
+.expandir svg { width: 14px; height: 14px; flex: none; transition: transform var(--medio) var(--saida); }
+.ficha-grande[data-aberta] .expandir svg { transform: rotate(180deg); }
+
 .chamar-pasta {
   display: grid; align-content: center; justify-items: start; gap: 6px;
   padding: 0 18px; min-width: 132px;
@@ -326,6 +341,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @media (max-width: 1100px) {
   .ficha-grande { grid-template-columns: 64px minmax(0, 1fr) auto auto; }
   .ficha-grande .campo:nth-of-type(5) { display: none; }
+  .cab .ficha-grande[data-aberta] { grid-template-columns: 64px minmax(0, 1fr) auto auto auto; }
+  /* No tablet o título precisa da largura: o botão fica só com a seta e os campos encolhem. */
+  .expandir span { display: none; }
+  .cab .ficha-grande[data-aberta] .campo { min-width: 84px; }
   .ficha-grande h1 { font-size: 24px; }
   .ficha-grande .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cab { padding-top: 16px; }
@@ -354,6 +373,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .chamar-pasta { justify-self: start; padding: 10px 14px; }
   .ficha-grande { grid-template-columns: 56px minmax(0, 1fr) auto; }
   .ficha-grande .campo:nth-of-type(n + 3) { display: none; }
+  .cab .ficha-grande[data-aberta] { grid-template-columns: 56px minmax(0, 1fr) auto; }
+  .cab .ficha-grande:not([data-aberta]) .ind { min-width: 0; }
+  .cab .ficha-grande:not([data-aberta]) h1 { font-size: 19px; }
   .ficha-grande h1 { font-size: 22px; }
   .cab, .freq { padding-left: 16px; padding-right: 16px; }
   .pedido, .freq-cab { margin-left: 16px; margin-right: 16px; }
