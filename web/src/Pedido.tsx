@@ -155,7 +155,7 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
  * manda no texto (para quem lê por outro canal) não se repete aqui.
  */
 // O que a ponte põe depois da lista de repositórios, em blocos que começam assim.
-const BLOCOS_DO_MERGE = ['**Fica de fora:**', '**Preview:**', '**Roteiro para você testar:**']
+const BLOCOS_DO_MERGE = ['**Fica de fora:**', '**Base da verdade:**', '**Preview:**', '**Roteiro para você testar:**']
 const LINHA_PREVIEW = /\n*\*\*Preview:\*\* \[[^\]]*\]\(([^)\s]+)\)([^\n]*)/
 
 function PedidoDeMerge({ slug, texto, repos }: { slug: string; texto: string; repos: RepositorioDoMerge[] }) {
