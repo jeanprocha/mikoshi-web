@@ -1,10 +1,12 @@
 // A mesa: a ficha grande da atividade aberta, a faixa AGORA (sempre que ela
-// está rodando), o pedido dela quando espera o Jean, a rota de fases e a
-// frequência. Clicar numa fase só filtra a frequência.
+// está rodando), o pedido dela quando espera o Jean e, embaixo, a frequência
+// com a rota de fases em lista à direita. Clicar numa fase só filtra a
+// frequência.
 //
 // O pedido (ok do plano ou pergunta) mora em Pedido.tsx; os documentos abrem
 // na gaveta (Gaveta.tsx), chamada pelo botão ou por "ver diff".
 
+import { useEffect, useRef } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Fase } from '../../compartilhado/tipos.ts'
@@ -112,23 +114,27 @@ export function Trabalho(p: Props) {
       {agoraFaixa}
       {pergunta && <Pedido key={pergunta.id} slug={r.slug} pergunta={pergunta} />}
 
-      {a.fases.length > 0 && <Rota fases={a.fases} medidas={medidas} fase={p.fase} aoFiltrar={p.aoFiltrar} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />}
+      <div className={`corpo${a.fases.length > 0 ? ' com-rota' : ''}`}>
+        <section className="leitura" aria-label="Frequência">
+          <div className="freq-cab">
+            <h2>Frequência</h2>
+            <span className="filtro">
+              {p.fase !== null ? (
+                <>
+                  só a fase {p.fase}
+                  <button onClick={() => p.aoFiltrar(null)}>ver tudo</button>
+                </>
+              ) : (
+                <>{linhas.length} registros</>
+              )}
+              {p.conexao === 'reconectando' && <span className="sem-conexao"> · sem conexão, tentando de novo</span>}
+            </span>
+          </div>
+          <Frequencia linhas={linhas} fase={p.fase} desdeVivo={p.desdeVivo} perguntaAberta={pergunta?.id ?? null} estado={r.estado} />
+        </section>
 
-      <div className="freq-cab">
-        <h2>Frequência</h2>
-        <span className="filtro">
-          {p.fase !== null ? (
-            <>
-              só a fase {p.fase}
-              <button onClick={() => p.aoFiltrar(null)}>ver tudo</button>
-            </>
-          ) : (
-            <>{linhas.length} registros</>
-          )}
-          {p.conexao === 'reconectando' && <span className="sem-conexao"> · sem conexão, tentando de novo</span>}
-        </span>
+        {a.fases.length > 0 && <Rota fases={a.fases} medidas={medidas} fase={p.fase} aoFiltrar={p.aoFiltrar} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />}
       </div>
-      <Frequencia linhas={linhas} fase={p.fase} desdeVivo={p.desdeVivo} perguntaAberta={pergunta?.id ?? null} estado={r.estado} />
     </main>
   )
 }
@@ -158,44 +164,73 @@ function Branches({ atividade }: { atividade: DetalheCompleto['atividade'] }) {
   )
 }
 
+/**
+ * As fases em lista, na coluna à direita da frequência. Clicar numa fase só
+ * filtra a frequência. A lista rola sozinha até a fase em curso quando ela muda
+ * (uma atividade de documentação chegou a 18 fases), mexendo só na rolagem da
+ * própria lista: a página e a frequência ficam onde o Jean deixou.
+ */
 function Rota(p: { fases: Fase[]; medidas: ReturnType<typeof medidasDasFases>; fase: number | null; aoFiltrar: (f: number | null) => void; diffs: Set<string>; aoVerDiff: (n: number) => void }) {
   const total = p.fases.reduce((s, f) => s + (p.medidas[String(f.numero)]?.ms ?? 0), 0)
+  const feitas = p.fases.filter((f) => f.estado === 'ok').length
+  const emCurso = p.fases.find((f) => f.estado === 'em-curso')?.numero ?? null
+  const lista = useRef<HTMLOListElement>(null)
+
+  useEffect(() => {
+    const caixa = lista.current
+    const alvo = caixa?.querySelector<HTMLElement>('[aria-current="step"]')
+    if (!caixa || !alvo) return
+    // A lista é o offsetParent das linhas (position: relative no CSS).
+    const topo = alvo.offsetTop
+    if (topo < caixa.scrollTop || topo + alvo.offsetHeight > caixa.scrollTop + caixa.clientHeight) {
+      caixa.scrollTo({ top: Math.max(0, topo - 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    }
+  }, [emCurso])
+
   return (
     <nav className="rota" aria-label="Fases">
-      {p.fases.map((f) => {
-        const m = p.medidas[String(f.numero)]
-        const tentativa = m?.tentativa ?? f.tentativa ?? 1
-        const classe = f.estado === 'em-curso' ? 'curso' : f.estado === 'pendente' ? 'pendente' : 'feito'
-        return (
-          <div key={f.numero} className={`fixo ${classe}${p.fase === f.numero ? ' ativo' : ''}`}>
-            <button className="fixo-alvo" aria-pressed={p.fase === f.numero} title={`Mostrar só a fase ${f.numero} na frequência`} onClick={() => p.aoFiltrar(p.fase === f.numero ? null : f.numero)}>
-              <span className="n">
-                {f.numero}
-                <span className="tags">
-                  {tentativa > 1 && <span className="tag">T{tentativa}</span>}
-                  {typeof f.acrescentadaEm === 'string' && <span className="tag">+</span>}
-                </span>
-              </span>
-              <span className="t">{f.nome}</span>
-              {typeof f.repositorio === 'string' && <span className="r">{f.repositorio}</span>}
-              <span className="d">
-                <span>{f.estado === 'ok' ? (m?.codigo === 0 ? 'passou' : 'ok') : f.estado === 'em-curso' ? 'em curso' : 'pendente'}</span>
-                <span>{m?.ms != null ? relogio(m.ms) : '—'}</span>
-              </span>
-            </button>
-            {p.diffs.has(`fases/fase-${f.numero}.diff`) && (
-              <button className="ver" onClick={() => p.aoVerDiff(f.numero)}>
-                ver diff
-              </button>
-            )}
-          </div>
-        )
-      })}
-      <div className="fixo total">
-        <span className="n">Total</span>
-        <span />
-        <span className="d">{relogio(total)}</span>
+      <div className="rota-cab">
+        <h2>Fases</h2>
+        <span title="Fases concluídas de todas, e o tempo somado delas">
+          {feitas}/{p.fases.length} · {relogio(total)}
+        </span>
       </div>
+      <ol ref={lista}>
+        {p.fases.map((f) => {
+          const m = p.medidas[String(f.numero)]
+          const tentativa = m?.tentativa ?? f.tentativa ?? 1
+          const classe = f.estado === 'em-curso' ? 'curso' : f.estado === 'pendente' ? 'pendente' : 'feito'
+          const estado = f.estado === 'ok' ? (m?.codigo === 0 ? 'passou' : 'ok') : f.estado === 'em-curso' ? 'em curso' : 'pendente'
+          return (
+            <li key={f.numero} className={`passo ${classe}${p.fase === f.numero ? ' ativo' : ''}`} aria-current={f.estado === 'em-curso' ? 'step' : undefined}>
+              <button className="passo-alvo" aria-pressed={p.fase === f.numero} title={p.fase === f.numero ? 'Voltar a ver todas as fases na frequência' : `Mostrar só a fase ${f.numero} na frequência`} onClick={() => p.aoFiltrar(p.fase === f.numero ? null : f.numero)}>
+                <span className="n">{f.numero}</span>
+                <span className="t">{f.nome}</span>
+                <span className="m">
+                  {typeof f.repositorio === 'string' && <span className="r">{f.repositorio}</span>}
+                  <span className="e">{estado}</span>
+                  {tentativa > 1 && (
+                    <span className="tag" title={`Tentativa ${tentativa}: a fase foi refeita`}>
+                      T{tentativa}
+                    </span>
+                  )}
+                  {typeof f.acrescentadaEm === 'string' && (
+                    <span className="tag" title="Acrescentada depois do plano">
+                      +
+                    </span>
+                  )}
+                  <span className="ms">{m?.ms != null ? relogio(m.ms) : '—'}</span>
+                </span>
+              </button>
+              {p.diffs.has(`fases/fase-${f.numero}.diff`) && (
+                <button className="ver" onClick={() => p.aoVerDiff(f.numero)}>
+                  ver diff
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ol>
     </nav>
   )
 }
