@@ -153,6 +153,27 @@ test('despacho: espera a Arquiteta terminar e só então sobe o pedido da fila',
   assert.deepEqual(await despachar(raiz, async () => false, lancar), [], 'fila vazia: nada mais')
 })
 
+test('sub-atividade só registrada não trava a fila nem esconde a pergunta solta (REIN, 2026-10-21)', async () => {
+  const { raiz, repo } = await projetoComRepo()
+  await abrirAtividade(raiz, 'app', { pedido: 'Acrescente uma linha no README.' }, async () => false, lancar)
+  criarIA(join(repo, 'docs', '.IA'))
+  criarIA(iaDoProjeto(raiz, 'app'))
+  // Uma sub-atividade esperando a vez, como as que a Arquiteta registra para depois.
+  const sub = join(raiz, 'atividades', 'app-2026-10-21-sub')
+  mkdirSync(sub, { recursive: true })
+  writeFileSync(join(sub, 'atividade.json'), JSON.stringify({ slug: 'app-2026-10-21-sub', apelido: 'app', titulo: 'Sub', estado: 'registrada', criadaEm: '2026-10-21T00:00:00.000Z', fases: [] }))
+
+  // A pergunta feita antes de abrir a atividade aparece na Visão geral.
+  writeFileSync(join(raiz, 'mikoshi-ponte/sessoes/arq-app.pergunta.json'), '{"id":"9","tipo":"pergunta","texto":"qual?"}')
+  const { resumirProjetos } = await import('../servidor/projetos.ts')
+  const app = (await resumirProjetos(raiz, async () => true)).find((x) => x.apelido === 'app')!
+  assert.equal(app.perguntaSolta?.id, '9', 'a registrada não é dona da pergunta')
+  rmSync(join(raiz, 'mikoshi-ponte/sessoes/arq-app.pergunta.json'))
+
+  // E o pedido da fila sobe, em vez de esperar para sempre.
+  assert.deepEqual(await despachar(raiz, async () => false, lancar), ['app: pedido da fila'])
+})
+
 test('despacho: onboarding que terminou sem a .IA bloqueia a fila em vez de repetir', async () => {
   const { raiz } = await projetoComRepo()
   await abrirAtividade(raiz, 'app', { pedido: 'x' }, async () => false, lancar)

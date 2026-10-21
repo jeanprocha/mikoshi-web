@@ -23,7 +23,7 @@ import { execFile } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Projeto, ResumoProjeto } from '../compartilhado/tipos.ts'
-import { lerPergunta, listar } from './atividades.ts'
+import { ESTADOS_ATIVOS, lerPergunta, listar } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
@@ -97,7 +97,9 @@ export async function resumirProjetos(raiz: string, checar: ChecarSessao): Promi
         ultimaEm: recentes[0]?.criadaEm ?? null,
         recentes: recentes.slice(0, 3).map((a) => ({ slug: a.slug, titulo: a.titulo, estado: a.estado, local: a.local, criadaEm: a.criadaEm })),
         falhou: viva ? null : ultimaFalha(raiz, p.apelido),
-        perguntaSolta: pergunta && !emCurso.some((a) => a.apelido === p.apelido) ? lerPergunta(raiz, p.apelido) : null,
+        // Só atividade ANDANDO dona a pergunta: as só registradas (sub-atividades esperando a vez) não.
+        // Contá-las escondia a pergunta feita antes de abrir a atividade (REIN, 2026-10-21).
+        perguntaSolta: pergunta && !emCurso.some((a) => a.apelido === p.apelido && ESTADOS_ATIVOS.includes(a.estado)) ? lerPergunta(raiz, p.apelido) : null,
         onboarding: (() => {
           const o = estadoOnboarding(raiz, p.apelido)
           return { falta: o.falta, naFila: o.fila.pedidos.length, bloqueio: o.fila.bloqueio }

@@ -25,7 +25,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { EstadoOnboarding, NivelGit, Projeto } from '../compartilhado/tipos.ts'
-import { listar } from './atividades.ts'
+import { ESTADOS_ATIVOS, listar } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { estadoGit, garantirExcludeDaIA } from './gitprojeto.ts'
 import { aplicarRegras } from './protecao.ts'
@@ -258,7 +258,8 @@ export function limparFila(raiz: string, apelido: string) {
  */
 export async function despachar(raiz: string, checar: ChecarSessao, lancar: Lancar): Promise<string[]> {
   const feitos: string[] = []
-  const emCurso = new Set(listar(raiz).emCurso.map((a) => a.apelido))
+  // Sub-atividade só registrada não está em curso: contá-la travava a fila para sempre (REIN, 2026-10-21).
+  const emCurso = new Set(listar(raiz).emCurso.filter((a) => ESTADOS_ATIVOS.includes(a.estado)).map((a) => a.apelido))
   for (const projeto of lerProjetos(raiz)) {
     const apelido = projeto.apelido
     const f = lerFila(raiz, apelido)
