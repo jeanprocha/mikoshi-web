@@ -799,6 +799,10 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .var-valor { font: 400 12px var(--mono); color: var(--texto); overflow-wrap: anywhere; }
 .var-linha[data-segredo] .var-valor { color: var(--texto-3); }
 .var-acoes { display: flex; gap: 10px; font-size: 12.5px; }
+/* Decisões em vigor: a frase inteira, sem cortar, com a data e o "tirar" à direita. */
+.var-cab.decisao-cab { grid-template-columns: minmax(0, 1fr) auto auto; }
+.var-desc.decisao-texto { white-space: normal; color: var(--texto); }
+.decisao-nova .campo-nome { flex: 1 1 320px; }
 .var-modelos .botao { color: var(--texto-2); padding: 7px 10px; }
 .var-modelos .botao:hover { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
 .var-novo { border: 1px solid var(--linha-forte); padding: 12px 14px; display: grid; gap: 10px; }

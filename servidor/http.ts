@@ -17,6 +17,7 @@ import { fonteDoHistorico, lerHistorico, parsearLinha, Segmentador } from './his
 import { CABECALHO, chaveValida } from './chaves.ts'
 import { lerConfiguracao } from './configuracao.ts'
 import { lerVariaveis, salvarVariavel } from './variaveis.ts'
+import { lerDecisoes, salvarDecisao } from './decisoes.ts'
 import { azureDeVerdade, type ClienteAzure } from './azure.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
@@ -184,7 +185,7 @@ const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responde
 const ROTA_DERRUBAR_PREVIEW = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/preview\/derrubar$/
 const ROTA_ABRIR = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/atividades$/
 const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configuracao$/
-const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes|rede|testar-rede|testar-banco|repositorio-regras)$/
+const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes|rede|testar-rede|testar-banco|repositorio-regras|decisoes)$/
 const ROTA_REDE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(rede|banco)$/
 const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
 const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
@@ -350,6 +351,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
               return { ...r, checkout: await aposTrocarBase(cfg.raiz, apelido, (corpo as { repositorio?: unknown } | null)?.repositorio) }
             }).catch(falhou)
           if (g[2] === 'variaveis') return void rotaConfig(req, res, autorizar, (corpo) => salvarVariavel(cfg.raiz, apelido, corpo)).catch(falhou)
+          if (g[2] === 'decisoes') return void rotaConfig(req, res, autorizar, (corpo) => salvarDecisao(cfg.raiz, apelido, corpo)).catch(falhou)
           if (g[2] === 'responder') return void rotaConfig(req, res, autorizar, (corpo) => responderNoProjeto(cfg.raiz, apelido, corpo, checar), 202).catch(falhou)
           if (g[2] === 'onboarding') return void rotaConfig(req, res, autorizar, (corpo) => acaoOnboarding(cfg.raiz, apelido, corpo, checar, lancar), 202).catch(falhou)
           return void rotaConfig(req, res, autorizar, (corpo) => clonar(cfg.raiz, apelido, corpo, github, azure), 202).catch(falhou)
@@ -374,6 +376,12 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
         if (!lerProjetos(cfg.raiz).some((x) => x.apelido === v[1])) return naoEncontrado(res)
         return json(res, 200, lerVariaveis(cfg.raiz, v[1] as string))
+      }
+      const dc = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/decisoes$/.exec(p)
+      if (dc) {
+        // Não é segredo (é o que a Arquiteta lê no prompt): qualquer navegador desta origem vê.
+        if (!lerProjetos(cfg.raiz).some((x) => x.apelido === dc[1])) return naoEncontrado(res)
+        return json(res, 200, { decisoes: lerDecisoes(cfg.raiz, dc[1] as string) })
       }
       const rb = ROTA_REDE_BANCO.exec(p)
       if (rb) {

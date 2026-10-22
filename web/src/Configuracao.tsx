@@ -17,6 +17,7 @@ import { ConfigGit } from './ConfigGit.tsx'
 import { ConfigIntegracoes } from './ConfigIntegracoes.tsx'
 import { ConfigRede, TestarBanco } from './ConfigRede.tsx'
 import { ConfigOnboarding } from './ConfigOnboarding.tsx'
+import { ConfigDecisoes } from './ConfigDecisoes.tsx'
 import { ConfigVariaveis, ehDeOutraSecao, useVariaveis, type Variaveis } from './ConfigVariaveis.tsx'
 import { projeto as nomeDoProjeto } from './formatos.ts'
 
@@ -72,18 +73,20 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
   )
 }
 
-type IdSecao = 'integracoes' | 'vpn' | 'banco' | 'variaveis' | 'ficha'
+type IdSecao = 'integracoes' | 'vpn' | 'banco' | 'variaveis' | 'decisoes' | 'ficha'
 const SECOES: { id: IdSecao; nome: string; texto: string }[] = [
   { id: 'integracoes', nome: 'Integrações', texto: 'Onde estão os repositórios, o que o Claude pode fazer neles e as contas de deploy. Cada projeto tem as suas: os tokens ficam na conta do projeto na VPS e não voltam para a tela.' },
   { id: 'vpn', nome: 'VPN', texto: 'Como a VPS alcança a rede do cliente: o tipo de VPN, o que conferir e o teste. Embaixo, as credenciais de VPN de cada ambiente, se precisar.' },
   { id: 'banco', nome: 'Base de dados', texto: 'Host, base, usuário e senha do banco de cada ambiente, e o teste que confere se a VPS entra com eles.' },
   { id: 'variaveis', nome: 'Variáveis de ambiente', texto: 'O resto do que o projeto precisa por ambiente: login da plataforma, servidor e SSH, e variáveis avulsas.' },
+  { id: 'decisoes', nome: 'Decisões em vigor', texto: 'O que você decidiu para o projeto e que muda como a Arquiteta lê um pedido. Uma frase cada; ela recebe a lista ao começar cada sessão, junto com as regras do CLAUDE.md e as últimas atividades.' },
   { id: 'ficha', nome: 'Ficha e documentação', texto: 'A documentação (.IA) que o onboarding escreve e a ficha de acessos que a Arquiteta recebe ao começar cada sessão.' }
 ]
 
 type Estado = 'ok' | 'vazio' | 'atencao'
 /** A linha de estado de cada seção no índice. */
-function resumoDaSecao(id: IdSecao, cfg: ConfiguracaoProjeto, v: Variaveis): { texto: string; estado: Estado } {
+function resumoDaSecao(id: IdSecao, cfg: ConfiguracaoProjeto, v: Variaveis, nDecisoes: number | null): { texto: string; estado: Estado } {
+  if (id === 'decisoes') return nDecisoes ? { texto: `${nDecisoes} em vigor`, estado: 'ok' } : { texto: nDecisoes === 0 ? 'nenhuma' : 'lendo…', estado: 'vazio' }
   if (id === 'integracoes') {
     const ligadas = [cfg.git.conectado && 'GitHub', cfg.git.azure && 'Azure', cfg.integracoes.vercel.conectado && 'Vercel', cfg.integracoes.railway.conectado && 'Railway'].filter(Boolean) as string[]
     return ligadas.length ? { texto: ligadas.join(' · '), estado: 'ok' } : { texto: 'nenhuma conectada', estado: 'vazio' }
@@ -110,6 +113,18 @@ function Grupo({ nome, texto }: { nome: string; texto: string }) {
 export function Configuracao({ apelido, secao, aoSecao, agora, falhou }: { apelido: string; secao?: string; aoSecao: (s: IdSecao) => void; agora: number; falhou: ResumoProjeto['falhou'] }) {
   const { cfg, erro, reler } = useConfiguracao(apelido)
   const v = useVariaveis(apelido)
+  const [nDecisoes, setNDecisoes] = useState<number | null>(null)
+  // A contagem do índice, antes de abrir a seção (a seção relê sozinha e atualiza).
+  useEffect(() => {
+    let vivo = true
+    fetch(`/api/projetos/${apelido}/decisoes`, { headers: { accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { decisoes?: unknown[] } | null) => vivo && j && Array.isArray(j.decisoes) && setNDecisoes(j.decisoes.length))
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [apelido])
   const nome = nomeDoProjeto(apelido)
   const atual: IdSecao = SECOES.some((x) => x.id === secao) ? (secao as IdSecao) : 'integracoes'
   const pagina = useRef<HTMLElement>(null)
@@ -145,7 +160,7 @@ export function Configuracao({ apelido, secao, aoSecao, agora, falhou }: { apeli
         <div className="cfg-mesa">
           <nav className="cfg-indice" aria-label="Seções da configuração">
             {SECOES.map((x, i) => {
-              const r = resumoDaSecao(x.id, cfg, v)
+              const r = resumoDaSecao(x.id, cfg, v, nDecisoes)
               return (
                 <button key={x.id} className="cfg-item" aria-current={x.id === atual ? 'page' : undefined} onClick={() => aoSecao(x.id)}>
                   <span className="num">{String(i + 1).padStart(2, '0')}</span>
@@ -192,6 +207,7 @@ export function Configuracao({ apelido, secao, aoSecao, agora, falhou }: { apeli
                 </p>
               </>
             )}
+            {atual === 'decisoes' && <ConfigDecisoes apelido={apelido} aoMudar={setNDecisoes} />}
             {atual === 'ficha' && <Ficha apelido={apelido} cfg={cfg} agora={agora} aoMudar={reler} />}
           </div>
         </div>
