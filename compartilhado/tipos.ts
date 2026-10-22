@@ -70,12 +70,13 @@ export type SpecDoGate = {
   naoVerificado: string[]
 }
 
-/** Os pedidos de ok: o da SPEC, o do plano e o do merge na base. Os três se respondem com aprovar ou devolver. */
-export const ehGate = (tipo: string | undefined) => tipo === 'gate-spec' || tipo === 'gate-plano' || tipo === 'gate-merge'
+/** Os pedidos de ok: o da SPEC, o do plano, o do merge na base e o de concluir sem merge. Todos se respondem com aprovar ou devolver. */
+export const ehGate = (tipo: string | undefined) => tipo === 'gate-spec' || tipo === 'gate-plano' || tipo === 'gate-merge' || tipo === 'gate-conclusao'
 
 /** Sobre o que é o ok pedido. */
-export type AlvoDoGate = 'spec' | 'plano' | 'merge'
-export const alvoDoGate = (tipo: string | undefined): AlvoDoGate => (tipo === 'gate-spec' ? 'spec' : tipo === 'gate-merge' ? 'merge' : 'plano')
+export type AlvoDoGate = 'spec' | 'plano' | 'merge' | 'conclusao'
+export const alvoDoGate = (tipo: string | undefined): AlvoDoGate =>
+  tipo === 'gate-spec' ? 'spec' : tipo === 'gate-merge' ? 'merge' : tipo === 'gate-conclusao' ? 'conclusao' : 'plano'
 
 export type Local = 'atividades' | 'backlog'
 

@@ -29,7 +29,8 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
   // O ok da SPEC (docs/PLANO-GATE-SPEC.md da v1): a SPEC vem estruturada. No ok do
   // plano, ela vem junto quando é trivial, e aprovar marca as duas.
   const alvo = alvoDoGate(pergunta.tipo)
-  const spec = gate && alvo !== 'merge' ? specDe(pergunta.spec) : null
+  const conclusao = alvo === 'conclusao' && gate
+  const spec = gate && alvo !== 'merge' && !conclusao ? specDe(pergunta.spec) : null
   const fundida = alvo === 'plano' && spec !== null
   const [texto, setTexto] = useState('')
   const [estado, setEstado] = useState<Estado>({ fase: 'pronto' })
@@ -50,7 +51,7 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
   return (
     <section className="pedido" aria-live="polite">
       <div className="rotulo">
-        {merge ? 'Pede o seu ok para o merge' : alvo === 'spec' && gate ? 'Pede o seu ok na SPEC' : fundida ? 'Pede o seu ok na SPEC e no plano' : gate ? 'Pede o seu ok' : 'Pergunta'}
+        {merge ? 'Pede o seu ok para o merge' : conclusao ? 'Pede o seu ok para concluir' : alvo === 'spec' && gate ? 'Pede o seu ok na SPEC' : fundida ? 'Pede o seu ok na SPEC e no plano' : gate ? 'Pede o seu ok' : 'Pergunta'}
       </div>
       <div className="corpo">
         {repos.length > 0 ? (
@@ -109,6 +110,8 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
             placeholder={
               merge
                 ? 'Opcional para fazer o merge. Para devolver, diga o que falta.'
+                : conclusao
+                  ? 'Opcional para concluir. Para não concluir agora, diga o que falta.'
                 : alvo === 'spec' && gate
                   ? 'Opcional para aprovar. Para devolver, diga o que está errado ou faltando.'
                   : gate
@@ -123,7 +126,7 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
           {gate ? (
             <>
               <button className="botao principal" disabled={ocupado} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'aprovar', comentario: texto })}>
-                {merge ? 'Fazer o merge' : alvo === 'spec' ? 'Aprovar SPEC' : fundida ? 'Aprovar SPEC e plano' : 'Aprovar plano'}
+                {merge ? 'Fazer o merge' : conclusao ? 'Concluir' : alvo === 'spec' ? 'Aprovar SPEC' : fundida ? 'Aprovar SPEC e plano' : 'Aprovar plano'}
               </button>
               <button className="botao" disabled={ocupado || !texto.trim()} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'reprovar', comentario: texto })} title={texto.trim() ? undefined : 'Escreva o que mudar para poder devolver'}>
                 Devolver com comentário

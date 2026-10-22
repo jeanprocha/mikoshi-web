@@ -46,7 +46,8 @@ const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Res
 const DEVOLVER_SEM_DIZER: Record<AlvoDoGate, string> = {
   spec: 'Para devolver a SPEC, diga o que está errado ou faltando: é o que a Arquiteta usa para voltar ao discovery.',
   plano: 'Para devolver o plano, diga o que mudar: é o que a Arquiteta usa para refazê-lo.',
-  merge: 'Para devolver o merge, diga o que falta: é o que a Arquiteta usa para decidir o próximo passo.'
+  merge: 'Para devolver o merge, diga o que falta: é o que a Arquiteta usa para decidir o próximo passo.',
+  conclusao: 'Para não concluir agora, diga o que falta conferir ou fazer: é o que a Arquiteta usa para seguir.'
 }
 
 export function textoDoGate(decisao: unknown, comentario: unknown, alvo: AlvoDoGate = 'plano'): { ok: true; aprovado: boolean; texto: string } | { ok: false; mensagem: string } {

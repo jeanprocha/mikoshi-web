@@ -51,7 +51,7 @@ export type Sinal = {
   desde: string | null
 }
 
-const ESPERA: Record<string, string> = { 'gate-spec': 'O seu ok na SPEC', 'gate-plano': 'O seu ok no plano', 'gate-merge': 'O seu ok no merge' }
+const ESPERA: Record<string, string> = { 'gate-spec': 'O seu ok na SPEC', 'gate-plano': 'O seu ok no plano', 'gate-merge': 'O seu ok no merge', 'gate-conclusao': 'O seu ok para concluir' }
 
 function sinalDaAtividade(d: DetalheCompleto, medidas: ReturnType<typeof medidasDasFases>, arquiteta: Props['arquiteta'], falhou: Props['falhou']): Sinal {
   const r = d.resumo
@@ -259,6 +259,11 @@ function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[];
                 <span className="t">{f.nome}</span>
                 <span className="m">
                   {typeof f.repositorio === 'string' && <span className="r">{f.repositorio}</span>}
+                  {f.tipo === 'ambiente' && (
+                    <span className="r" title="Fase de ambiente: sem executor, a Arquiteta (ou você com ela) faz no servidor">
+                      ambiente
+                    </span>
+                  )}
                   <span className="e">{estado}</span>
                   {tentativa > 1 && (
                     <span className="tag" title={`Tentativa ${tentativa}: a fase foi refeita`}>
