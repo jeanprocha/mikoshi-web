@@ -1,7 +1,7 @@
 // Os tipos que o servidor entrega e o front lê. Só tipos, sem código: o
 // navegador importa daqui sem puxar nada de Node.
 
-export type EstadoAtividade = 'registrada' | 'spec' | 'aguardando-ok' | 'executando' | 'concluida' | 'cancelada'
+export type EstadoAtividade = 'registrada' | 'recebida' | 'spec' | 'aguardando-ok' | 'executando' | 'concluida' | 'cancelada'
 export type EstadoFase = 'pendente' | 'em-curso' | 'ok'
 
 export type Fase = {

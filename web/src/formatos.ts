@@ -5,6 +5,7 @@ import type { Ator } from '../../compartilhado/linhas.ts'
 
 export const ESTADO: Record<EstadoAtividade, string> = {
   registrada: 'Registrada',
+  recebida: 'Lendo o pedido',
   spec: 'Escrevendo a SPEC',
   'aguardando-ok': 'Esperando o seu ok',
   executando: 'Executando',

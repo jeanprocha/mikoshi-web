@@ -205,11 +205,11 @@ export function useProjetos() {
 }
 
 /** Entrega um pedido novo à Arquiteta do projeto. A recusa vem com a mensagem do servidor. */
-export async function abrirAtividade(apelido: string, pedido: string): Promise<{ ok: true; em: string; onboarding: boolean } | { ok: false; erro: string; mensagem: string }> {
+export async function abrirAtividade(apelido: string, pedido: string): Promise<{ ok: true; em: string; onboarding: boolean; slug: string | null } | { ok: false; erro: string; mensagem: string }> {
   try {
     const r = await fetch(`/api/projetos/${apelido}/atividades`, { method: 'POST', headers: cabecalhosDeEscrita(), body: JSON.stringify({ pedido }) })
-    const j = (await r.json().catch(() => ({}))) as { em?: string; erro?: string; mensagem?: string; onboarding?: boolean }
-    if (r.ok) return { ok: true, em: j.em ?? new Date().toISOString(), onboarding: j.onboarding === true }
+    const j = (await r.json().catch(() => ({}))) as { em?: string; erro?: string; mensagem?: string; onboarding?: boolean; slug?: string }
+    if (r.ok) return { ok: true, em: j.em ?? new Date().toISOString(), onboarding: j.onboarding === true, slug: typeof j.slug === 'string' ? j.slug : null }
     return { ok: false, erro: j.erro ?? String(r.status), mensagem: j.mensagem ?? 'O servidor recusou o pedido.' }
   } catch {
     return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor. O pedido não foi entregue.' }

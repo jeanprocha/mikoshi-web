@@ -69,6 +69,8 @@ function sinalDaAtividade(d: DetalheCompleto, medidas: ReturnType<typeof medidas
   }
   if (r.estado === 'executando') return { cor: 'verde', rotulo: 'Executando', motivo: fase ? null : 'Entre uma fase e outra', ...vivo }
   if (r.estado === 'spec') return { cor: 'verde', rotulo: 'Escrevendo a SPEC', motivo: null, fase: null, desde: null }
+  // Nasce no envio: a sessão pode ainda estar subindo, então "livre" aqui não é "parou".
+  if (r.estado === 'recebida') return { cor: 'verde', rotulo: 'Lendo o pedido', motivo: 'A Arquiteta está decidindo o que é: trabalho ou pergunta', fase: null, desde: null }
   return { cor: 'neutro', rotulo: ESTADO[r.estado], motivo: null, fase: null, desde: null }
 }
 

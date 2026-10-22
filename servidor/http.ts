@@ -256,7 +256,7 @@ async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse,
   const r = await abrirAtividade(cfg.raiz, apelido, c.corpo, checar, lancar)
   if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
   console.log(`[mikoshi-web] ${apelido}: ${r.onboarding ? "pedido na fila; onboarding entregue à Arquiteta" : "atividade nova entregue à Arquiteta"}`)
-  return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true })
+  return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true, ...(r.slug ? { slug: r.slug } : {}) })
 }
 
 type ResultadoEscrita = { ok: true; [campo: string]: unknown } | { ok: false; status: number; codigo: string; mensagem: string }

@@ -97,6 +97,8 @@ export function NovaAtividade(p: {
     lembrar(atual.apelido)
     setEnvio({ fase: 'entregue', apelido: atual.apelido, em: Date.parse(r.em), conhecidas, onboarding: r.onboarding })
     p.aoMudar()
+    // A atividade já nasceu no servidor (estado "recebida"): a tela vai para ela na hora, sem esperar a Arquiteta.
+    if (r.slug) p.aoAbrir(r.slug)
   }
 
   function escolher(apelido: string) {

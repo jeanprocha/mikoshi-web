@@ -12,7 +12,9 @@ import type { Atividade, Detalhe, EstadoAtividade, Local, Pergunta, Resumo } fro
 
 export type { Atividade, Detalhe, EstadoAtividade, EstadoFase, Fase, Local, Pergunta, Resumo } from '../compartilhado/tipos.ts'
 
-export const ESTADOS_ATIVOS: readonly EstadoAtividade[] = ['spec', 'aguardando-ok', 'executando']
+// `recebida` (2026-10-22): a atividade nasce no envio do pedido, antes de a Arquiteta ler — já é ativa: a
+// pergunta feita antes da SPEC tem dona e a fila sabe que o projeto está ocupado.
+export const ESTADOS_ATIVOS: readonly EstadoAtividade[] = ['recebida', 'spec', 'aguardando-ok', 'executando']
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,159}$/
 const APELIDO_RE = /^[a-z0-9][a-z0-9-]{0,63}$/

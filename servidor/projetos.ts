@@ -20,7 +20,7 @@
 // do ssh, pelo cron, então esse ambiente é conhecido.
 
 import { execFile } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Projeto, ResumoProjeto } from '../compartilhado/tipos.ts'
 import { ESTADOS_ATIVOS, lerPergunta, listar } from './atividades.ts'
@@ -133,8 +133,74 @@ export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | nu
   )
 }
 
+/**
+ * A atividade nasce no envio (2026-10-22). Antes ela só existia quando a
+ * Arquiteta chamava `iniciar_atividade`, minutos depois: a tela demorava a
+ * mostrar que havia trabalho, e uma pergunta feita antes da SPEC caía na Visão
+ * geral como "pergunta solta". Agora a plataforma grava a pasta com o pedido,
+ * no estado `recebida`; a Arquiteta assume esta mesma (mikoshi,
+ * `atividades.ts#assumirRecebida`) ou, se era só uma pergunta, a ponte a fecha
+ * como respondida. O slug segue a regra da ponte: `<apelido>-<data>-<texto>`.
+ */
+export function criarRecebida(raiz: string, apelido: string, pedido: string, agora = new Date()): { slug: string; pasta: string } {
+  const c = caminhos(raiz)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const data = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(agora.getDate())}`
+  const texto =
+    pedido
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60)
+      .replace(/-+$/, '') || 'atividade'
+  // Uma recebida que ficou para trás (a sessão caiu antes de a Arquiteta decidir) não pode virar a dona deste
+  // pedido: a Arquiteta assume a ativa mais antiga. Ela fecha como cancelada e vai para o backlog, com o porquê.
+  for (const s of existsSync(c.atividades) ? readdirSync(c.atividades) : []) {
+    const arq = join(c.atividades, s, 'atividade.json')
+    try {
+      const a = JSON.parse(readFileSync(arq, 'utf8')) as { apelido?: string; estado?: string }
+      if (a.apelido !== apelido || a.estado !== 'recebida') continue
+      writeFileSync(arq, JSON.stringify({ ...a, estado: 'cancelada', canceladaEm: agora.toISOString(), pasta: join(c.backlog, s) }, null, 2), 'utf8')
+      writeFileSync(join(c.atividades, s, 'historico.md'), `${readFileSync(join(c.atividades, s, 'historico.md'), 'utf8')}\n## Cancelada\n\nUm pedido novo chegou antes de a Arquiteta decidir o que este era.\n`, 'utf8')
+      mkdirSync(c.backlog, { recursive: true })
+      renameSync(join(c.atividades, s), join(c.backlog, s))
+    } catch {
+      // pasta sem atividade.json legível: não é desta conta
+    }
+  }
+  const base = `${apelido}-${data}-${texto}`
+  let slug = base
+  for (let n = 2; existsSync(join(c.atividades, slug)) || existsSync(join(c.backlog, slug)); n++) slug = `${base}-${n}`
+  const pasta = join(c.atividades, slug)
+  mkdirSync(pasta, { recursive: true })
+  const titulo = pedido.replace(/\s+/g, ' ').trim()
+  writeFileSync(
+    join(pasta, 'atividade.json'),
+    JSON.stringify(
+      {
+        apelido,
+        slug,
+        titulo: titulo.length > 80 ? `${titulo.slice(0, 79)}…` : titulo,
+        objetivo: pedido.trim(),
+        estado: 'recebida',
+        fases: [],
+        criadaEm: agora.toISOString(),
+        custoFasesUsd: 0,
+        pasta
+      },
+      null,
+      2
+    ),
+    'utf8'
+  )
+  writeFileSync(join(pasta, 'historico.md'), `# Pedido recebido\n\n> ${pedido.trim().replace(/\n/g, '\n> ')}\n`, 'utf8')
+  return { slug, pasta }
+}
+
 export type ResultadoAbrir =
-  | { ok: true; chave: string; em: string; onboarding?: boolean }
+  | { ok: true; chave: string; em: string; onboarding?: boolean; slug?: string }
   | { ok: false; status: 400 | 404 | 409 | 500; codigo: string; mensagem: string }
 
 export async function abrirAtividade(raiz: string, apelido: string, corpo: unknown, checar: ChecarSessao, lancar: Lancar): Promise<ResultadoAbrir> {
@@ -155,16 +221,20 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
 
   // Projeto novo sem .IA: o pedido espera na fila e o onboarding vai na frente.
   const precisa = estadoOnboarding(raiz, apelido).falta
+  // A atividade do pedido nasce antes de a Arquiteta subir (ela a encontra ao começar). No onboarding, não:
+  // o pedido espera na fila e quem roda primeiro é a atividade do onboarding.
+  const recebida = precisa ? null : criarRecebida(raiz, apelido, pedido)
   try {
     if (precisa) {
       enfileirar(raiz, apelido, pedido)
       await lancarOnboarding(raiz, projeto, lancar)
     } else await lancarArquiteta(raiz, projeto, pedido, pedido, lancar, { comRepositorios: true })
   } catch (err) {
+    if (recebida) rmSync(recebida.pasta, { recursive: true, force: true })
     const msg = String(err instanceof Error ? err.message : err).slice(0, 300)
     return { ok: false, status: 500, codigo: 'falha-ao-lancar', mensagem: `Não consegui subir a Arquiteta: ${msg}` }
   }
-  return { ok: true, chave: chaveDe(apelido), em: new Date().toISOString(), ...(precisa ? { onboarding: true } : {}) }
+  return { ok: true, chave: chaveDe(apelido), em: new Date().toISOString(), ...(precisa ? { onboarding: true } : {}), ...(recebida ? { slug: recebida.slug } : {}) }
 }
 
 /**
