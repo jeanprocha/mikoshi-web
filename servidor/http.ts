@@ -10,10 +10,11 @@
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, relative, resolve } from 'node:path'
-import { detalhe, listar, localizar, perguntasAbertas } from './atividades.ts'
+import { detalhe, lerAtividade, listar, localizar, perguntasAbertas } from './atividades.ts'
 import type { Config } from './config.ts'
 import { listarDocumentos, lerDocumento } from './documentos.ts'
-import { fonteDoHistorico, lerHistorico, parsearLinha, Segmentador } from './historico.ts'
+import { eventosDaAtividade, fonteDoHistorico, lerHistorico, parsearLinha, Segmentador } from './historico.ts'
+import { montarTraco } from '../compartilhado/traco.ts'
 import { CABECALHO, chaveValida } from './chaves.ts'
 import { lerConfiguracao } from './configuracao.ts'
 import { lerVariaveis, salvarVariavel } from './variaveis.ts'
@@ -180,7 +181,7 @@ function estatico(cfg: Config, caminho: string, res: ServerResponse): boolean {
 
 // ------------------------------------------------------------------ rotas
 
-const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(documentos|historico|eventos)(?:\/(.+))?)?$/
+const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(documentos|historico|eventos|traco)(?:\/(.+))?)?$/
 const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
 const ROTA_DERRUBAR_PREVIEW = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/preview\/derrubar$/
 const ROTA_ABRIR = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/atividades$/
@@ -429,6 +430,18 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           if (!resto) return json(res, 200, listarDocumentos(onde.pasta))
           const doc = lerDocumento(onde.pasta, decodeURIComponent(resto))
           return doc ? json(res, 200, doc) : naoEncontrado(res, 'documento não encontrado')
+        }
+        if (sub === 'traco' && !resto) {
+          // O traço da atividade (2026-10-22): cada ação com quem, por quê, quanto tempo, modelo e custo.
+          const t = eventosDaAtividade(cfg.raiz, slug)
+          if (!t) return naoEncontrado(res)
+          const traco = montarTraco(t.eventos)
+          // A cópia arquivada da sessão pode não ter turno-fim nem custo-final; o total da conclusão fica no atividade.json.
+          const onde = localizar(cfg.raiz, slug)
+          const a = onde ? lerAtividade(onde.pasta) : null
+          const doArquivo = typeof a?.custoTotalUsd === 'number' ? a.custoTotalUsd : 0
+          if (doArquivo > traco.totais.custoRealUsd) traco.totais.custoRealUsd = doArquivo
+          return json(res, 200, { ...traco, vivo: t.vivo })
         }
         if (sub === 'historico' && !resto) {
           const h = lerHistorico(cfg.raiz, slug, inteiro(url.searchParams.get('desde'), 0), inteiro(url.searchParams.get('limite'), 500))

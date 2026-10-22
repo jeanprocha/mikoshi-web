@@ -21,6 +21,19 @@ const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 type Estado = { fase: 'pronto' } | { fase: 'enviando' } | { fase: 'entregue' } | { fase: 'erro'; mensagem: string }
 
 /** `caminho`: para responder fora de uma atividade (a pergunta solta de um projeto). */
+/**
+ * O nome do pedido na aba da gaveta e no aviso da mesa (docs/INTERACOES.md): o
+ * tipo de interação, para o Jean saber o que o espera antes de abrir.
+ */
+export function rotuloDoPedido(p: Pergunta): string {
+  if (p.tipo === 'gate-spec') return 'SPEC para aprovar'
+  if (p.tipo === 'gate-plano') return specDe(p.spec) ? 'SPEC e plano para aprovar' : 'Plano para aprovar'
+  if (p.tipo === 'gate-merge') return 'Merge na base'
+  if (p.tipo === 'gate-conclusao') return 'Concluir a atividade'
+  if (opcoesDe(p.opcoes).some((o) => o.rotulo === 'Executar')) return 'Comando no servidor'
+  return opcoesDe(p.opcoes).length ? 'Pergunta com opções' : 'Pergunta'
+}
+
 export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pergunta; caminho?: string }) {
   const gate = ehGate(pergunta.tipo)
   // O ok do merge na base (docs/PLANO-MERGE-MULTI-REPO.md da v1): a lista do que entra em cada base vem estruturada.
@@ -49,7 +62,7 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
   }
 
   return (
-    <section className="pedido" aria-live="polite">
+    <section className={`pedido pedido-${pergunta.tipo}`} aria-live="polite">
       <div className="rotulo">
         {merge ? 'Pede o seu ok para o merge' : conclusao ? 'Pede o seu ok para concluir' : alvo === 'spec' && gate ? 'Pede o seu ok na SPEC' : fundida ? 'Pede o seu ok na SPEC e no plano' : gate ? 'Pede o seu ok' : 'Pergunta'}
       </div>

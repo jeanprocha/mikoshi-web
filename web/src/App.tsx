@@ -127,6 +127,19 @@ export function App() {
     if (detalhe) reler()
   }, [perguntaAberta, estadoAtual])
 
+  // O pedido que espera você é trabalhado na gaveta (2026-10-22): cada pedido NOVO a abre na aba dele.
+  // Respondido, a aba some e a gaveta volta ao primeiro documento.
+  const pedidoVisto = useRef<string | null>(null)
+  useEffect(() => {
+    if (perguntaAberta && perguntaAberta !== pedidoVisto.current) {
+      pedidoVisto.current = perguntaAberta
+      quemAbriu.current = document.activeElement
+      setGaveta({ aberta: true, doc: '@pedido' })
+    } else if (!perguntaAberta) {
+      setGaveta((g) => (g.doc === '@pedido' ? { ...g, doc: null } : g))
+    }
+  }, [perguntaAberta])
+
   useEffect(() => {
     const onde = ws ? projeto(ws) : null
     document.title = [slug ? detalhe?.resumo.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : null, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
@@ -211,7 +224,7 @@ export function App() {
           ir({ tipo: 'config', apelido })
         }}
       />
-      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
+      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
   )
 }

@@ -84,6 +84,8 @@ export class Normalizador {
   }
 
   empurrar(e: EventoCru): void {
+    // Uso de modelo e fim de ferramenta são do traço (compartilhado/traco.ts), não da Frequência.
+    if (e.event === 'uso') return
     const id = String(e.seq)
     const nome = e.event === 'ferramenta-inicio' ? String(e.nome ?? '') : ''
     const daArquiteta = nome.startsWith('mcp__arquiteta__')
@@ -105,7 +107,8 @@ export class Normalizador {
       return
     }
     if (e.event === 'ferramenta-inicio') {
-      const quem: Ator = this.ator === 'arquiteta' ? 'revisor' : this.ator
+      // A ponte diz quem agiu desde 2026-10-22 (`ator`); sem isso, vale a inferência de antes.
+      const quem: Ator = atorDoEvento(e) ?? (this.ator === 'arquiteta' ? 'revisor' : this.ator)
       const item = { nome, alvo: alvoDe(nome, e.input as Record<string, unknown>) }
       const g = this.grupo >= 0 ? this.ls[this.grupo] : undefined
       if (g && g.tipo === 'ferramentas' && g.ator === quem && g.fase === this.fase) this.trocar(this.grupo, { ...g, itens: [...g.itens, item] })
@@ -115,13 +118,15 @@ export class Normalizador {
     if (e.event === 'texto') {
       this.grupo = -1
       const tipo = e.tipo as string | undefined
-      const quem: Ator = tipo ? 'arquiteta' : this.ator === 'arquiteta' ? 'revisor' : this.ator
+      const quem: Ator = tipo ? 'arquiteta' : (atorDoEvento(e) ?? (this.ator === 'arquiteta' ? 'revisor' : this.ator))
       const texto = String(e.texto ?? '').trim()
       if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto, marco: tipo === 'marco' || tipo === 'achado' })
       return
     }
     if (e.event === 'fase-fim') {
       this.grupo = -1
+      // O fim de um review de fundo (de uma fase anterior) não fecha a fase que está rodando agora.
+      if (e.revisorFundo === true) return
       if (this.ator !== 'executor' || this.fase === null) return
       const ms = this.inicioFase && e.em ? Date.parse(e.em) - Date.parse(this.inicioFase) : null
       this.ultimoFim = this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-fim', fase: this.fase, codigo: null, comando: null, ms, custoUsd: typeof e.custoUsd === 'number' ? e.custoUsd : null, resumo: curta(e.resultado, 280) })
@@ -209,4 +214,25 @@ export function medidasDasFases(linhas: readonly Linha[]): Record<string, Medida
 export function emOrdem(linhas: readonly Linha[]): Linha[] {
   const t = (l: Linha) => (l.em ? Date.parse(l.em) : 0)
   return linhas.map((l, i) => [l, i] as const).sort((x, y) => t(x[0]) - t(y[0]) || x[1] - y[1]).map((x) => x[0])
+}
+
+/** O ator que a ponte declarou no evento (2026-10-22). O observador age pela Arquiteta, como um ajudante de leitura. */
+function atorDoEvento(e: EventoCru): Ator | null {
+  const a = e.ator
+  if (a === 'arquiteta' || a === 'executor' || a === 'revisor' || a === 'jean') return a
+  if (a === 'observador') return 'revisor'
+  return null
+}
+
+/**
+ * Marco ou mecânico (2026-10-22). A Frequência mostra os MARCOS — o que a
+ * Arquiteta diz, perguntas e respostas, gates, fases, reviews, a conclusão — e
+ * guarda o mecânico em "detalhes": as ferramentas (leituras, comandos) e a
+ * narração solta de executor e revisor, que é o trabalho acontecendo, não uma
+ * decisão. Classificação fixa, sem modelo no meio: é a parte da tela que
+ * precisa ser confiável.
+ */
+export function ehMecanica(l: Linha): boolean {
+  if (l.tipo === 'ferramentas') return true
+  return l.tipo === 'fala' && l.ator !== 'arquiteta' && !l.marco
 }

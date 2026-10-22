@@ -6,15 +6,16 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { emOrdem, type Linha } from '../../compartilhado/linhas.ts'
+import { ehMecanica, emOrdem, type Linha } from '../../compartilhado/linhas.ts'
 import { ATOR, dur, hora, plural, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
-export function Frequencia(props: { linhas: readonly Linha[]; fase: number | null; desdeVivo: number; perguntaAberta: string | null; estado: string }) {
+export function Frequencia(props: { linhas: readonly Linha[]; fase: number | null; desdeVivo: number; perguntaAberta: string | null; estado: string; detalhes: boolean }) {
   const caixa = useRef<HTMLDivElement>(null)
   const noFim = useRef(true)
-  const ls = emOrdem(props.linhas).filter((l) => props.fase === null || l.fase === props.fase)
+  // Os marcos sempre; o mecânico (ferramentas, narração do executor) só com "detalhes" ou olhando uma fase.
+  const ls = emOrdem(props.linhas).filter((l) => (props.fase === null || l.fase === props.fase) && (props.detalhes || props.fase !== null || !ehMecanica(l)))
 
   useEffect(() => {
     const c = caixa.current
@@ -144,7 +145,7 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta }: { l: Linha; nova: boolea
           <div className="c pergunta-linha">
             <div className="quem">Arquiteta perguntou</div>
             <div className="fala">{md(l.texto)}</div>
-            {perguntaAberta === l.perguntaId && <div className="aberta">aberta, veja acima</div>}
+            {perguntaAberta === l.perguntaId && <div className="aberta">aberta: responda na gaveta (Documentos)</div>}
           </div>
         </li>
       )

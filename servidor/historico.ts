@@ -113,10 +113,11 @@ export function eventosDe(conteudo: string, slug: string): Evento[] {
 
 export type PaginaHistorico = { eventos: Evento[]; proximo: number | null; vivo: boolean; total: number }
 
-export function lerHistorico(raiz: string, slug: string, desde = 0, limite = 500): PaginaHistorico | null {
+/** Todos os eventos da atividade, sem paginar (o traço precisa do conjunto inteiro). */
+export function eventosDaAtividade(raiz: string, slug: string): { eventos: Evento[]; vivo: boolean } | null {
   const fonte = fonteDoHistorico(raiz, slug)
   if (!fonte) return null
-  if (!existsSync(fonte.arquivo)) return { eventos: [], proximo: null, vivo: fonte.vivo, total: 0 }
+  if (!existsSync(fonte.arquivo)) return { eventos: [], vivo: fonte.vivo }
   const conteudo = readFileSync(fonte.arquivo, 'utf8')
   let todos = eventosDe(conteudo, slug)
   if (todos.length === 0 && !fonte.vivo) {
@@ -126,6 +127,15 @@ export function lerHistorico(raiz: string, slug: string, desde = 0, limite = 500
       .map((l, seq) => parsearLinha(l, seq))
       .filter((e): e is Evento => e !== null)
   }
+  return { eventos: todos, vivo: fonte.vivo }
+}
+
+export function lerHistorico(raiz: string, slug: string, desde = 0, limite = 500): PaginaHistorico | null {
+  const fonte = fonteDoHistorico(raiz, slug)
+  if (!fonte) return null
+  const tudo = eventosDaAtividade(raiz, slug)
+  if (!tudo) return null
+  const todos = tudo.eventos
   const depois = todos.filter((e) => e.seq >= desde)
   const pagina = depois.slice(0, Math.max(1, Math.min(limite, 2000)))
   const ultimo = pagina[pagina.length - 1]

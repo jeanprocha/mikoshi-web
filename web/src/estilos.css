@@ -959,3 +959,42 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 @media (max-width: 860px) {
   .spec-escopo { grid-template-columns: 1fr; }
 }
+
+/* ------------------------------------------------ o pedido na gaveta (2026-10-22) */
+/* Na mesa fica só o aviso; o pedido (SPEC, plano, merge, conclusão, pergunta, comando no servidor) abre na gaveta. */
+.pedido-aviso { margin: 14px 32px 0; display: flex; align-items: baseline; gap: 14px; padding: 12px 18px; background: var(--pede); color: var(--pede-tinta); border: 1px solid var(--pede-regua); text-align: left; transition: background var(--rapido); }
+.pedido-aviso:hover { background: var(--pede-regua); }
+.pedido-aviso strong { font: 700 11px/1.2 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; }
+.pedido-aviso span { font-size: 15px; }
+.pedido-aviso em { margin-left: auto; font: 600 12px/1 var(--cond); font-style: normal; letter-spacing: 0.12em; text-transform: uppercase; }
+@media (max-width: 1100px) { .pedido-aviso { margin: 12px 16px 0; } }
+.gaveta .pedido { margin: 0; max-height: none; grid-template-columns: minmax(0, 1fr); }
+.gaveta .pedido .rotulo { border-right: 0; border-bottom: 1px solid var(--pede-regua); }
+.gaveta .pedido .corpo { overflow: visible; }
+.gaveta .pedido-pe { margin: 0 -18px -16px; }
+/* A aba do pedido se distingue por um ponto, não pelo fundo: o fundo cheio é o de aba selecionada. */
+.indice .aba-pedido { font-weight: 600; color: var(--texto); }
+.indice .aba-pedido::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 1px; animation: pulso 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .indice .aba-pedido::before { animation: none; } }
+.indice .aba-traco { margin-left: auto; }
+
+/* ------------------------------------------------ o traço da atividade */
+.traco { display: grid; gap: 20px; }
+.traco-resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--linha); border: 1px solid var(--linha); }
+.traco-resumo > div { background: var(--gaveta); padding: 12px 14px; display: grid; gap: 4px; }
+.traco-resumo span { font: 600 11px/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
+.traco-resumo strong { font: 600 22px/1.1 var(--cond); font-variant-numeric: tabular-nums; }
+.traco-resumo small { font: 400 11px var(--mono); color: var(--texto-3); }
+.traco-somas-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+.traco table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.traco caption { text-align: left; font: 600 11px/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); padding-bottom: 8px; }
+.traco th, .traco td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+.traco thead th { font: 600 11px/1 var(--cond); letter-spacing: 0.12em; text-transform: uppercase; color: var(--texto-3); border-bottom-color: var(--linha-forte); }
+.traco td.num, .traco-somas td { font: 400 12px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.traco td.hora, .traco td.modelo { font: 400 11.5px var(--mono); color: var(--texto-3); white-space: nowrap; }
+.traco td.ator { white-space: nowrap; }
+.traco td.acao strong { font: 500 12.5px var(--mono); overflow-wrap: anywhere; }
+.traco td.acao .fase { margin-left: 8px; font: 400 11px var(--mono); color: var(--texto-3); }
+.traco td.acao .porque { display: block; margin-top: 3px; color: var(--texto-2); font-size: 13px; }
+.traco tr.tipo-espera td { background: var(--pede); color: var(--pede-tinta); }
+.traco tr.tipo-fase td { border-bottom-color: var(--linha-forte); }

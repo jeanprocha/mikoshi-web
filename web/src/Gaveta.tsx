@@ -6,10 +6,18 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { Conteudo, Documento } from '../../compartilhado/tipos.ts'
+import type { Conteudo, Documento, Pergunta } from '../../compartilhado/tipos.ts'
 import { lerDiff, nomeDoDocumento, resumoDoDiff } from './diff.ts'
+import { Pedido, rotuloDoPedido } from './Pedido.tsx'
+import { Traco } from './Traco.tsx'
 
-export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; doc: string | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
+// Duas abas que não são arquivos (2026-10-22): o pedido que espera o Jean — SPEC, plano, merge, conclusão,
+// pergunta, comando no servidor, cada um com o visual dele (docs/INTERACOES.md) — e o traço da atividade.
+export const ABA_PEDIDO = '@pedido'
+export const ABA_TRACO = '@traco'
+const ehVirtual = (c: string | null) => c === ABA_PEDIDO || c === ABA_TRACO
+
+export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
   const [docs, setDocs] = useState<Documento[] | null>(null)
   const [conteudo, setConteudo] = useState<Conteudo | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -29,9 +37,9 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
     }
   }, [props.aberta, props.slug])
 
-  const atual = props.doc ?? docs?.[0]?.caminho ?? null
+  const atual = props.doc ?? (props.pergunta ? ABA_PEDIDO : (docs?.[0]?.caminho ?? null))
   useEffect(() => {
-    if (!props.aberta || !atual) return
+    if (!props.aberta || !atual || ehVirtual(atual)) return
     let vivo = true
     setConteudo(null)
     setErro(null)
@@ -57,14 +65,38 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
           </button>
         </div>
         <nav className="indice">
+          {props.pergunta && (
+            <button className="aba-pedido" aria-pressed={atual === ABA_PEDIDO} onClick={() => props.aoEscolher(ABA_PEDIDO)}>
+              {rotuloDoPedido(props.pergunta)}
+            </button>
+          )}
           {docs?.map((d) => (
             <button key={d.caminho} aria-pressed={d.caminho === atual} onClick={() => props.aoEscolher(d.caminho)}>
               {nomeDoDocumento(d.caminho)}
             </button>
           ))}
           {docs && docs.length === 0 && <span className="vazio-indice">Ainda não há documentos nesta atividade.</span>}
+          <button className="aba-traco" aria-pressed={atual === ABA_TRACO} onClick={() => props.aoEscolher(ABA_TRACO)}>
+            Traço
+          </button>
         </nav>
-        <div className="leitor">{erro ? <p className="vazio-indice">{erro}</p> : conteudo ? <Leitor c={conteudo} /> : atual ? <p className="vazio-indice">Abrindo…</p> : null}</div>
+        <div className="leitor">
+          {atual === ABA_PEDIDO ? (
+            props.pergunta ? (
+              <Pedido key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} />
+            ) : (
+              <p className="vazio-indice">Nada esperando você agora.</p>
+            )
+          ) : atual === ABA_TRACO ? (
+            props.aberta && <Traco slug={props.slug} />
+          ) : erro ? (
+            <p className="vazio-indice">{erro}</p>
+          ) : conteudo ? (
+            <Leitor c={conteudo} />
+          ) : atual ? (
+            <p className="vazio-indice">Abrindo…</p>
+          ) : null}
+        </div>
       </aside>
     </>
   )

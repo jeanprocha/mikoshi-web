@@ -11,10 +11,10 @@ import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Fase, ResumoProjeto } from '../../compartilhado/tipos.ts'
-import { type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
+import { ehMecanica, type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import type { Conexao, DetalheCompleto } from './dados.ts'
 import { Frequencia } from './Frequencia.tsx'
-import { Pedido } from './Pedido.tsx'
+import { rotuloDoPedido } from './Pedido.tsx'
 import { ESTADO, projeto, relogio, sigla, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
@@ -87,8 +87,29 @@ function fichaAbertaGuardada(): boolean {
   }
 }
 
+/** A escolha de ver o mecânico na Frequência fica no navegador, como a ficha aberta. */
+const CHAVE_DETALHES = 'mikoshi.freq-detalhes'
+function detalhesGuardados(): boolean {
+  try {
+    return localStorage.getItem(CHAVE_DETALHES) === '1'
+  } catch {
+    return false
+  }
+}
+
 export function Trabalho(p: Props) {
   const { detalhe, linhas, agora } = p
+  const [detalhes, setDetalhes] = useState(detalhesGuardados)
+  const mecanicas = linhas.filter(ehMecanica).length
+  const alternarDetalhes = () => {
+    const novo = !detalhes
+    setDetalhes(novo)
+    try {
+      localStorage.setItem(CHAVE_DETALHES, novo ? '1' : '0')
+    } catch {
+      // sem localStorage: vale só nesta visita
+    }
+  }
   const r = detalhe.resumo
   const a = detalhe.atividade
   const pergunta = detalhe.pergunta
@@ -156,7 +177,14 @@ export function Trabalho(p: Props) {
         </button>
       </header>
 
-      {pergunta && <Pedido key={pergunta.id} slug={r.slug} pergunta={pergunta} />}
+      {/* O pedido mora na gaveta (2026-10-22); aqui fica só o aviso que leva até ele. */}
+      {pergunta && (
+        <button className="pedido-aviso" onClick={() => p.aoChamarPasta('@pedido')}>
+          <strong>Esperando você</strong>
+          <span>{rotuloDoPedido(pergunta)}</span>
+          <em>abrir</em>
+        </button>
+      )}
 
       <div className="corpo com-rota">
         <section className="leitura" aria-label="Frequência">
@@ -169,12 +197,19 @@ export function Trabalho(p: Props) {
                   <button onClick={() => p.aoFiltrar(null)}>ver tudo</button>
                 </>
               ) : (
-                <>{linhas.length} registros</>
+                <>
+                  {linhas.length - (detalhes ? 0 : mecanicas)} registros
+                  {mecanicas > 0 && (
+                    <button onClick={() => alternarDetalhes()} aria-pressed={detalhes}>
+                      {detalhes ? 'só os marcos' : `+ ${mecanicas} detalhes`}
+                    </button>
+                  )}
+                </>
               )}
               {p.conexao === 'reconectando' && <span className="sem-conexao"> · sem conexão, tentando de novo</span>}
             </span>
           </div>
-          <Frequencia linhas={linhas} fase={p.fase} desdeVivo={p.desdeVivo} perguntaAberta={pergunta?.id ?? null} estado={r.estado} />
+          <Frequencia linhas={linhas} fase={p.fase} desdeVivo={p.desdeVivo} perguntaAberta={pergunta?.id ?? null} estado={r.estado} detalhes={detalhes} />
         </section>
 
         <Rota sinal={sinalDaAtividade(detalhe, medidas, p.arquiteta, p.falhou)} agora={agora} conexao={p.conexao} fases={a.fases} medidas={medidas} fase={p.fase} aoFiltrar={p.aoFiltrar} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />
