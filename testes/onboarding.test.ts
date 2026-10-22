@@ -279,3 +279,15 @@ test('o pedido de onboarding manda rodar e registrar os testes de navegador só 
   assert.match(com, /\n6\. Ao concluir/)
   assert.equal(estadoOnboarding(raiz, 'app').repositorios[0]!.navegador?.ferramenta, 'Playwright')
 })
+
+test('repositório com escrita só numa pasta (o Ctrl-e em api/v1) é referência para o onboarding: não pede .IA', async () => {
+  const { raiz, repo } = await projetoComRepo()
+  criarIA(iaDoProjeto(raiz, 'app'))
+  assert.equal(estadoOnboarding(raiz, 'app').falta, true, 'repositório comum sem .IA pede onboarding')
+  const { salvarRegrasRepositorio } = await import('../servidor/protecao.ts')
+  assert.ok((await salvarRegrasRepositorio(raiz, 'app', { repositorio: 'app', somenteLeitura: false, protegidos: [], escritaSoEm: ['api/v1'], mergeDoJean: true })).ok)
+  const e = estadoOnboarding(raiz, 'app')
+  assert.equal(e.falta, false, 'com escrita só em api/v1, o repositório é de outra equipe: sem .IA nossa')
+  assert.match(pedidoDeOnboarding(raiz, lerProjetos(raiz).find((x) => x.apelido === 'app')!), /SÓ LEITURA, só referência/)
+  void repo
+})

@@ -74,7 +74,11 @@ export function estadoOnboarding(raiz: string, apelido: string): EstadoOnboardin
         .map((r) => {
           const nav = testesDeNavegador(r.pasta)
           const ia = pastaIA(r.pasta)
-          return { url: r.url, pasta: r.pasta, ia, pronta: pronta(ia), ambiente: comAmbiente(ia), ...(r.branchBase ? { branchBase: r.branchBase } : {}), ...(r.somenteLeitura ? { somenteLeitura: true } : {}), ...(r.protegidos?.length ? { protegidos: r.protegidos } : {}), ...(nav ? { navegador: nav } : {}) }
+          // Para o onboarding, o repositório em que só se escreve numa pasta (o Ctrl-e, em api/v1) é referência como
+          // o só leitura: ele é de outra equipe e não ganha docs/.IA nossa. Sem isto, tirar o "só leitura" do Ctrl-e
+          // (2026-10-22) disparou um onboarding da REIN e plantou docs/.IA nele.
+          const referencia = r.somenteLeitura || (r.escritaSoEm?.length ?? 0) > 0
+          return { url: r.url, pasta: r.pasta, ia, pronta: pronta(ia), ambiente: comAmbiente(ia), ...(r.branchBase ? { branchBase: r.branchBase } : {}), ...(referencia ? { somenteLeitura: true } : {}), ...(r.protegidos?.length ? { protegidos: r.protegidos } : {}), ...(nav ? { navegador: nav } : {}) }
         })
     : []
   const fila = lerFila(raiz, apelido)
