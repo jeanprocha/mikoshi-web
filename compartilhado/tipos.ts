@@ -124,6 +124,10 @@ export type RepositorioDoProjeto = {
   somenteLeitura?: boolean
   /** Arquivos que o Claude não lê, relativos ao repositório. */
   protegidos?: string[]
+  /** As únicas pastas em que se escreve (ex.: `api/v1` no Ctrl-e); ausente = o repositório inteiro. */
+  escritaSoEm?: string[]
+  /** O merge na base é do Jean, por PR: a Mikoshi publica a branch e para aí. */
+  mergeDoJean?: boolean
 }
 
 export type EstadoGit = {

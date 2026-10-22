@@ -119,3 +119,39 @@ test('só leitura: commit e push recusados no próprio git; protegidos sem leitu
   assert.match(readFileSync(join(pasta, 'app/config/config.php'), 'utf8'), /fixture/)
   assert.match(g(['ls-files', '-v', 'app/config/config.php'], pasta), /^H /, 'e o skip-worktree sai junto')
 })
+
+test('escrita só em api/v1 e merge do Jean: o git recusa commit fora da pasta e push na base; a branch da atividade passa', async () => {
+  const { raiz, pasta, bare } = await projetoComCore()
+  await salvarBranchBase(raiz, 'rein', { repositorio: 'Core', branchBase: '6.6.0' })
+  await aposTrocarBase(raiz, 'rein', 'Core')
+  const misturado = await salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'Core', somenteLeitura: true, protegidos: [], escritaSoEm: ['api/v1'] })
+  assert.equal(!misturado.ok && misturado.codigo, 'regra-invalida', 'só leitura e pasta de escrita juntos não')
+  const fora = await salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'Core', somenteLeitura: false, protegidos: [], escritaSoEm: ['../fora'] })
+  assert.equal(!fora.ok && fora.codigo, 'caminho-invalido')
+  const r = await salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'Core', somenteLeitura: false, protegidos: [], escritaSoEm: ['api/v1/'], mergeDoJean: true })
+  assert.ok(r.ok)
+  const repo = estadoGit(raiz, 'rein').repositorios[0]!
+  assert.deepEqual([repo.escritaSoEm, repo.mergeDoJean], [['api/v1'], true])
+
+  const ident = ['-c', 'user.name=x', '-c', 'user.email=x@x']
+  g(['checkout', '-q', '-b', 'mikoshi/rota-clientes'], pasta)
+  writeFileSync(join(pasta, 'README.md'), '# fora da api/v1\n')
+  g(['add', 'README.md'], pasta)
+  const recusado = spawnSync('git', [...ident, 'commit', '-q', '-m', 'fora'], { cwd: pasta, encoding: 'utf8' })
+  assert.notEqual(recusado.status, 0, 'commit fora de api/v1 tem de falhar')
+  assert.match(recusado.stderr, /só escreve em api\/v1/)
+  g(['reset', '-q', 'HEAD', 'README.md'], pasta)
+  g(['checkout', '--', 'README.md'], pasta)
+
+  mkdirSync(join(pasta, 'api', 'v1'), { recursive: true })
+  writeFileSync(join(pasta, 'api', 'v1', 'clientes.php'), '<?php // rota\n')
+  g(['add', 'api/v1/clientes.php'], pasta)
+  g([...ident, 'commit', '-q', '-m', 'rota de clientes'], pasta)
+
+  const naBase = spawnSync('git', ['push', '-q', 'origin', 'HEAD:refs/heads/6.6.0'], { cwd: pasta, encoding: 'utf8' })
+  assert.notEqual(naBase.status, 0, 'push na base tem de falhar')
+  assert.match(naBase.stderr, /merge na base deste repositório é do Jean/)
+  const branch = spawnSync('git', ['push', '-q', 'origin', 'mikoshi/rota-clientes'], { cwd: pasta, encoding: 'utf8' })
+  assert.equal(branch.status, 0, branch.stderr)
+  assert.match(g(['--git-dir', bare, 'branch', '--list', 'mikoshi/rota-clientes']), /mikoshi\/rota-clientes/)
+})

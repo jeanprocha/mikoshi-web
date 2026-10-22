@@ -329,6 +329,8 @@ function RegrasRepo({ apelido, r, aoMudar }: { apelido: string; r: EstadoGit['re
   const [aberto, setAberto] = useState(false)
   const [leitura, setLeitura] = useState(!!r.somenteLeitura)
   const [protegidos, setProtegidos] = useState((r.protegidos ?? []).join('\n'))
+  const [escrita, setEscrita] = useState((r.escritaSoEm ?? []).join('\n'))
+  const [mergeDoJean, setMergeDoJean] = useState(!!r.mergeDoJean)
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -337,7 +339,8 @@ function RegrasRepo({ apelido, r, aoMudar }: { apelido: string; r: EstadoGit['re
     setOcupado(true)
     setErro(null)
     const lista = protegidos.split('\n').map((l) => l.trim()).filter(Boolean)
-    const res = await escrever<{ notas: string[] }>(`/api/projetos/${apelido}/repositorio-regras`, { repositorio: nome, somenteLeitura: leitura, protegidos: lista })
+    const pastas = escrita.split('\n').map((l) => l.trim()).filter(Boolean)
+    const res = await escrever<{ notas: string[] }>(`/api/projetos/${apelido}/repositorio-regras`, { repositorio: nome, somenteLeitura: leitura, protegidos: lista, escritaSoEm: leitura ? [] : pastas, mergeDoJean })
     setOcupado(false)
     if (!res.ok) return setErro(res.mensagem)
     setAviso(['Regras salvas e aplicadas no clone.', ...res.notas].join(' '))
@@ -345,7 +348,13 @@ function RegrasRepo({ apelido, r, aoMudar }: { apelido: string; r: EstadoGit['re
     aoMudar()
   }
 
-  const resumo = [r.somenteLeitura ? 'só leitura' : 'pode commitar', r.protegidos?.length ? `${r.protegidos.length} protegido${r.protegidos.length === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')
+  const resumo = [
+    r.somenteLeitura ? 'só leitura' : r.escritaSoEm?.length ? `escreve só em ${r.escritaSoEm.join(', ')}` : 'pode commitar',
+    r.mergeDoJean ? 'merge seu (PR)' : null,
+    r.protegidos?.length ? `${r.protegidos.length} protegido${r.protegidos.length === 1 ? '' : 's'}` : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <div className="cfg-regras">
       {!aberto ? (
@@ -362,6 +371,17 @@ function RegrasRepo({ apelido, r, aoMudar }: { apelido: string; r: EstadoGit['re
           <label className="cfg-check">
             <input type="checkbox" checked={leitura} onChange={(e) => setLeitura(e.target.checked)} disabled={ocupado} /> só leitura: nada de commit, push, branch ou PR (travado no próprio git)
           </label>
+          {!leitura && (
+            <label className="campo-texto">
+              <span>Escrita só em · pastas em que o Claude escreve, uma por linha (vazio = o repositório inteiro); o resto fica só leitura</span>
+              <textarea className="comentario cfg-alvos" rows={2} spellCheck={false} value={escrita} onChange={(e) => setEscrita(e.target.value)} placeholder="api/v1" disabled={ocupado} />
+            </label>
+          )}
+          {!leitura && (
+            <label className="cfg-check">
+              <input type="checkbox" checked={mergeDoJean} onChange={(e) => setMergeDoJean(e.target.checked)} disabled={ocupado} /> o merge na base é meu, por PR: a Mikoshi só publica a branch da atividade (push na base travado no git)
+            </label>
+          )}
           <label className="campo-texto">
             <span>Arquivos protegidos · o Claude não lê; um caminho por linha, relativo ao repositório</span>
             <textarea className="comentario cfg-alvos" rows={3} spellCheck={false} value={protegidos} onChange={(e) => setProtegidos(e.target.value)} placeholder="app/config/config.php" disabled={ocupado} />

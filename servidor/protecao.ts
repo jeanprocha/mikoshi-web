@@ -25,6 +25,9 @@ type Recusa = { ok: false; status: 400 | 404 | 409 | 500; codigo: string; mensag
 const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Recusa => ({ ok: false, status, codigo, mensagem })
 
 const MARCA_GANCHO = '# mikoshi-web: repositório só leitura'
+// Escrita só em algumas pastas e merge do Jean (2026-10-22, o Ctrl-e na fase 1 da REIN): os ganchos recusam o
+// commit fora das pastas e o push direto na base. A ponte já recusa antes; o git é a segunda trava.
+const MARCA_GANCHO_PASTAS = '# mikoshi-web: escrita só em algumas pastas'
 const PUSH_BLOQUEADO = 'somente-leitura://mikoshi-web'
 const CAMINHO = /^[A-Za-z0-9._@+-][A-Za-z0-9._@+/-]{0,199}$/
 
@@ -99,7 +102,28 @@ export async function aplicarRegras(r: RepositorioDoProjeto, antes?: Repositorio
     if (atual.ok && atual.saida.trim() === PUSH_BLOQUEADO) await saidaGit(['config', '--local', '--unset', 'remote.origin.pushurl'], pasta)
     for (const g of ['pre-commit', 'pre-push']) {
       const arq = join(ganchos, g)
-      if (existsSync(arq) && readFileSync(arq, 'utf8').includes(MARCA_GANCHO)) unlinkSync(arq)
+      if (existsSync(arq) && /mikoshi-web: (repositório só leitura|escrita só em)/.test(readFileSync(arq, 'utf8'))) unlinkSync(arq)
+    }
+    const pastas = (r.escritaSoEm ?? []).filter((p) => /^[A-Za-z0-9._/-]{1,120}$/.test(p) && !p.split('/').includes('..'))
+    if (pastas.length) {
+      mkdirSync(ganchos, { recursive: true })
+      const casos = pastas.map((p) => `${p.replace(/\/+$/, '')}/*`).join('|')
+      writeFileSync(
+        join(ganchos, 'pre-commit'),
+        `#!/bin/sh\n${MARCA_GANCHO_PASTAS}\nfora=""\nfor f in $(git diff --cached --name-only); do\n  case "$f" in\n    ${casos}) ;;\n    *) fora="$fora $f" ;;\n  esac\ndone\nif [ -n "$fora" ]; then\n  echo "Neste repositório a Mikoshi só escreve em ${pastas.join(', ')} (Configuração > Integrações > Repositórios). Fora disso:$fora" >&2\n  exit 1\nfi\n`,
+        { mode: 0o755 }
+      )
+      notas.push(`escrita só em ${pastas.join(', ')}`)
+    }
+    if (r.mergeDoJean) {
+      mkdirSync(ganchos, { recursive: true })
+      const base = (r.branchBase ?? '').replace(/[^A-Za-z0-9._/-]/g, '')
+      writeFileSync(
+        join(ganchos, 'pre-push'),
+        `#!/bin/sh\n${MARCA_GANCHO_PASTAS}\nwhile read local_ref local_sha remote_ref remote_sha; do\n  case "$remote_ref" in\n    refs/heads/master|refs/heads/main${base ? `|refs/heads/${base}` : ''}) echo "O merge na base deste repositório é do Jean, por PR: a Mikoshi só publica a branch da atividade." >&2; exit 1 ;;\n  esac\ndone\nexit 0\n`,
+        { mode: 0o755 }
+      )
+      notas.push('push na base recusado: o merge é seu, por PR')
     }
   }
 
@@ -201,7 +225,24 @@ export async function salvarRegrasRepositorio(raiz: string, apelido: string, cor
     if (existsSync(join(antes.pasta, t)) && statSync(join(antes.pasta, t)).isDirectory()) return recusa(400, 'caminho-e-pasta', `"${t}" é uma pasta; proteja os arquivos dela, um por linha.`)
     if (!protegidos.includes(t)) protegidos.push(t)
   }
-  const depois: RepositorioDoProjeto = { ...antes, somenteLeitura: c.somenteLeitura, protegidos }
+  // Escrita só em algumas pastas e merge do Jean (2026-10-22). Pasta: caminho relativo que não sai do repositório.
+  const brutasEscrita = Array.isArray(c.escritaSoEm) ? c.escritaSoEm : []
+  const escritaSoEm: string[] = []
+  for (const b of brutasEscrita) {
+    const t = typeof b === 'string' ? b.trim().replace(/^\.?\//, '').replace(/\/+$/, '') : ''
+    if (!t) continue
+    if (!dentro(antes.pasta, t)) return recusa(400, 'caminho-invalido', `"${String(b).slice(0, 80)}" não é uma pasta dentro do repositório (ex.: api/v1).`)
+    if (!escritaSoEm.includes(t)) escritaSoEm.push(t)
+  }
+  if (escritaSoEm.length && c.somenteLeitura) return recusa(400, 'regra-invalida', 'Só leitura e pastas de escrita ao mesmo tempo não combinam: escolha um.')
+  const mergeDoJean = c.mergeDoJean === true
+  const depois: RepositorioDoProjeto = {
+    ...antes,
+    somenteLeitura: c.somenteLeitura,
+    protegidos,
+    ...(escritaSoEm.length ? { escritaSoEm } : { escritaSoEm: undefined }),
+    ...(mergeDoJean ? { mergeDoJean: true } : { mergeDoJean: undefined })
+  }
   gravarPoliticaDaTela(raiz, apelido, p.nome ?? apelido, (pol) => {
     const git = (pol.git ?? {}) as { repositorios?: RepositorioDoProjeto[] }
     return { ...pol, git: { ...git, repositorios: (git.repositorios ?? []).map((r) => (r.pasta === antes.pasta ? depois : r)) } }
