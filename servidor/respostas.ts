@@ -19,7 +19,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { opcoesDe } from '../compartilhado/opcoes.ts'
 import { type AlvoDoGate, alvoDoGate, ehGate, type Pergunta } from '../compartilhado/tipos.ts'
-import { detalhe, lerPergunta } from './atividades.ts'
+import { detalhe, lerPergunta, listar } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { type Lancar, MODELO_ARQUITETA } from './projetos.ts'
 
@@ -167,7 +167,11 @@ export async function relancarComResposta(raiz: string, apelido: string, pergunt
   renameSync(temporario, arq('.pedido.json'))
   for (const s of ['.pergunta.json', '.resposta.json', '.interromper', '.recado.json', '.jsonl.visto']) rmSync(arq(s), { force: true })
   const { sessao, modelo } = ultimaSessao(arq('.jsonl'))
-  await lancar(chave, modelo || MODELO_ARQUITETA, sessao)
+  // Antes do ok do plano a condução é Opus; o modelo pós-gate de uma atividade anterior faria a SPEC desta nascer em
+  // Sonnet (aconteceu na relançada do vigia, 23/10). Depois do gate, o modelo em que a sessão estava.
+  const estado = listar(raiz).emCurso.find((a) => a.apelido === apelido)?.estado
+  const antesDoGate = !estado || ['spec', 'aguardando-ok', 'registrada', 'recebida'].includes(estado)
+  await lancar(chave, antesDoGate ? MODELO_ARQUITETA : modelo || MODELO_ARQUITETA, sessao)
 }
 
 /** A última sessão do jsonl (id e modelo), para retomar a conversa — o mesmo critério do vigia da VPS. */
