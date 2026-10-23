@@ -15,12 +15,13 @@
 // Jean responde pelo app da Mikoshi, que sabe relançar.
 
 import { execFile } from 'node:child_process'
-import { existsSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { opcoesDe } from '../compartilhado/opcoes.ts'
 import { type AlvoDoGate, alvoDoGate, ehGate, type Pergunta } from '../compartilhado/tipos.ts'
 import { detalhe, lerPergunta } from './atividades.ts'
 import { caminhos } from './config.ts'
+import { type Lancar, MODELO_ARQUITETA } from './projetos.ts'
 
 export const LIMITE_TEXTO = 4000
 
@@ -29,7 +30,7 @@ export type PedidoResposta =
   | { tipo: 'pergunta'; perguntaId: string; opcao?: string; texto?: string }
 
 export type Recusa = { status: 400 | 404 | 409; codigo: string; mensagem: string }
-export type Resultado = { ok: true; arquivo: string; gravado: { id: string; texto: string; aprovado?: boolean } } | ({ ok: false } & Recusa)
+export type Resultado = { ok: true; arquivo: string; gravado: { id: string; texto: string; aprovado?: boolean }; relancada?: boolean } | ({ ok: false } & Recusa)
 
 /** Pergunta se a sessão tmux da Arquiteta daquele projeto está de pé. */
 export type ChecarSessao = (apelido: string) => Promise<boolean>
@@ -76,12 +77,12 @@ export function textoDaPergunta(opcoesCruas: unknown, opcao: unknown, livre: unk
   return { ok: true, texto: textoJean }
 }
 
-export async function responder(raiz: string, slug: string, pedido: unknown, checar: ChecarSessao): Promise<Resultado> {
+export async function responder(raiz: string, slug: string, pedido: unknown, checar: ChecarSessao, lancar?: Lancar): Promise<Resultado> {
   if (!pedido || typeof pedido !== 'object') return recusa(400, 'pedido-invalido', 'Pedido inválido.')
   const p = pedido as Record<string, unknown>
   const d = detalhe(raiz, slug)
   if (!d) return recusa(404, 'atividade-inexistente', 'Atividade não encontrada.')
-  return responderPergunta(raiz, d.resumo.apelido, d.pergunta, p, checar)
+  return responderPergunta(raiz, d.resumo.apelido, d.pergunta, p, checar, lancar)
 }
 
 /**
@@ -89,12 +90,12 @@ export async function responder(raiz: string, slug: string, pedido: unknown, che
  * Arquiteta pergunta antes de conseguir abrir a atividade). Mesmo arquivo e
  * mesmas regras da resposta numa atividade.
  */
-export async function responderNoProjeto(raiz: string, apelido: string, pedido: unknown, checar: ChecarSessao): Promise<Resultado> {
+export async function responderNoProjeto(raiz: string, apelido: string, pedido: unknown, checar: ChecarSessao, lancar?: Lancar): Promise<Resultado> {
   if (!pedido || typeof pedido !== 'object') return recusa(400, 'pedido-invalido', 'Pedido inválido.')
-  return responderPergunta(raiz, apelido, lerPergunta(raiz, apelido), pedido as Record<string, unknown>, checar)
+  return responderPergunta(raiz, apelido, lerPergunta(raiz, apelido), pedido as Record<string, unknown>, checar, lancar)
 }
 
-async function responderPergunta(raiz: string, apelido: string, pergunta: Pergunta | null, p: Record<string, unknown>, checar: ChecarSessao): Promise<Resultado> {
+async function responderPergunta(raiz: string, apelido: string, pergunta: Pergunta | null, p: Record<string, unknown>, checar: ChecarSessao, lancar?: Lancar): Promise<Resultado> {
   if (!pergunta) return recusa(409, 'sem-pergunta', 'A Arquiteta não está esperando resposta nesta atividade. Talvez ela já tenha recebido a resposta por outro caminho.')
   if (typeof p.perguntaId !== 'string' || p.perguntaId !== pergunta.id)
     return recusa(409, 'pergunta-mudou', 'Esta pergunta já não é a que está aberta. A tela vai se atualizar com a pergunta atual.')
@@ -118,12 +119,74 @@ async function responderPergunta(raiz: string, apelido: string, pergunta: Pergun
   const sessoes = caminhos(raiz).sessoes
   const arquivo = join(sessoes, `arq-${apelido}.resposta.json`)
   if (existsSync(arquivo)) return recusa(409, 'resposta-pendente', 'Já há uma resposta esperando a Arquiteta ler. Espere alguns segundos.')
-  if (!(await checar(apelido)))
-    return recusa(409, 'sessao-parada', 'A sessão da Arquiteta não está de pé, então ninguém leria esta resposta. Responda pelo app da Mikoshi, que relança a sessão com a resposta.')
+  if (!(await checar(apelido))) {
+    if (!lancar) return recusa(409, 'sessao-parada', 'A sessão da Arquiteta não está de pé, então ninguém leria esta resposta.')
+    // O app v1 relançava a sessão com a resposta; a web só recusava, e o Jean (que usa só a web desde 17/10)
+    // ficava sem saída — a 1ª atividade de correção da REIN parou assim em 23/10.
+    try {
+      await relancarComResposta(raiz, apelido, pergunta, gravado, lancar)
+    } catch (err) {
+      return recusa(409, 'sessao-parada', `A sessão da Arquiteta não está de pé, e não consegui relançá-la com a resposta: ${String((err as Error)?.message ?? err).slice(0, 200)}`)
+    }
+    return { ok: true, arquivo: '', gravado, relancada: true }
+  }
 
   // Escrita atômica: a ponte reage ao arquivo aparecer e não pode ler pela metade.
   const temporario = `${arquivo}.web-${process.pid}-${Date.now()}`
   writeFileSync(temporario, JSON.stringify(gravado) + '\n', 'utf8')
   renameSync(temporario, arquivo)
   return { ok: true, arquivo, gravado }
+}
+
+/**
+ * A sessão que perguntou caiu: relança a Arquiteta retomando a mesma conversa, com a resposta do Jean no pedido
+ * (`respostaPrevia`, que a ponte entrega na primeira pergunta do mesmo tipo) — o mesmo caminho do app v1
+ * (`trabalho.ts`) e do vigia da VPS. A pergunta e as sobras da sessão anterior saem, para o vigia não achar que
+ * alguém ainda espera o Jean.
+ */
+export async function relancarComResposta(raiz: string, apelido: string, pergunta: Pergunta, gravado: { texto: string; aprovado?: boolean }, lancar: Lancar): Promise<void> {
+  const chave = `arq-${apelido.replace(/[^A-Za-z0-9._-]/g, '_')}`
+  const arq = (sufixo: string) => join(caminhos(raiz).sessoes, `${chave}${sufixo}`)
+  const anterior = JSON.parse(readFileSync(arq('.pedido.json'), 'utf8')) as Record<string, unknown>
+  if (!anterior.projeto) throw new Error('o pedido anterior não diz onde o projeto mora')
+  const gate = pergunta.tipo === 'gate-spec' || pergunta.tipo === 'gate-plano' || pergunta.tipo === 'gate-merge' || pergunta.tipo === 'gate-conclusao'
+  const texto =
+    'O Jean respondeu o que você tinha perguntado — mas a sessão que perguntou não estava mais de pé, então você está sendo relançada com a resposta em mãos.\n\n' +
+    `Sua pergunta era:\n\n${pergunta.texto}\n\nA resposta dele:\n\n${gravado.texto}\n\n` +
+    (gate
+      ? `Isso era um pedido de ok, e ele ${gravado.aprovado ? 'APROVOU' : 'NÃO aprovou'}. Refaça a mesma chamada: a resposta já está carregada e volta na hora, sem perguntar de novo.\n\n`
+      : 'Retome de onde parou levando isso em conta.\n\n') +
+    'Sua memória é a pasta da atividade: releia o que está lá antes de agir.'
+  const pedido = {
+    ...anterior,
+    pedidoBase64: Buffer.from(texto, 'utf8').toString('base64'),
+    respostaPrevia: { tipo: pergunta.tipo, texto: gravado.texto, aprovado: gravado.aprovado === true }
+  }
+  const temporario = `${arq('.pedido.json')}.web-${process.pid}-${Date.now()}`
+  writeFileSync(temporario, `${JSON.stringify(pedido)}\n`, 'utf8')
+  renameSync(temporario, arq('.pedido.json'))
+  for (const s of ['.pergunta.json', '.resposta.json', '.interromper', '.recado.json', '.jsonl.visto']) rmSync(arq(s), { force: true })
+  const { sessao, modelo } = ultimaSessao(arq('.jsonl'))
+  await lancar(chave, modelo || MODELO_ARQUITETA, sessao)
+}
+
+/** A última sessão do jsonl (id e modelo), para retomar a conversa — o mesmo critério do vigia da VPS. */
+function ultimaSessao(jsonl: string): { sessao: string; modelo: string } {
+  let linhas: string[]
+  try {
+    linhas = readFileSync(jsonl, 'utf8').split('\n')
+  } catch {
+    return { sessao: '', modelo: '' }
+  }
+  for (let i = linhas.length - 1; i >= 0; i--) {
+    const linha = linhas[i] ?? ''
+    if (!linha.includes('"sessao"')) continue
+    try {
+      const e = JSON.parse(linha) as { event?: string; sessionId?: unknown; modelo?: unknown }
+      if (e.event === 'sessao' && e.sessionId) return { sessao: String(e.sessionId), modelo: String(e.modelo ?? '') }
+    } catch {
+      // linha cortada: segue procurando
+    }
+  }
+  return { sessao: '', modelo: '' }
 }

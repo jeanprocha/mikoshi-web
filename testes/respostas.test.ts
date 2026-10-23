@@ -210,3 +210,31 @@ test('ponta a ponta: a tela responde, a ponte lê, e o SSE mostra a resposta e a
   await esperar(50)
   sse.fechar()
 })
+
+test('sessão parada: a resposta relança a Arquiteta, retomando a sessão, com a resposta no pedido (2026-10-23)', async () => {
+  const raiz = raizTemporaria()
+  const sessoes = join(raiz, 'mikoshi-ponte/sessoes')
+  const p = perguntaDe(raiz, 'laboratorio')
+  writeFileSync(join(sessoes, 'arq-laboratorio.pedido.json'), JSON.stringify({ cmd: 'iniciar', projeto: { apelido: 'laboratorio', pasta: '/x' }, home: '/home/x', pedidoBase64: '' }))
+  appendFileSync(join(sessoes, 'arq-laboratorio.jsonl'), `${JSON.stringify({ event: 'sessao', sessionId: 'sess-123', modelo: 'claude-sonnet-5' })}\n`)
+  const lancados: string[][] = []
+  const s = criarServidor(
+    { raiz, porta: 0, host: '127.0.0.1', pastaWeb: null },
+    { intervaloMs: 100, pingMs: 60000, checarSessao: async () => false, autorizar: () => true, lancar: async (chave, modelo, sessao = '') => void lancados.push([chave, modelo, sessao]) }
+  )
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
+  after(() => {
+    s.closeAllConnections()
+    s.close()
+  })
+  const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`
+  const r = await postar(base, LAB, { tipo: 'pergunta', perguntaId: p.id, texto: 'pode seguir' })
+  assert.equal(r.status, 202)
+  assert.deepEqual(lancados, [['arq-laboratorio', 'claude-sonnet-5', 'sess-123']])
+  const pedido = JSON.parse(readFileSync(join(sessoes, 'arq-laboratorio.pedido.json'), 'utf8'))
+  assert.equal(pedido.respostaPrevia.texto, 'pode seguir')
+  assert.equal(pedido.projeto.apelido, 'laboratorio', 'o resto do pedido anterior fica')
+  assert.ok(Buffer.from(pedido.pedidoBase64, 'base64').toString('utf8').includes('relançada com a resposta'))
+  assert.equal(existsSync(join(sessoes, 'arq-laboratorio.pergunta.json')), false, 'a pergunta sai: quem ouve é a sessão nova')
+  assert.equal(existsSync(respostaDe(raiz, 'laboratorio')), false)
+})

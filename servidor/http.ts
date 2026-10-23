@@ -296,13 +296,13 @@ async function acaoOnboarding(raiz: string, apelido: string, corpo: unknown, che
   return { ok: true }
 }
 
-async function rotaResponder(cfg: Config, req: IncomingMessage, res: ServerResponse, slug: string, checar: ChecarSessao, autorizar: Autorizar) {
+async function rotaResponder(cfg: Config, req: IncomingMessage, res: ServerResponse, slug: string, checar: ChecarSessao, autorizar: Autorizar, lancar: Lancar) {
   const c = await corpoDeEscrita(req, res, autorizar)
   if (!c) return
-  const r = await responder(cfg.raiz, slug, c.corpo, checar)
+  const r = await responder(cfg.raiz, slug, c.corpo, checar, lancar)
   if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
   const gate = r.gravado.aprovado === undefined ? '' : r.gravado.aprovado ? ' (ok dado)' : ' (devolvido)'
-  console.log(`[mikoshi-web] resposta gravada para ${slug}${gate}`)
+  console.log(`[mikoshi-web] resposta ${r.relancada ? 'entregue relançando a sessão' : 'gravada'} para ${slug}${gate}`)
   return json(res, 202, { ok: true })
 }
 
@@ -331,7 +331,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         const dp = ROTA_DERRUBAR_PREVIEW.exec(p)
         if (dp) return void rotaConfig(req, res, autorizar, () => derrubarPreviewDaAtividade(cfg.raiz, dp[1] as string)).catch(falhou)
         const r = ROTA_RESPONDER.exec(p)
-        if (r) return void rotaResponder(cfg, req, res, r[1] as string, checar, autorizar).catch(falhou)
+        if (r) return void rotaResponder(cfg, req, res, r[1] as string, checar, autorizar, lancar).catch(falhou)
         const a = ROTA_ABRIR.exec(p)
         if (a) return void rotaAbrir(cfg, req, res, a[1] as string, checar, lancar, autorizar).catch(falhou)
         if (p === '/api/projetos') return void rotaConfig(req, res, autorizar, (corpo) => criarProjeto(cfg.raiz, corpo), 201).catch(falhou)
@@ -353,7 +353,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
             }).catch(falhou)
           if (g[2] === 'variaveis') return void rotaConfig(req, res, autorizar, (corpo) => salvarVariavel(cfg.raiz, apelido, corpo)).catch(falhou)
           if (g[2] === 'decisoes') return void rotaConfig(req, res, autorizar, (corpo) => salvarDecisao(cfg.raiz, apelido, corpo)).catch(falhou)
-          if (g[2] === 'responder') return void rotaConfig(req, res, autorizar, (corpo) => responderNoProjeto(cfg.raiz, apelido, corpo, checar), 202).catch(falhou)
+          if (g[2] === 'responder') return void rotaConfig(req, res, autorizar, (corpo) => responderNoProjeto(cfg.raiz, apelido, corpo, checar, lancar), 202).catch(falhou)
           if (g[2] === 'onboarding') return void rotaConfig(req, res, autorizar, (corpo) => acaoOnboarding(cfg.raiz, apelido, corpo, checar, lancar), 202).catch(falhou)
           return void rotaConfig(req, res, autorizar, (corpo) => clonar(cfg.raiz, apelido, corpo, github, azure), 202).catch(falhou)
         }

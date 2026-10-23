@@ -35,7 +35,8 @@ export const LIMITE_PEDIDO = 20_000
 const APELIDO = /^[a-z0-9][a-z0-9._-]{0,40}$/
 
 /** Sobe a sessão tmux da Arquiteta; o pedido e os arquivos já estão prontos. */
-export type Lancar = (chave: string, modelo: string) => Promise<void>
+/** `sessao`: o id da sessão a retomar (a Arquiteta continua a conversa); vazio, sessão nova. */
+export type Lancar = (chave: string, modelo: string, sessao?: string) => Promise<void>
 
 export const chaveDe = (apelido: string) => `arq-${apelido.replace(/[^A-Za-z0-9._-]/g, '_')}`
 
@@ -264,11 +265,13 @@ const rodar = (cmd: string, args: string[]) =>
 
 /** O lançamento de verdade, na VPS. */
 export function lancarTmux(raiz: string): Lancar {
-  return async (chave, modelo) => {
+  return async (chave, modelo, sessao = '') => {
     const script = join(raiz, 'mikoshi-ponte', 'rodar-arquiteta.sh')
     if (!existsSync(script)) throw new Error(`não achei ${script}`)
     // `chave` só tem [A-Za-z0-9._-] e o modelo vem da config: nada a escapar.
-    const tmux = ['new-session', '-d', '-s', `mikoshi-${chave}`, `${script} ${chave} '${modelo}' ''`]
+    // O id de sessão vem do próprio jsonl (só [A-Za-z0-9-]); confere de novo antes de ir para a linha do tmux.
+    const retomar = /^[A-Za-z0-9-]*$/.test(sessao) ? sessao : ''
+    const tmux = ['new-session', '-d', '-s', `mikoshi-${chave}`, `${script} ${chave} '${modelo}' '${retomar}'`]
     try {
       await rodar('systemd-run', ['--user', '--scope', '--quiet', '--collect', 'tmux', ...tmux])
     } catch (err) {
