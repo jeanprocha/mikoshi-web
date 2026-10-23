@@ -435,12 +435,13 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           // O traço da atividade (2026-10-22): cada ação com quem, por quê, quanto tempo, modelo e custo.
           const t = eventosDaAtividade(cfg.raiz, slug)
           if (!t) return naoEncontrado(res)
-          const traco = montarTraco(t.eventos)
-          // A cópia arquivada da sessão pode não ter turno-fim nem custo-final; o total da conclusão fica no atividade.json.
           const onde = localizar(cfg.raiz, slug)
           const a = onde ? lerAtividade(onde.pasta) : null
-          const doArquivo = typeof a?.custoTotalUsd === 'number' ? a.custoTotalUsd : 0
-          if (doArquivo > traco.totais.custoRealUsd) traco.totais.custoRealUsd = doArquivo
+          // O porte decide o teto de custo dos alertas; o total da conclusão cobre a cópia arquivada sem turno-fim.
+          const traco = montarTraco(t.eventos, {
+            porte: typeof a?.porte === 'string' ? a.porte : undefined,
+            custoArquivadoUsd: typeof a?.custoTotalUsd === 'number' ? a.custoTotalUsd : undefined
+          })
           return json(res, 200, { ...traco, vivo: t.vivo })
         }
         if (sub === 'historico' && !resto) {

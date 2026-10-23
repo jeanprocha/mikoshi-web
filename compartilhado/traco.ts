@@ -46,7 +46,22 @@ export type Traco = {
     inicio: string | null
     fim: string | null
   }
+  /** O resumo que antes se fazia à mão para entender uma atividade lenta ou cara (2026-10-23). */
+  resumo: {
+    porFase: Array<{ fase: number; tentativas: number; ms: number; custoUsd: number }>
+    /** Fases do plano aprovado (o último definir_fases), quando o evento traz a entrada. */
+    fasesDoPlano: number | null
+    fasesAcrescentadas: number
+    reviews: { fase: number; final: number; ms: number }
+  }
+  /** Sinais de que a atividade saiu do normal — fase longa, review por fase, plano que cresceu, custo acima do teto. */
+  alertas: string[]
 }
+
+/** O teto de custo por porte da atividade; passou, vira alerta. Sem porte (atividade antiga), o do médio. */
+export const TETO_DE_CUSTO_USD: Record<string, number> = { pequeno: 5, medio: 15, grande: 30 }
+/** Fase de executor acima disto vira alerta. */
+export const FASE_LONGA_MS = 15 * 60_000
 
 const curto = (nome: unknown) => String(nome ?? '').replace(/^mcp__.*?__/, '')
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -62,7 +77,7 @@ function atorDe(e: EventoCru): string {
 
 type UsoPendente = { modelo: string | null; custoUsd: number; entrada: number; saida: number; cache: number; em: string | null; seq: number; fase: number | null }
 
-export function montarTraco(eventos: EventoCru[]): Traco {
+export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; custoArquivadoUsd?: number } = {}): Traco {
   const passos: Passo[] = []
   const porToolUseId = new Map<string, Passo>()
   const usoPendente = new Map<string, UsoPendente>()
@@ -71,6 +86,10 @@ export function montarTraco(eventos: EventoCru[]): Traco {
   // O total da conclusão (fases + condução) vale quando a cópia arquivada da sessão não tem os turno-fim.
   let custoFinalUsd: number | null = null
   let esperaDoJeanMs = 0
+  const porFase = new Map<number, { fase: number; tentativas: number; ms: number; custoUsd: number }>()
+  let fasesDoPlano: number | null = null
+  let fasesAcrescentadas = 0
+  const reviews = { fase: 0, final: 0, ms: 0 }
 
   const consumirUso = (ator: string): UsoPendente | null => {
     const u = usoPendente.get(ator) ?? null
@@ -125,6 +144,9 @@ export function montarTraco(eventos: EventoCru[]): Traco {
         }
         passos.push(p)
         if (typeof e.toolUseId === 'string') porToolUseId.set(e.toolUseId, p)
+        const entrada = (e.input ?? e.entrada) as { fases?: unknown[] } | undefined
+        if (p.acao === 'definir_fases' && Array.isArray(entrada?.fases)) fasesDoPlano = entrada.fases.length
+        if (p.acao === 'acrescentar_fase') fasesAcrescentadas += Array.isArray(entrada?.fases) ? entrada.fases.length : 1
         break
       }
       case 'ferramenta-resultado':
@@ -138,6 +160,13 @@ export function montarTraco(eventos: EventoCru[]): Traco {
         const ator = atorDe(e)
         fecharUso(ator)
         custoRealUsd += num(e.custoUsd) ?? 0
+        if (fase !== null && ator === 'executor') {
+          const f = porFase.get(fase) ?? { fase, tentativas: 0, ms: 0, custoUsd: 0 }
+          f.tentativas++
+          f.ms += num(e.ms) ?? 0
+          f.custoUsd += num(e.custoUsd) ?? 0
+          porFase.set(fase, f)
+        }
         passos.push({
           seq: e.seq,
           em,
@@ -174,6 +203,9 @@ export function montarTraco(eventos: EventoCru[]): Traco {
         passos.push({ seq: e.seq, em, tipo: 'teste', ator: 'arquiteta', acao: `teste da fase ${String(e.numero ?? '?')} (código ${String(e.codigo ?? '?')})`, porque: null, ms: num(e.ms), modelo: null, custoUsd: null, tokens: null, fase: num(e.numero) })
         break
       case 'review-veredito':
+        if (e.tipo === 'fase') reviews.fase++
+        else if (e.tipo === 'final') reviews.final++
+        reviews.ms += num(e.ms) ?? 0
         passos.push({ seq: e.seq, em, tipo: 'review', ator: 'revisor', acao: `review ${String(e.tipo ?? '')}${e.sintese ? ' (síntese)' : ''}`.trim(), porque: null, ms: num(e.ms), modelo: null, custoUsd: null, tokens: null, fase: num(e.fase) })
         break
     }
@@ -195,16 +227,29 @@ export function montarTraco(eventos: EventoCru[]): Traco {
     if (p.modelo) somar(porModelo, p.modelo, p)
   }
   const ems = eventos.map((e) => (typeof e.em === 'string' ? e.em : null)).filter((x): x is string => x !== null)
+  // A cópia arquivada da sessão pode não ter turno-fim nem custo-final; o total da conclusão vem do atividade.json.
+  const custoReal = Math.max(custoRealUsd, custoFinalUsd ?? 0, contexto.custoArquivadoUsd ?? 0)
+  const fases = [...porFase.values()].sort((a, b) => a.fase - b.fase)
+  const alertas: string[] = []
+  for (const f of fases) {
+    if (f.ms > FASE_LONGA_MS) alertas.push(`A fase ${f.fase} levou ${Math.round(f.ms / 60_000)} min de executor${f.tentativas > 1 ? ` em ${f.tentativas} tentativas` : ''}.`)
+  }
+  if (reviews.fase > 0) alertas.push(`${reviews.fase} review(s) de fase — desde 22/10 o review é só o final.`)
+  if (fasesDoPlano !== null && fasesAcrescentadas > fasesDoPlano) alertas.push(`O plano tinha ${fasesDoPlano} fase(s) e já ganhou mais ${fasesAcrescentadas}.`)
+  const teto = TETO_DE_CUSTO_USD[contexto.porte ?? 'medio'] ?? 15
+  if (custoReal > teto) alertas.push(`Custo de US$ ${custoReal.toFixed(2).replace('.', ',')}, acima do teto de US$ ${teto} para o porte ${contexto.porte ?? 'médio'}.`)
   return {
     passos,
     totais: {
       custoEstimadoUsd: passos.filter((p) => p.tipo !== 'fase').reduce((t, p) => t + (p.custoUsd ?? 0), 0),
-      custoRealUsd: Math.max(custoRealUsd, custoFinalUsd ?? 0),
+      custoRealUsd: custoReal,
       porAtor,
       porModelo,
       esperaDoJeanMs,
       inicio: ems[0] ?? null,
       fim: ems[ems.length - 1] ?? null
-    }
+    },
+    resumo: { porFase: fases, fasesDoPlano, fasesAcrescentadas, reviews },
+    alertas
   }
 }

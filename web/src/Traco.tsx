@@ -70,12 +70,21 @@ export function Traco({ slug }: { slug: string }) {
   const [erro, setErro] = useState<string | null>(null)
   useEffect(() => {
     let vivo = true
-    fetch(`/api/atividades/${slug}/traco`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => vivo && setT(d))
-      .catch(() => vivo && setErro('Não consegui montar o traço desta atividade.'))
+    let timer: ReturnType<typeof setTimeout> | null = null
+    // Atividade em curso: o traço se atualiza sozinho a cada 30 s, para os alertas acenderem na hora.
+    const buscar = () =>
+      fetch(`/api/atividades/${slug}/traco`)
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then((d) => {
+          if (!vivo) return
+          setT(d)
+          if (d.vivo) timer = setTimeout(buscar, 30_000)
+        })
+        .catch(() => vivo && setErro('Não consegui montar o traço desta atividade.'))
+    buscar()
     return () => {
       vivo = false
+      if (timer) clearTimeout(timer)
     }
   }, [slug])
 
@@ -103,9 +112,41 @@ export function Traco({ slug }: { slug: string }) {
         <div>
           <span>Passos</span>
           <strong>{t.passos.length}</strong>
-          <small>{t.vivo ? 'atividade em curso: reabra para atualizar' : 'atividade arquivada'}</small>
+          <small>{t.vivo ? 'atividade em curso: atualiza a cada 30 s' : 'atividade arquivada'}</small>
         </div>
       </div>
+      {t.alertas?.length > 0 && (
+        <ul className="traco-alertas" aria-label="Alertas">
+          {t.alertas.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+      )}
+      {t.resumo && (t.resumo.porFase.length > 0 || t.resumo.fasesDoPlano !== null) && (
+        <table className="traco-somas">
+          <caption>
+            Por fase{t.resumo.fasesDoPlano !== null ? ` · plano com ${t.resumo.fasesDoPlano}, ${t.resumo.fasesAcrescentadas} acrescentada(s)` : ''} · reviews: {t.resumo.reviews.final} final, {t.resumo.reviews.fase} de fase
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Fase</th>
+              <th scope="col">Tentativas</th>
+              <th scope="col">Tempo de executor</th>
+              <th scope="col">Custo real</th>
+            </tr>
+          </thead>
+          <tbody>
+            {t.resumo.porFase.map((f) => (
+              <tr key={f.fase}>
+                <th scope="row">{f.fase}</th>
+                <td>{f.tentativas}</td>
+                <td>{duracao(f.ms)}</td>
+                <td>{usd(f.custoUsd)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <div className="traco-somas-par">
         <Somas titulo="Por quem" somas={t.totais.porAtor} nome={(k) => ATOR[k] ?? k} />
         <Somas titulo="Por modelo" somas={t.totais.porModelo} nome={modeloCurto} />

@@ -985,6 +985,10 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .traco-resumo span { font: 600 11px/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
 .traco-resumo strong { font: 600 22px/1.1 var(--cond); font-variant-numeric: tabular-nums; }
 .traco-resumo small { font: 400 11px var(--mono); color: var(--texto-3); }
+.aba-traco .alertas-do-traco { margin-left: 8px; padding: 1px 6px; background: var(--pede); color: var(--pede-tinta); font: 600 10.5px var(--mono); }
+.traco-alertas { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; background: var(--linha); border: 1px solid var(--linha); }
+.traco-alertas li { background: var(--pede); color: var(--pede-tinta); padding: 10px 14px; font-size: 13px; }
+.traco-alertas li::before { content: "!"; font: 700 12px var(--mono); margin-right: 10px; }
 .traco-somas-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
 .traco table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .traco caption { text-align: left; font: 600 11px/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); padding-bottom: 8px; }

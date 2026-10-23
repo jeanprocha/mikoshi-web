@@ -37,6 +37,20 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
     }
   }, [props.aberta, props.slug])
 
+  // Quantos alertas o traço tem (2026-10-23): aparece no botão da aba, para não depender de abrir o traço.
+  const [alertas, setAlertas] = useState(0)
+  useEffect(() => {
+    if (!props.aberta) return
+    let vivo = true
+    fetch(`/api/atividades/${props.slug}/traco`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { alertas?: string[] } | null) => vivo && setAlertas(d?.alertas?.length ?? 0))
+      .catch(() => undefined)
+    return () => {
+      vivo = false
+    }
+  }, [props.aberta, props.slug])
+
   const atual = props.doc ?? (props.pergunta ? ABA_PEDIDO : (docs?.[0]?.caminho ?? null))
   useEffect(() => {
     if (!props.aberta || !atual || ehVirtual(atual)) return
@@ -78,6 +92,7 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
           {docs && docs.length === 0 && <span className="vazio-indice">Ainda não há documentos nesta atividade.</span>}
           <button className="aba-traco" aria-pressed={atual === ABA_TRACO} onClick={() => props.aoEscolher(ABA_TRACO)}>
             Traço
+            {alertas > 0 && <span className="alertas-do-traco">{alertas} alerta{alertas === 1 ? '' : 's'}</span>}
           </button>
         </nav>
         <div className="leitor">

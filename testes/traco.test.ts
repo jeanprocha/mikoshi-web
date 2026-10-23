@@ -101,3 +101,29 @@ test('frequência: o fim de um review de fundo não fecha a fase que está rodan
   assert.equal(fins.length, 1)
   assert.equal(fins[0]!.tipo === 'fase-fim' && fins[0]!.custoUsd, 0.2)
 })
+
+test('traço: resumo por fase, plano contra acrescentadas e os alertas (2026-10-23)', () => {
+  seq = 0
+  const eventos: EventoCru[] = [
+    ev('ferramenta-inicio', 0, { toolUseId: 'd1', nome: 'mcp__arquiteta__definir_fases', ator: 'arquiteta', input: { fases: [{}, {}] } }),
+    ev('fase-fim', 10, { ator: 'executor', fase: 1, custoUsd: 1.5, ms: 20 * 60_000 }),
+    ev('fase-fim', 20, { ator: 'executor', fase: 1, custoUsd: 0.5, ms: 60_000 }),
+    ev('review-veredito', 30, { tipo: 'fase', fase: 1, ms: 9 * 60_000 }),
+    ev('ferramenta-inicio', 40, { toolUseId: 'a1', nome: 'mcp__arquiteta__acrescentar_fase', ator: 'arquiteta', input: { fases: [{}, {}, {}] } }),
+    ev('review-veredito', 50, { tipo: 'final', ms: 60_000 }),
+    ev('custo-final', 60, { total: 6 })
+  ]
+  const t = montarTraco(eventos, { porte: 'pequeno' })
+  assert.deepEqual(t.resumo.porFase, [{ fase: 1, tentativas: 2, ms: 21 * 60_000, custoUsd: 2 }])
+  assert.equal(t.resumo.fasesDoPlano, 2)
+  assert.equal(t.resumo.fasesAcrescentadas, 3)
+  assert.deepEqual(t.resumo.reviews, { fase: 1, final: 1, ms: 10 * 60_000 })
+  assert.equal(t.alertas.length, 4, t.alertas.join(' | '))
+  assert.ok(t.alertas.some((a) => a.includes('fase 1 levou 21 min') && a.includes('2 tentativas')))
+  assert.ok(t.alertas.some((a) => a.includes('review(s) de fase')))
+  assert.ok(t.alertas.some((a) => a.includes('plano tinha 2') && a.includes('mais 3')))
+  assert.ok(t.alertas.some((a) => a.includes('acima do teto de US$ 5')))
+  // Sem nada fora do normal, nenhum alerta; o custo arquivado conta para o teto.
+  assert.deepEqual(montarTraco(conducao()).alertas, [])
+  assert.ok(montarTraco(conducao(), { custoArquivadoUsd: 40, porte: 'grande' }).alertas.some((a) => a.includes('teto de US$ 30')))
+})
