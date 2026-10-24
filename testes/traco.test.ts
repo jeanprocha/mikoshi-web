@@ -127,3 +127,12 @@ test('traço: resumo por fase, plano contra acrescentadas e os alertas (2026-10-
   assert.deepEqual(montarTraco(conducao()).alertas, [])
   assert.ok(montarTraco(conducao(), { custoArquivadoUsd: 40, porte: 'grande' }).alertas.some((a) => a.includes('teto de US$ 30')))
 })
+
+test('cadeia longa: só a partir de 2 ancestrais (a 3ª atividade) aparece o alerta', () => {
+  assert.deepEqual(montarTraco(conducao()).alertas, [])
+  assert.deepEqual(montarTraco(conducao(), { cadeia: { profundidade: 0 } }).alertas, [])
+  assert.deepEqual(montarTraco(conducao(), { cadeia: { profundidade: 1, primeira: 'Primeira' } }).alertas, [])
+  const alertas = montarTraco(conducao(), { cadeia: { profundidade: 2, primeira: 'Primeira' } }).alertas
+  assert.deepEqual(alertas, ['Esta é a 3ª atividade de uma cadeia nascida de achados de review (origem: Primeira). Considere parar e registrar o resto para depois.'])
+  assert.ok(montarTraco(conducao(), { cadeia: { profundidade: 6 } }).alertas[0]?.startsWith('Esta é a 7ª atividade'))
+})

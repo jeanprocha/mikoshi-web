@@ -10,7 +10,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, relative, resolve } from 'node:path'
-import { detalhe, lerAtividade, listar, localizar, perguntasAbertas } from './atividades.ts'
+import { detalhe, lerAtividade, listar, localizar, perguntasAbertas, profundidadeDaCadeia } from './atividades.ts'
 import type { Config } from './config.ts'
 import { listarDocumentos, lerDocumento } from './documentos.ts'
 import { eventosDaAtividade, fonteDoHistorico, lerHistorico, parsearLinha, Segmentador } from './historico.ts'
@@ -440,7 +440,9 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           // O porte decide o teto de custo dos alertas; o total da conclusão cobre a cópia arquivada sem turno-fim.
           const traco = montarTraco(t.eventos, {
             porte: typeof a?.porte === 'string' ? a.porte : undefined,
-            custoArquivadoUsd: typeof a?.custoTotalUsd === 'number' ? a.custoTotalUsd : undefined
+            custoArquivadoUsd: typeof a?.custoTotalUsd === 'number' ? a.custoTotalUsd : undefined,
+            // A cadeia de origens (atividade que nasce de achado de review) é lida das pastas, no servidor.
+            cadeia: profundidadeDaCadeia(cfg.raiz, slug)
           })
           return json(res, 200, { ...traco, vivo: t.vivo })
         }

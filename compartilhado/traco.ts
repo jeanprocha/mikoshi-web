@@ -60,6 +60,8 @@ export type Traco = {
 
 /** O teto de custo por porte da atividade; passou, vira alerta. Sem porte (atividade antiga), o do médio. */
 export const TETO_DE_CUSTO_USD: Record<string, number> = { pequeno: 5, medio: 15, grande: 30 }
+/** A atividade com tantos ancestrais (por `origem.slug`) ou mais dispara o alerta de cadeia longa. */
+export const CADEIA_LONGA_ANCESTRAIS = 2
 /** Fase de executor acima disto vira alerta. */
 export const FASE_LONGA_MS = 15 * 60_000
 
@@ -77,7 +79,7 @@ function atorDe(e: EventoCru): string {
 
 type UsoPendente = { modelo: string | null; custoUsd: number; entrada: number; saida: number; cache: number; em: string | null; seq: number; fase: number | null }
 
-export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; custoArquivadoUsd?: number } = {}): Traco {
+export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; custoArquivadoUsd?: number; cadeia?: { profundidade: number; primeira?: string } } = {}): Traco {
   const passos: Passo[] = []
   const porToolUseId = new Map<string, Passo>()
   const usoPendente = new Map<string, UsoPendente>()
@@ -238,6 +240,12 @@ export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; cu
   if (fasesDoPlano !== null && fasesAcrescentadas > fasesDoPlano) alertas.push(`O plano tinha ${fasesDoPlano} fase(s) e já ganhou mais ${fasesAcrescentadas}.`)
   const teto = TETO_DE_CUSTO_USD[contexto.porte ?? 'medio'] ?? 15
   if (custoReal > teto) alertas.push(`Custo de US$ ${custoReal.toFixed(2).replace('.', ',')}, acima do teto de US$ ${teto} para o porte ${contexto.porte ?? 'médio'}.`)
+  // Cadeia longa (2026-10-24): a 3ª atividade seguida nascida de achados de review é sinal de laço. A profundidade
+  // vem do servidor (que lê as pastas); aqui só se decide o aviso, para o montarTraco seguir puro.
+  const cadeia = contexto.cadeia
+  if (cadeia && cadeia.profundidade >= CADEIA_LONGA_ANCESTRAIS) {
+    alertas.push(`Esta é a ${cadeia.profundidade + 1}ª atividade de uma cadeia nascida de achados de review${cadeia.primeira ? ` (origem: ${cadeia.primeira})` : ''}. Considere parar e registrar o resto para depois.`)
+  }
   return {
     passos,
     totais: {

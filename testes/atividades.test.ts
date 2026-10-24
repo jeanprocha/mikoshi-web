@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
-import { custo, detalhe, listar, localizar, perguntasAbertas } from '../servidor/atividades.ts'
+import { after, test } from 'node:test'
+import { custo, detalhe, listar, localizar, perguntasAbertas, profundidadeDaCadeia } from '../servidor/atividades.ts'
 import { DEMO, DKT, ETIQUETAS, LAB, raizTemporaria, RENOMEAR, VENCIDAS } from './apoio.ts'
 
 const raiz = raizTemporaria()
@@ -83,4 +84,39 @@ test('pergunta apagada pela ponte some da atividade', () => {
   const r = raizTemporaria()
   rmSync(join(r, 'mikoshi-ponte', 'sessoes', 'arq-laboratorio.pergunta.json'))
   assert.equal(detalhe(r, LAB)?.pergunta, null)
+})
+
+/** Grava um atividade.json mínimo (com ou sem origem) em atividades/ ou backlog/ da raiz. */
+function gravar(raizDeTeste: string, onde: 'atividades' | 'backlog', slug: string, titulo: string, origem?: { slug: string; titulo: string }) {
+  const pasta = join(raizDeTeste, onde, slug)
+  mkdirSync(pasta, { recursive: true })
+  writeFileSync(join(pasta, 'atividade.json'), JSON.stringify({ slug, apelido: 'lab', titulo, estado: 'concluida', fases: [], criadaEm: '2026-10-24T10:00:00Z', ...(origem ? { origem } : {}) }))
+}
+
+test('cadeia de origens: 0 sem origem, 1 com um pai, 3 seguindo atividades e backlog', () => {
+  const r = mkdtempSync(join(tmpdir(), 'mikoshi-cadeia-'))
+  after(() => rmSync(r, { recursive: true, force: true }))
+  gravar(r, 'backlog', 'a-raiz', 'Primeira')
+  gravar(r, 'backlog', 'b-filha', 'Segunda', { slug: 'a-raiz', titulo: 'Primeira' })
+  gravar(r, 'backlog', 'c-neta', 'Terceira', { slug: 'b-filha', titulo: 'Segunda' })
+  gravar(r, 'atividades', 'd-bisneta', 'Quarta', { slug: 'c-neta', titulo: 'Terceira' })
+  assert.deepEqual(profundidadeDaCadeia(r, 'a-raiz'), { profundidade: 0, primeira: undefined })
+  assert.deepEqual(profundidadeDaCadeia(r, 'b-filha'), { profundidade: 1, primeira: 'Primeira' })
+  // A bisneta está em atividades/ e os pais no backlog/: a busca olha nos dois.
+  assert.deepEqual(profundidadeDaCadeia(r, 'd-bisneta'), { profundidade: 3, primeira: 'Primeira' })
+  assert.deepEqual(profundidadeDaCadeia(r, 'nao-existe'), { profundidade: 0, primeira: undefined })
+})
+
+test('cadeia de origens: ciclo para sem repetir; pasta do pai ausente conta o elo e usa o título guardado', () => {
+  const r = mkdtempSync(join(tmpdir(), 'mikoshi-cadeia-'))
+  after(() => rmSync(r, { recursive: true, force: true }))
+  gravar(r, 'backlog', 'x-um', 'Um', { slug: 'x-dois', titulo: 'Dois' })
+  gravar(r, 'backlog', 'x-dois', 'Dois', { slug: 'x-um', titulo: 'Um' })
+  assert.equal(profundidadeDaCadeia(r, 'x-um').profundidade, 1, 'x-um -> x-dois -> (x-um já visto)')
+  gravar(r, 'atividades', 'y-filha', 'Filha', { slug: 'y-sumiu', titulo: 'Pai que sumiu' })
+  assert.deepEqual(profundidadeDaCadeia(r, 'y-filha'), { profundidade: 1, primeira: 'Pai que sumiu' })
+  // Sem backlog/ nem atividades/ na raiz: não quebra.
+  const vazia = mkdtempSync(join(tmpdir(), 'mikoshi-cadeia-'))
+  after(() => rmSync(vazia, { recursive: true, force: true }))
+  assert.deepEqual(profundidadeDaCadeia(vazia, 'qualquer'), { profundidade: 0, primeira: undefined })
 })

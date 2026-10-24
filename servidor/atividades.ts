@@ -64,6 +64,39 @@ export function lerAtividade(pasta: string): Atividade | null {
   return valida(a) ? a : null
 }
 
+/** Quantos elos a cadeia de origens segue no máximo: protege contra ciclo e contra `atividade.json` torto. */
+const LIMITE_DA_CADEIA = 20
+
+/**
+ * Quantas atividades vieram antes desta, seguindo `origem.slug` (2026-10-24). Atividade nasce de atividade
+ * quando o review final acha problema; em 24/10 uma cadeia chegou a 7 numa tarde, e o Traço avisa a partir da 3ª.
+ * Procura em `atividades/` e em `backlog/` (`localizar`), porque a de origem quase sempre já migrou.
+ * `primeira` é o título do ancestral mais antigo que se conseguiu alcançar: o da pasta, ou o que a filha
+ * guardou em `origem.titulo` quando a pasta do ancestral não existe mais.
+ */
+export function profundidadeDaCadeia(raiz: string, slug: string): { profundidade: number; primeira?: string } {
+  const vistos = new Set<string>([slug])
+  const aqui = localizar(raiz, slug)
+  let atual = aqui ? lerJson<Record<string, unknown>>(join(aqui.pasta, 'atividade.json')) : null
+  let profundidade = 0
+  let primeira: string | undefined
+  while (profundidade < LIMITE_DA_CADEIA) {
+    const o = atual?.origem
+    if (!o || typeof o !== 'object') break
+    const { slug: pai, titulo } = o as { slug?: unknown; titulo?: unknown }
+    // Ciclo (A -> B -> A) ou slug que não é slug: para sem contar de novo.
+    if (typeof pai !== 'string' || !slugValido(pai) || vistos.has(pai)) break
+    vistos.add(pai)
+    profundidade++
+    const onde = localizar(raiz, pai)
+    const doPai = onde ? lerJson<Record<string, unknown>>(join(onde.pasta, 'atividade.json')) : null
+    // Título do pai pela pasta dele; se ela sumiu, pelo que a filha guardou.
+    primeira = typeof doPai?.titulo === 'string' ? doPai.titulo : typeof titulo === 'string' ? titulo : primeira
+    atual = doPai
+  }
+  return { profundidade, primeira }
+}
+
 /**
  * Custo em três números, com a migração que a v1 faz na leitura: atividade
  * gravada antes da rodada 4e (G.25 §11) só tem `custoTotalUsd`, e ali ele
