@@ -9,7 +9,8 @@ import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/li
 import { registrarNomes } from './formatos.ts'
 
 export type Lista = { emCurso: Resumo[]; backlog: Resumo[] }
-export type DetalheCompleto = Detalhe & { documentos: Documento[] }
+/** `alertaDeCadeia`: o servidor só o manda para atividade registrada de uma cadeia longa de achados de review. */
+export type DetalheCompleto = Detalhe & { documentos: Documento[]; alertaDeCadeia?: string }
 
 async function json<T>(caminho: string): Promise<T> {
   const r = await fetch(caminho, { headers: { accept: 'application/json' } })

@@ -14,7 +14,7 @@ import { detalhe, lerAtividade, listar, localizar, perguntasAbertas, profundidad
 import type { Config } from './config.ts'
 import { listarDocumentos, lerDocumento } from './documentos.ts'
 import { eventosDaAtividade, fonteDoHistorico, lerHistorico, parsearLinha, Segmentador } from './historico.ts'
-import { montarTraco } from '../compartilhado/traco.ts'
+import { alertaDeCadeia, montarTraco } from '../compartilhado/traco.ts'
 import { CABECALHO, chaveValida } from './chaves.ts'
 import { lerConfiguracao } from './configuracao.ts'
 import { lerVariaveis, salvarVariavel } from './variaveis.ts'
@@ -422,7 +422,10 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           const d = detalhe(cfg.raiz, slug)
           const onde = localizar(cfg.raiz, slug)
           if (!d || !onde) return naoEncontrado(res)
-          return json(res, 200, { ...d, documentos: listarDocumentos(onde.pasta) })
+          // A página da atividade registrada mostra o aviso de cadeia longa (é ali que o Jean decide assumi-la,
+          // sem abrir o Traço). Só vai para as registradas: nas outras o Traço continua sendo o lugar do aviso.
+          const alerta = d.resumo.estado === 'registrada' ? alertaDeCadeia(profundidadeDaCadeia(cfg.raiz, slug)) : null
+          return json(res, 200, { ...d, documentos: listarDocumentos(onde.pasta), ...(alerta ? { alertaDeCadeia: alerta } : {}) })
         }
         if (sub === 'documentos') {
           const onde = localizar(cfg.raiz, slug)

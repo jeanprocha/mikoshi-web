@@ -79,6 +79,16 @@ function atorDe(e: EventoCru): string {
 
 type UsoPendente = { modelo: string | null; custoUsd: number; entrada: number; saida: number; cache: number; em: string | null; seq: number; fase: number | null }
 
+/**
+ * O aviso de cadeia longa, ou null quando a cadeia ainda é curta. Fica numa função própria porque o texto
+ * aparece em dois lugares — no Traço (montarTraco) e na página da atividade registrada, onde o Jean decide
+ * se vale assumi-la — e não pode divergir entre os dois.
+ */
+export function alertaDeCadeia(cadeia?: { profundidade: number; primeira?: string }): string | null {
+  if (!cadeia || cadeia.profundidade < CADEIA_LONGA_ANCESTRAIS) return null
+  return `Esta é a ${cadeia.profundidade + 1}ª atividade de uma cadeia nascida de achados de review${cadeia.primeira ? ` (origem: ${cadeia.primeira})` : ''}. Considere parar e registrar o resto para depois.`
+}
+
 export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; custoArquivadoUsd?: number; cadeia?: { profundidade: number; primeira?: string } } = {}): Traco {
   const passos: Passo[] = []
   const porToolUseId = new Map<string, Passo>()
@@ -242,10 +252,8 @@ export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; cu
   if (custoReal > teto) alertas.push(`Custo de US$ ${custoReal.toFixed(2).replace('.', ',')}, acima do teto de US$ ${teto} para o porte ${contexto.porte ?? 'médio'}.`)
   // Cadeia longa (2026-10-24): a 3ª atividade seguida nascida de achados de review é sinal de laço. A profundidade
   // vem do servidor (que lê as pastas); aqui só se decide o aviso, para o montarTraco seguir puro.
-  const cadeia = contexto.cadeia
-  if (cadeia && cadeia.profundidade >= CADEIA_LONGA_ANCESTRAIS) {
-    alertas.push(`Esta é a ${cadeia.profundidade + 1}ª atividade de uma cadeia nascida de achados de review${cadeia.primeira ? ` (origem: ${cadeia.primeira})` : ''}. Considere parar e registrar o resto para depois.`)
-  }
+  const avisoDaCadeia = alertaDeCadeia(contexto.cadeia)
+  if (avisoDaCadeia) alertas.push(avisoDaCadeia)
   return {
     passos,
     totais: {

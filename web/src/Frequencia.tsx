@@ -11,7 +11,7 @@ import { ATOR, dur, hora, plural, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
-export function Frequencia(props: { linhas: readonly Linha[]; fase: number | null; desdeVivo: number; perguntaAberta: string | null; estado: string; detalhes: boolean }) {
+export function Frequencia(props: { linhas: readonly Linha[]; fase: number | null; desdeVivo: number; perguntaAberta: string | null; estado: string; detalhes: boolean; alertaDeCadeia?: string }) {
   const caixa = useRef<HTMLDivElement>(null)
   const noFim = useRef(true)
   // Os marcos sempre; o mecânico (ferramentas, narração do executor) só com "detalhes" ou olhando uma fase.
@@ -36,12 +36,20 @@ export function Frequencia(props: { linhas: readonly Linha[]; fase: number | nul
   return (
     <div className="freq" ref={caixa}>
       {ls.length === 0 ? (
-        <div className="vazio">
-          <strong>{props.estado === 'registrada' ? 'Registrada, ainda sem rodar.' : 'Nada nesta frequência ainda.'}</strong>
-          {props.estado === 'registrada'
-            ? 'Ela nasceu de um achado de outra atividade e espera a vez.'
-            : 'Quando a Arquiteta começar, cada passo aparece aqui.'}
-        </div>
+        <>
+          <div className="vazio">
+            <strong>{props.estado === 'registrada' ? 'Registrada, ainda sem rodar.' : 'Nada nesta frequência ainda.'}</strong>
+            {props.estado === 'registrada'
+              ? 'Ela nasceu de um achado de outra atividade e espera a vez.'
+              : 'Quando a Arquiteta começar, cada passo aparece aqui.'}
+          </div>
+          {/* O mesmo aviso do Traço, aqui porque é nesta página que o Jean decide se vale assumir a atividade. */}
+          {props.estado === 'registrada' && props.alertaDeCadeia && (
+            <ul className="traco-alertas alerta-da-mesa" aria-label="Alertas">
+              <li>{props.alertaDeCadeia}</li>
+            </ul>
+          )}
+        </>
       ) : (
         <ol>
           {ls.map((l) => (

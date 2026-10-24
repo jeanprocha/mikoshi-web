@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, cpSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { abrirSse, DEMO, esperar, LAB, raizTemporaria, subirServidor, VENCIDAS } from './apoio.ts'
@@ -122,4 +122,25 @@ test('SSE: pasta que migra para o backlog manda reiniciar e passa a seguir o ses
 
 test('SSE de atividade inexistente é 404', async () => {
   assert.equal((await fetch(`${base}/api/atividades/nao-existe/eventos`)).status, 404)
+})
+
+test('detalhe de atividade registrada de cadeia longa traz o aviso; cadeia curta e outros estados, não', async () => {
+  // Raiz à parte: as pastas novas não mexem nas contagens das fixtures dos testes acima.
+  const r = raizTemporaria()
+  const grava = (onde: 'atividades' | 'backlog', slug: string, estado: string, origem?: { slug: string; titulo: string }) => {
+    const pasta = join(r, onde, slug)
+    mkdirSync(pasta, { recursive: true })
+    writeFileSync(join(pasta, 'atividade.json'), JSON.stringify({ slug, apelido: 'lab', titulo: slug, estado, fases: [], criadaEm: '2026-10-24T10:00:00Z', ...(origem ? { origem } : {}) }))
+  }
+  grava('backlog', 'c-raiz', 'concluida')
+  grava('backlog', 'c-filha', 'concluida', { slug: 'c-raiz', titulo: 'Primeira' })
+  grava('atividades', 'c-neta', 'registrada', { slug: 'c-filha', titulo: 'Segunda' })
+  grava('atividades', 'c-curta', 'registrada', { slug: 'c-raiz', titulo: 'Primeira' })
+  grava('atividades', 'c-neta-rodando', 'executando', { slug: 'c-filha', titulo: 'Segunda' })
+  const b = await subirServidor(r)
+  const ler = async (slug: string) => (await (await fetch(`${b}/api/atividades/${slug}`)).json()) as any
+  // Mesmo texto do Traço: a neta é a 3ª atividade da cadeia.
+  assert.equal((await ler('c-neta')).alertaDeCadeia, 'Esta é a 3ª atividade de uma cadeia nascida de achados de review (origem: c-raiz). Considere parar e registrar o resto para depois.')
+  assert.equal('alertaDeCadeia' in (await ler('c-curta')), false, 'a 2ª da cadeia ainda não avisa')
+  assert.equal('alertaDeCadeia' in (await ler('c-neta-rodando')), false, 'fora de "registrada" a resposta não muda')
 })

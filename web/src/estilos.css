@@ -989,6 +989,8 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .traco-alertas { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; background: var(--linha); border: 1px solid var(--linha); }
 .traco-alertas li { background: var(--pede); color: var(--pede-tinta); padding: 10px 14px; font-size: 13px; }
 .traco-alertas li::before { content: "!"; font: 700 12px var(--mono); margin-right: 10px; }
+/* O mesmo aviso na frequência de uma atividade registrada: logo abaixo do "ainda sem rodar", alinhado a ele. */
+.traco-alertas.alerta-da-mesa { margin: -16px 32px 40px; max-width: 72ch; }
 .traco-somas-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
 .traco table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .traco caption { text-align: left; font: 600 11px/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); padding-bottom: 8px; }
