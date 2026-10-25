@@ -39,3 +39,15 @@ test('pergunta solta: o projeto responde mesmo sem atividade aberta', async () =
   const parada = await responderNoProjeto(raiz, 'laboratorio', { tipo: 'pergunta', perguntaId: 'outra', texto: 'x' }, async () => true)
   assert.equal(parada.ok, false)
 })
+
+test('última falha: bytes nulos no fim do arquivo (queda da VPS) não escondem a falha da sessão', () => {
+  const raiz = raizTemporaria()
+  const arq = join(raiz, 'mikoshi-ponte/sessoes/arq-sandbox.jsonl')
+  const linhas = [
+    { em: '2026-10-16T16:50:08.550Z', event: 'sessao', modelo: 'claude-opus-5' },
+    { em: '2026-10-16T16:50:09.976Z', event: 'erro', mensagem: 'Error: algo quebrou' },
+    { event: 'processo-fim', code: 1 }
+  ].map((e) => JSON.stringify(e))
+  writeFileSync(arq, `${linhas.join('\n')}\n${'\0'.repeat(128)}\n`)
+  assert.equal(ultimaFalha(raiz, 'sandbox')?.mensagem, 'algo quebrou')
+})

@@ -35,8 +35,14 @@ function cortar(valor: unknown, profundidade: number, cortados: string[], caminh
   return r
 }
 
-/** Uma linha do JSONL vira evento; linha quebrada ou sem `event` vira `null` (e o `seq` dela fica sem dono). */
+/**
+ * Uma linha do JSONL vira evento; linha quebrada ou sem `event` vira `null` (e o `seq` dela fica sem dono).
+ * 25/10, sobras: a queda da VPS deixou o `arq-rein.jsonl` com 332 linhas de bytes nulos (o arquivo estava em escrita). Nulo
+ * não é espaço para o `trim()`, então tira os nulos antes: a linha só de nulos fica `null`, e o evento que veio colado
+ * atrás deles é recuperado em vez de sumir da tela.
+ */
 export function parsearLinha(linha: string, seq: number): Evento | null {
+  linha = linha.replace(/\0/g, '')
   if (!linha.trim()) return null
   let bruto: unknown
   try {

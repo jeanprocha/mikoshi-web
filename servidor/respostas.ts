@@ -204,7 +204,8 @@ function ultimaSessao(jsonl: string): { sessao: string; modelo: string } {
     return { sessao: '', modelo: '' }
   }
   for (let i = linhas.length - 1; i >= 0; i--) {
-    const linha = linhas[i] ?? ''
+    // 25/10, sobras: tira os bytes nulos que a queda da VPS deixa antes do evento (ver `parsearLinha`).
+    const linha = (linhas[i] ?? '').replace(/\0/g, '')
     if (!linha.includes('"sessao"')) continue
     try {
       const e = JSON.parse(linha) as { event?: string; sessionId?: unknown; modelo?: unknown }

@@ -137,3 +137,19 @@ test('sessão parada com pergunta aberta: recusa, nada é relançado e a pergunt
   assert.deepEqual(lancados, [])
   assert.ok(existsSync(join(sessoes(raiz), 'arq-laboratorio.pergunta.json')))
 })
+
+// 25/10, sobras: a queda da VPS deixou bytes nulos no jsonl; a relançada ainda tem de achar a sessão a retomar.
+test('sessão parada com bytes nulos no jsonl: relança retomando a última sessão, mesmo a colada atrás dos nulos', async () => {
+  const raiz = raizTemporaria()
+  semPergunta(raiz, 'laboratorio')
+  writeFileSync(join(sessoes(raiz), 'arq-laboratorio.pedido.json'), JSON.stringify({ cmd: 'iniciar', projeto: { apelido: 'laboratorio', pasta: '/x' }, home: '/home/x', pedidoBase64: '' }))
+  const nulos = '\0'.repeat(64)
+  writeFileSync(
+    join(sessoes(raiz), 'arq-laboratorio.jsonl'),
+    [JSON.stringify({ event: 'sessao', sessionId: 'sess-velha', modelo: 'claude-opus-5' }), nulos, `${nulos}${JSON.stringify({ event: 'sessao', sessionId: 'sess-nova', modelo: 'claude-sonnet-5' })}`, nulos, ''].join('\n')
+  )
+  const { base, lancados } = await servidor(raiz, { viva: false })
+  const r = await postar(base, LAB, 'recado', { texto: 'segue' })
+  assert.equal(r.status, 202)
+  assert.deepEqual(lancados, [['arq-laboratorio', 'claude-sonnet-5', 'sess-nova']])
+})

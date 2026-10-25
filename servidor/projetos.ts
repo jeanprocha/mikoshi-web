@@ -294,14 +294,18 @@ export function ultimaFalha(raiz: string, apelido: string): { mensagem: string; 
   const arquivo = join(caminhos(raiz).sessoes, `${chaveDe(apelido)}.jsonl`)
   if (!existsSync(arquivo)) return null
   const texto = readFileSync(arquivo, 'utf8')
-  const linhas = texto.slice(-64 * 1024).split('\n').filter((l) => l.trim())
-  const eventos = linhas.map((l) => {
+  // 25/10, sobras: bytes nulos (a queda da VPS deixa o fim do arquivo assim) não são espaço para o `trim()`; a última linha
+  // virava `{}` e a falha da sessão deixava de ser vista ("entregue" sem mais nada). Sem os nulos, e pulando o que não é
+  // JSON, o último evento de verdade volta a ser o último.
+  const linhas = texto.slice(-64 * 1024).split('\n').map((l) => l.replace(/\0/g, '')).filter((l) => l.trim())
+  const eventos: { event?: string; code?: number; mensagem?: string; em?: string }[] = []
+  for (const l of linhas) {
     try {
-      return JSON.parse(l) as { event?: string; code?: number; mensagem?: string; em?: string }
+      eventos.push(JSON.parse(l) as { event?: string; code?: number; mensagem?: string; em?: string })
     } catch {
-      return {}
+      // linha cortada ou corrompida: pulada, não vira "último evento"
     }
-  })
+  }
   const ultimo = eventos.at(-1)
   if (ultimo?.event !== 'processo-fim' || ultimo.code === 0) return null
   const erro = [...eventos].reverse().find((e) => e.event === 'erro')

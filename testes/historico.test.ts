@@ -87,3 +87,17 @@ test('slug inexistente devolve null', () => {
   assert.equal(lerHistorico(raiz, 'nao-existe'), null)
   writeFileSync(join(raiz, 'nada.txt'), '')
 })
+
+// 25/10, sobras: a queda da VPS deixou o `arq-rein.jsonl` com 332 linhas de bytes nulos (arquivo em escrita quando caiu).
+test('bytes nulos: a linha só de nulos é pulada sem deslocar o seq, e o evento colado atrás deles é recuperado', () => {
+  const nulos = '\0'.repeat(64)
+  const conteudo = [
+    JSON.stringify({ event: 'sessao' }),
+    nulos,
+    `${nulos}${JSON.stringify({ event: 'atividade', resumo: { slug: 'a-1' } })}`,
+    `{"event":"texto"${nulos}`, // nulo no meio de um JSON: não tem conserto, é pulado
+    JSON.stringify({ event: 'texto', texto: 'oi' })
+  ].join('\n')
+  assert.equal(parsearLinha(nulos, 0), null)
+  assert.deepEqual(eventosDe(conteudo, 'a-1').map((e) => e.seq), [0, 2, 4])
+})
