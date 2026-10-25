@@ -76,6 +76,17 @@ test('traço: sem turno-fim na cópia arquivada, o custo real vem do custo-final
   assert.equal(t.totais.custoRealUsd, 3.7)
 })
 
+test('traço: com custo-final, o turno-fim do processo todo não vira o custo desta atividade (cadeia de 24/10)', () => {
+  seq = 0
+  // O turno-fim é do processo da Arquiteta, que atravessou várias atividades; o custo-final é o que a condução gastou DESTA.
+  const t = montarTraco([ev('fase-fim', 1, { fase: 1, custoUsd: 0.5, ator: 'executor' }), ev('turno-fim', 2, { custoUsd: 14.98 }), ev('custo-final', 3, { fases: 0.5, conducao: 1.1, total: 1.6 })])
+  assert.equal(t.totais.custoRealUsd, 1.6)
+  // Sem custo-final (atividade ainda em curso), o turno-fim continua entrando na soma, como sempre entrou.
+  seq = 0
+  const emCurso = montarTraco([ev('fase-fim', 1, { fase: 1, custoUsd: 0.5, ator: 'executor' }), ev('turno-fim', 2, { custoUsd: 2 })])
+  assert.equal(emCurso.totais.custoRealUsd, 2.5)
+})
+
 test('frequência: ferramentas e a narração do executor são mecânicas; a fala da Arquiteta, a pergunta e a fase são marcos', () => {
   seq = 0
   const ls = linhasDe([

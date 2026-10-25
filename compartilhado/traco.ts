@@ -95,6 +95,11 @@ export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; cu
   const usoPendente = new Map<string, UsoPendente>()
   const perguntas = new Map<string, EventoCru>()
   let custoRealUsd = 0
+  // O turno-fim é o custo REAL do processo da Arquiteta inteiro, que atravessa várias atividades seguidas. Ele só serve de
+  // total da atividade enquanto ela não tem o custo-final (a conclusão grava o que a condução gastou DELA, a partir de
+  // 2026-10-25); com ele, somar o turno-fim jogaria o processo todo na última atividade da cadeia (24/10: US$ 15 de
+  // processo contra ~US$ 1 da atividade).
+  let turnoFimUsd = 0
   // O total da conclusão (fases + condução) vale quando a cópia arquivada da sessão não tem os turno-fim.
   let custoFinalUsd: number | null = null
   let esperaDoJeanMs = 0
@@ -199,7 +204,7 @@ export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; cu
         break
       case 'turno-fim':
         fecharUso('arquiteta')
-        custoRealUsd += num(e.custoUsd) ?? 0
+        turnoFimUsd += num(e.custoUsd) ?? 0
         break
       case 'pergunta':
         if (typeof e.id === 'string') perguntas.set(e.id, e)
@@ -240,7 +245,7 @@ export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; cu
   }
   const ems = eventos.map((e) => (typeof e.em === 'string' ? e.em : null)).filter((x): x is string => x !== null)
   // A cópia arquivada da sessão pode não ter turno-fim nem custo-final; o total da conclusão vem do atividade.json.
-  const custoReal = Math.max(custoRealUsd, custoFinalUsd ?? 0, contexto.custoArquivadoUsd ?? 0)
+  const custoReal = custoFinalUsd !== null ? Math.max(custoRealUsd, custoFinalUsd, contexto.custoArquivadoUsd ?? 0) : Math.max(custoRealUsd + turnoFimUsd, contexto.custoArquivadoUsd ?? 0)
   const fases = [...porFase.values()].sort((a, b) => a.fase - b.fase)
   const alertas: string[] = []
   for (const f of fases) {
