@@ -95,10 +95,10 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
             {alertas > 0 && <span className="alertas-do-traco">{alertas} alerta{alertas === 1 ? '' : 's'}</span>}
           </button>
         </nav>
-        <div className="leitor">
+        <div className={`leitor${atual === ABA_PEDIDO && props.pergunta ? ' leitor-pedido' : ''}`}>
           {atual === ABA_PEDIDO ? (
             props.pergunta ? (
-              <Pedido key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} />
+              <Pedido key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} aoResponder={props.aoFechar} />
             ) : (
               <p className="vazio-indice">Nada esperando você agora.</p>
             )

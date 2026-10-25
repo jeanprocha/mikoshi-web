@@ -12,7 +12,9 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Fase, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { ehMecanica, type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
+import { decidirSinal } from '../../compartilhado/sinal.ts'
 import type { Conexao, DetalheCompleto } from './dados.ts'
+import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
 import { Frequencia } from './Frequencia.tsx'
 import { rotuloDoPedido } from './Pedido.tsx'
 import { ESTADO, projeto, relogio, sigla, usd } from './formatos.ts'
@@ -29,6 +31,10 @@ export type Props = {
   aoFiltrar: (fase: number | null) => void
   gavetaAberta: boolean
   aoChamarPasta: (doc?: string) => void
+  /** Abre a aba de outra atividade (a casca que "Assumir agora" cria). */
+  aoAbrirAtividade: (slug: string) => void
+  /** Relê a lista e os projetos depois de assumir ou cancelar. */
+  aoMudar: () => void
   /** Do resumo do projeto: se a sessão da Arquiteta está de pé, e se a última caiu com erro. */
   arquiteta?: ResumoProjeto['arquiteta']
   falhou?: ResumoProjeto['falhou']
@@ -51,27 +57,18 @@ export type Sinal = {
   desde: string | null
 }
 
-const ESPERA: Record<string, string> = { 'gate-spec': 'O seu ok na SPEC', 'gate-plano': 'O seu ok no plano', 'gate-merge': 'O seu ok no merge', 'gate-conclusao': 'O seu ok para concluir' }
-
 function sinalDaAtividade(d: DetalheCompleto, medidas: ReturnType<typeof medidasDasFases>, arquiteta: Props['arquiteta'], falhou: Props['falhou']): Sinal {
   const r = d.resumo
   const emCurso = d.atividade.fases.find((f) => f.estado === 'em-curso') ?? null
-  const fase = emCurso ? `Fase ${emCurso.numero} · ${emCurso.nome}` : null
-  const desde = emCurso ? (medidas[String(emCurso.numero)]?.inicio ?? null) : null
-  const vivo = { fase, desde }
-  if (r.estado === 'concluida') return { cor: 'neutro', rotulo: r.respondida ? 'Respondida' : 'Concluída', motivo: null, fase: null, desde: null }
-  if (r.estado === 'cancelada') return { cor: 'neutro', rotulo: 'Cancelada', motivo: null, fase: null, desde: null }
-  if (d.pergunta) return { cor: 'amarelo', rotulo: 'Esperando você', motivo: ESPERA[d.pergunta.tipo] ?? 'Uma pergunta da Arquiteta', ...vivo }
-  if (falhou) return { cor: 'vermelho', rotulo: 'A sessão da Arquiteta caiu', motivo: falhou.mensagem, ...vivo }
-  if (r.estado === 'aguardando-ok') return { cor: 'amarelo', rotulo: 'Esperando você', motivo: 'O seu ok', ...vivo }
-  if ((r.estado === 'executando' || r.estado === 'spec') && arquiteta === 'livre') {
-    return { cor: 'vermelho', rotulo: 'A Arquiteta parou', motivo: 'A sessão dela não está rodando, e nada foi perguntado.', ...vivo }
+  // A cor e o texto vêm de compartilhado/sinal.ts, o mesmo que pinta a bolinha da aba.
+  const x = decidirSinal({ estado: r.estado, respondida: r.respondida, pergunta: d.pergunta, falhou: falhou ?? null, arquiteta, temFase: emCurso !== null, rotuloDoEstado: ESTADO[r.estado] })
+  return {
+    cor: x.cor,
+    rotulo: x.rotulo,
+    motivo: x.motivo,
+    fase: x.comFase && emCurso ? `Fase ${emCurso.numero} · ${emCurso.nome}` : null,
+    desde: x.comFase && emCurso ? (medidas[String(emCurso.numero)]?.inicio ?? null) : null
   }
-  if (r.estado === 'executando') return { cor: 'verde', rotulo: 'Executando', motivo: fase ? null : 'Entre uma fase e outra', ...vivo }
-  if (r.estado === 'spec') return { cor: 'verde', rotulo: 'Escrevendo a SPEC', motivo: null, fase: null, desde: null }
-  // Nasce no envio: a sessão pode ainda estar subindo, então "livre" aqui não é "parou".
-  if (r.estado === 'recebida') return { cor: 'verde', rotulo: 'Lendo o pedido', motivo: 'A Arquiteta está decidindo o que é: trabalho ou pergunta', fase: null, desde: null }
-  return { cor: 'neutro', rotulo: ESTADO[r.estado], motivo: null, fase: null, desde: null }
 }
 
 /**
@@ -185,6 +182,9 @@ export function Trabalho(p: Props) {
           <em>abrir</em>
         </button>
       )}
+
+      {/* Registrada: a decisão do Jean é assumir já ou cancelar (a Arquiteta só a assume quando ele manda). */}
+      {r.estado === 'registrada' && r.local === 'atividades' && <AcoesDaRegistrada key={r.slug} slug={r.slug} apelido={r.apelido} titulo={r.titulo} arquiteta={p.arquiteta} aoAbrir={p.aoAbrirAtividade} aoMudar={p.aoMudar} />}
 
       <div className="corpo com-rota">
         <section className="leitura" aria-label="Frequência">

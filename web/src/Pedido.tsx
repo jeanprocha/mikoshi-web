@@ -35,7 +35,11 @@ export function rotuloDoPedido(p: Pergunta): string {
   return opcoesDe(p.opcoes).length ? 'Pergunta com opções' : 'Pergunta'
 }
 
-export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pergunta; caminho?: string }) {
+/**
+ * `aoResponder`: chamado quando a resposta foi ENTREGUE (o servidor aceitou). A gaveta se fecha por ele (2026-10-24):
+ * com a resposta dada não há mais nada a ler ali; o cartão seguinte, se vier, abre a gaveta de novo sozinho.
+ */
+export function Pedido({ slug, pergunta, caminho, aoResponder }: { slug: string; pergunta: Pergunta; caminho?: string; aoResponder?: () => void }) {
   const gate = ehGate(pergunta.tipo)
   // O ok do merge na base (docs/PLANO-MERGE-MULTI-REPO.md da v1): a lista do que entra em cada base vem estruturada.
   const merge = pergunta.tipo === 'gate-merge'
@@ -62,6 +66,7 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
     setEstado({ fase: 'enviando' })
     const r = await responder(slug, corpo, caminho)
     setEstado(r.ok ? { fase: 'entregue' } : { fase: 'erro', mensagem: r.mensagem })
+    if (r.ok) aoResponder?.()
   }
 
   return (
@@ -70,6 +75,8 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
         {merge ? 'Pede o seu ok para o merge' : conclusao ? 'Pede o seu ok para concluir' : alvo === 'spec' && gate ? 'Pede o seu ok na SPEC' : fundida ? 'Pede o seu ok na SPEC e no plano' : gate ? 'Pede o seu ok' : 'Pergunta'}
       </div>
       <div className="corpo">
+        {/* O texto do cartão numa caixa só: na gaveta é ela que rola, e o pé (campo e botões) fica fixo embaixo, à vista. */}
+        <div className="pedido-conteudo">
         {repos.length > 0 ? (
           <PedidoDeMerge slug={slug} texto={pergunta.texto} repos={repos} />
         ) : alvo === 'spec' && spec ? (
@@ -111,6 +118,8 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
             })}
           </div>
         )}
+
+        </div>
 
         {/* O pé (comentário e botões) fica preso embaixo do cartão: com um plano longo, o
             cartão rola por dentro e os botões continuam à vista (no Rein, em 2026-10-18,

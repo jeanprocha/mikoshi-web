@@ -3,6 +3,7 @@
 
 import type { ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Lista } from './dados.ts'
+import { pede } from './Ficha.tsx'
 import { ESTADO, projeto, relativo, sigla } from './formatos.ts'
 import { ARQUITETA, NovaAtividade } from './NovaAtividade.tsx'
 
@@ -18,7 +19,7 @@ export function Inicio(p: {
   aoMudar: () => void
 }) {
   const { projetos, lista, agora } = p
-  const esperam = lista?.emCurso.filter((a) => a.perguntaAberta !== null || a.estado === 'aguardando-ok').length ?? 0
+  const esperam = lista?.emCurso.filter(pede).length ?? 0
 
   return (
     <main className="trabalho inicio">

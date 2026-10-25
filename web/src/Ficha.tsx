@@ -6,7 +6,9 @@
 import type { Resumo } from '../../compartilhado/tipos.ts'
 import { data, relativo, usd } from './formatos.ts'
 
-export const pede = (a: Resumo) => a.local === 'atividades' && (a.perguntaAberta !== null || a.estado === 'aguardando-ok')
+// "Pede você" é a pergunta aberta, não o estado: depois de uma devolução a atividade fica em `aguardando-ok`
+// enquanto a Arquiteta refaz o plano, e aí não há nada para o Jean responder (2026-10-24).
+export const pede = (a: Resumo) => a.local === 'atividades' && a.perguntaAberta !== null
 
 export function Ficha({ a, agora, aoAbrir }: { a: Resumo; agora: number; aoAbrir: (slug: string) => void }) {
   const fixos = Array.from({ length: a.fases.total }, (_, i) => (i < a.fases.ok ? 'ok' : i < a.fases.ok + a.fases.emCurso ? 'curso' : ''))

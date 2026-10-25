@@ -1,29 +1,34 @@
 // A barra de abas da workstation: Visão geral fixa à esquerda, a Configuração
 // logo depois quando aberta (pelo atalho da Visão geral; fecha no ×), uma aba por
-// atividade (o quadrado diz o estado: cheio e claro quando espera você,
-// pulsando quando roda, tracejado quando só registrada, vazio quando
-// concluída) e o "+" no fim, que abre a aba de atividade nova. Como no
-// navegador: × ou o botão do meio fecha a aba.
+// atividade (a bolinha diz o estado, a mesma da página da atividade: amarela e
+// pulsando quando espera você, verde e respirando quando a Arquiteta trabalha,
+// vermelha no erro, cinza quando acabou ou só registrada) e o "+" no fim, que
+// abre a aba de atividade nova. A sigla do projeto, à esquerda, leva à Visão
+// geral dele. Como no navegador: × ou o botão do meio fecha a aba.
 
 import { useEffect, useRef } from 'react'
-import type { Resumo } from '../../compartilhado/tipos.ts'
+import { decidirSinal } from '../../compartilhado/sinal.ts'
+import type { Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Ativa } from './abas.ts'
-import { pede } from './Ficha.tsx'
 import { ESTADO, projeto, sigla } from './formatos.ts'
 
-function estadoDaAba(a: Resumo): string {
-  if (pede(a)) return 'espera'
-  if (a.local === 'backlog') return 'concluida'
-  if (a.estado === 'executando' || a.estado === 'spec') return 'roda'
-  return 'registrada'
+/**
+ * A cor da bolinha da aba: a mesma decisão da página da atividade (compartilhado/sinal.ts), lida do resumo da
+ * lista. A pergunta aberta do resumo é a mesma que o detalhe entrega; sem ela, "aguardando-ok" não é espera.
+ */
+function sinalDaAba(a: Resumo, p: Pick<ResumoProjeto, 'arquiteta' | 'falhou'> | null) {
+  // O backlog já fechou: o estado do arquivo pode ter ficado em `executando` numa atividade antiga.
+  if (a.local === 'backlog') return decidirSinal({ estado: a.estado === 'cancelada' ? 'cancelada' : 'concluida', respondida: a.respondida, pergunta: null, falhou: null, temFase: false, rotuloDoEstado: ESTADO[a.estado] })
+  return decidirSinal({ estado: a.estado, respondida: a.respondida, pergunta: a.perguntaAberta, falhou: p?.falhou ?? null, arquiteta: p?.arquiteta, temFase: a.fases.emCurso > 0, rotuloDoEstado: ESTADO[a.estado] })
 }
-const LEGENDA: Record<string, string> = { espera: 'espera você', concluida: 'concluída', roda: 'rodando', registrada: 'registrada' }
 
 export function Abas(p: {
   apelido: string
   abas: Resumo[]
   ativa: Ativa
   registrado: boolean
+  /** O projeto no registro: a sessão da Arquiteta e a falha dela entram na cor da bolinha. */
+  projeto: Pick<ResumoProjeto, 'arquiteta' | 'falhou'> | null
   aoGeral: () => void
   config: boolean
   aoConfig: () => void
@@ -41,9 +46,9 @@ export function Abas(p: {
 
   return (
     <nav className="abas" aria-label={`Abas da workstation ${projeto(p.apelido)}`}>
-      <span className="ws" title={`Workstation ${projeto(p.apelido)}`}>
+      <button className="ws" onClick={p.aoGeral} title={`Visão geral de ${projeto(p.apelido)}`} aria-label={`Visão geral de ${projeto(p.apelido)}`}>
         {sigla(p.apelido)}
-      </span>
+      </button>
       <div className="abas-trilho" role="tablist" ref={barra}>
         <button role="tab" className="aba geral" aria-selected={p.ativa === 'geral'} onClick={p.aoGeral}>
           <span className="aba-titulo">Visão geral</span>
@@ -69,12 +74,13 @@ export function Abas(p: {
           </div>
         )}
         {p.abas.map((a) => {
-          const estado = estadoDaAba(a)
+          const sinal = sinalDaAba(a, p.projeto)
           return (
             <div
               key={a.slug}
               className="aba"
-              data-estado={estado}
+              data-cor={sinal.cor}
+              data-fechada={a.local === 'backlog' || undefined}
               role="tab"
               aria-selected={p.ativa === a.slug}
               onAuxClick={(e) => {
@@ -84,8 +90,8 @@ export function Abas(p: {
                 }
               }}
             >
-              <button className="aba-abrir" onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.respondida ? 'Respondida' : a.local === 'backlog' ? 'Concluída' : ESTADO[a.estado]}`}>
-                <span className="marca-aba" aria-label={LEGENDA[estado]} />
+              <button className="aba-abrir" onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.respondida ? 'Respondida' : a.local === 'backlog' ? (a.estado === 'cancelada' ? 'Cancelada' : 'Concluída') : ESTADO[a.estado]}`}>
+                <span className="bolinha" role="img" aria-label={sinal.rotulo} />
                 <span className="aba-titulo">{a.titulo}</span>
               </button>
               <button className="aba-fechar" onClick={() => p.aoFechar(a)} aria-label={`Fechar a aba ${a.titulo}`} title="Fechar a aba">

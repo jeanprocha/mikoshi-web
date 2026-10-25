@@ -169,12 +169,11 @@ export function resumir(a: Atividade, local: Local, pergunta: Pergunta | null): 
   }
 }
 
-/** Ordem da lista em curso: o que espera o Jean primeiro, depois o que está rodando, depois o resto. */
+/** Ordem da lista em curso: o que espera o Jean (pergunta aberta) primeiro, depois o que está rodando, depois o resto. `aguardando-ok` sem pergunta é a Arquiteta refazendo o plano: conta como rodando. */
 function prioridade(r: Resumo): number {
   if (r.perguntaAberta) return 0
-  if (r.estado === 'executando') return 1
+  if (r.estado === 'executando' || r.estado === 'aguardando-ok') return 1
   if (r.estado === 'spec') return 2
-  if (r.estado === 'aguardando-ok') return 0
   return 3
 }
 

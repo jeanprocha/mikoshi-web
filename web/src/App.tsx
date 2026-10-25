@@ -66,6 +66,9 @@ export function App() {
 
   const abrirAtividade = (s: string) => ir({ tipo: 'atividade', slug: s })
   const abrirWorkstation = (apelido: string) => ir(rotaDaWorkstation(apelido, lista))
+  // Clicar no projeto que já está aberto leva à Visão geral dele (pedido do Jean, 2026-10-24); um projeto de fora
+  // abre na última aba que ele tinha, como sempre.
+  const clicarNoProjeto = (apelido: string) => (apelido === ws ? ir({ tipo: 'projeto', apelido }) : abrirWorkstation(apelido))
   const novaNo = (apelido: string) => {
     setPedirNo((p) => ({ apelido, vez: (p?.vez ?? 0) + 1 }))
     ir({ tipo: 'nova', apelido })
@@ -158,7 +161,7 @@ export function App() {
           recolhida={recolhida}
           aoRecolher={alternarBaia}
           agora={agora}
-          aoProjeto={abrirWorkstation}
+          aoProjeto={clicarNoProjeto}
           aoInicio={() => ir({ tipo: 'inicio' })}
           aoNovaNo={novaNo}
           aoNovoProjeto={() => setCriandoProjeto(true)}
@@ -174,6 +177,7 @@ export function App() {
                 abas={abas.abas}
                 ativa={ativa}
                 registrado={registrado}
+                projeto={projetos?.find((x) => x.apelido === ws) ?? null}
                 aoGeral={() => ir({ tipo: 'projeto', apelido: ws })}
                 config={abas.config}
                 aoConfig={() => ir({ tipo: 'config', apelido: ws })}
@@ -196,7 +200,7 @@ export function App() {
             ) : rota.tipo === 'nova' ? (
               <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
             ) : detalhe ? (
-              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} fase={fase} aoFiltrar={setFase} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
+              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} fase={fase} aoFiltrar={setFase} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (
               <main className="trabalho">
                 <div className="vazio">

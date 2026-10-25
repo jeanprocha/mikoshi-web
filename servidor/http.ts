@@ -31,6 +31,7 @@ import { lerProjetos } from './projetos.ts'
 import { abrirAtividade, lancarTmux, type Lancar, resumirProjetos } from './projetos.ts'
 import { checarSessaoTmux, type ChecarSessao, responder, responderNoProjeto } from './respostas.ts'
 import { seguir } from './seguidor.ts'
+import { cancelarRegistrada } from './cancelamento.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
 
 const VERSAO = '0.1.0'
@@ -183,6 +184,7 @@ function estatico(cfg: Config, caminho: string, res: ServerResponse): boolean {
 
 const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(documentos|historico|eventos|traco)(?:\/(.+))?)?$/
 const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
+const ROTA_CANCELAR = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/cancelar$/
 const ROTA_DERRUBAR_PREVIEW = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/preview\/derrubar$/
 const ROTA_ABRIR = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/atividades$/
 const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configuracao$/
@@ -330,6 +332,13 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       if (req.method === 'POST') {
         const dp = ROTA_DERRUBAR_PREVIEW.exec(p)
         if (dp) return void rotaConfig(req, res, autorizar, () => derrubarPreviewDaAtividade(cfg.raiz, dp[1] as string)).catch(falhou)
+        const cn = ROTA_CANCELAR.exec(p)
+        if (cn)
+          return void rotaConfig(req, res, autorizar, () => {
+            const r = cancelarRegistrada(cfg.raiz, cn[1] as string)
+            if (r.ok) console.log(`[mikoshi-web] ${r.slug}: registrada cancelada pelo Jean na tela`)
+            return r
+          }).catch(falhou)
         const r = ROTA_RESPONDER.exec(p)
         if (r) return void rotaResponder(cfg, req, res, r[1] as string, checar, autorizar, lancar).catch(falhou)
         const a = ROTA_ABRIR.exec(p)
