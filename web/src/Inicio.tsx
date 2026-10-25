@@ -78,7 +78,7 @@ export function Inicio(p: {
                           <li key={a.slug}>
                             <button onClick={() => p.aoAbrir(a.slug)}>
                               <span>{a.titulo}</span>
-                              <small>{a.local === 'backlog' ? 'Concluída' : ESTADO[a.estado]}</small>
+                              <small>{a.respondida ? 'Respondida' : a.local === 'backlog' ? 'Concluída' : ESTADO[a.estado]}</small>
                             </button>
                           </li>
                         ))}

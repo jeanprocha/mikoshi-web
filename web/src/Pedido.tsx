@@ -11,6 +11,7 @@
 import { useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { rotulosDoGate } from '../../compartilhado/gate.ts'
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
 import { pedidoDoJean, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
 import { alvoDoGate, ehGate, type Pergunta, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
@@ -48,6 +49,8 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
   const [texto, setTexto] = useState('')
   const [estado, setEstado] = useState<Estado>({ fase: 'pronto' })
   const ocupado = estado.fase === 'enviando' || estado.fase === 'entregue'
+  const comTexto = texto.trim() !== ''
+  const rotulos = rotulosDoGate({ alvo, fundida, comTexto })
   const opcoes = opcoesDe(pergunta.opcoes)
   // Na ponte de verdade as decisões vêm como um texto só, e já costumam estar
   // dentro do texto da pergunta; nas fixtures, como lista. Aceita os dois.
@@ -138,11 +141,12 @@ export function Pedido({ slug, pergunta, caminho }: { slug: string; pergunta: Pe
         <div className="acoes">
           {gate ? (
             <>
-              <button className="botao principal" disabled={ocupado} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'aprovar', comentario: texto })}>
-                {merge ? 'Fazer o merge' : conclusao ? 'Concluir' : alvo === 'spec' ? 'Aprovar SPEC' : fundida ? 'Aprovar SPEC e plano' : 'Aprovar plano'}
+              {/* Com texto no campo, o principal aprova E leva o texto; o outro devolve para refazer (2026-10-24). */}
+              <button className="botao principal" disabled={ocupado} title={rotulos.dicaAprovar} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'aprovar', comentario: texto })}>
+                {rotulos.aprovar}
               </button>
-              <button className="botao" disabled={ocupado || !texto.trim()} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'reprovar', comentario: texto })} title={texto.trim() ? undefined : 'Escreva o que mudar para poder devolver'}>
-                Devolver com comentário
+              <button className="botao" disabled={ocupado || !comTexto} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'reprovar', comentario: texto })} title={rotulos.dicaDevolver}>
+                {rotulos.devolver}
               </button>
             </>
           ) : (

@@ -31,6 +31,8 @@ export type Atividade = {
   fases: Fase[]
   criadaEm: string
   concluidaEm?: string
+  /** O pedido que a Arquiteta só respondeu, sem abrir trabalho: fecha como concluída, mas não é atividade de verdade. */
+  respondida?: boolean
   criterios?: { id: string; texto: string }[]
   custoFasesUsd?: number
   custoConducaoUsd?: number
@@ -88,6 +90,8 @@ export type Resumo = {
   local: Local
   criadaEm: string
   concluidaEm: string | null
+  /** `true` quando era só uma pergunta ou um comando curto: a tela diz "Respondida", não "Concluída". */
+  respondida?: true
   fases: { total: number; ok: number; emCurso: number; acrescentadas: number }
   criterios: number
   custo: { fasesUsd: number; conducaoUsd: number; totalUsd: number; /** Estimativa ao vivo (a atividade está rodando): a tela mostra "≈". */ aoVivo?: boolean }
@@ -212,7 +216,7 @@ export type ResumoProjeto = Projeto & {
   emCurso: number
   concluidas: number
   ultimaEm: string | null
-  recentes: Pick<Resumo, 'slug' | 'titulo' | 'estado' | 'local' | 'criadaEm'>[]
+  recentes: Pick<Resumo, 'slug' | 'titulo' | 'estado' | 'local' | 'criadaEm' | 'respondida'>[]
   /** O onboarding automático: falta .IA, pedidos esperando, e o motivo se a fila parou. */
   onboarding: { falta: boolean; naFila: number; bloqueio: string | null }
   /** A última sessão da Arquiteta neste projeto morreu com erro e nada começou depois. `login`: foi o login do Claude Code. */

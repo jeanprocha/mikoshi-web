@@ -156,17 +156,27 @@ test('abrir: a atividade nasce no envio (recebida), com o slug na resposta; a so
   assert.deepEqual(a.fases, [])
   assert.match(readFileSync(join(raiz, 'atividades', slug, 'historico.md'), 'utf8'), /> Confira a homologação/)
 
-  // Outro pedido antes de a Arquiteta decidir: a recebida velha é cancelada e arquivada.
+  // Outro pedido antes de a Arquiteta decidir: a recebida velha fecha como respondida (concluída, nunca cancelada) e é arquivada.
   const r2 = await abrir(base, 'sandbox', { pedido: 'Outra coisa.' })
   const { slug: slug2 } = (await r2.json()) as { slug: string }
   assert.notEqual(slug2, slug)
   assert.equal(existsSync(join(raiz, 'atividades', slug)), false)
-  assert.equal(JSON.parse(readFileSync(join(raiz, 'backlog', slug, 'atividade.json'), 'utf8')).estado, 'cancelada')
+  const velha = JSON.parse(readFileSync(join(raiz, 'backlog', slug, 'atividade.json'), 'utf8'))
+  assert.equal(velha.estado, 'concluida')
+  assert.equal(velha.respondida, true)
+  assert.equal(typeof velha.concluidaEm, 'string')
+  assert.match(readFileSync(join(raiz, 'backlog', slug, 'historico.md'), 'utf8'), /## Respondida/)
   assert.equal(JSON.parse(readFileSync(join(raiz, 'atividades', slug2, 'atividade.json'), 'utf8')).estado, 'recebida')
 
   // A lista já mostra a recebida em curso.
   const lista = (await (await fetch(`${base}/api/atividades`)).json()) as { emCurso: { slug: string; estado: string }[] }
   assert.ok(lista.emCurso.some((x) => x.slug === slug2 && x.estado === 'recebida'))
+
+  // A velha aparece no backlog como respondida, não como cancelada.
+  const depois = (await (await fetch(`${base}/api/atividades`)).json()) as { backlog: { slug: string; estado: string; respondida?: boolean }[] }
+  const naLista = depois.backlog.find((x) => x.slug === slug)
+  assert.equal(naLista?.estado, 'concluida')
+  assert.equal(naLista?.respondida, true)
 })
 
 test('abrir: pedido grande (um SPEC colado) passa; falha do tmux vira 500 com a mensagem', async () => {
@@ -180,7 +190,7 @@ test('abrir: pedido grande (um SPEC colado) passa; falha do tmux vira 500 com a 
   assert.equal(j.erro, 'falha-ao-lancar')
   assert.match(j.mensagem, /sem servidor/)
   // A Arquiteta não subiu: a atividade que nasceu neste envio some junto. A do pedido anterior (sem sessão de pé,
-  // então sobra) já tinha ido para o backlog como cancelada.
+  // então sobra) já tinha ido para o backlog como respondida.
   const vivas = existsSync(join(raiz, 'atividades')) ? readdirSync(join(raiz, 'atividades')).filter((s) => s.startsWith('sandbox-')) : []
   assert.equal(vivas.length, 0, JSON.stringify(vivas))
   assert.equal(readdirSync(join(raiz, 'backlog')).filter((s) => s.startsWith('sandbox-')).length, 1)

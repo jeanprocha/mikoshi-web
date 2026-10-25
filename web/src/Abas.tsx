@@ -84,7 +84,7 @@ export function Abas(p: {
                 }
               }}
             >
-              <button className="aba-abrir" onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.local === 'backlog' ? 'Concluída' : ESTADO[a.estado]}`}>
+              <button className="aba-abrir" onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.respondida ? 'Respondida' : a.local === 'backlog' ? 'Concluída' : ESTADO[a.estado]}`}>
                 <span className="marca-aba" aria-label={LEGENDA[estado]} />
                 <span className="aba-titulo">{a.titulo}</span>
               </button>

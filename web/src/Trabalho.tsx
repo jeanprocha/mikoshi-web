@@ -59,7 +59,7 @@ function sinalDaAtividade(d: DetalheCompleto, medidas: ReturnType<typeof medidas
   const fase = emCurso ? `Fase ${emCurso.numero} · ${emCurso.nome}` : null
   const desde = emCurso ? (medidas[String(emCurso.numero)]?.inicio ?? null) : null
   const vivo = { fase, desde }
-  if (r.estado === 'concluida') return { cor: 'neutro', rotulo: 'Concluída', motivo: null, fase: null, desde: null }
+  if (r.estado === 'concluida') return { cor: 'neutro', rotulo: r.respondida ? 'Respondida' : 'Concluída', motivo: null, fase: null, desde: null }
   if (r.estado === 'cancelada') return { cor: 'neutro', rotulo: 'Cancelada', motivo: null, fase: null, desde: null }
   if (d.pergunta) return { cor: 'amarelo', rotulo: 'Esperando você', motivo: ESPERA[d.pergunta.tipo] ?? 'Uma pergunta da Arquiteta', ...vivo }
   if (falhou) return { cor: 'vermelho', rotulo: 'A sessão da Arquiteta caiu', motivo: falhou.mensagem, ...vivo }

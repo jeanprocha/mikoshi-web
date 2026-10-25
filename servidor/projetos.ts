@@ -96,7 +96,7 @@ export async function resumirProjetos(raiz: string, checar: ChecarSessao): Promi
         emCurso: deste.filter((a) => a.local === 'atividades').length,
         concluidas: deste.filter((a) => a.local === 'backlog').length,
         ultimaEm: recentes[0]?.criadaEm ?? null,
-        recentes: recentes.slice(0, 3).map((a) => ({ slug: a.slug, titulo: a.titulo, estado: a.estado, local: a.local, criadaEm: a.criadaEm })),
+        recentes: recentes.slice(0, 3).map((a) => ({ slug: a.slug, titulo: a.titulo, estado: a.estado, local: a.local, criadaEm: a.criadaEm, ...(a.respondida ? { respondida: a.respondida } : {}) })),
         falhou: viva ? null : ultimaFalha(raiz, p.apelido),
         // Só atividade ANDANDO dona a pergunta: as só registradas (sub-atividades esperando a vez) não.
         // Contá-las escondia a pergunta feita antes de abrir a atividade (REIN, 2026-10-21).
@@ -157,14 +157,15 @@ export function criarRecebida(raiz: string, apelido: string, pedido: string, ago
       .slice(0, 60)
       .replace(/-+$/, '') || 'atividade'
   // Uma recebida que ficou para trás (a sessão caiu antes de a Arquiteta decidir) não pode virar a dona deste
-  // pedido: a Arquiteta assume a ativa mais antiga. Ela fecha como cancelada e vai para o backlog, com o porquê.
+  // pedido: a Arquiteta assume a ativa mais antiga. Ela fecha como respondida (o mesmo fim que a ponte dá à recebida
+  // que não virou trabalho: concluída com `respondida`, nunca cancelada) e vai para o backlog, com o porquê.
   for (const s of existsSync(c.atividades) ? readdirSync(c.atividades) : []) {
     const arq = join(c.atividades, s, 'atividade.json')
     try {
       const a = JSON.parse(readFileSync(arq, 'utf8')) as { apelido?: string; estado?: string }
       if (a.apelido !== apelido || a.estado !== 'recebida') continue
-      writeFileSync(arq, JSON.stringify({ ...a, estado: 'cancelada', canceladaEm: agora.toISOString(), pasta: join(c.backlog, s) }, null, 2), 'utf8')
-      writeFileSync(join(c.atividades, s, 'historico.md'), `${readFileSync(join(c.atividades, s, 'historico.md'), 'utf8')}\n## Cancelada\n\nUm pedido novo chegou antes de a Arquiteta decidir o que este era.\n`, 'utf8')
+      writeFileSync(arq, JSON.stringify({ ...a, estado: 'concluida', respondida: true, concluidaEm: agora.toISOString(), pasta: join(c.backlog, s) }, null, 2), 'utf8')
+      writeFileSync(join(c.atividades, s, 'historico.md'), `${readFileSync(join(c.atividades, s, 'historico.md'), 'utf8')}\n## Respondida\n\nUm pedido novo chegou antes de a Arquiteta decidir o que este era; este fechou sem virar trabalho.\n`, 'utf8')
       mkdirSync(c.backlog, { recursive: true })
       renameSync(join(c.atividades, s), join(c.backlog, s))
     } catch {

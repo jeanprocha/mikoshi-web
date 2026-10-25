@@ -156,6 +156,7 @@ export function resumir(a: Atividade, local: Local, pergunta: Pergunta | null): 
     local,
     criadaEm: a.criadaEm,
     concluidaEm: typeof a.concluidaEm === 'string' ? a.concluidaEm : null,
+    ...(a.respondida === true ? { respondida: true as const } : {}),
     fases: {
       total: a.fases.length,
       ok: a.fases.filter((f) => f.estado === 'ok').length,
