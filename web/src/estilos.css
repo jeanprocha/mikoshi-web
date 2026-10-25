@@ -450,6 +450,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .situacao { font: 400 calc(12px * var(--tipo)) var(--mono); color: var(--pede-tinta-2); }
 .recusa { margin: 0; font: 500 calc(13px * var(--tipo))/1.4 var(--sans); border: 1px solid currentColor; padding: 8px 10px; }
 .comentario[disabled] { opacity: 0.5; }
+/* 21/10: o mesmo texto da resposta anterior colado de novo no ok virou uma devolução; o aviso pede confirmação antes. */
+.repeticao { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid currentColor; font: 400 calc(13px * var(--tipo))/1.4 var(--sans); }
+.repeticao p { margin: 0; }
+.repeticao blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--pede-regua); color: var(--pede-tinta-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ------------------------------------------------ home: projetos e nova atividade */
 button.marca { color: var(--texto); }
@@ -792,6 +796,9 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .cfg-fila b { color: var(--texto); font-weight: 600; }
 .cfg-fila ul { margin: 0; padding-left: 18px; }
 .cfg-fila small { font: 400 max(var(--tipo-min), calc(11px * var(--tipo))) var(--mono); color: var(--texto-3); margin-left: 6px; }
+.cfg-fila li { padding: 3px 0; }
+.cfg-fila-tirar, .cfg-fila-conf { margin-left: 10px; }
+.cfg-fila-conf { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .aviso-onboarding { margin: 14px 0 0; padding: 10px 14px; border-left: 2px solid var(--texto); background: var(--superficie); color: var(--texto-2); font-size: calc(14px * var(--tipo)); max-width: 82ch; }
 .aviso-onboarding.parado { border-left-color: var(--pede); color: var(--texto); }
 .aviso-onboarding code { font: calc(12px * var(--tipo)) var(--mono); color: var(--texto); }
@@ -1032,3 +1039,20 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .registrada-acoes .nota { flex: 1 1 260px; margin: 0; font: 400 calc(12px * var(--tipo))/1.4 var(--mono); color: var(--texto-3); }
 .registrada-acoes .recusa { flex-basis: 100%; margin: 0; }
 @media (max-width: 1100px) { .registrada-acoes { margin: 12px 16px 0; } }
+
+/* ------------------------------------------------ atividade em andamento: recado e pedido de cancelamento */
+.recado-atividade { margin: 14px 32px 0; display: grid; gap: 8px; padding: 10px 18px; border: 1px dashed var(--tracejado); }
+.recado-atividade .botao { color: var(--texto); }
+.recado-atividade .botao.principal { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
+.recado-atividade .botao:hover:not([disabled]) { background: var(--linha-forte); }
+.recado-atividade .botao.principal:hover:not([disabled]) { background: var(--texto-2); }
+.recado-linha, .recado-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.recado-linha strong { font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); margin-right: 6px; }
+.recado-form { display: grid; gap: 8px; }
+.recado-atividade .campo-texto span { color: var(--texto-3); }
+.recado-atividade .comentario { color: var(--texto); border-color: var(--linha-forte); background: var(--fundo); }
+.recado-atividade .comentario::placeholder { color: var(--texto-3); }
+.recado-atividade .nota { flex: 1 1 260px; margin: 0; font: 400 calc(12px * var(--tipo))/1.4 var(--mono); color: var(--texto-3); }
+.recado-aviso { margin: 0; font: 400 calc(12.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-2); }
+.recado-atividade .recusa { color: var(--texto); }
+@media (max-width: 1100px) { .recado-atividade { margin: 12px 16px 0; } }

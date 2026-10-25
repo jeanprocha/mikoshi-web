@@ -291,3 +291,43 @@ test('repositório com escrita só numa pasta (o Ctrl-e em api/v1) é referênci
   assert.match(pedidoDeOnboarding(raiz, lerProjetos(raiz).find((x) => x.apelido === 'app')!), /SÓ LEITURA, só referência/)
   void repo
 })
+
+test('projeto pronto só com o CLAUDE.md na raiz (padrão das duas bases): a .IA da raiz pode ter só environment/ e state/', async () => {
+  const { raiz, repo } = await projetoComRepo()
+  criarIA(join(repo, 'docs', '.IA'))
+  // A semente do onboarding planta só pastas na .IA do projeto: sem README, ela não conta como pronta...
+  mkdirSync(join(iaDoProjeto(raiz, 'app'), 'environment'), { recursive: true })
+  mkdirSync(join(iaDoProjeto(raiz, 'app'), 'state'), { recursive: true })
+  const antes = estadoOnboarding(raiz, 'app')
+  assert.equal(antes.projeto.pronta, false)
+  assert.equal(antes.falta, true)
+  // ...mas o CLAUDE.md na raiz do projeto, que é o que o padrão novo manda ter, sim.
+  writeFileSync(join(raiz, 'projetos', 'app', 'CLAUDE.md'), '# App\n')
+  const depois = estadoOnboarding(raiz, 'app')
+  assert.equal(depois.projeto.pronta, true)
+  assert.equal(depois.falta, false)
+  // O antigo continua valendo (README.md ou index.md na .IA).
+  rmSync(join(raiz, 'projetos', 'app', 'CLAUDE.md'))
+  criarIA(iaDoProjeto(raiz, 'app'))
+  assert.equal(estadoOnboarding(raiz, 'app').projeto.pronta, true)
+  // E o projeto que não é da tela nunca entra, com ou sem CLAUDE.md.
+  assert.equal(estadoOnboarding(raiz, 'laboratorio').falta, false)
+})
+
+test('pedido de onboarding segue as duas bases: sem REGRAS-NEGOCIO na .IA, CLAUDE.md no projeto, base da verdade não é escrita aqui', async () => {
+  const { raiz } = await projetoComRepo()
+  const projeto = () => lerProjetos(raiz).find((x) => x.apelido === 'app')!
+  const texto = pedidoDeOnboarding(raiz, projeto())
+  assert.match(texto, /BASE DA VERDADE .*esta atividade NÃO a escreve/)
+  assert.match(texto, /NADA gerado do zero/)
+  assert.match(texto, /docs\/\.IA\/\` com \`README\.md\`.*\`ARMADILHAS\.md\`.*\`decisoes\/\`/)
+  assert.match(texto, /não crie REGRAS-NEGOCIO\.md/)
+  assert.doesNotMatch(texto, /\`REGRAS-NEGOCIO\.md\` \(as regras do domínio/, 'o texto velho pedia as regras de negócio na .IA')
+  assert.ok(texto.includes(`O PROJETO (a pasta \`${join(raiz, 'projetos', 'app')}/\``), 'diz onde mora o CLAUDE.md do projeto')
+  assert.match(texto, /tem só o `CLAUDE\.md` na raiz, pelo molde do §9 \(até 80 linhas/)
+  assert.match(texto, /Não crie README, REGRAS-NEGOCIO nem ARMADILHAS ali/)
+  assert.doesNotMatch(texto, /A \.IA DO PROJETO mora em/)
+  // Com o CLAUDE.md do projeto já escrito, o pedido manda acrescentar, não refazer.
+  writeFileSync(join(raiz, 'projetos', 'app', 'CLAUDE.md'), '# App\n')
+  assert.match(pedidoDeOnboarding(raiz, projeto()), /O projeto JÁ TEM documentação .*não reescreva/)
+})

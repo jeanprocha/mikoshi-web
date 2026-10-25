@@ -70,6 +70,18 @@ export type SpecDoGate = {
   decisoes: string[]
   lido: string[]
   naoVerificado: string[]
+  /**
+   * A declaração de contrato (item 4 da reavaliação de capacidades da Mikoshi, 2026-10-25): a SPEC de uma atividade de
+   * desenvolvimento num projeto com vários repositórios diz se muda algo que outro repositório usa e quem usa. Ausente nos outros casos.
+   */
+  contrato?: ContratoDaSpec
+}
+
+export type ContratoDaSpec = {
+  muda: boolean
+  oQue?: string
+  nasceEm?: string
+  consumidores: { repositorio: string; onde: string; comoProcurei: string }[]
 }
 
 /** Os pedidos de ok: o da SPEC, o do plano, o do merge na base e o de concluir sem merge. Todos se respondem com aprovar ou devolver. */

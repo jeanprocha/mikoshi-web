@@ -145,10 +145,6 @@ async function responderPergunta(raiz: string, apelido: string, pergunta: Pergun
  * alguém ainda espera o Jean.
  */
 export async function relancarComResposta(raiz: string, apelido: string, pergunta: Pergunta, gravado: { texto: string; aprovado?: boolean }, lancar: Lancar): Promise<void> {
-  const chave = `arq-${apelido.replace(/[^A-Za-z0-9._-]/g, '_')}`
-  const arq = (sufixo: string) => join(caminhos(raiz).sessoes, `${chave}${sufixo}`)
-  const anterior = JSON.parse(readFileSync(arq('.pedido.json'), 'utf8')) as Record<string, unknown>
-  if (!anterior.projeto) throw new Error('o pedido anterior não diz onde o projeto mora')
   const gate = pergunta.tipo === 'gate-spec' || pergunta.tipo === 'gate-plano' || pergunta.tipo === 'gate-merge' || pergunta.tipo === 'gate-conclusao'
   const texto =
     'O Jean respondeu o que você tinha perguntado — mas a sessão que perguntou não estava mais de pé, então você está sendo relançada com a resposta em mãos.\n\n' +
@@ -157,10 +153,35 @@ export async function relancarComResposta(raiz: string, apelido: string, pergunt
       ? `Isso era um pedido de ok, e ele ${gravado.aprovado ? 'APROVOU' : 'NÃO aprovou'}. Refaça a mesma chamada: a resposta já está carregada e volta na hora, sem perguntar de novo.\n\n`
       : 'Retome de onde parou levando isso em conta.\n\n') +
     'Sua memória é a pasta da atividade: releia o que está lá antes de agir.'
+  await relancarComPedido(raiz, apelido, texto, { tipo: pergunta.tipo, texto: gravado.texto, aprovado: gravado.aprovado === true }, lancar)
+}
+
+/**
+ * A sessão parada e um recado do Jean (item "recado com botão", 2026-10-25): o recado é lido pela ponte no retorno de
+ * uma ferramenta, e sem sessão não há retorno de ferramenta nenhum. Relança a Arquiteta com o recado como o pedido,
+ * pelo mesmo caminho da resposta — só que sem `respostaPrevia`, porque aqui não há pergunta aberta para responder.
+ */
+export async function relancarComRecado(raiz: string, apelido: string, recado: string, lancar: Lancar): Promise<void> {
+  const texto =
+    'O Jean mandou um recado para esta atividade — mas a sessão que a conduzia não estava mais de pé, então você está sendo relançada com o recado em mãos.\n\n' +
+    `O recado dele:\n\n${recado}\n\n` +
+    'Retome de onde parou levando isso em conta.\n\n' +
+    'Sua memória é a pasta da atividade: releia o que está lá antes de agir.'
+  await relancarComPedido(raiz, apelido, texto, null, lancar)
+}
+
+/** O que as duas relançadas têm em comum: o pedido novo sobre o anterior, a limpeza das sobras e o `lancar`. */
+async function relancarComPedido(raiz: string, apelido: string, texto: string, respostaPrevia: { tipo: string; texto: string; aprovado: boolean } | null, lancar: Lancar): Promise<void> {
+  const chave = `arq-${apelido.replace(/[^A-Za-z0-9._-]/g, '_')}`
+  const arq = (sufixo: string) => join(caminhos(raiz).sessoes, `${chave}${sufixo}`)
+  const anterior = JSON.parse(readFileSync(arq('.pedido.json'), 'utf8')) as Record<string, unknown>
+  if (!anterior.projeto) throw new Error('o pedido anterior não diz onde o projeto mora')
+  // Sem resposta nova, a `respostaPrevia` de uma relançada antiga não pode voltar: a ponte a entregaria na 1ª pergunta.
+  const { respostaPrevia: _velha, ...resto } = anterior
   const pedido = {
-    ...anterior,
+    ...resto,
     pedidoBase64: Buffer.from(texto, 'utf8').toString('base64'),
-    respostaPrevia: { tipo: pergunta.tipo, texto: gravado.texto, aprovado: gravado.aprovado === true }
+    ...(respostaPrevia ? { respostaPrevia } : {})
   }
   const temporario = `${arq('.pedido.json')}.web-${process.pid}-${Date.now()}`
   writeFileSync(temporario, `${JSON.stringify(pedido)}\n`, 'utf8')

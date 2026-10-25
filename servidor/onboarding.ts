@@ -13,10 +13,10 @@
 //
 // Vale só para projeto criado pela tela; os antigos seguem como estão.
 //
-// A .IA mora em `docs/.IA` e segue o padrão da REIN (PADRAO-IA: README,
-// CONTEXTO, ARQUITETURA, PADROES, REGRAS-NEGOCIO, ANDAMENTO, decisoes/,
-// atividades/, revisoes/, historico/, rascunho/). É versionada nos
-// repositórios que podem commitar; nos só leitura fica local. O que é só da
+// As duas bases (skill padrao-ia): a da verdade é a `docs/` do repositório-dono e só entra com o ok de uma pessoa, então
+// o onboarding não a escreve; a de conhecimento é o `CLAUDE.md` e a `docs/.IA` enxuta (README, ARMADILHAS, decisoes/) de
+// cada repositório, e o PROJETO tem só o `CLAUDE.md` na raiz. A `.IA` é versionada nos
+// repositórios que podem commitar; nos só leitura não há. O que é só da
 // Mikoshi nesta máquina (`environment/`, `state/`, `rascunho/`) fica fora
 // do git pelo `.git/info/exclude`: o ambientes.json tem caminhos e host da VPS.
 // A `.IA` na raiz (formato antigo da v1) ainda é lida onde já existe.
@@ -41,9 +41,17 @@ export function pastaIA(pasta: string): string {
   if (existsSync(nova)) return nova
   return existsSync(join(pasta, '.IA', 'index.md')) ? join(pasta, '.IA') : nova
 }
-export const iaDoProjeto = (raiz: string, apelido: string) => pastaIA(join(raiz, 'projetos', apelido))
-/** README.md no padrão da REIN; index.md no formato antigo. */
+export const iaDoProjeto = (raiz: string, apelido: string) => pastaIA(pastaDoProjeto(raiz, apelido))
+/** README.md no padrão novo; index.md no formato antigo. */
 const pronta = (ia: string) => existsSync(join(ia, 'README.md')) || existsSync(join(ia, 'index.md'))
+/** A pasta do projeto, acima dos repositórios. */
+export const pastaDoProjeto = (raiz: string, apelido: string) => join(raiz, 'projetos', apelido)
+/**
+ * O projeto está pronto com a .IA (README/index) OU só com o `CLAUDE.md` na raiz. Pelo padrão novo das duas bases o projeto
+ * não tem README na .IA — a `.IA` da raiz pode ter só `environment/` e `state/` —, e exigi-lo mandaria refazer o onboarding
+ * de um projeto que já tem o CLAUDE.md.
+ */
+const projetoPronto = (raiz: string, apelido: string) => pronta(iaDoProjeto(raiz, apelido)) || existsSync(join(pastaDoProjeto(raiz, apelido), 'CLAUDE.md'))
 /** O que a Arquiteta precisa para trabalhar no repositório: os ambientes e os comandos de teste. */
 const comAmbiente = (ia: string) => existsSync(join(ia, 'environment', 'ambientes.json'))
 
@@ -84,11 +92,11 @@ export function estadoOnboarding(raiz: string, apelido: string): EstadoOnboardin
   const fila = lerFila(raiz, apelido)
   return {
     aplica,
-    projeto: { pasta: iaProjeto, pronta: aplica && pronta(iaProjeto) },
+    projeto: { pasta: iaProjeto, pronta: aplica && projetoPronto(raiz, apelido) },
     repositorios,
     // Repositório que pode commitar também precisa do environment/; só leitura, só da documentação.
     // Só leitura é referência (decisão do Jean, 2026-10-17): não exige docs/.IA própria.
-    falta: aplica && (!pronta(iaProjeto) || repositorios.some((r) => !r.somenteLeitura && (!r.pronta || !r.ambiente))),
+    falta: aplica && (!projetoPronto(raiz, apelido) || repositorios.some((r) => !r.somenteLeitura && (!r.pronta || !r.ambiente))),
     fila: { pedidos: fila.pedidos.map((p) => ({ resumo: p.pedido.replace(/\s+/g, ' ').slice(0, 140), em: p.em })), onboardingEm: fila.onboardingEm, bloqueio: fila.bloqueio }
   }
 }
@@ -156,7 +164,7 @@ export function pedidoDeOnboarding(raiz: string, projeto: Projeto, refazer = fal
     ? e.repositorios
         .map((r, i) => `- ${r.url.replace(/\.git$/, '')}, em \`${r.pasta}\`${tamanhos[i] !== null ? `, ${tamanhos[i]} ${tamanhos[i] === 1 ? 'arquivo versionado' : 'arquivos versionados'}` : ''}${r.branchBase && r.somenteLeitura ? `, na branch \`${r.branchBase}\`` : ''}${r.branchBase && !r.somenteLeitura ? `, branch base \`${r.branchBase}\` (de onde nascem as branches das atividades: use essa como branchBase em todos os ambientes do ambientes.json)` : ''}${r.somenteLeitura ? ', **SÓ LEITURA, só referência**: não documente, não crie docs/.IA nele e nenhuma fase faz commit, push, branch ou PR; consulte o código dele só se precisar entender uma integração (a .IA do projeto já diz o que ele é)' : ''}${r.protegidos?.length ? `, **arquivos protegidos — não leia, não abra, não cite e não tente mudar a permissão deles**: ${r.protegidos.map((x) => `\`${x}\``).join(', ')} (estão sem permissão de leitura de propósito; documente o que eles configuram pelo uso no código, nunca pelo conteúdo)` : ''}: ${r.somenteLeitura ? 'fica como está' : r.pronta ? `docs/.IA existe${refazer ? ' (revise e atualize)' : ' (não reescreva)'}${!r.somenteLeitura && !r.ambiente ? ', FALTA o environment/' : ''}` : 'SEM docs/.IA'}`)
         .join('\n')
-    : '- nenhum repositório ainda (escreva só a docs/.IA do projeto, dizendo isso)'
+    : '- nenhum repositório ainda (escreva só o CLAUDE.md do projeto, dizendo isso)'
   // Só diz que há pedido esperando quando há: no primeiro teste real, a frase
   // fixa fez a Arquiteta escrever no session.md um pedido que não existia.
   const naFila = lerFila(raiz, projeto.apelido).pedidos.length
@@ -177,11 +185,11 @@ export function pedidoDeOnboarding(raiz: string, projeto: Projeto, refazer = fal
   const custo = soAmbiente && !refazer
     ? `A documentação já existe: o que falta é só o environment/ dos repositórios que podem commitar (${e.repositorios.filter((r) => !r.somenteLeitura && !r.ambiente).map((r) => basename(r.pasta)).join(', ') || 'nenhum'}). Faça NO MÁXIMO uma fase por repositório (podem ser paralelas), cada uma descobrindo e RODANDO os comandos de instalar, rodar e testar, e escrevendo ambiente.md e ambientes.json. Não reescreva nada da docs/.IA existente.`
     : pequeno
-    ? `Este projeto é pequeno (${total} ${total === 1 ? 'arquivo versionado' : 'arquivos versionados'}). Faça NO MÁXIMO 3 fases: (1) environment/ (ambiente.md e ambientes.json), rodando os comandos candidatos; (2) o resto da docs/.IA do repositório; (3) a docs/.IA do projeto e os README.md.`
+    ? `Este projeto é pequeno (${total} ${total === 1 ? 'arquivo versionado' : 'arquivos versionados'}). Faça NO MÁXIMO 3 fases: (1) environment/ (ambiente.md e ambientes.json), rodando os comandos candidatos; (2) o resto da docs/.IA e o CLAUDE.md do repositório; (3) o CLAUDE.md do projeto.`
     : 'Agrupe o trabalho em poucas fases, por domínio da .IA, e não em uma fase por arquivo.'
   return `Onboarding do projeto ${nome} (apelido \`${projeto.apelido}\`). ${refazer ? 'O Jean pediu para refazer o onboarding: revise a .IA que existe e atualize o que o código mostrar diferente.' : 'É a primeira vez da Arquiteta neste projeto, ou entrou um repositório sem documentação.'}
 
-Esta atividade NÃO muda código, não faz commit e não faz push: a documentação nova fica na cópia de trabalho de cada repositório, para o Jean revisar e commitar. Ela escreve a documentação canônica que as próximas atividades vão ler. ${fila}
+Esta atividade NÃO muda código, não faz commit e não faz push: a documentação nova fica na cópia de trabalho de cada repositório, para o Jean revisar e commitar. Ela destila, do que já existe e do código, a base de conhecimento (CLAUDE.md e docs/.IA) que as próximas atividades vão ler. ${fila}
 
 Custo: documentação não precisa do modelo mais caro. ${custo} As fases que só escrevem documentação vão em Sonnet (Haiku para os arquivos curtos, como o README.md de índice e o ambiente.md); Opus só no review final, que é regra do método. Abra a atividade logo e conheça o código antes de planejar pelo observar_projeto: cada chamada é um observador Sonnet que devolve só o que você pediu, então junte até 10 comandos por objetivo. Passe a cada fase o que ela precisa saber, para as fases não relerem o repositório inteiro.
 
@@ -194,18 +202,17 @@ O que fazer:
 
 1. Conheça cada repositório que pode commitar lendo o código (pode usar fases só de leitura; nos que já têm docs/.IA, comece por ela): stack e versões, como instalar, como rodar, como testar, estrutura de pastas, convenções que o código já segue, integrações externas e o que parece inacabado.
 
-2. Siga o padrão da .IA ENXUTA (skill \`padrao-ia\`; docs/PADRAO-IA.md no repositório mikoshi), em português. A .IA é base de conhecimento pequena: guarda só o que o código não diz e o que faria um agente errar se faltasse. Em cada repositório que pode commitar:
-   - \`CLAUDE.md\` na raiz, até 120 linhas: os comandos exatos (instalar, testar — quanto tempo leva e como rodar um arquivo só —, lint, build), as regras de ouro fora do padrão (cada uma com o teste ou hook que a garante, se houver), as armadilhas que mais pegam (uma linha cada) e o ponteiro para a docs/.IA. Nada de visão geral, árvore de pastas ou tutorial. E \`AGENTS.md\` com duas linhas apontando para o CLAUDE.md e a docs/.IA;
-   - \`docs/.IA/README.md\` (até 40 linhas: o que é, para quem, e o mapa desta pasta), \`REGRAS-NEGOCIO.md\` (as regras do domínio que o código não deixa claras, cada uma citando onde o código a aplica), \`ARMADILHAS.md\` (o que já fez alguém errar: sintoma, causa, como evitar) e \`decisoes/\` (ADR: uma decisão por arquivo, AAAA-MM-DD-titulo.md, no máximo uma página, nunca editada — uma nova "supera" a antiga);
-   - NÃO entram: visão geral do código, mapa de pastas, inventário de rotas/telas/arquivos, contagens, cabeçalho "revisado contra o commit", ANDAMENTO, revisões, histórico, planos de atividade. O que for regra que precisa valer sempre vira teste ou lint (anote como aberto), não texto;
-   - nenhum segredo, host real, IP interno ou dado de cliente.
-   Repositório que JÁ TEM docs/.IA: não reescreva; acrescente só o que falta no molde. Repositório SEM docs/.IA: crie no molde, com o que o código deixa claro — pouco e certo vale mais que muito.
+2. Siga o padrão das duas bases (skill \`padrao-ia\`; docs/PADRAO-IA.md no repositório mikoshi), em português, e NADA gerado do zero: destile o que já existe (docs/, docs/.IA, README, comentários) e o que o código deixa claro. O que você não consegue afirmar com segurança não entra: vira "aberto" no resumo final.
+   - BASE DA VERDADE (a \`docs/\` do repositório-dono do projeto: produto e regras de negócio, arquitetura, integrações, infra, decisões): esta atividade NÃO a escreve, porque ela só entra com o ok de uma pessoa, num merge. Se já existe, apenas aponte para ela. Se faltar, liste nos abertos o que você viu e mereceria entrar (regras de negócio, contratos com sistemas externos), sem criar o arquivo.
+   - BASE DE CONHECIMENTO, em cada repositório que pode commitar: \`CLAUDE.md\` na raiz pelo molde do §8 do padrão (até 120 linhas: comandos exatos — instalar, testar, com o tempo que leva e como rodar um arquivo só, lint, build —; regras de ouro fora do padrão, cada uma com o teste ou hook que a garante; armadilhas que mais pegam, uma linha cada; onde está o conhecimento), e \`AGENTS.md\` com duas linhas apontando para ele. E \`docs/.IA/\` com \`README.md\` (até 40 linhas: o que é, para quem, o mapa da pasta e onde está a base da verdade), \`ARMADILHAS.md\` (o que já fez alguém errar: sintoma, causa, como evitar) e \`decisoes/\` (só decisões de desenvolvimento: ADR de uma página, AAAA-MM-DD-titulo.md, nunca editada). Regra de negócio NÃO mora na .IA (não crie REGRAS-NEGOCIO.md): é da base da verdade.
+   - NÃO entram em nenhuma das duas: visão geral do código, mapa de pastas, inventário de rotas/telas/arquivos, contagens, cabeçalho "revisado contra o commit", ANDAMENTO, revisões, histórico, planos de atividade. Regra que precisa valer sempre vira teste ou lint (anote como aberto), não texto. Nenhum segredo, host real, IP interno ou dado de cliente.
+   Repositório que JÁ TEM CLAUDE.md ou docs/.IA: não reescreva; acrescente só o que falta no molde. Repositório SEM eles: crie no molde, com o que o código deixa claro — pouco e certo vale mais que muito.
    Em todo repositório que pode commitar, crie também \`docs/.IA/environment/\`, que é só da Mikoshi e LOCAL (já está no \`.git/info/exclude\`; não versione): \`ambiente.md\` (como instalar, rodar e testar nesta VPS) e \`ambientes.json\` no formato que \`lerAmbientes\` valida (\`host\`, \`pasta\` e \`branchBase\` obrigatórios; \`comandosDeTeste\` com os comandos EXATOS, sem \`cd\`, pipe, \`timeout\` ou \`2>&1\`, e só os que você confirmou rodando numa fase).
    Toda fase que escreve na docs/.IA, no CLAUDE.md ou no AGENTS.md leva \`documentacao: true\` no definir_fases: só fase de documentação escreve ali (o envelope recusa nas outras).
 
-3. A .IA DO PROJETO mora em \`${e.projeto.pasta}/\` (acima dos repositórios, fora de qualquer git). ${e.projeto.pronta ? 'Ela JÁ EXISTE (o Jean a trouxe): não reescreva nem reorganize. Acrescente só o que faltar sobre como os repositórios se ligam.' : 'Crie no mesmo molde: CLAUDE.md (até 80 linhas: os repositórios, como se ligam, o que vale para todos) e docs/.IA com README.md, REGRAS-NEGOCIO.md, ARMADILHAS.md (rede, VPN, banco, deploy) e decisoes/; não existe repositório principal.'} Registre nela as regras de hoje: nível de git do Claude = ${NIVEL_TEXTO[git.nivel ?? 'branch-da-atividade']}; a ficha de acessos é \`~/acessos/${projeto.apelido}/ACESSOS.md\` (leia, nunca escreva; não abra nenhum .env).
+3. O PROJETO (a pasta \`${pastaDoProjeto(raiz, projeto.apelido)}/\`, acima dos repositórios e fora de qualquer git) tem só o \`CLAUDE.md\` na raiz, pelo molde do §9 (até 80 linhas: os repositórios e o papel de cada um, qual é o repositório-dono da base da verdade, como se ligam, e o que vale para todos — VPN, banco, deploy, arquivos protegidos —, uma linha cada). Não crie README, REGRAS-NEGOCIO nem ARMADILHAS ali: o ambiente compartilhado entra na docs/.IA do repositório-dono. ${e.projeto.pronta ? 'O projeto JÁ TEM documentação (o Jean a trouxe): não reescreva nem reorganize; acrescente só o que faltar sobre como os repositórios se ligam.' : 'Ainda não existe.'} Registre nele as regras de hoje: nível de git do Claude = ${NIVEL_TEXTO[git.nivel ?? 'branch-da-atividade']}; a ficha de acessos é \`~/acessos/${projeto.apelido}/ACESSOS.md\` (leia, nunca escreva; não abra nenhum .env).
 
-4. Git: nos repositórios que podem commitar, a docs/.IA é versionada (menos \`environment/\`, \`state/\` e \`rascunho/\`, que são locais). Nos repositórios SÓ LEITURA, a docs/.IA inteira é local e nada é commitado.
+4. Git: nos repositórios que podem commitar, a docs/.IA é versionada (menos \`environment/\`, \`state/\` e \`rascunho/\`, que são locais), mas nada é commitado por esta atividade. Repositório SÓ LEITURA não tem base própria: não escreva nada nele; o que for preciso saber dele (o contrato, uma armadilha) entra em uma ou duas linhas na docs/.IA do repositório-dono.
 
 ${navegador}${navegador ? '6' : '5'}. Ao concluir, resuma em poucas linhas o que aprendeu e liste o que ficou em aberto para o Jean decidir (por exemplo, um comando de teste que não roda ou uma configuração que falta).`
 }
@@ -252,6 +259,20 @@ export function enfileirar(raiz: string, apelido: string, pedido: string) {
 
 export function limparFila(raiz: string, apelido: string) {
   gravarFila(raiz, apelido, { pedidos: [], onboardingEm: null, bloqueio: null })
+}
+
+/**
+ * Tira UM pedido da fila, achado pela hora em que entrou (`em`). `false` quando ele não está mais lá (o despacho pode
+ * tê-lo subido entre a tela abrir e o clique). Esvaziada a fila, o estado volta ao de `limparFila`: sem pedido não há
+ * onboarding esperando nem bloqueio a explicar.
+ */
+export function removerDaFila(raiz: string, apelido: string, em: string): boolean {
+  const f = lerFila(raiz, apelido)
+  const i = f.pedidos.findIndex((p) => p.em === em)
+  if (i < 0) return false
+  const pedidos = f.pedidos.filter((_, j) => j !== i)
+  gravarFila(raiz, apelido, pedidos.length ? { ...f, pedidos } : { pedidos: [], onboardingEm: null, bloqueio: null })
+  return true
 }
 
 /**

@@ -13,9 +13,11 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { rotulosDoGate } from '../../compartilhado/gate.ts'
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
+import { type RespostaAnterior, repeteAResposta } from '../../compartilhado/repeticao.ts'
 import { pedidoDoJean, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
-import { alvoDoGate, ehGate, type Pergunta, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
+import { alvoDoGate, ehGate, type ContratoDaSpec, type Pergunta, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
 import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
+import { relativo } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -38,8 +40,9 @@ export function rotuloDoPedido(p: Pergunta): string {
 /**
  * `aoResponder`: chamado quando a resposta foi ENTREGUE (o servidor aceitou). A gaveta se fecha por ele (2026-10-24):
  * com a resposta dada não há mais nada a ler ali; o cartão seguinte, se vier, abre a gaveta de novo sozinho.
+ * `anterior`: a última resposta do Jean nesta atividade (do histórico), para avisar quando ele manda o mesmo texto de novo.
  */
-export function Pedido({ slug, pergunta, caminho, aoResponder }: { slug: string; pergunta: Pergunta; caminho?: string; aoResponder?: () => void }) {
+export function Pedido({ slug, pergunta, caminho, aoResponder, anterior }: { slug: string; pergunta: Pergunta; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null }) {
   const gate = ehGate(pergunta.tipo)
   // O ok do merge na base (docs/PLANO-MERGE-MULTI-REPO.md da v1): a lista do que entra em cada base vem estruturada.
   const merge = pergunta.tipo === 'gate-merge'
@@ -52,6 +55,9 @@ export function Pedido({ slug, pergunta, caminho, aoResponder }: { slug: string;
   const fundida = alvo === 'plano' && spec !== null
   const [texto, setTexto] = useState('')
   const [estado, setEstado] = useState<Estado>({ fase: 'pronto' })
+  // 21/10: o Jean colou de novo, no ok do plano, o texto da resposta anterior e isso virou uma devolução (uma volta a mais
+  // da Arquiteta). Texto igual ou quase igual à última resposta pede confirmação antes de ir.
+  const [repete, setRepete] = useState<{ corpo: CorpoResposta; como: 'igual' | 'parecida' } | null>(null)
   const ocupado = estado.fase === 'enviando' || estado.fase === 'entregue'
   const comTexto = texto.trim() !== ''
   const rotulos = rotulosDoGate({ alvo, fundida, comTexto })
@@ -62,7 +68,16 @@ export function Pedido({ slug, pergunta, caminho, aoResponder }: { slug: string;
   const decisoes = Array.isArray(cruas) ? cruas.map(String) : []
   const decisoesTexto = typeof cruas === 'string' && cruas.trim() && !pergunta.texto.includes(cruas.trim().slice(0, 80)) ? cruas : null
 
+  /** O ok (aprovar ou devolver): se o texto repete a resposta anterior, mostra o aviso em vez de mandar. */
+  function decidir(decisao: 'aprovar' | 'reprovar') {
+    const corpo: CorpoResposta = { tipo: 'gate', perguntaId: pergunta.id, decisao, comentario: texto }
+    const como = repeteAResposta(texto, anterior?.texto)
+    if (como) return setRepete({ corpo, como })
+    void enviar(corpo)
+  }
+
   async function enviar(corpo: CorpoResposta) {
+    setRepete(null)
     setEstado({ fase: 'enviando' })
     const r = await responder(slug, corpo, caminho)
     setEstado(r.ok ? { fase: 'entregue' } : { fase: 'erro', mensagem: r.mensagem })
@@ -131,7 +146,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder }: { slug: string;
             className="comentario"
             value={texto}
             disabled={ocupado}
-            onChange={(e) => setTexto(e.target.value)}
+            onChange={(e) => (setTexto(e.target.value), setRepete(null))}
             placeholder={
               merge
                 ? 'Opcional para fazer o merge. Para devolver, diga o que falta.'
@@ -151,10 +166,10 @@ export function Pedido({ slug, pergunta, caminho, aoResponder }: { slug: string;
           {gate ? (
             <>
               {/* Com texto no campo, o principal aprova E leva o texto; o outro devolve para refazer (2026-10-24). */}
-              <button className="botao principal" disabled={ocupado} title={rotulos.dicaAprovar} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'aprovar', comentario: texto })}>
+              <button className="botao principal" disabled={ocupado || repete !== null} title={rotulos.dicaAprovar} onClick={() => decidir('aprovar')}>
                 {rotulos.aprovar}
               </button>
-              <button className="botao" disabled={ocupado || !comTexto} onClick={() => enviar({ tipo: 'gate', perguntaId: pergunta.id, decisao: 'reprovar', comentario: texto })} title={rotulos.dicaDevolver}>
+              <button className="botao" disabled={ocupado || repete !== null || !comTexto} onClick={() => decidir('reprovar')} title={rotulos.dicaDevolver}>
                 {rotulos.devolver}
               </button>
             </>
@@ -166,6 +181,23 @@ export function Pedido({ slug, pergunta, caminho, aoResponder }: { slug: string;
           {estado.fase === 'enviando' && <span className="situacao">Enviando…</span>}
           {estado.fase === 'entregue' && <span className="situacao">Entregue. Esperando a Arquiteta ler.</span>}
         </div>
+        {repete && anterior && (
+          <div className="repeticao" role="alert">
+            <p>
+              <b>{repete.como === 'igual' ? 'Este texto é igual' : 'Este texto é quase igual'} à sua última resposta nesta atividade{anterior.em ? ` (${relativo(anterior.em, Date.now())})` : ''}.</b> Se a Arquiteta já a recebeu, repeti-la não muda nada
+              {repete.corpo.tipo === 'gate' && repete.corpo.decisao === 'reprovar' ? ', e devolver custa uma volta inteira dela' : ''}.
+            </p>
+            <blockquote>{anterior.texto.length > 220 ? `${anterior.texto.slice(0, 220)}…` : anterior.texto}</blockquote>
+            <div className="acoes">
+              <button className="botao" onClick={() => void enviar(repete.corpo)}>
+                Mandar mesmo assim
+              </button>
+              <button className="botao principal" onClick={() => setRepete(null)}>
+                Voltar e editar
+              </button>
+            </div>
+          </div>
+        )}
         {estado.fase === 'erro' && (
           <p className="recusa" role="alert">
             {estado.mensagem}
@@ -299,6 +331,30 @@ function ObjetivoECriterios({ spec }: { spec: SpecDoGate }) {
 }
 
 /**
+ * A declaração de contrato da SPEC (desenvolvimento num projeto com vários repositórios): se a atividade muda algo que outro
+ * repositório usa e quem usa. Sempre à vista quando a ponte a manda, também no "não muda": é a omissão que ela conserta.
+ */
+function ContratoDaSpecNoCartao({ contrato }: { contrato: ContratoDaSpec }) {
+  return (
+    <div>
+      <div className="quem">Contrato e consumidores nos outros repositórios</div>
+      {contrato.muda ? (
+        <>
+          <div className="texto">{md(`Muda: ${contrato.oQue ?? '—'}${contrato.nasceEm ? ` (nasce em ${contrato.nasceEm})` : ''}`)}</div>
+          <ul className="decisoes">
+            {contrato.consumidores.map((c, i) => (
+              <li key={i}>{md(`**${c.repositorio}**: ${c.onde} — como procurou: ${c.comoProcurei}`)}</li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="spec-vazio">Não muda nada que outro repositório use.</p>
+      )}
+    </div>
+  )
+}
+
+/**
  * O corpo do ok da SPEC, antes do plano: o objetivo, o escopo (dentro e fora),
  * os critérios, o que a Arquiteta decidiu sem perguntar (em destaque: é o que
  * o Jean confirma ou troca), o discovery (o "não verificado" à vista, o que leu
@@ -319,6 +375,7 @@ function PedidoDeSpec({ texto, spec }: { texto: string; spec: SpecDoGate }) {
           <ListaDaSpec itens={spec.fora} vazio="Nada fica de fora." />
         </div>
       </div>
+      {spec.contrato && <ContratoDaSpecNoCartao contrato={spec.contrato} />}
       <div className="spec-decisoes">
         <div className="quem">Decidiu sem você</div>
         <ListaDaSpec itens={spec.decisoes} vazio="Nada: a SPEC é o que você pediu." />
@@ -348,6 +405,7 @@ function SpecJunto({ spec }: { spec: SpecDoGate }) {
         <p>A SPEC é trivial e vem junto com o plano: aprovar marca as duas; devolver volta para a SPEC.</p>
       </div>
       <ObjetivoECriterios spec={spec} />
+      {spec.contrato && <ContratoDaSpecNoCartao contrato={spec.contrato} />}
     </div>
   )
 }

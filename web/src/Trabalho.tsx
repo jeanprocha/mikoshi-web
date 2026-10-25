@@ -17,6 +17,7 @@ import type { Conexao, DetalheCompleto } from './dados.ts'
 import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
 import { Frequencia } from './Frequencia.tsx'
 import { rotuloDoPedido } from './Pedido.tsx'
+import { aceitaRecado, RecadoDaAtividade } from './RecadoDaAtividade.tsx'
 import { ESTADO, projeto, relogio, sigla, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
@@ -185,6 +186,9 @@ export function Trabalho(p: Props) {
 
       {/* Registrada: a decisão do Jean é assumir já ou cancelar (a Arquiteta só a assume quando ele manda). */}
       {r.estado === 'registrada' && r.local === 'atividades' && <AcoesDaRegistrada key={r.slug} slug={r.slug} apelido={r.apelido} titulo={r.titulo} arquiteta={p.arquiteta} aoAbrir={p.aoAbrirAtividade} aoMudar={p.aoMudar} />}
+
+      {/* Em andamento: um recado para a Arquiteta, ou o pedido de cancelamento, sem passar por um ok (2026-10-25). */}
+      {aceitaRecado(r.estado, r.local) && <RecadoDaAtividade key={r.slug} slug={r.slug} />}
 
       <div className="corpo com-rota">
         <section className="leitura" aria-label="Frequência">

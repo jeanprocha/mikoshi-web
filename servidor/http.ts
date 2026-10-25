@@ -26,12 +26,13 @@ import { estadoRede, type ExecutorRede, executorDeVerdade, salvarRede, testarRed
 import { type Clientes, clientesDeVerdade, estadoIntegracoes, projetosDoServico, salvarIntegracao } from './integracoes.ts'
 import { type ClienteGitHub, githubDeVerdade } from './github.ts'
 import { branchesDoRepositorio, clonar, criarProjeto, listarRepositorios, salvarBranchBase, salvarGit } from './gitprojeto.ts'
-import { despachar, estadoOnboarding, lancarOnboarding, limparFila } from './onboarding.ts'
+import { despachar, estadoOnboarding, lancarOnboarding, limparFila, removerDaFila } from './onboarding.ts'
 import { lerProjetos } from './projetos.ts'
 import { abrirAtividade, lancarTmux, type Lancar, resumirProjetos } from './projetos.ts'
 import { checarSessaoTmux, type ChecarSessao, responder, responderNoProjeto } from './respostas.ts'
 import { seguir } from './seguidor.ts'
 import { cancelarRegistrada } from './cancelamento.ts'
+import { mandarRecado, pedirCancelamento } from './recado.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
 
 const VERSAO = '0.1.0'
@@ -185,6 +186,8 @@ function estatico(cfg: Config, caminho: string, res: ServerResponse): boolean {
 const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(documentos|historico|eventos|traco)(?:\/(.+))?)?$/
 const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
 const ROTA_CANCELAR = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/cancelar$/
+/** O recado a uma atividade em andamento e o pedido de cancelamento dela (servidor/recado.ts). */
+const ROTA_RECADO = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/(recado|pedir-cancelamento)$/
 const ROTA_DERRUBAR_PREVIEW = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/preview\/derrubar$/
 const ROTA_ABRIR = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/atividades$/
 const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configuracao$/
@@ -282,6 +285,13 @@ async function acaoOnboarding(raiz: string, apelido: string, corpo: unknown, che
     limparFila(raiz, apelido)
     return { ok: true }
   }
+  if (acao === 'remover-da-fila') {
+    // Um pedido só, pela hora em que entrou (21/10: a cópia velha de um pedido ficou na fila e a única saída era limpar tudo).
+    const em = (corpo as Record<string, unknown>).em
+    if (typeof em !== 'string' || !em) return { ok: false, status: 400, codigo: 'pedido-invalido', mensagem: 'Diga qual pedido tirar da fila.' }
+    if (!removerDaFila(raiz, apelido, em)) return { ok: false, status: 409, codigo: 'fora-da-fila', mensagem: 'Este pedido já não está na fila (talvez já tenha subido).' }
+    return { ok: true }
+  }
   if (acao !== 'refazer') return { ok: false, status: 400, codigo: 'acao-invalida', mensagem: 'Ação desconhecida.' }
   if (!projeto.criadoEm) return { ok: false, status: 409, codigo: 'projeto-antigo', mensagem: 'O onboarding automático vale só para projeto criado pela tela.' }
   if (await checar(apelido)) return { ok: false, status: 409, codigo: 'arquiteta-ocupada', mensagem: 'A Arquiteta já está trabalhando neste projeto. Espere ela terminar.' }
@@ -339,6 +349,13 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
             if (r.ok) console.log(`[mikoshi-web] ${r.slug}: registrada cancelada pelo Jean na tela`)
             return r
           }).catch(falhou)
+        const rc = ROTA_RECADO.exec(p)
+        if (rc)
+          return void rotaConfig(req, res, autorizar, async (corpo) => {
+            const r = await (rc[2] === 'recado' ? mandarRecado : pedirCancelamento)(cfg.raiz, rc[1] as string, corpo, checar, lancar)
+            if (r.ok) console.log(`[mikoshi-web] ${rc[1]}: ${rc[2] === 'recado' ? 'recado' : 'pedido de cancelamento'} ${r.entrega === 'relancada' ? 'entregue relançando a sessão' : 'gravado'}`)
+            return r
+          }, 202).catch(falhou)
         const r = ROTA_RESPONDER.exec(p)
         if (r) return void rotaResponder(cfg, req, res, r[1] as string, checar, autorizar, lancar).catch(falhou)
         const a = ROTA_ABRIR.exec(p)

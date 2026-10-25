@@ -39,3 +39,25 @@ test('o pedido do Jean e o começo da SPEC junto', () => {
   assert.equal(semSpecJunto('**A SPEC vai junto com o plano** (trivial)\n\n**Objetivo:** x\n\n---\n\nFase 1: readme'), 'Fase 1: readme')
   assert.equal(semSpecJunto('Fase 1: readme'), 'Fase 1: readme')
 })
+
+test('specDe lê a declaração de contrato quando a ponte manda, e não inventa quando não manda', () => {
+  const base = { objetivo: 'trocar o campo', criterios: [{ id: 'C1', texto: 'a busca devolve codcadgeral' }] }
+  assert.equal('contrato' in (specDe(base) ?? {}), false, 'sem contrato na ponte, a chave nem existe')
+  assert.equal('contrato' in (specDe({ ...base, contrato: { muda: 'sim' } }) ?? {}), false, 'sem forma de contrato, some')
+  const s = specDe({
+    ...base,
+    contrato: {
+      muda: true,
+      oQue: ' id vira codcadgeral ',
+      nasceEm: 'api',
+      consumidores: [{ repositorio: 'web', onde: 'src/Cliente.vue:12', comoProcurei: 'git grep id' }, { repositorio: '', onde: 'x' }, null]
+    }
+  })
+  assert.deepEqual(s?.contrato, {
+    muda: true,
+    oQue: 'id vira codcadgeral',
+    nasceEm: 'api',
+    consumidores: [{ repositorio: 'web', onde: 'src/Cliente.vue:12', comoProcurei: 'git grep id' }]
+  })
+  assert.deepEqual(specDe({ ...base, contrato: { muda: false } })?.contrato, { muda: false, consumidores: [] })
+})
