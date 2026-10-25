@@ -33,6 +33,8 @@ export function rotuloDoPedido(p: Pergunta): string {
   if (p.tipo === 'gate-plano') return specDe(p.spec) ? 'SPEC e plano para aprovar' : 'Plano para aprovar'
   if (p.tipo === 'gate-merge') return 'Merge na base'
   if (p.tipo === 'gate-conclusao') return 'Concluir a atividade'
+  // O plano de publicação (publicar_no_ambiente, 26/10) é um ok só para vários passos: nome próprio, para não parecer pergunta comum.
+  if (opcoesDe(p.opcoes).some((o) => o.rotulo === 'Executar o plano')) return 'Plano de publicação'
   if (opcoesDe(p.opcoes).some((o) => o.rotulo === 'Executar')) return 'Comando no servidor'
   return opcoesDe(p.opcoes).length ? 'Pergunta com opções' : 'Pergunta'
 }
