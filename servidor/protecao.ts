@@ -118,12 +118,23 @@ export async function aplicarRegras(r: RepositorioDoProjeto, antes?: Repositorio
     if (r.mergeDoJean) {
       mkdirSync(ganchos, { recursive: true })
       const base = (r.branchBase ?? '').replace(/[^A-Za-z0-9._/-]/g, '')
+      // Decisão do Jean (2026-10-25): num repositório de outra equipe (com pastas de escrita, como o Ctrl-e) o merge na base
+      // passou a ser feito PELA PLATAFORMA, com o ok dele no cartão de merge ao concluir a atividade. O gancho continua
+      // barrando todo push na base — o dos agentes, o de quem rodar `git push` à mão. A plataforma (a ponte da Mikoshi) é a
+      // única que o pula, e só nesse passo: `git push --no-verify` depois do ok, quando o gancho do clone é ESTE (a ponte
+      // confere a marca da segunda linha, `MARCA_GANCHO_PASTAS`). Por isso o gancho NÃO lê variável de ambiente nenhuma:
+      // não há trinco escrito aqui para um agente descobrir, e `--no-verify` o envelope já barra a eles.
+      // Sem pastas de escrita o repositório segue como antes: o merge é do Jean, por PR.
+      const pelaPlataforma = pastas.length > 0
+      const mensagem = pelaPlataforma
+        ? 'O merge na base deste repositório é feito pela plataforma (Mikoshi) com o ok do Jean no cartão de merge ao concluir a atividade; agente nenhum empurra para cá. A Mikoshi só publica a branch da atividade.'
+        : 'O merge na base deste repositório é do Jean, por PR: a Mikoshi só publica a branch da atividade.'
       writeFileSync(
         join(ganchos, 'pre-push'),
-        `#!/bin/sh\n${MARCA_GANCHO_PASTAS}\nwhile read local_ref local_sha remote_ref remote_sha; do\n  case "$remote_ref" in\n    refs/heads/master|refs/heads/main${base ? `|refs/heads/${base}` : ''}) echo "O merge na base deste repositório é do Jean, por PR: a Mikoshi só publica a branch da atividade." >&2; exit 1 ;;\n  esac\ndone\nexit 0\n`,
+        `#!/bin/sh\n${MARCA_GANCHO_PASTAS}\nwhile read local_ref local_sha remote_ref remote_sha; do\n  case "$remote_ref" in\n    refs/heads/master|refs/heads/main${base ? `|refs/heads/${base}` : ''}) echo "${mensagem}" >&2; exit 1 ;;\n  esac\ndone\nexit 0\n`,
         { mode: 0o755 }
       )
-      notas.push('push na base recusado: o merge é seu, por PR')
+      notas.push(pelaPlataforma ? 'push na base recusado a quem não é a plataforma: o merge sai pelo cartão de merge, com o seu ok' : 'push na base recusado: o merge é seu, por PR')
     }
   }
 

@@ -150,8 +150,33 @@ test('escrita só em api/v1 e merge do Jean: o git recusa commit fora da pasta e
 
   const naBase = spawnSync('git', ['push', '-q', 'origin', 'HEAD:refs/heads/6.6.0'], { cwd: pasta, encoding: 'utf8' })
   assert.notEqual(naBase.status, 0, 'push na base tem de falhar')
-  assert.match(naBase.stderr, /merge na base deste repositório é do Jean/)
+  // Com pastas de escrita (repositório de outra equipe) o merge é da plataforma, com o ok do Jean (2026-10-25): a mensagem diz isso.
+  assert.match(naBase.stderr, /feito pela plataforma \(Mikoshi\) com o ok do Jean no cartão de merge/)
+  assert.match(naBase.stderr, /agente nenhum empurra/)
   const branch = spawnSync('git', ['push', '-q', 'origin', 'mikoshi/rota-clientes'], { cwd: pasta, encoding: 'utf8' })
   assert.equal(branch.status, 0, branch.stderr)
   assert.match(g(['--git-dir', bare, 'branch', '--list', 'mikoshi/rota-clientes']), /mikoshi\/rota-clientes/)
+
+  // O gancho NÃO lê variável de ambiente nenhuma: nenhum trinco escrito nele. Uma variável qualquer não o abre...
+  const gancho = readFileSync(join(pasta, '.git', 'hooks', 'pre-push'), 'utf8')
+  assert.ok(gancho.split('\n').slice(0, 3).includes('# mikoshi-web: escrita só em algumas pastas'), 'a marca que a ponte confere está nas três primeiras linhas')
+  assert.doesNotMatch(gancho, /\$\{?[A-Z_]{4,}/, 'o gancho não consulta variável de ambiente')
+  const comVariavel = spawnSync('git', ['push', '-q', 'origin', 'HEAD:refs/heads/6.6.0'], { cwd: pasta, encoding: 'utf8', env: { ...process.env, MIKOSHI_MERGE: '1', MIKOSHI_PLATAFORMA: '1', SKIP_HOOKS: '1' } })
+  assert.notEqual(comVariavel.status, 0, 'variável de ambiente não abre o gancho')
+  // ...e o único jeito de passar é o `--no-verify` do push da plataforma, que a ponte só usa depois do ok no cartão de merge.
+  const daPlataforma = spawnSync('git', ['push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/6.6.0'], { cwd: pasta, encoding: 'utf8' })
+  assert.equal(daPlataforma.status, 0, daPlataforma.stderr)
+  assert.equal(g(['--git-dir', bare, 'rev-parse', 'refs/heads/6.6.0']).trim(), g(['rev-parse', 'HEAD'], pasta).trim())
+})
+
+test('merge do Jean sem pastas de escrita: o gancho segue dizendo que o merge é por PR', async () => {
+  const { raiz, pasta } = await projetoComCore()
+  await salvarBranchBase(raiz, 'rein', { repositorio: 'Core', branchBase: '6.6.0' })
+  await aposTrocarBase(raiz, 'rein', 'Core')
+  const r = await salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'Core', somenteLeitura: false, protegidos: [], mergeDoJean: true })
+  assert.ok(r.ok)
+  g(['-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-q', '--allow-empty', '-m', 'à frente da base'], pasta)
+  const naBase = spawnSync('git', ['push', '-q', 'origin', 'HEAD:refs/heads/6.6.0'], { cwd: pasta, encoding: 'utf8' })
+  assert.notEqual(naBase.status, 0)
+  assert.match(naBase.stderr, /merge na base deste repositório é do Jean, por PR/)
 })

@@ -350,7 +350,7 @@ function RegrasRepo({ apelido, r, aoMudar }: { apelido: string; r: EstadoGit['re
 
   const resumo = [
     r.somenteLeitura ? 'só leitura' : r.escritaSoEm?.length ? `escreve só em ${r.escritaSoEm.join(', ')}` : 'pode commitar',
-    r.mergeDoJean ? 'merge seu (PR)' : null,
+    r.mergeDoJean ? (r.escritaSoEm?.length ? 'merge pela Mikoshi, com seu ok' : 'merge seu (PR)') : null,
     r.protegidos?.length ? `${r.protegidos.length} protegido${r.protegidos.length === 1 ? '' : 's'}` : null
   ]
     .filter(Boolean)
@@ -379,7 +379,7 @@ function RegrasRepo({ apelido, r, aoMudar }: { apelido: string; r: EstadoGit['re
           )}
           {!leitura && (
             <label className="cfg-check">
-              <input type="checkbox" checked={mergeDoJean} onChange={(e) => setMergeDoJean(e.target.checked)} disabled={ocupado} /> o merge na base é meu, por PR: a Mikoshi só publica a branch da atividade (push na base travado no git)
+              <input type="checkbox" checked={mergeDoJean} onChange={(e) => setMergeDoJean(e.target.checked)} disabled={ocupado} /> push na base travado no git: agente nenhum empurra para a base. Sem pastas de escrita, o merge é meu, por PR (a Mikoshi só publica a branch); com pastas de escrita (repositório de outra equipe), a Mikoshi faz o merge quando eu aprovo o cartão de merge
             </label>
           )}
           <label className="campo-texto">
