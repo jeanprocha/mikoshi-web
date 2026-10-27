@@ -109,7 +109,17 @@
       "modeloMotivo": "sugerido (padrão)",
       "origem": "plano",
       "emCursoDesde": "10:09",
-      "comoProvar": "tarefa listar --etiqueta casa mostra só as abertas com #casa e o número real de cada uma"
+      "comoProvar": "tarefa listar --etiqueta casa mostra só as abertas com #casa e o número real de cada uma",
+      "padroes": [
+        "CLAUDE.md §Comandos: todo comando novo atualiza a linha de uso em bin/tarefa.js",
+        "como bin/tarefa.js faz com o comando prazo: um caso de CLI em testar.mjs"
+      ],
+      "verificacao": {
+        "nova_falha": false,
+        "resumo": "`npm run lint` → 0 (antes 0) · `node testar.mjs` → 0 (antes 0)",
+        "novas": [],
+        "antigas": []
+      }
     },
     {
       "numero": 6,
@@ -123,6 +133,37 @@
       "tentativa": 1,
       "atende": [],
       "origem": "plano"
+    },
+    {
+      "numero": 7,
+      "nome": "linha de uso do listar com --etiqueta",
+      "instrucao": "em bin/tarefa.js, a linha de uso do `listar` cita `--etiqueta <nome>` como o `prazo` faz; só esse arquivo.",
+      "teste": "`node testar.mjs` sai 0 e `tarefa ajuda` imprime a linha com --etiqueta.",
+      "depende": [
+        4
+      ],
+      "atende": [
+        "C5"
+      ],
+      "estado": "pendente",
+      "tentativa": 1,
+      "origem": "techlead",
+      "acrescentadaEm": "2026-10-27T10:12:00.000Z",
+      "padroes": [
+        "CLAUDE.md §Comandos: todo comando novo atualiza a linha de uso em bin/tarefa.js"
+      ],
+      "verificacao": {
+        "nova_falha": true,
+        "resumo": "`npm run lint` → 1 (antes 0, NOVO) · `node testar.mjs` → 0 (antes 0)",
+        "novas": [
+          {
+            "comando": "npm run lint",
+            "codigo": 1
+          }
+        ],
+        "antigas": []
+      },
+      "modelo": "claude-sonnet-5"
     }
   ],
   "criadaEm": "2026-10-27T10:00:00.000Z",
@@ -161,5 +202,6 @@
   ],
   "custoConducaoUsd": 0.61,
   "agente": "techlead",
+  "correcoesDoTechlead": 1,
   "triagens": 0
 }

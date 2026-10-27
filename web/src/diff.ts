@@ -43,6 +43,12 @@ export function resumoDoDiff(linhas: LinhaDiff[]) {
 export function nomeDoDocumento(caminho: string): string {
   const m = /^fases\/(fase|review)-(\d+)\.\w+$/.exec(caminho)
   if (m) return m[1] === 'fase' ? `Fase ${m[2]} · diff` : `Fase ${m[2]} · review`
+  // G.29 bloco 1b: o snapshot de uma documentação que a Arquiteta fez por `documentar` (d-N), sem fase.
+  const doc = /^fases\/doc-(\d+)\.diff$/.exec(caminho)
+  if (doc) return `Documentação ${doc[1]} · diff`
+  // G.29 bloco 1: a verificação mecânica do projeto que o harness gravou antes e depois do dev.
+  const verif = /^fases\/verificacao-fase-(\d+)\.(antes|depois)\.json$/.exec(caminho)
+  if (verif) return `Fase ${verif[1]} · verificação (${verif[2]})`
   if (caminho === 'historico.md') return 'Histórico'
   if (caminho === 'JUIZ.md') return 'Juízo'
   if (caminho === 'fases/achados.jsonl') return 'Achados'

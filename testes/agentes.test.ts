@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contagemDePendencias, origemDaFase, papelDe, pendenciasDe, qaDe, triagemDe } from '../compartilhado/agentes.ts'
+import { contagemDePendencias, correcoesDoTechleadDe, documentacoesDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, pendenciasDe, qaDe, triagemDe, verificacaoDaFase } from '../compartilhado/agentes.ts'
 
 // O que os arquivos de passagem do G.29 (docs/PLANO-G29.md §3) trazem é escrito por outro programa: a tela os lê com
 // cuidado. Estes testes fixam o que cada leitor aceita e o que joga fora.
@@ -10,11 +10,46 @@ test('papel com a bola: o que não é um dos quatro é a Arquiteta', () => {
   for (const p of [undefined, null, '', 'dev', 'executor', 'TECHLEAD', 7, {}]) assert.equal(papelDe(p), 'arquiteta', String(p))
 })
 
-test('origem da fase: só QA, review e triagem marcam; a do plano e a desconhecida não', () => {
+test('origem da fase: QA, review, triagem e techlead marcam; a do plano e a desconhecida não', () => {
   assert.equal(origemDaFase('qa'), 'qa')
   assert.equal(origemDaFase('review'), 'review')
   assert.equal(origemDaFase('triagem'), 'triagem')
-  for (const o of ['plano', 'outra', '', undefined, 3]) assert.equal(origemDaFase(o), null, String(o))
+  // G.29 bloco 1b: a correção que o techlead abre por conta própria.
+  assert.equal(origemDaFase('techlead'), 'techlead')
+  for (const o of ['plano', 'outra', '', undefined, 3, 'TECHLEAD']) assert.equal(origemDaFase(o), null, String(o))
+})
+
+test('G.29 bloco 1b: correções do techlead é um inteiro de 0 para cima; o resto é "sem o campo"', () => {
+  assert.equal(correcoesDoTechleadDe(0), 0)
+  assert.equal(correcoesDoTechleadDe(2), 2)
+  for (const v of [undefined, null, '1', -1, 1.5, {}]) assert.equal(correcoesDoTechleadDe(v), null, String(v))
+})
+
+test('G.29 bloco 1: padrões da fase são só os textos; verificação exige o resumo e só pinta com nova_falha true', () => {
+  assert.deepEqual(padroesDaFase(['CLAUDE.md §Comandos: linha de uso', '  ', 7, 'como prazo faz']), ['CLAUDE.md §Comandos: linha de uso', 'como prazo faz'])
+  for (const v of [undefined, null, 'x', {}]) assert.deepEqual(padroesDaFase(v), [], String(v))
+  const v = verificacaoDaFase({ nova_falha: true, resumo: '`npm run lint` → 1 (antes 0, NOVO)', novas: [{ comando: 'npm run lint', codigo: 1 }, { codigo: 2 }, 'x'], antigas: [{ comando: 'tsc' }] })!
+  assert.deepEqual(v, { nova_falha: true, resumo: '`npm run lint` → 1 (antes 0, NOVO)', novas: [{ comando: 'npm run lint', codigo: 1 }], antigas: [{ comando: 'tsc', codigo: 1 }] })
+  assert.deepEqual(verificacaoDaFase({ nova_falha: 'sim', resumo: 'ok' }), { nova_falha: false, resumo: 'ok', novas: [], antigas: [] }, 'nova_falha torta não pinta de vermelho')
+  for (const cru of [undefined, null, {}, { nova_falha: true }, { resumo: '   ' }, []]) assert.equal(verificacaoDaFase(cru), null, JSON.stringify(cru))
+})
+
+test('G.29 bloco 1b: documentações do atividade.json — id e arquivo obrigatórios, base fora dos dois vira conhecimento', () => {
+  const d = documentacoesDe([
+    { id: 'd-1', em: '2026-10-27T12:08:30.000Z', arquivos: ['docs/.IA/decisoes/0004.md', ''], motivo: 'ADR do estado novo', base: 'conhecimento', custoUsd: 0.04, modelo: 'claude-sonnet-5', diff: 'fases/doc-1.diff' },
+    { id: 'd-2', arquivos: ['README.md'], base: 'verdade' },
+    { id: 'd-3', arquivos: [] },
+    { arquivos: ['x.md'] },
+    { id: 'd-5', arquivos: ['y.md'], base: 'outra', custoUsd: 'caro' },
+    'd-6'
+  ])!
+  assert.deepEqual(d.map((x) => x.id), ['d-1', 'd-2', 'd-5'])
+  assert.deepEqual(d[0], { id: 'd-1', em: '2026-10-27T12:08:30.000Z', arquivos: ['docs/.IA/decisoes/0004.md'], motivo: 'ADR do estado novo', base: 'conhecimento', custoUsd: 0.04, modelo: 'claude-sonnet-5' })
+  assert.deepEqual(d[1], { id: 'd-2', arquivos: ['README.md'], motivo: '', base: 'verdade', custoUsd: null })
+  assert.deepEqual([d[2]!.base, d[2]!.custoUsd], ['conhecimento', null])
+  for (const cru of [undefined, null, [], {}, 'x', [{ id: 'd-1' }]]) assert.equal(documentacoesDe(cru), null, JSON.stringify(cru))
+  assert.equal(numeroDaDocumentacao('d-12'), 12)
+  for (const id of ['d-', 'doc-1', '1', 'd-1a']) assert.equal(numeroDaDocumentacao(id), null, id)
 })
 
 const QA_OK = {

@@ -5,7 +5,7 @@
 //
 // Sem Node e sem DOM: o servidor lê o arquivo e passa o JSON; a tela e os testes importam daqui.
 
-import type { CriterioQa, NotaQa, OrigemDaFase, Papel, Pendencia, Qa, ResultadoQa, Triagem } from './tipos.ts'
+import type { CriterioQa, DocumentacaoFeita, NotaQa, OrigemDaFase, Papel, Pendencia, Qa, ResultadoQa, Triagem, VerificacaoDaFase } from './tipos.ts'
 
 const PAPEIS: readonly string[] = ['po', 'arquiteta', 'techlead', 'qa']
 
@@ -14,20 +14,89 @@ export function papelDe(cru: unknown): Papel {
   return typeof cru === 'string' && PAPEIS.includes(cru) ? (cru as Papel) : 'arquiteta'
 }
 
-const ORIGENS: readonly string[] = ['plano', 'qa', 'review', 'triagem']
+const ORIGENS: readonly string[] = ['plano', 'qa', 'review', 'triagem', 'techlead']
 
 /**
  * De onde a fase nasceu, ou `null`. `plano` também é `null` na tela: a fase que veio do plano é o normal e não ganha
- * etiqueta; só as que nasceram DEPOIS dele (QA, review, triagem) são marcadas.
+ * etiqueta; só as que nasceram DEPOIS dele (QA, review, triagem, techlead) são marcadas.
  */
 export function origemDaFase(cru: unknown): Exclude<OrigemDaFase, 'plano'> | null {
   return typeof cru === 'string' && ORIGENS.includes(cru) && cru !== 'plano' ? (cru as Exclude<OrigemDaFase, 'plano'>) : null
 }
 
+/**
+ * Quantas fases de correção o techlead pode abrir sozinho numa atividade (G.29 bloco 1b): acima disto é triagem. Cópia do
+ * `TETO_DE_CORRECOES_DO_TECHLEAD` da ponte (mikoshi, src/main/atividades.ts) — a tela escreve "N de 3" e o evento não traz o teto.
+ */
+export const TETO_DE_CORRECOES_DO_TECHLEAD = 3
+/**
+ * Quantas `observar_projeto` a Arquiteta faz numa perna de triagem ou de fechamento; a seguinte é recusada (G.29 item 10).
+ * Cópia do `TETO_OBSERVACOES_POR_PERNA` da ponte (mikoshi, ponte/ponte-arquiteta.mjs): o evento `observacao-recusada` traz
+ * só a chamada (`n`), e a frase da Frequência diz o teto.
+ */
+export const TETO_DE_OBSERVACOES_POR_PERNA = 2
+
 const texto = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 const objeto = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const textos = (v: unknown): string[] => lista(v).map(texto).filter(Boolean)
+
+/** `correcoesDoTechlead` do atividade.json: um inteiro de 0 para cima, ou `null` (ausente: a ficha não mostra o campo). */
+export function correcoesDoTechleadDe(cru: unknown): number | null {
+  return typeof cru === 'number' && Number.isInteger(cru) && cru >= 0 ? cru : null
+}
+
+/** Os `padroes` de uma fase: só os textos não vazios. Lista vazia quando a fase não os tem (plano de antes do G.29). */
+export function padroesDaFase(cru: unknown): string[] {
+  return textos(cru)
+}
+
+const falhas = (v: unknown): { comando: string; codigo: number }[] =>
+  lista(v)
+    .map(objeto)
+    .filter((x): x is Record<string, unknown> => x !== null && texto(x.comando) !== '')
+    .map((x) => ({ comando: texto(x.comando), codigo: typeof x.codigo === 'number' ? x.codigo : 1 }))
+
+/**
+ * A `verificacao` de uma fase. `null` sem `resumo`: sem a linha não há o que mostrar. `nova_falha` só é verdade quando o
+ * arquivo diz `true` (um valor torto não pode pintar a fase de vermelho por engano).
+ */
+export function verificacaoDaFase(cru: unknown): VerificacaoDaFase | null {
+  const v = objeto(cru)
+  if (!v || !texto(v.resumo)) return null
+  return { nova_falha: v.nova_falha === true, resumo: texto(v.resumo), novas: falhas(v.novas), antigas: falhas(v.antigas) }
+}
+
+/**
+ * As `documentacoes` do atividade.json (G.29 bloco 1b). `null` sem lista útil. Item sem `id` ou sem arquivo sai: sem eles não
+ * há o que mostrar nem diff para abrir. A base fora dos dois valores vira `conhecimento`, que é a que não passa pelo ok do
+ * Jean — o contrário (chamar de "verdade" o que não é) daria a ele uma aprovação que não existe.
+ */
+export function documentacoesDe(cru: unknown): DocumentacaoFeita[] | null {
+  const itens: DocumentacaoFeita[] = []
+  for (const d of lista(cru)) {
+    const x = objeto(d)
+    if (!x || !texto(x.id)) continue
+    const arquivos = textos(x.arquivos)
+    if (!arquivos.length) continue
+    itens.push({
+      id: texto(x.id),
+      ...(texto(x.em) ? { em: texto(x.em) } : {}),
+      arquivos,
+      motivo: texto(x.motivo),
+      base: x.base === 'verdade' ? 'verdade' : 'conhecimento',
+      custoUsd: typeof x.custoUsd === 'number' && Number.isFinite(x.custoUsd) ? x.custoUsd : null,
+      ...(texto(x.modelo) ? { modelo: texto(x.modelo) } : {})
+    })
+  }
+  return itens.length ? itens : null
+}
+
+/** O número de `d-N` (o `N` de `fases/doc-N.diff`), ou `null` quando o id não tem essa forma. */
+export function numeroDaDocumentacao(id: string): number | null {
+  const m = /^d-(\d+)$/.exec(id)
+  return m ? Number(m[1]) : null
+}
 /** Número de fase: aceita `9` e `"9"` (a Arquiteta escreve a decisão à mão, em JSON). */
 const numeros = (v: unknown): number[] =>
   lista(v)

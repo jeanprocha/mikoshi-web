@@ -27,8 +27,40 @@ export type EstadoFase = 'pendente' | 'em-curso' | 'ok'
 
 /** O agente que tem a bola (G.29): o papel da sessão que conduz a atividade agora. */
 export type Papel = 'po' | 'arquiteta' | 'techlead' | 'qa'
-/** De onde a fase nasceu: do plano aprovado, de uma reprovação da QA, do review final ou da decisão da Arquiteta na triagem. */
-export type OrigemDaFase = 'plano' | 'qa' | 'review' | 'triagem'
+/**
+ * De onde a fase nasceu: do plano aprovado, de uma reprovação da QA, do review final, da decisão da Arquiteta na triagem ou
+ * do próprio techlead (G.29 bloco 1b, decisão 8 do Jean: a correção pequena, dentro do que a atividade já tocou, é dele).
+ */
+export type OrigemDaFase = 'plano' | 'qa' | 'review' | 'triagem' | 'techlead'
+
+/**
+ * G.29 bloco 1: o que o harness mediu com os `comandosDeVerificacao` do projeto (lint, typecheck, format…) antes e depois
+ * do dev. `nova_falha`: um comando que passava antes da fase falha depois dela — o techlead não fecha a fase como ok com isso.
+ * `resumo` é a linha que a ponte escreve ("`npm run lint` → 1 (antes 0, NOVO) · …"). Lido com `verificacaoDaFase`.
+ */
+export type VerificacaoDaFase = {
+  nova_falha: boolean
+  resumo: string
+  novas: { comando: string; codigo: number }[]
+  antigas: { comando: string; codigo: number }[]
+}
+
+/**
+ * G.29 bloco 1b (decisão 9 do Jean): uma documentação que a Arquiteta escreveu por `documentar` no fechamento — sem fase,
+ * por um subagente só de documentação. O snapshot fica em `fases/doc-N.diff` (o `N` do `id` `d-N`). Lido com `documentacoesDe`.
+ */
+export type DocumentacaoFeita = {
+  /** `d-1`, `d-2`… a ordem em que foram feitas. */
+  id: string
+  em?: string
+  arquivos: string[]
+  /** O que o review, o teste ou a decisão mostrou que precisava estar escrito. */
+  motivo: string
+  /** `verdade` (docs/ fora da .IA, README: entra só com o ok do Jean no merge) ou `conhecimento` (docs/.IA, CLAUDE.md). */
+  base: 'verdade' | 'conhecimento'
+  custoUsd: number | null
+  modelo?: string
+}
 
 export type Fase = {
   numero: number
@@ -47,6 +79,10 @@ export type Fase = {
   origem?: string
   /** G.29: como provar a fase (o plano escreve; a tela mostra no título da fase). */
   comoProvar?: string
+  /** G.29 bloco 1: as convenções do projeto que a fase segue, cada uma com a fonte. Lido com `padroesDaFase`. */
+  padroes?: unknown
+  /** G.29 bloco 1: a verificação mecânica do projeto na última tentativa. Lido com `verificacaoDaFase`. */
+  verificacao?: unknown
   acrescentadaEm?: string
   [campo: string]: unknown
 }
@@ -68,6 +104,10 @@ export type Atividade = {
   custoFasesUsd?: number
   custoConducaoUsd?: number
   custoTotalUsd?: number
+  /** G.29 bloco 1b: quantas fases de correção o techlead abriu sozinho (a ponte recusa acima do teto). Lido com `correcoesDoTechleadDe`. */
+  correcoesDoTechlead?: unknown
+  /** G.29 bloco 1b: as documentações que a Arquiteta fez por `documentar`, sem fase. Lido com `documentacoesDe`. */
+  documentacoes?: unknown
   [campo: string]: unknown
 }
 
@@ -191,8 +231,10 @@ export type Documento = {
   tipo: TipoDocumento
   bytes: number
   modificadoEm: number
-  /** Número da fase quando o arquivo é `fases/fase-N.diff` ou `fases/review-N.md`. */
+  /** Número da fase quando o arquivo é `fases/fase-N.diff`, `fases/review-N.md` ou `fases/verificacao-fase-N.<antes|depois>.json`. */
   fase: number | null
+  /** G.29 bloco 1b: o número da documentação quando o arquivo é `fases/doc-N.diff` (o snapshot de `documentar`); `null` nos outros. */
+  documentacao: number | null
 }
 
 export type Conteudo = Documento & { conteudo: string; cortado: boolean }

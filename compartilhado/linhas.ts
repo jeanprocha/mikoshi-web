@@ -18,7 +18,7 @@
 
 import { type Opcao, opcoesDe } from './opcoes.ts'
 import { type AlvoDoGate, alvoDoGate, ehGate, type Papel } from './tipos.ts'
-import { contagemDePendencias } from './agentes.ts'
+import { contagemDePendencias, TETO_DE_OBSERVACOES_POR_PERNA } from './agentes.ts'
 
 /**
  * Quem fala numa linha. G.29: `po`, `techlead` e `qa` são os agentes novos; `executor` é o dev (o JSONL novo pode
@@ -39,7 +39,13 @@ export type Linha =
   | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean; /** O ok da SPEC, o do plano ou o do merge na base. */ alvo: AlvoDoGate })
   | (Base & { tipo: 'pergunta'; fase: number | null; ator: Ator; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean })
   | (Base & { tipo: 'resposta'; fase: number | null; texto: string })
-  | (Base & { tipo: 'review'; fase: number | null; final: boolean; sintese: boolean; achados: { bloqueia: number; corrige: number; nit: number } | null; ms: number | null })
+  /** `endurece` (G.29 item 23) é `null` quando o evento não trouxe a chave — JSONL de antes de 24/10 não vira "0 endurece". */
+  | (Base & { tipo: 'review'; fase: number | null; final: boolean; sintese: boolean; achados: { bloqueia: number; corrige: number; endurece: number | null; nit: number } | null; ms: number | null })
+  /**
+   * G.29 bloco 1: uma linha mecânica de um agente que conduz — o harness mediu, a ponte recusou — que fica nos "detalhes" da
+   * Frequência, como as ferramentas. `falha`: a verificação do projeto achou falha NOVA (a marca vermelha da linha).
+   */
+  | (Base & { tipo: 'mecanica'; ator: Ator; fase: number | null; texto: string; falha: boolean })
   | (Base & { tipo: 'conclusao'; fase: null; texto: string; custo: { fases: number; conducao: number; total: number } | null; /** Quantas pendências o fechamento registrou (campo opcional do aviso); `null` quando a ponte não disse. */ pendencias: number | null })
   /** G.29: a bola passou para outro agente. `papel` é quem passa a conduzir; `motivo` é `inicio`, `troca` ou `retomada`. */
   | (Base & { tipo: 'agente'; fase: null; papel: Condutor; modelo: string | null; motivo: string })
@@ -84,7 +90,57 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
       const n = inteiro(e.quantas)
       return n === null ? 'Registrou as pendências para depois.' : n === 0 ? 'Não ficou pendência para depois.' : `Registrou ${n} ${n === 1 ? 'pendência' : 'pendências'} para depois.`
     }
+  },
+  // G.29 bloco 1b (decisão 8 do Jean): o techlead abriu uma fase de correção por conta própria, sem triagem.
+  'correcao-do-techlead': {
+    ator: 'techlead',
+    texto: (e) => {
+      const fases = (Array.isArray(e.fases) ? e.fases : []).filter((n): n is number => typeof n === 'number')
+      if (!fases.length) return ''
+      const motivo = typeof e.motivo === 'string' && e.motivo.trim() ? `: ${curta(e.motivo, 220)}` : '.'
+      const restantes = inteiro(e.restantes)
+      const quantas = fases.length === 1 ? `a fase ${fases[0]}` : `as fases ${fases.join(', ')}`
+      return `Abriu ${quantas} de correção por conta própria${motivo}${restantes !== null ? ` (${restantes === 0 ? 'nenhuma correção própria restante: a próxima é triagem' : `restam ${restantes}`})` : ''}`
+    }
+  },
+  // G.29 bloco 1b (decisão 9): a Arquiteta documentou por `documentar`, sem fase; o custo entra na frase porque não há fase-fim que o mostre.
+  'documentacao-feita': {
+    ator: 'arquiteta',
+    texto: (e) => {
+      const arquivos = (Array.isArray(e.arquivos) ? e.arquivos : []).filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+      if (!arquivos.length) return ''
+      const id = typeof e.id === 'string' && e.id ? ` ${e.id}` : ''
+      const custo = typeof e.custoUsd === 'number' && Number.isFinite(e.custoUsd) ? ` (US$ ${e.custoUsd.toFixed(2).replace('.', ',')})` : ''
+      return `Documentou${id}: ${arquivos.map((a) => `\`${a}\``).join(', ')}${custo}.`
+    }
   }
+}
+
+/**
+ * O nome curto de um comando de verificação na linha da Frequência: "npm run lint" vira "lint", "npx tsc --noEmit" vira
+ * "tsc --noEmit". Só tira o lançador; o que identifica o comando fica.
+ */
+const comandoCurto = (c: string) => curta(c.replace(/^(?:npm run|npx|pnpm|yarn|node)\s+/, ''), 32)
+
+/**
+ * G.29 bloco 1: a linha mecânica da verificação do projeto ("verificação do projeto: lint 0 · tsc 1 (novo)"). O que falha
+ * agora e passava antes é NOVO (ou sem base: sem prova de que já falhava, é da fase — a mesma regra de `fecharVerificacao`
+ * na ponte); o que já falhava antes é dito, mas não é da fase.
+ */
+function verificacaoDoProjeto(e: EventoCru): { texto: string; falha: boolean } | null {
+  const resultados = (Array.isArray(e.resultados) ? e.resultados : [])
+    .map((r) => (r && typeof r === 'object' ? (r as Record<string, unknown>) : null))
+    .filter((r): r is Record<string, unknown> => r !== null && typeof r.comando === 'string' && typeof r.codigo === 'number')
+  if (!resultados.length) return null
+  let falha = false
+  const partes = resultados.map((r) => {
+    const codigo = r.codigo as number
+    const antes = inteiro(r.antes)
+    const nova = codigo !== 0 && (antes === null || antes === 0)
+    if (nova) falha = true
+    return `${comandoCurto(r.comando as string)} ${codigo}${nova ? ' (novo)' : codigo !== 0 ? ' (já falhava)' : ''}`
+  })
+  return { texto: `verificação do projeto: ${partes.join(' · ')}`, falha }
 }
 
 export class Normalizador {
@@ -212,7 +268,7 @@ export class Normalizador {
     }
     if (e.event === 'review-veredito') {
       this.grupo = -1
-      const a = e.achados as { bloqueia?: number; corrige?: number; nit?: number } | undefined
+      const a = e.achados as { bloqueia?: number; corrige?: number; endurece?: number; nit?: number } | undefined
       this.push({
         id,
         seq: e.seq,
@@ -221,10 +277,30 @@ export class Normalizador {
         fase: null,
         final: e.tipo === 'final',
         sintese: e.sintese === true,
-        achados: a ? { bloqueia: a.bloqueia ?? 0, corrige: a.corrige ?? 0, nit: a.nit ?? 0 } : null,
+        achados: a ? { bloqueia: a.bloqueia ?? 0, corrige: a.corrige ?? 0, endurece: inteiro(a.endurece), nit: a.nit ?? 0 } : null,
         ms: typeof e.ms === 'number' ? e.ms : null
       })
       this.ator = this.condutor
+      return
+    }
+    // G.29 bloco 1: o harness rodou os comandos de verificação do projeto depois do dev. Fica na fase que rodou (o evento diz
+    // o número) e é de quem conduz — o dev já devolveu a vez, ou está devolvendo.
+    if (e.event === 'verificacao-da-fase') {
+      const v = verificacaoDoProjeto(e)
+      if (!v) return
+      this.grupo = -1
+      const fase = typeof e.numero === 'number' ? e.numero : this.fase
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: condutorDoEvento(e) ?? this.condutor, fase, texto: v.texto, falha: v.falha })
+      return
+    }
+    // G.29 item 10: a ponte recusou uma `observar_projeto` além do teto da perna (triagem, fechamento). Mecânica: é a régua
+    // agindo, não uma decisão de quem conduz.
+    if (e.event === 'observacao-recusada') {
+      this.grupo = -1
+      const n = inteiro(e.n)
+      const momento = typeof e.momento === 'string' && e.momento ? ` na ${e.momento === 'fechamento' ? 'perna do fechamento' : e.momento === 'triagem' ? 'perna da triagem' : `perna de ${e.momento}`}` : ' nesta perna'
+      const papel = condutorDoEvento({ ...e, ator: e.papel }) ?? condutorDoEvento(e) ?? this.condutor
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: papel, fase: this.fase, texto: `observação recusada: teto de ${TETO_DE_OBSERVACOES_POR_PERNA}${momento}${n !== null ? ` (${n}ª chamada)` : ''}`, falha: false })
       return
     }
     if (e.event === 'aviso' && e.tipo === 'concluida') {
@@ -312,7 +388,7 @@ function condutorDoEvento(e: EventoCru): Condutor | null {
  * precisa ser confiável.
  */
 export function ehMecanica(l: Linha): boolean {
-  if (l.tipo === 'ferramentas') return true
+  if (l.tipo === 'ferramentas' || l.tipo === 'mecanica') return true
   // G.29: a fala solta de quem conduz (Arquiteta, PO, techlead, QA) é decisão e fica à vista; a do dev e a do revisor é o trabalho acontecendo.
   return l.tipo === 'fala' && (l.ator === 'executor' || l.ator === 'revisor') && !l.marco
 }

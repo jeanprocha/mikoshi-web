@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { correcoesDoTechleadDe, documentacoesDe, origemDaFase, padroesDaFase, verificacaoDaFase } from '../compartilhado/agentes.ts'
 import { custo, detalhe, listar, localizar, marcaDosAgentes, perguntasAbertas, profundidadeDaCadeia } from '../servidor/atividades.ts'
 import { DA_PENDENCIA, DEMO, DKT, EM_FECHAMENTO, EM_QA, EM_TRIAGEM, ETIQUETAS, LAB, raizTemporaria, RENOMEAR, VENCIDAS } from './apoio.ts'
 
@@ -136,10 +137,20 @@ test('G.29: o detalhe traz o agente com a bola, a prova da QA, a triagem e as pe
   assert.match(tri.triagem?.motivo ?? '', /renumera/)
   assert.deepEqual([tri.triagem?.fase, tri.triagem?.bloqueia], [5, true])
 
+  // G.29 blocos 1 e 1b na viva do techlead: a fase 7 é a correção própria dele, com os padrões e a verificação do projeto.
+  const f7 = tri.atividade.fases.find((f) => f.numero === 7)
+  assert.deepEqual([origemDaFase(f7?.origem), f7?.estado, padroesDaFase(f7?.padroes).length, verificacaoDaFase(f7?.verificacao)?.nova_falha], ['techlead', 'pendente', 1, true])
+  assert.equal(correcoesDoTechleadDe(tri.atividade.correcoesDoTechlead), 1)
+  assert.equal(verificacaoDaFase(tri.atividade.fases.find((f) => f.numero === 5)?.verificacao)?.nova_falha, false, 'a fase 5 passou na verificação')
+
   const fecha = detalhe(raiz, EM_FECHAMENTO)!
   assert.deepEqual([fecha.resumo.estado, fecha.resumo.agente], ['revisao', 'arquiteta'])
   assert.deepEqual([fecha.qa?.veredito, fecha.qa?.provados, fecha.qa?.total], ['aprovado', 6, 6])
   assert.deepEqual(fecha.pendencias?.map((p) => [p.id, p.subAtividade]), [['p-1', DA_PENDENCIA], ['p-2', null]])
+  // G.29 bloco 1b: a documentação que a Arquiteta fez por `documentar` chega crua no atividade.json e a tela a lê com `documentacoesDe`.
+  const docs = documentacoesDe(fecha.atividade.documentacoes)!
+  assert.deepEqual(docs.map((d) => [d.id, d.base, d.arquivos, d.custoUsd]), [['d-1', 'conhecimento', ['docs/.IA/decisoes/0004-estado-vencida-na-listagem.md'], 0.04]])
+  assert.equal(correcoesDoTechleadDe(fecha.atividade.correcoesDoTechlead), null, 'a Arquiteta conduziu sem correção do techlead: sem o campo')
   assert.equal(detalhe(raiz, DA_PENDENCIA)?.resumo.estado, 'registrada', 'a pendência registrada existe de verdade, para o link da tela abrir')
 
   // Atividade de antes do G.29: nenhum campo novo, e a bola é da Arquiteta.

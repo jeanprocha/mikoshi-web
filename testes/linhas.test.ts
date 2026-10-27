@@ -189,6 +189,56 @@ test('G.29: veredito da QA, triagem e pendências viram marcos de quem os produz
   ])
 })
 
+test('G.29 bloco 1b: a correção do techlead e a documentação da Arquiteta viram marcos; sem fase ou sem arquivo, nada', () => {
+  const ls = linhasDe([
+    ev('correcao-do-techlead', { ator: 'techlead', fases: [7], motivo: 'a fase 4 esqueceu a linha de uso', restantes: 2 }),
+    ev('correcao-do-techlead', { fases: [8, 9], restantes: 0 }),
+    ev('correcao-do-techlead', { fases: [] }),
+    ev('documentacao-feita', { ator: 'arquiteta', id: 'd-1', arquivos: ['docs/.IA/decisoes/0004.md', 'CLAUDE.md'], custoUsd: 0.04, ms: 38000 }),
+    ev('documentacao-feita', { id: 'd-2', arquivos: [] })
+  ])
+  assert.deepEqual(
+    ls.map((l) => l.tipo === 'fala' && [l.ator, l.marco, l.texto]),
+    [
+      ['techlead', true, 'Abriu a fase 7 de correção por conta própria: a fase 4 esqueceu a linha de uso (restam 2)'],
+      ['techlead', true, 'Abriu as fases 8, 9 de correção por conta própria. (nenhuma correção própria restante: a próxima é triagem)'],
+      ['arquiteta', true, 'Documentou d-1: `docs/.IA/decisoes/0004.md`, `CLAUDE.md` (US$ 0,04).']
+    ]
+  )
+  assert.ok(ls.every((l) => !ehMecanica(l)), 'os dois são marcos, não detalhe')
+})
+
+test('G.29 bloco 1: a verificação do projeto e a observação recusada são linhas mecânicas; só a falha nova marca', () => {
+  const ls = linhasDe([
+    arq('executar_fase', { numero: 7 }),
+    ev('fase-fim', { custoUsd: 0.1 }),
+    ev('verificacao-da-fase', { ator: 'techlead', numero: 7, resultados: [{ comando: 'npm run lint', codigo: 1, antes: 0 }, { comando: 'npx tsc --noEmit', codigo: 0, antes: 0 }] }),
+    ev('verificacao-da-fase', { numero: 7, resultados: [{ comando: 'npm run lint', codigo: 1, antes: 1 }, { comando: 'node testar.mjs', codigo: 0, antes: null }] }),
+    ev('verificacao-da-fase', { numero: 7, resultados: [{ comando: 'npm run lint', codigo: 2 }] }),
+    ev('verificacao-da-fase', { numero: 7, resultados: [] }),
+    ev('observacao-recusada', { ator: 'arquiteta', papel: 'arquiteta', momento: 'fechamento', n: 3 }),
+    ev('observacao-recusada', { papel: 'arquiteta', momento: 'triagem' })
+  ])
+  const m = ls.filter((l) => l.tipo === 'mecanica').map((l) => l.tipo === 'mecanica' && [l.ator, l.fase, l.falha, l.texto])
+  assert.deepEqual(m, [
+    // Com `ator` no evento, a linha é de quem a ponte disse; sem ele, de quem conduz (a Arquiteta, por padrão).
+    ['techlead', 7, true, 'verificação do projeto: lint 1 (novo) · tsc --noEmit 0'],
+    ['arquiteta', 7, false, 'verificação do projeto: lint 1 (já falhava) · testar.mjs 0'],
+    ['arquiteta', 7, true, 'verificação do projeto: lint 2 (novo)'],
+    ['arquiteta', 7, false, 'observação recusada: teto de 2 na perna do fechamento (3ª chamada)'],
+    ['arquiteta', 7, false, 'observação recusada: teto de 2 na perna da triagem']
+  ])
+  assert.equal(ls.filter((l) => l.tipo === 'mecanica').length, 5, 'resultados vazios não viram linha')
+  assert.ok(ls.filter((l) => l.tipo === 'mecanica').every(ehMecanica), 'ficam nos detalhes, como as ferramentas')
+})
+
+test('G.29 item 23: o review traz endurece quando a ponte conta; o JSONL antigo fica sem a chave (null, não 0)', () => {
+  const com = linhasDe([ev('review-veredito', { tipo: 'final', sintese: true, achados: { bloqueia: 0, corrige: 1, endurece: 2, nit: 3, nota: 1 }, ms: 10 })])[0]
+  const sem = linhasDe([ev('review-veredito', { tipo: 'final', achados: { bloqueia: 1, corrige: 0, nit: 0 } })])[0]
+  assert.ok(com?.tipo === 'review' && com.sintese && com.achados?.endurece === 2 && com.achados.corrige === 1)
+  assert.ok(sem?.tipo === 'review' && !sem.sintese && sem.achados?.endurece === null)
+})
+
 test('G.29: a conclusão traz a contagem de pendências quando o aviso a manda', () => {
   const com = linhasDe([ev('aviso', { tipo: 'concluida', texto: 'Pronto.', pendencias: 2 })])[0]
   const comLista = linhasDe([ev('aviso', { tipo: 'concluida', texto: 'Pronto.', pendencias: [{ titulo: 'a' }, { titulo: 'b' }, { titulo: 'c' }] })])[0]
@@ -205,4 +255,15 @@ test('G.29: as vivas dos agentes mostram quem conduz em cada trecho', () => {
   assert.ok(fase4?.tipo === 'fase-inicio' && fase4.nome === 'renomear aceita tarefa concluída')
   const veredito = ls.find((l) => l.tipo === 'fala' && l.ator === 'qa' && l.texto.startsWith('Veredito'))
   assert.ok(veredito?.tipo === 'fala' && veredito.texto.includes('3 de 4'))
+
+  // G.29 blocos 1 e 1b na viva do techlead: a correção própria (fase 7) e a verificação com falha nova, na fase 7.
+  const tri = linhasDe(lerHistorico(raiz, 'vps-teste-2026-10-27-etiquetas-nas-tarefas', 0, 100000)!.eventos)
+  const correcao = tri.find((l) => l.tipo === 'fala' && l.ator === 'techlead' && l.texto.startsWith('Abriu a fase 7'))
+  assert.ok(correcao?.tipo === 'fala' && correcao.marco && correcao.texto.includes('(restam 2)'))
+  const verificacao = tri.find((l) => l.tipo === 'mecanica' && l.texto.startsWith('verificação'))
+  assert.ok(verificacao?.tipo === 'mecanica' && verificacao.fase === 7 && verificacao.falha && verificacao.ator === 'techlead')
+  // ...e na viva do fechamento: a observação recusada e a documentação da Arquiteta.
+  const fecha = linhasDe(lerHistorico(raiz, 'rein-2026-10-27-tarefas-vencidas-na-listagem', 0, 100000)!.eventos)
+  assert.ok(fecha.some((l) => l.tipo === 'mecanica' && l.ator === 'arquiteta' && l.texto === 'observação recusada: teto de 2 na perna do fechamento (3ª chamada)'))
+  assert.ok(fecha.some((l) => l.tipo === 'fala' && l.ator === 'arquiteta' && l.marco && l.texto.startsWith('Documentou d-1:') && l.texto.endsWith('(US$ 0,04).')))
 })

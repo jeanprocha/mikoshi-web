@@ -12,6 +12,7 @@ import { useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { rotulosDoGate } from '../../compartilhado/gate.ts'
+import { BLOCO_DA_DOCUMENTACAO, type DocumentacaoDoCartao, extrairDocumentacaoDoMerge } from '../../compartilhado/merge.ts'
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
 import { type RespostaAnterior, repeteAResposta } from '../../compartilhado/repeticao.ts'
 import { pedidoDoJean, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
@@ -222,7 +223,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, doc
  * manda no texto (para quem lê por outro canal) não se repete aqui.
  */
 // O que a ponte põe depois da lista de repositórios, em blocos que começam assim.
-const BLOCOS_DO_MERGE = ['**Fica de fora:**', '**Base da verdade:**', '**Preview:**', '**Roteiro para você testar:**']
+const BLOCOS_DO_MERGE = ['**Fica de fora:**', '**Base da verdade:**', BLOCO_DA_DOCUMENTACAO, '**Preview:**', '**Roteiro para você testar:**']
 const LINHA_PREVIEW = /\n*\*\*Preview:\*\* \[[^\]]*\]\(([^)\s]+)\)([^\n]*)/
 
 function PedidoDeMerge({ slug, texto, repos, qa, documentos, aoAbrirDocumento }: { slug: string; texto: string; repos: RepositorioDoMerge[]; qa: Qa | null; documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
@@ -233,6 +234,9 @@ function PedidoDeMerge({ slug, texto, repos, qa, documentos, aoAbrirDocumento }:
   let apos = inicios.length ? antes.slice(Math.min(...inicios)) : ''
   const preview = LINHA_PREVIEW.exec(apos)
   if (preview) apos = apos.replace(preview[0], '')
+  // G.29 bloco 1b: a documentação da Arquiteta sai do markdown e vira o bloco próprio, abaixo da QA.
+  const documentacao = extrairDocumentacaoDoMerge(apos)
+  apos = documentacao.texto
   const resto = depois.join('\n\n---\n\n')
   return (
     <>
@@ -263,6 +267,7 @@ function PedidoDeMerge({ slug, texto, repos, qa, documentos, aoAbrirDocumento }:
       </ul>
       {/* G.29: a QA vem logo depois do que entra na base e antes do resto — o Jean vê "critérios provados N de M" antes de aprovar. */}
       {qa && <QaDoMerge qa={qa} documentos={documentos} aoAbrirDocumento={aoAbrirDocumento} />}
+      {documentacao.itens.length > 0 && <DocumentacaoDoMerge itens={documentacao.itens} documentos={documentos} aoAbrirDocumento={aoAbrirDocumento} />}
       {preview && <PreviewDoMerge slug={slug} url={preview[1]!} nota={preview[2]!.replace(/^\s*—\s*/, '')} />}
       {apos.trim() && <div className="texto">{md(apos.trim())}</div>}
       {resto && <div className="texto">{md(resto)}</div>}
@@ -341,6 +346,48 @@ function QaDoMerge({ qa, documentos, aoAbrirDocumento }: { qa: Qa; documentos?: 
         {abrir('QA.md', 'Abrir o QA.md')}
         {abrir('qa.json', 'Ver o qa.json')}
       </div>
+    </section>
+  )
+}
+
+/**
+ * "Documentação escrita pela arquiteta" no ok do merge (G.29 bloco 1b): quem escreveu o quê e por quê, sem fase. O diff de
+ * cada uma (`fases/doc-N.diff`) abre na gaveta quando existe; a lista do que é da base da verdade segue no bloco da ponte.
+ */
+function DocumentacaoDoMerge({ itens, documentos, aoAbrirDocumento }: { itens: DocumentacaoDoCartao[]; documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
+  return (
+    <section className="merge-docs" aria-label="Documentação escrita pela arquiteta">
+      <div className="merge-qa-cab">
+        <strong>Documentação escrita pela arquiteta</strong>
+        <span className="merge-qa-rodada">sem fase, por documentar</span>
+      </div>
+      <ul className="merge-docs-itens">
+        {itens.map((d) => {
+          const n = /^d-(\d+)$/.exec(d.id)?.[1]
+          const diff = n ? `fases/doc-${n}.diff` : null
+          return (
+            <li key={d.id}>
+              <div className="merge-qa-linha">
+                <code>{d.id}</code>
+                <span className="res-qa" data-resultado={d.base === 'base da verdade' ? 'passou' : 'nao-testavel-aqui'}>
+                  {d.base.toUpperCase()}
+                </span>
+                {d.arquivos.map((a) => (
+                  <code key={a}>{a}</code>
+                ))}
+              </div>
+              <div className="merge-qa-texto">
+                {d.motivo && <p>{d.motivo}</p>}
+                {diff && aoAbrirDocumento && documentos?.includes(diff) && (
+                  <button className="botao" onClick={() => aoAbrirDocumento(diff)}>
+                    Ver o diff
+                  </button>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }

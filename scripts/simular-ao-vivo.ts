@@ -327,6 +327,8 @@ const gateDoMerge = setTimeout(() => {
     texto: [
       'Pronto para o merge de **Tarefas vencidas na listagem**.',
       '**Fica de fora:** o README sobre `--vencidas` com `--todas` virou a atividade registrada rein-2026-10-27-readme-vencidas-e-todas.',
+      // G.29 bloco 1b: o bloco que `blocoDaDocumentacaoNoCartao` (ponte) escreve, à letra — o cartão o mostra estruturado.
+      '**Documentação escrita pela arquiteta (documentar):**\n- d-1 (base de conhecimento): `docs/.IA/decisoes/0004-estado-vencida-na-listagem.md` — A atividade criou o estado "vencida" na listagem e o fechamento não pode dizer "nada a documentar".',
       '**Roteiro para você testar:**\n\n1. `node bin/tarefa.js listar --vencidas`\n2. `node bin/tarefa.js listar --ordem prazo`'
     ].join('\n\n'),
     frase: 'O merge de Tarefas vencidas na listagem espera o seu ok.',

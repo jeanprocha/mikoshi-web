@@ -137,7 +137,7 @@
     }
   ],
   "criadaEm": "2026-10-27T11:00:00.000Z",
-  "custoFasesUsd": 3.06,
+  "custoFasesUsd": 3.1,
   "pasta": "/home/jean/atividades/rein-2026-10-27-tarefas-vencidas-na-listagem",
   "modo": "exec-plan",
   "criterios": [
@@ -174,5 +174,21 @@
     "rodada": 1
   },
   "triagens": 1,
-  "totalReviewsFinais": 1
+  "totalReviewsFinais": 1,
+  "documentacoes": [
+    {
+      "id": "d-1",
+      "em": "2026-10-27T12:08:30.000Z",
+      "arquivos": [
+        "docs/.IA/decisoes/0004-estado-vencida-na-listagem.md"
+      ],
+      "instrucao": "Crie docs/.IA/decisoes/0004-estado-vencida-na-listagem.md no molde das ADRs da pasta: contexto (listar --vencidas), decisão (vencida é derivada de prazo < hoje em src/dominio.js:58, não é estado gravado), consequências (a marca \"vencida\" na linha e --ordem prazo).",
+      "motivo": "A atividade criou o estado \"vencida\" na listagem (um quarto estado de tarefa) e o fechamento não pode dizer \"nada a documentar\": sem ADR a próxima atividade inventa um quinto estado de outro jeito.",
+      "base": "conhecimento",
+      "resumo": "docs/.IA/decisoes/0004-estado-vencida-na-listagem.md: escrita a ADR com contexto, decisão e consequências, conferida em src/dominio.js e src/formatar.js. Nada deixado de fora.",
+      "custoUsd": 0.04,
+      "diff": "fases/doc-1.diff",
+      "modelo": "claude-sonnet-5"
+    }
+  ]
 }

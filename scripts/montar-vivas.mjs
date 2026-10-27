@@ -11,7 +11,9 @@
 //   3. dkt — registrada: só a pasta e o atividade.json, sem fases.
 //
 //   4-6. (G.29, os agentes da atividade) ctrle2 em `qa` com o veredito reprovado e a fase de correção que ele abriu;
-//      vps-teste executando com o techlead e uma triagem aberta; rein em `revisao` com a QA aprovada e duas pendências.
+//      vps-teste executando com o techlead e uma triagem aberta — e (blocos 1 e 1b) a fase 7 de correção própria do
+//      techlead, com padrões e a verificação do projeto com falha nova; rein em `revisao` com a QA aprovada, duas
+//      pendências e a documentação d-1 que a Arquiteta fez por `documentar` (fases/doc-1.diff).
 //
 // Uso: node scripts/montar-vivas.mjs
 
@@ -424,6 +426,29 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
     return g
   })
   a.fases[4].comoProvar = 'tarefa listar --etiqueta casa mostra só as abertas com #casa e o número real de cada uma'
+  // G.29 bloco 1: o plano diz os padrões da fase, e o harness mede a verificação do projeto antes e depois do dev. Na fase 5
+  // a verificação passou (o detalhe da Rota mostra o caso sem falha).
+  a.fases[4].padroes = ['CLAUDE.md §Comandos: todo comando novo atualiza a linha de uso em bin/tarefa.js', 'como bin/tarefa.js faz com o comando prazo: um caso de CLI em testar.mjs']
+  a.fases[4].verificacao = { nova_falha: false, resumo: '`npm run lint` → 0 (antes 0) · `node testar.mjs` → 0 (antes 0)', novas: [], antigas: [] }
+  // G.29 bloco 1b (decisão 8 do Jean): a fase 7 é a correção que o techlead abriu por conta própria (origem techlead) — a linha
+  // de uso que a fase 4 esqueceu. O dev rodou, mas o lint passou a falhar: o techlead recusou a tentativa 1 pela falha nova e
+  // a fase espera a tentativa 2 (é o caso que a Rota pinta de vermelho).
+  a.fases.push({
+    numero: 7,
+    nome: 'linha de uso do listar com --etiqueta',
+    instrucao: 'em bin/tarefa.js, a linha de uso do `listar` cita `--etiqueta <nome>` como o `prazo` faz; só esse arquivo.',
+    teste: '`node testar.mjs` sai 0 e `tarefa ajuda` imprime a linha com --etiqueta.',
+    depende: [4],
+    atende: ['C5'],
+    estado: 'pendente',
+    tentativa: 1,
+    origem: 'techlead',
+    acrescentadaEm: '2026-10-27T10:12:00.000Z',
+    padroes: ['CLAUDE.md §Comandos: todo comando novo atualiza a linha de uso em bin/tarefa.js'],
+    verificacao: { nova_falha: true, resumo: '`npm run lint` → 1 (antes 0, NOVO) · `node testar.mjs` → 0 (antes 0)', novas: [{ comando: 'npm run lint', codigo: 1 }], antigas: [] },
+    modelo: SONNET
+  })
+  a.correcoesDoTechlead = 1
   a.triagens = 0
   a.custoFasesUsd = 2.14
   a.custoConducaoUsd = 0.61
@@ -452,6 +477,26 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
         ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-b1', nome: 'mcp__arquiteta__registrar_achado', ok: true, ms: 18, resumo: 'achado a-3 registrado (bloqueia): peça triagem' }],
         ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-b2', nome: 'mcp__arquiteta__pedir_triagem', input: { motivo, fase: 5, bloqueia: true, achados: ['a-3'] } }, 2000],
         ['triagem-pedida', 'techlead', { id: 't-1', motivo, fase: 5, bloqueia: true, achados: ['a-3'] }]
+      ]),
+      // G.29 bloco 1b: enquanto a Arquiteta decide a triagem, o techlead corrige por conta própria o que é dele (a linha de uso),
+      // e o bloco 1 mede a verificação do projeto depois do dev: o lint passou a falhar, e ele recusa a tentativa.
+      sint([
+        ['texto', 'techlead', { texto: 'Enquanto a Arquiteta decide a triagem, corrijo o que é meu: a fase 4 esqueceu a linha de uso do `listar` com `--etiqueta`, que o CLAUDE.md pede em todo comando. Cabe numa fase de correção própria.', tipo: 'narracao' }, 5000],
+        ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-b3', nome: 'mcp__arquiteta__acrescentar_fase', input: { origem: 'techlead', fases: [{ nome: 'linha de uso do listar com --etiqueta' }] } }, 3000],
+        ['correcao-do-techlead', 'techlead', { fases: [7], motivo: 'a fase 4 esqueceu a linha de uso do listar com --etiqueta (CLAUDE.md §Comandos)', restantes: 2 }],
+        ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-b3', nome: 'mcp__arquiteta__acrescentar_fase', ok: true, ms: 30, resumo: 'fase 7 acrescentada (origem techlead); restam 2 correções próprias' }],
+        ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-b4', nome: 'mcp__arquiteta__executar_fase', input: { numero: 7 } }, 2000],
+        ['ferramenta-inicio', 'executor', { toolUseId: 'sim-b5', nome: 'Edit', input: { file_path: '/home/jean/projetos/laboratorio/bin/tarefa.js' }, fase: 7 }, 7000],
+        ['ferramenta-inicio', 'executor', { toolUseId: 'sim-b6', nome: 'Bash', input: { command: 'node testar.mjs; echo "EXIT=$?"' }, fase: 7 }, 6000],
+        ['ferramenta-fim', 'executor', { toolUseId: 'sim-b6', saida: 'todos os casos passaram\nEXIT=0', erro: false, fase: 7 }, 1500],
+        ['texto', 'executor', { texto: '**Fatos:** a linha de uso do `listar` em `bin/tarefa.js` cita `--etiqueta <nome>`. `node testar.mjs` saiu 0.', fase: 7 }, 3000],
+        ['fase-fim', 'executor', { custoUsd: 0.09, resultado: '**Fatos:** a linha de uso do `listar` em `bin/tarefa.js` cita `--etiqueta <nome>`. `node testar.mjs` saiu 0.' }, 800],
+        ['teste-da-fase', 'techlead', { numero: 7, comando: 'node testar.mjs', codigo: 0, ms: 1300 }, 1500],
+        ['verificacao-da-fase', 'techlead', { numero: 7, resultados: [{ comando: 'npm run lint', codigo: 1, antes: 0 }, { comando: 'node testar.mjs', codigo: 0, antes: 0 }] }, 9000],
+        ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-b4', nome: 'mcp__arquiteta__executar_fase', ok: true, ms: 29000, resumo: 'fase 7: teste passou; verificação do projeto: npm run lint → 1 (antes 0, NOVO)' }],
+        ['texto', 'techlead', { texto: 'O teste passou, mas o `npm run lint` passava antes da fase e falha agora: é falha nova e não fecho a fase assim. Recuso a tentativa e mando o dev rodar de novo com o lint limpo.', tipo: 'narracao' }, 3000],
+        ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-b7', nome: 'mcp__arquiteta__julgar_fase', input: { numero: 7, passou: false, padroes_conferidos: true, motivo: 'lint falha nova (passava antes)' } }, 2000],
+        ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-b7', nome: 'mcp__arquiteta__julgar_fase', ok: true, ms: 22, resumo: 'fase 7 recusada na tentativa 1: execute de novo com um complemento na instrução' }]
       ])
     ],
     a.criadaEm
@@ -470,9 +515,51 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
   a.qa = { exigida: true, motivo: 'C1 a C6 se provam pela linha de comando', rodada: 1 }
   a.triagens = 1
   a.totalReviewsFinais = 1
-  a.custoFasesUsd = 3.06
+  // G.29 bloco 1b (decisão 9 do Jean): a documentação é da Arquiteta, por `documentar`, sem fase. A atividade criou um estado
+  // novo de tarefa ("vencida"), e isso vira ADR na base de conhecimento; o snapshot do que o subagente mudou fica em fases/doc-1.diff.
+  const DOC = { arquivo: 'docs/.IA/decisoes/0004-estado-vencida-na-listagem.md', motivo: 'A atividade criou o estado "vencida" na listagem (um quarto estado de tarefa) e o fechamento não pode dizer "nada a documentar": sem ADR a próxima atividade inventa um quinto estado de outro jeito.' }
+  a.documentacoes = [
+    {
+      id: 'd-1',
+      em: '2026-10-27T12:08:30.000Z',
+      arquivos: [DOC.arquivo],
+      instrucao: `Crie ${DOC.arquivo} no molde das ADRs da pasta: contexto (listar --vencidas), decisão (vencida é derivada de prazo < hoje em src/dominio.js:58, não é estado gravado), consequências (a marca "vencida" na linha e --ordem prazo).`,
+      motivo: DOC.motivo,
+      base: 'conhecimento',
+      resumo: `${DOC.arquivo}: escrita a ADR com contexto, decisão e consequências, conferida em src/dominio.js e src/formatar.js. Nada deixado de fora.`,
+      custoUsd: 0.04,
+      diff: 'fases/doc-1.diff',
+      modelo: SONNET
+    }
+  ]
+  a.custoFasesUsd = 3.1
   a.custoConducaoUsd = 1.12
   gravarJson(join(destino, 'atividade.json'), a)
+  writeFileSync(
+    join(destino, 'fases', 'doc-1.diff'),
+    [
+      `diff --git a/${DOC.arquivo} b/${DOC.arquivo}`,
+      'new file mode 100644',
+      'index 0000000..3f1c2a9',
+      '--- /dev/null',
+      `+++ b/${DOC.arquivo}`,
+      '@@ -0,0 +1,13 @@',
+      '+# 0004 — "vencida" é derivada do prazo, não um estado gravado',
+      '+',
+      '+## Contexto',
+      '+',
+      '+`listar --vencidas` precisa separar o que passou do prazo. Gravar um quarto estado (`vencida`) ao lado de aberta, concluída e cancelada exigiria uma varredura diária e deixaria o arquivo mentir entre uma varredura e outra.',
+      '+',
+      '+## Decisão',
+      '+',
+      '+`vencida(tarefa, hoje)` em `src/dominio.js` é uma função: prazo menor que hoje e tarefa aberta. Nada é gravado; a listagem e `--ordem prazo` leem a função.',
+      '+',
+      '+## Consequências',
+      '+',
+      '+A marca "vencida" aparece na linha da listagem (`src/formatar.js`) e muda sozinha com a data. Um filtro novo por data segue o mesmo caminho: função no domínio, nunca estado novo.'
+    ].join('\n') + '\n',
+    'utf8'
+  )
 
   gravarJson(join(destino, 'qa.json'), {
     rodada: 1,
@@ -542,6 +629,21 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
         ['ferramenta-inicio', 'arquiteta', { toolUseId: 'sim-c4', nome: 'mcp__arquiteta__registrar_pendencias', input: { pendencias: [{ titulo: 'README: documentar que --vencidas não combina com --todas', registrar: true }, { titulo: 'Plural do aviso de tarefas escondidas', registrar: false }] } }, 3000],
         ['pendencias-registradas', 'arquiteta', { quantas: 2 }],
         ['ferramenta-resultado', 'arquiteta', { toolUseId: 'sim-c4', nome: 'mcp__arquiteta__registrar_pendencias', ok: true, ms: 120, resumo: '2 pendências gravadas; 1 registrada como atividade' }]
+      ]),
+      // G.29 item 10: no fechamento a Arquiteta tem teto de 2 observar_projeto; a 3ª a ponte recusa (linha mecânica na Frequência).
+      sint([
+        ['ferramenta-inicio', 'arquiteta', { toolUseId: 'sim-c5', nome: 'mcp__arquiteta__observar_projeto', input: { objetivo: 'como as ADRs da .IA estão escritas', comandos: ['ls docs/.IA/decisoes'] } }, 4000],
+        ['ferramenta-resultado', 'arquiteta', { toolUseId: 'sim-c5', nome: 'mcp__arquiteta__observar_projeto', ok: true, ms: 21000, resumo: '3 ADRs no molde contexto/decisão/consequências' }, 21000],
+        ['ferramenta-inicio', 'arquiteta', { toolUseId: 'sim-c6', nome: 'mcp__arquiteta__observar_projeto', input: { objetivo: 'onde vencida() é calculada', comandos: ['grep -n vencida src/dominio.js'] } }, 3000],
+        ['ferramenta-resultado', 'arquiteta', { toolUseId: 'sim-c6', nome: 'mcp__arquiteta__observar_projeto', ok: true, ms: 17000, resumo: 'src/dominio.js:58 vencida(tarefa, hoje)' }, 17000],
+        ['ferramenta-inicio', 'arquiteta', { toolUseId: 'sim-c7', nome: 'mcp__arquiteta__observar_projeto', input: { objetivo: 'como formatar.js marca a linha', comandos: ['grep -n vencida src/formatar.js'] } }, 3000],
+        ['observacao-recusada', 'arquiteta', { papel: 'arquiteta', momento: 'fechamento', n: 3 }, 200],
+        ['permissao-decidida', 'arquiteta', { toolName: 'mcp__arquiteta__observar_projeto', acao: 'estacionar', motivo: 'teto de 2 observações por perna (arquiteta/fechamento), chamada 3' }, 50],
+        // G.29 bloco 1b (decisão 9): a estrutura nova (o estado "vencida") vira ADR pela própria Arquiteta, por `documentar`, sem fase.
+        ['texto', 'arquiteta', { texto: 'A atividade criou o estado "vencida" na listagem e o fechamento não pode dizer "nada a documentar": escrevo a ADR na base de conhecimento por `documentar`, sem fase.', tipo: 'marco' }, 4000],
+        ['ferramenta-inicio', 'arquiteta', { toolUseId: 'sim-c8', nome: 'mcp__arquiteta__documentar', input: { arquivos: [DOC.arquivo], base: 'conhecimento', motivo: DOC.motivo } }, 2000],
+        ['documentacao-feita', 'arquiteta', { id: 'd-1', arquivos: [DOC.arquivo], mudados: [DOC.arquivo], modelo: SONNET, custoUsd: 0.04, ms: 38000 }, 38000],
+        ['ferramenta-resultado', 'arquiteta', { toolUseId: 'sim-c8', nome: 'mcp__arquiteta__documentar', ok: true, ms: 38000, resumo: 'Documentação d-1 feita (base de conhecimento): docs/.IA/decisoes/0004-estado-vencida-na-listagem.md; snapshot em fases/doc-1.diff' }]
       ])
     ],
     a.criadaEm

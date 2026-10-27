@@ -57,6 +57,25 @@ test('G.29: QA.md, qa.json, pendencias.json e triagem.json vêm depois do REVIEW
   assert.deepEqual(topo(EM_QA), ['SPEC.md', 'PLAN.md', 'REVIEW.md', 'QA.md', 'qa.json', 'pendencias.json', 'triagem.json', 'historico.md', 'atividade.json'])
 })
 
+test('G.29 bloco 1b: fases/doc-N.diff (a documentação da Arquiteta, sem fase) entra depois de todas as fases, com o número dela', () => {
+  const dir = join(raiz, 'atividades', EM_FECHAMENTO)
+  const docs = listarDocumentos(dir)
+  const daPasta = docs.filter((d) => d.caminho.startsWith('fases/')).map((d) => d.caminho)
+  assert.deepEqual(daPasta, ['fases/fase-1.diff', 'fases/fase-2.diff', 'fases/fase-3.diff', 'fases/doc-1.diff'])
+  const doc1 = docs.find((d) => d.caminho === 'fases/doc-1.diff')!
+  assert.deepEqual([doc1.tipo, doc1.fase, doc1.documentacao], ['diff', null, 1], 'não é fase: é a documentação 1')
+  assert.deepEqual(docs.find((d) => d.caminho === 'fases/fase-2.diff')?.documentacao, null)
+  assert.match(lerDocumento(dir, 'fases/doc-1.diff')!.conteudo, /^diff --git a\/docs\/\.IA\/decisoes/m)
+  // Duas documentações e a verificação do projeto (G.29 bloco 1): ordem numérica, depois das fases; verificação com a fase dela.
+  for (const n of ['doc-2.diff', 'doc-10.diff', 'verificacao-fase-7.antes.json', 'verificacao-fase-7.depois.json']) writeFileSync(join(dir, 'fases', n), n.endsWith('.json') ? '{}' : 'diff --git a/x b/x\n')
+  const depois = listarDocumentos(dir)
+  assert.deepEqual(
+    depois.filter((d) => d.caminho.startsWith('fases/')).map((d) => d.caminho),
+    ['fases/fase-1.diff', 'fases/fase-2.diff', 'fases/fase-3.diff', 'fases/verificacao-fase-7.antes.json', 'fases/verificacao-fase-7.depois.json', 'fases/doc-1.diff', 'fases/doc-2.diff', 'fases/doc-10.diff']
+  )
+  assert.equal(depois.find((d) => d.caminho === 'fases/verificacao-fase-7.depois.json')?.fase, 7)
+})
+
 test('G.29: a prova da QA (provas/qa/) fica fora da gaveta: só se abre pelo QA.md', () => {
   for (const c of ['provas/qa/c1/tela.txt', 'provas/qa/c1', 'provas/x.txt']) {
     assert.equal(caminhoValido(c), false, c)

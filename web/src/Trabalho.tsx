@@ -10,8 +10,8 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { origemDaFase, papelDe } from '../../compartilhado/agentes.ts'
-import { ESTADOS_ATIVOS, type Fase, type Pendencia, type ResumoProjeto, type Triagem } from '../../compartilhado/tipos.ts'
+import { correcoesDoTechleadDe, documentacoesDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, TETO_DE_CORRECOES_DO_TECHLEAD, verificacaoDaFase } from '../../compartilhado/agentes.ts'
+import { type DocumentacaoFeita, ESTADOS_ATIVOS, type Fase, type Pendencia, type ResumoProjeto, type Triagem } from '../../compartilhado/tipos.ts'
 import { ehMecanica, type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
 import type { Conexao, DetalheCompleto } from './dados.ts'
@@ -119,6 +119,9 @@ export function Trabalho(p: Props) {
   const espera = pergunta !== null
   // O campo vem do atividade.json (chega pelo SSE). Ausente, inválido ou atividade que já acabou: sem ninguém com a bola.
   const comQuem = a.agente !== undefined && ESTADOS_ATIVOS.includes(r.estado) ? ATOR[papelDe(a.agente)] : null
+  // G.29 bloco 1b: quantas correções o techlead abriu sozinho. Só existe quando a ponte gravou o campo (ele abriu ao menos uma).
+  const correcoes = correcoesDoTechleadDe(a.correcoesDoTechlead)
+  const noFechamento = r.estado === 'revisao' || r.estado === 'aguardando-merge' || r.estado === 'concluida'
   const [aberta, setAberta] = useState(fichaAbertaGuardada)
   useEffect(() => {
     try {
@@ -166,6 +169,15 @@ export function Trabalho(p: Props) {
                 <span>Com quem</span>
                 <b title={comQuem ? 'O agente que conduz a atividade agora' : undefined}>{comQuem ?? '—'}</b>
               </div>
+              {/* G.29 bloco 1b: as correções que o techlead abriu por conta própria, contra o teto acima do qual é triagem. */}
+              {correcoes !== null && (
+                <div className="campo">
+                  <span>Correções do techlead</span>
+                  <b title={`Fases de correção que o techlead abriu sozinho; acima de ${TETO_DE_CORRECOES_DO_TECHLEAD} é triagem`}>
+                    {correcoes} de {TETO_DE_CORRECOES_DO_TECHLEAD}
+                  </b>
+                </div>
+              )}
             </>
           )}
           <button className="expandir" onClick={() => setAberta((v) => !v)} aria-expanded={aberta} aria-controls="ficha-detalhes" aria-label={aberta ? 'Recolher os detalhes da atividade' : 'Ver os detalhes da atividade'} title={aberta ? 'Recolher os detalhes' : 'Estado, branches, tempo, custo e critérios'}>
@@ -194,7 +206,9 @@ export function Trabalho(p: Props) {
 
       {/* G.29: a triagem aberta (o techlead pediu, a Arquiteta decide) e o que o fechamento deixou para depois. */}
       <TriagemAberta triagem={detalhe.triagem ?? null} />
-      {(r.estado === 'revisao' || r.estado === 'aguardando-merge' || r.estado === 'concluida') && <Pendencias itens={detalhe.pendencias ?? null} aoAbrir={p.aoAbrirAtividade} />}
+      {noFechamento && <Pendencias itens={detalhe.pendencias ?? null} aoAbrir={p.aoAbrirAtividade} />}
+      {/* G.29 bloco 1b: o que a Arquiteta documentou por `documentar`, sem fase — sem isto não deixaria rastro na mesa. */}
+      {noFechamento && <Documentacoes itens={documentacoesDe(a.documentacoes)} diffs={detalhe.documentos.map((d) => d.caminho)} aoVerDiff={(c) => p.aoChamarPasta(c)} />}
 
       {/* Registrada: a decisão do Jean é assumir já ou cancelar (a Arquiteta só a assume quando ele manda). */}
       {r.estado === 'registrada' && r.local === 'atividades' && <AcoesDaRegistrada key={r.slug} slug={r.slug} apelido={r.apelido} titulo={r.titulo} arquiteta={p.arquiteta} aoAbrir={p.aoAbrirAtividade} aoMudar={p.aoMudar} />}
@@ -306,6 +320,8 @@ function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[];
           const classe = f.estado === 'em-curso' ? 'curso' : f.estado === 'pendente' ? 'pendente' : 'feito'
           const estado = f.estado === 'ok' ? (m?.codigo === 0 ? 'passou' : 'ok') : f.estado === 'em-curso' ? 'em curso' : 'pendente'
           const origem = origemDaFase(f.origem)
+          const padroes = padroesDaFase(f.padroes)
+          const verificacao = verificacaoDaFase(f.verificacao)
           return (
             <li key={f.numero} className={`passo ${classe}${p.fase === f.numero ? ' ativo' : ''}`} aria-current={f.estado === 'em-curso' ? 'step' : undefined}>
               <button className="passo-alvo" aria-pressed={p.fase === f.numero} title={p.fase === f.numero ? 'Voltar a ver todas as fases na frequência' : `Mostrar só a fase ${f.numero} na frequência`} onClick={() => p.aoFiltrar(p.fase === f.numero ? null : f.numero)}>
@@ -337,6 +353,12 @@ function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[];
                       {ORIGEM[origem].rotulo}
                     </span>
                   )}
+                  {/* G.29 bloco 1: a verificação do projeto achou falha nova nesta tentativa — o techlead não fecha a fase assim. */}
+                  {verificacao?.nova_falha && (
+                    <span className="tag falha-nova" title={verificacao.resumo}>
+                      falha nova
+                    </span>
+                  )}
                   <span className="ms">{m?.ms != null ? relogio(m.ms) : '—'}</span>
                 </span>
               </button>
@@ -345,6 +367,7 @@ function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[];
                   ver diff
                 </button>
               )}
+              {(padroes.length > 0 || verificacao) && <DetalheDaFase padroes={padroes} verificacao={verificacao} />}
             </li>
           )
         })}
@@ -353,12 +376,88 @@ function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[];
   )
 }
 
-/** As três origens de uma fase de correção (G.29 §6): a etiqueta e a frase que a explica. */
+/** As origens de uma fase de correção (G.29 §6 e bloco 1b): a etiqueta e a frase que a explica. */
 const ORIGEM = {
   qa: { rotulo: 'QA', dica: 'Fase de correção aberta pela QA: um critério da SPEC não passou na prova' },
   review: { rotulo: 'REVIEW', dica: 'Fase de correção aberta pelo review final' },
-  triagem: { rotulo: 'TRIAGEM', dica: 'Fase aberta pela Arquiteta ao decidir uma triagem do techlead' }
+  triagem: { rotulo: 'TRIAGEM', dica: 'Fase aberta pela Arquiteta ao decidir uma triagem do techlead' },
+  techlead: { rotulo: 'TECHLEAD', dica: 'Fase de correção que o techlead abriu por conta própria: problema pequeno, dentro do que a atividade já tocou, sem triagem' }
 } as const
+
+/**
+ * O detalhe de uma fase na Rota (G.29 bloco 1): os padrões do projeto que ela segue (o que o dev lê e o techlead cobra) e a
+ * verificação mecânica da última tentativa. Recolhido, numa linha: a Rota é uma lista e não pode crescer por fase.
+ */
+function DetalheDaFase({ padroes, verificacao }: { padroes: string[]; verificacao: ReturnType<typeof verificacaoDaFase> }) {
+  const partes = [padroes.length ? `${padroes.length} ${padroes.length === 1 ? 'padrão' : 'padrões'}` : '', verificacao ? 'verificação' : ''].filter(Boolean)
+  return (
+    <details className="fase-detalhe" data-falha={verificacao?.nova_falha || undefined}>
+      <summary>{partes.join(' · ')}</summary>
+      {padroes.length > 0 && (
+        <ul aria-label="Padrões da fase">
+          {padroes.map((x, i) => (
+            <li key={i}>{x}</li>
+          ))}
+        </ul>
+      )}
+      {verificacao && (
+        <p className="verificacao" aria-label="Verificação do projeto">
+          <span className="r">{verificacao.nova_falha ? 'falha nova' : 'verificação'}</span>
+          {verificacao.resumo}
+        </p>
+      )}
+    </details>
+  )
+}
+
+/**
+ * As documentações que a Arquiteta escreveu por `documentar` no fechamento (G.29 bloco 1b): sem fase, então sem passo na
+ * Rota — este bloco é o rastro delas na mesa, com o diff de cada uma na gaveta. Recolhido como as pendências.
+ */
+function Documentacoes({ itens, diffs, aoVerDiff }: { itens: DocumentacaoFeita[] | null; diffs: string[]; aoVerDiff: (caminho: string) => void }) {
+  if (!itens || itens.length === 0) return null
+  return (
+    <details className="bloco-agente pendencias documentacoes" aria-label="Documentações da Arquiteta">
+      <summary>
+        <span className="quem">
+          Documentação<b>{itens.length}</b>
+        </span>
+        <span className="titulos">{itens.map((x) => x.arquivos.join(', ')).join(' · ')}</span>
+        <em>detalhes</em>
+      </summary>
+      <ul>
+        {itens.map((x) => {
+          const n = numeroDaDocumentacao(x.id)
+          const diff = n !== null ? `fases/doc-${n}.diff` : null
+          return (
+            <li key={x.id}>
+              <strong>
+                {x.id} · {x.arquivos.map((arq, i) => (
+                  <code key={i}>{arq}{i < x.arquivos.length - 1 ? ', ' : ''}</code>
+                ))}
+              </strong>
+              <span className="tag" title={x.base === 'verdade' ? 'Base da verdade (docs/, README): entra com o seu ok no merge' : 'Base de conhecimento (docs/.IA, CLAUDE.md): dos agentes'}>
+                {x.base === 'verdade' ? 'base da verdade' : 'base de conhecimento'}
+              </span>
+              {x.motivo && <p>{x.motivo}</p>}
+              <small>
+                {usd(x.custoUsd)}
+                {diff && diffs.includes(diff) && (
+                  <>
+                    {' · '}
+                    <button className="link" onClick={() => aoVerDiff(diff)}>
+                      ver diff
+                    </button>
+                  </>
+                )}
+              </small>
+            </li>
+          )
+        })}
+      </ul>
+    </details>
+  )
+}
 
 /**
  * A triagem sem resposta: o techlead achou algo que não é dele decidir e a Arquiteta está resolvendo (G.29 §1). Com

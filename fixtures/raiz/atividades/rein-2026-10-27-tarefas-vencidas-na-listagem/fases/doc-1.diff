@@ -1,0 +1,19 @@
+diff --git a/docs/.IA/decisoes/0004-estado-vencida-na-listagem.md b/docs/.IA/decisoes/0004-estado-vencida-na-listagem.md
+new file mode 100644
+index 0000000..3f1c2a9
+--- /dev/null
++++ b/docs/.IA/decisoes/0004-estado-vencida-na-listagem.md
+@@ -0,0 +1,13 @@
++# 0004 — "vencida" é derivada do prazo, não um estado gravado
++
++## Contexto
++
++`listar --vencidas` precisa separar o que passou do prazo. Gravar um quarto estado (`vencida`) ao lado de aberta, concluída e cancelada exigiria uma varredura diária e deixaria o arquivo mentir entre uma varredura e outra.
++
++## Decisão
++
++`vencida(tarefa, hoje)` em `src/dominio.js` é uma função: prazo menor que hoje e tarefa aberta. Nada é gravado; a listagem e `--ordem prazo` leem a função.
++
++## Consequências
++
++A marca "vencida" aparece na linha da listagem (`src/formatar.js`) e muda sozinha com a data. Um filtro novo por data segue o mesmo caminho: função no domínio, nunca estado novo.

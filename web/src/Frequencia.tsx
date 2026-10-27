@@ -188,13 +188,34 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta }: { l: Linha; nova: boolea
           {h}
           <Pista ator="revisor" />
           <div className="c review-linha">
-            <div className="quem">Revisor · {l.final ? (l.sintese ? 'review final, síntese' : 'review final') : 'review da fase'}</div>
+            {/* G.29 item 23: a síntese é o segundo review final sem releitura do diff — só a contagem do que ficou desde o anterior. */}
+            <div className="quem">Revisor · {l.final ? (l.sintese ? 'review final · síntese, sem releitura' : 'review final') : 'review da fase'}</div>
             {l.achados && (
               <>
-                <b>{l.achados.bloqueia}</b> bloqueia · <b>{l.achados.corrige}</b> corrige · <b>{l.achados.nit}</b> nit{' '}
+                <b>{l.achados.bloqueia}</b> bloqueia · <b>{l.achados.corrige}</b> corrige
+                {l.achados.endurece !== null && (
+                  <>
+                    {' '}
+                    · <b>{l.achados.endurece}</b> endurece
+                  </>
+                )}{' '}
+                · <b>{l.achados.nit}</b> nit{' '}
               </>
             )}
             <span className="m">{dur(l.ms)}</span>
+          </div>
+        </li>
+      )
+    case 'mecanica':
+      // G.29 bloco 1: o harness ou a ponte agindo (verificação do projeto, observação recusada): fica nos detalhes, em mono,
+      // e a falha nova ganha a única marca vermelha da Frequência — é o que impede a fase de fechar.
+      return (
+        <li className={cls}>
+          {h}
+          <Pista ator={l.ator} />
+          <div className="c mecanica" data-falha={l.falha || undefined}>
+            <div className="quem">{ATOR[l.ator]}</div>
+            <code>{l.texto}</code>
           </div>
         </li>
       )

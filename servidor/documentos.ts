@@ -28,8 +28,15 @@ function tipoDe(nome: string): TipoDocumento | null {
   return i === -1 ? null : (TIPOS[nome.slice(i).toLowerCase()] ?? null)
 }
 
+/** O número da fase: `fase-N.diff`, `review-N.md` e (G.29 bloco 1) `verificacao-fase-N.antes.json` / `.depois.json`. */
 function faseDe(caminho: string): number | null {
-  const m = /^fases\/(?:fase|review)-(\d+)\./.exec(caminho)
+  const m = /^fases\/(?:fase|review|verificacao-fase)-(\d+)\./.exec(caminho)
+  return m ? Number(m[1]) : null
+}
+
+/** G.29 bloco 1b: o `N` de `fases/doc-N.diff`, o snapshot de uma documentação feita por `documentar` (sem fase). */
+function documentacaoDe(caminho: string): number | null {
+  const m = /^fases\/doc-(\d+)\.diff$/.exec(caminho)
   return m ? Number(m[1]) : null
 }
 
@@ -43,7 +50,7 @@ function descrever(pasta: string, caminho: string): Documento | null {
   const st = statSync(join(pasta, caminho), { throwIfNoEntry: false })
   const tipo = tipoDe(caminho)
   if (!st || !st.isFile() || !tipo) return null
-  return { caminho, tipo, bytes: st.size, modificadoEm: st.mtimeMs, fase: faseDe(caminho) }
+  return { caminho, tipo, bytes: st.size, modificadoEm: st.mtimeMs, fase: faseDe(caminho), documentacao: documentacaoDe(caminho) }
 }
 
 export function listarDocumentos(pasta: string): Documento[] {
@@ -57,6 +64,8 @@ export function listarDocumentos(pasta: string): Documento[] {
   const peso = (d: Documento) => {
     const i = ORDEM.indexOf(d.caminho)
     if (i !== -1) return i
+    // As documentações da Arquiteta (doc-N.diff) vêm depois de todas as fases: são o fechamento, não a execução.
+    if (d.documentacao !== null) return 2000 + d.documentacao
     return d.caminho.startsWith('fases/') ? 1000 + (d.fase ?? 999) : 100
   }
   return docs.sort((a, b) => peso(a) - peso(b) || a.caminho.localeCompare(b.caminho, 'pt-BR', { numeric: true }))
