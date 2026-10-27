@@ -8,13 +8,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { caminhos } from './config.ts'
-import type { Atividade, Detalhe, EstadoAtividade, Local, Pergunta, Resumo } from '../compartilhado/tipos.ts'
+import { papelDe, pendenciasDe, qaDe, triagemDe } from '../compartilhado/agentes.ts'
+import { ESTADOS_ATIVOS, type Atividade, type Detalhe, type Local, type Pergunta, type Resumo } from '../compartilhado/tipos.ts'
 
 export type { Atividade, Detalhe, EstadoAtividade, EstadoFase, Fase, Local, Pergunta, Resumo } from '../compartilhado/tipos.ts'
 
-// `recebida` (2026-10-22): a atividade nasce no envio do pedido, antes de a Arquiteta ler — já é ativa: a
-// pergunta feita antes da SPEC tem dona e a fila sabe que o projeto está ocupado.
-export const ESTADOS_ATIVOS: readonly EstadoAtividade[] = ['recebida', 'spec', 'aguardando-ok', 'executando']
+// A lista dos estados ativos mora em compartilhado/tipos.ts (o front lê a mesma): ver ali o porquê.
+export { ESTADOS_ATIVOS }
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,159}$/
 const APELIDO_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -165,15 +165,20 @@ export function resumir(a: Atividade, local: Local, pergunta: Pergunta | null): 
     },
     criterios: Array.isArray(a.criterios) ? a.criterios.length : 0,
     custo: custo(a),
-    perguntaAberta: pergunta ? { id: pergunta.id, tipo: pergunta.tipo } : null
+    perguntaAberta: pergunta ? { id: pergunta.id, tipo: pergunta.tipo } : null,
+    agente: papelDe(a.agente)
   }
 }
 
-/** Ordem da lista em curso: o que espera o Jean (pergunta aberta) primeiro, depois o que está rodando, depois o resto. `aguardando-ok` sem pergunta é a Arquiteta refazendo o plano: conta como rodando. */
+/**
+ * Ordem da lista em curso: o que espera o Jean (pergunta aberta) primeiro, depois o que está rodando, depois o resto.
+ * `aguardando-ok` sem pergunta é a Arquiteta refazendo o plano: conta como rodando. G.29: QA, revisão e o merge já dado
+ * também são trabalho andando; `plano` é a mesma fase do `spec` (a Arquiteta escrevendo, ainda sem fase em curso).
+ */
 function prioridade(r: Resumo): number {
   if (r.perguntaAberta) return 0
-  if (r.estado === 'executando' || r.estado === 'aguardando-ok') return 1
-  if (r.estado === 'spec') return 2
+  if (r.estado === 'executando' || r.estado === 'aguardando-ok' || r.estado === 'qa' || r.estado === 'revisao' || r.estado === 'aguardando-merge') return 1
+  if (r.estado === 'spec' || r.estado === 'plano') return 2
   return 3
 }
 
@@ -195,6 +200,21 @@ export function listar(raiz: string): { emCurso: Resumo[]; backlog: Resumo[] } {
 }
 
 
+/**
+ * Os arquivos de passagem dos agentes (G.29): a prova da QA, as pendências do fechamento e a triagem do techlead. Cada
+ * um é lido e validado aqui (compartilhado/agentes.ts), então a tela só recebe o que tem a forma esperada; arquivo
+ * ausente ou torto é `null`, e o `null` vai explícito para o SSE apagar o que sumiu.
+ */
+export const ARQUIVOS_DOS_AGENTES = ['qa.json', 'triagem.json', 'pendencias.json'] as const
+
+/**
+ * Os mtimes dos arquivos dos agentes numa só marca. O tique do SSE compara esta marca: quando a QA grava o veredito ou
+ * a Arquiteta responde a triagem, o `atividade.json` pode nem mudar, e a tela ficaria sem saber.
+ */
+export function marcaDosAgentes(pasta: string): string {
+  return ARQUIVOS_DOS_AGENTES.map((n) => statSync(join(pasta, n), { throwIfNoEntry: false })?.mtimeMs ?? 0).join(',')
+}
+
 export function detalhe(raiz: string, slug: string): Detalhe | null {
   const onde = localizar(raiz, slug)
   if (!onde) return null
@@ -205,7 +225,10 @@ export function detalhe(raiz: string, slug: string): Detalhe | null {
     resumo: resumir(a, onde.local, pergunta),
     atividade: a,
     pergunta,
-    modificadoEm: statSync(join(onde.pasta, 'atividade.json')).mtimeMs
+    modificadoEm: statSync(join(onde.pasta, 'atividade.json')).mtimeMs,
+    qa: qaDe(lerJson<unknown>(join(onde.pasta, 'qa.json'))),
+    pendencias: pendenciasDe(lerJson<unknown>(join(onde.pasta, 'pendencias.json'))),
+    triagem: triagemDe(lerJson<unknown>(join(onde.pasta, 'triagem.json')))
   }
 }
 

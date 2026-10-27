@@ -103,7 +103,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   transition: transform var(--medio) var(--saida), background var(--rapido), color var(--rapido);
 }
 .ficha:hover { border-color: var(--linha-forte); }
-.ficha[data-estado="executando"], .ficha[data-estado="spec"] { --b: var(--vivo); --t: var(--vivo-tinta); --t2: var(--vivo-tinta-2); --r: var(--vivo-regua); --ib: var(--vivo-ind); --it: var(--vivo-ind-tinta); }
+/* G.29: plano, QA e revisão são trabalho andando, como executando e spec; aguardando-merge fica na ficha comum (só pede o Jean pela pergunta aberta, como aguardando-ok). */
+.ficha:is([data-estado="executando"], [data-estado="spec"], [data-estado="plano"], [data-estado="qa"], [data-estado="revisao"]) { --b: var(--vivo); --t: var(--vivo-tinta); --t2: var(--vivo-tinta-2); --r: var(--vivo-regua); --ib: var(--vivo-ind); --it: var(--vivo-ind-tinta); }
 .ficha.espera { --b: var(--pede); --t: var(--pede-tinta); --t2: var(--pede-tinta-2); --r: var(--pede-regua); --ib: var(--pede-tinta); --it: var(--pede); transform: translateX(14px); }
 .ficha[data-estado="registrada"] { --b: transparent; --t: var(--texto-2); --t2: var(--texto-3); border: 1px dashed var(--tracejado); }
 .ficha[aria-current="true"] { outline: 2px solid var(--texto); outline-offset: 2px; }
@@ -128,7 +129,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   display: grid; grid-template-columns: 72px minmax(0, 1fr) repeat(3, auto);
   background: var(--b); color: var(--t); border: 1px solid var(--r);
 }
-.ficha-grande[data-estado="executando"], .ficha-grande[data-estado="spec"] { --b: var(--vivo); --t: var(--vivo-tinta); --t2: var(--vivo-tinta-2); --r: var(--vivo-regua); --ib: var(--vivo-ind); --it: var(--vivo-ind-tinta); }
+.ficha-grande:is([data-estado="executando"], [data-estado="spec"], [data-estado="plano"], [data-estado="qa"], [data-estado="revisao"]) { --b: var(--vivo); --t: var(--vivo-tinta); --t2: var(--vivo-tinta-2); --r: var(--vivo-regua); --ib: var(--vivo-ind); --it: var(--vivo-ind-tinta); }
 .ficha-grande.espera { --b: var(--pede); --t: var(--pede-tinta); --t2: var(--pede-tinta-2); --r: var(--pede-regua); --ib: var(--pede-tinta); --it: var(--pede); }
 .ficha-grande[data-estado="registrada"] { --b: transparent; --t: var(--texto); --t2: var(--texto-3); border: 1px dashed var(--tracejado); }
 .ficha-grande > * { padding: 14px 18px; }
@@ -148,7 +149,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* A ficha da mesa (só a do Trabalho, dentro de .cab): recolhida é uma linha com
    o projeto e o título; o botão à direita abre o resto. */
 .cab .ficha-grande { grid-template-columns: auto minmax(0, 1fr) auto; }
-.cab .ficha-grande[data-aberta] { grid-template-columns: 72px minmax(0, 1fr) repeat(3, auto) auto; }
+/* Quatro campos: tempo, custo, critérios e, desde o G.29, com quem está a bola. */
+.cab .ficha-grande[data-aberta] { grid-template-columns: 72px minmax(0, 1fr) repeat(4, auto) auto; }
 .cab .ficha-grande .titulo { min-width: 0; align-self: center; }
 .cab .ficha-grande[data-aberta] .titulo > * { animation: entra var(--medio) var(--saida) both; }
 .cab .ficha-grande:not([data-aberta]) > * { padding-top: 11px; padding-bottom: 11px; }
@@ -190,6 +192,26 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .merge-cab strong { font: 700 calc(13px * var(--tipo))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; }
 .merge-cab code { overflow-wrap: anywhere; }
 .merge-cab span { margin-left: auto; font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--pede-tinta-2); }
+/* G.29: a prova da QA no ok do merge. Cores do cartão (pede); o estado vai por contorno, como no resto da tela:
+   passou é cheio, falhou é vazado e grosso, não testável aqui é tracejado. */
+.merge-qa { border: 1px solid var(--pede-regua); padding: 10px 12px; display: grid; gap: 8px; margin: 4px 0; }
+.merge-qa[data-veredito="reprovado"] { border: 2px solid var(--pede-tinta); }
+.merge-qa-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.merge-qa-cab strong { font: 700 calc(13px * var(--tipo))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; }
+.merge-qa-rodada { margin-left: auto; font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--pede-tinta-2); }
+.res-qa { font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1 var(--mono); padding: 3px 6px; border: 1px solid var(--pede-tinta); white-space: nowrap; }
+.res-qa[data-resultado="passou"] { background: var(--pede-tinta); color: var(--pede); }
+.res-qa[data-resultado="falhou"] { border-width: 2px; }
+.res-qa[data-resultado="nao-testavel-aqui"] { border-style: dashed; border-color: var(--pede-tinta-2); color: var(--pede-tinta-2); }
+.pedido ul.merge-qa-criterios { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--pede-regua); }
+.pedido ul.merge-qa-criterios > li { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--pede-regua); }
+.merge-qa-linha { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.merge-qa-texto p { margin: 0 0 3px; font-size: calc(13.5px * var(--tipo)); }
+.merge-qa-texto small, .merge-qa-notas small { display: block; font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--pede-tinta-2); overflow-wrap: anywhere; }
+.merge-qa-notas summary { cursor: pointer; font-size: calc(13px * var(--tipo)); color: var(--pede-tinta-2); }
+.pedido .merge-qa-notas ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: calc(13px * var(--tipo)); }
+.merge-qa-notas small { display: inline; }
+@media (max-width: 860px) { .pedido ul.merge-qa-criterios > li { grid-template-columns: 1fr; } }
 .merge-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 10px 0 4px; }
 .merge-preview a.botao { display: inline-block; text-decoration: none; }
 .merge-preview span { font: 400 calc(12px * var(--tipo)) var(--mono); color: var(--pede-tinta-2); }
@@ -269,9 +291,19 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .linha .h { font: 400 calc(11.5px * var(--tipo))/1.7 var(--mono); color: var(--texto-3); }
 .pistas { position: relative; align-self: stretch; padding: 0; background: linear-gradient(90deg, transparent 14px, var(--linha) 14px 15px, transparent 15px 29px, var(--linha) 29px 30px, transparent 30px); }
 .pistas i { position: absolute; top: 13px; width: 8px; height: 8px; }
-.pistas i.arquiteta { left: 3px; background: var(--texto); }
-.pistas i.executor { left: 18px; border: 1.5px solid var(--texto); }
-.pistas i.revisor { left: 33px; border: 1.5px solid var(--texto-2); transform: rotate(45deg); width: 7px; height: 7px; }
+/* Cada agente tem a sua forma, e as pistas são três: quem conduz na primeira (Arquiteta quadrado cheio, PO círculo,
+   techlead triângulo), quem faz na segunda (dev, quadrado vazado), quem confere na terceira (revisor losango vazado,
+   QA losango cheio). A mesma forma marca a passagem de bola (.forma) sem depender de cor. */
+.pistas i.arquiteta, .pistas i.po, .pistas i.techlead { left: 3px; }
+.pistas i.executor { left: 18px; }
+.pistas i.revisor, .pistas i.qa { left: 33px; }
+:is(.pistas i, .forma).arquiteta { background: var(--texto); }
+:is(.pistas i, .forma).po { background: var(--texto); border-radius: 50%; }
+:is(.pistas i, .forma).techlead { background: var(--texto); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+:is(.pistas i, .forma).executor { border: 1.5px solid var(--texto); }
+:is(.pistas i, .forma).revisor { border: 1.5px solid var(--texto-2); transform: rotate(45deg); width: 7px; height: 7px; }
+:is(.pistas i, .forma).qa { background: var(--texto-2); transform: rotate(45deg); width: 7px; height: 7px; }
+.forma { flex: none; width: 8px; height: 8px; }
 .linha .c { min-width: 0; }
 .quem { font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); margin-bottom: 4px; }
 .fala { color: var(--texto); }
@@ -290,6 +322,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .separador { display: flex; align-items: center; gap: 12px; padding: 20px 8px 8px; font: 700 calc(12px * var(--tipo))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; }
 .separador::after { content: ''; flex: 1; height: 1px; background: var(--linha); }
 .separador small { font: 400 max(var(--tipo-min), calc(11px * var(--tipo))) var(--mono); color: var(--texto-3); letter-spacing: 0; text-transform: none; }
+/* A bola passou para outro agente (G.29): a régua do separador, mas mais marcada, para se ver de longe onde a condução mudou de mãos. */
+.separador.agente { padding-left: 8px; border-top: 1px solid var(--linha-forte); margin-top: 12px; }
+.separador.agente::after { background: var(--linha-forte); }
 .resultado { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: baseline; font-size: calc(14px * var(--tipo)); }
 .resultado .sel { font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1 var(--mono); padding: 3px 6px; }
 .resultado .sel.ok { background: var(--texto); color: var(--fundo); }
@@ -363,6 +398,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @media (prefers-reduced-motion: reduce) {
   *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; }
 }
+@media (max-width: 1280px) {
+  /* G.29: com o quarto campo ("Com quem"), os quatro apertam o título; encolhem um pouco antes de a ficha ficar estreita. */
+  .cab .ficha-grande[data-aberta] .campo { min-width: 88px; padding-left: 12px; padding-right: 12px; }
+}
 @media (max-width: 1180px) {
   .mesa { grid-template-columns: 276px minmax(0, 1fr); }
   .ficha .num { min-width: 62px; padding-left: 8px; padding-right: 8px; }
@@ -370,7 +409,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @media (max-width: 1100px) {
   .ficha-grande { grid-template-columns: 64px minmax(0, 1fr) auto auto; }
   .ficha-grande .campo:nth-of-type(5) { display: none; }
-  .cab .ficha-grande[data-aberta] { grid-template-columns: 64px minmax(0, 1fr) auto auto auto; }
+  .cab .ficha-grande[data-aberta] { grid-template-columns: 64px minmax(0, 1fr) auto auto auto auto; }
   /* No tablet o título precisa da largura: o botão fica só com a seta e os campos encolhem. */
   .expandir span { display: none; }
   .cab .ficha-grande[data-aberta] .campo { min-width: 84px; }
@@ -967,7 +1006,9 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 
 /* O ok da SPEC: critérios com o id à esquerda, escopo em duas colunas, as decisões dela marcadas por uma régua grossa. */
 .pedido ul.spec-criterios { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: calc(14px * var(--tipo)); }
-.pedido ul.spec-criterios li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); align-items: baseline; }
+.pedido ul.spec-criterios li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
+/* O selo "tela | API | código" do critério (G.29): escala de cinza, só contorno — a cor não carrega o significado, a palavra sim. */
+.pedido .prova-por { font: 500 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--mono); padding: 2px 5px; border: 1px solid var(--pede-regua); color: var(--pede-tinta-2); white-space: nowrap; }
 .pedido ul.spec-criterios code { border-bottom: 0; color: var(--pede-tinta-2); }
 .pedido ul.spec-criterios p, .pedido ul.decisoes p { margin: 0; }
 .spec-escopo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 24px; }
@@ -979,6 +1020,34 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 @media (max-width: 860px) {
   .spec-escopo { grid-template-columns: 1fr; }
 }
+
+/* ------------------------------------------------ a triagem e as pendências (G.29) */
+/* Sob a ficha. Sem cor: a triagem é espera de um agente e vai tracejada (estado dito por contorno); a lista de pendências é fria, de leitura. */
+.bloco-agente { margin: 14px 32px 0; padding: 12px 18px; border: 1px solid var(--linha-forte); color: var(--texto-2); }
+.bloco-agente.triagem { border-style: dashed; }
+.bloco-agente .quem { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; color: var(--texto); }
+.bloco-agente .quem b { font: 400 max(var(--tipo-min), calc(11px * var(--tipo))) var(--mono); letter-spacing: 0; color: var(--texto-3); }
+.bloco-agente p { margin: 0; font-size: calc(14px * var(--tipo)); color: var(--texto); }
+.bloco-agente small { display: block; margin-top: 4px; font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--texto-3); }
+.bloco-agente p small { display: inline; }
+.bloco-agente ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.bloco-agente li { display: grid; gap: 3px; padding-top: 10px; border-top: 1px solid var(--linha); }
+.bloco-agente li:first-child { padding-top: 0; border-top: 0; }
+.bloco-agente li strong { font: 600 calc(15px * var(--tipo))/1.2 var(--cond); color: var(--texto); margin-right: 8px; }
+.bloco-agente .link { color: var(--texto); }
+/* Pendências recolhidas: uma linha com os títulos; abrir mostra o motivo de cada uma. */
+.bloco-agente.pendencias { padding: 0; }
+.bloco-agente.pendencias summary { display: flex; align-items: baseline; gap: 14px; padding: 10px 18px; cursor: pointer; list-style: none; }
+.bloco-agente.pendencias summary::-webkit-details-marker { display: none; }
+.bloco-agente.pendencias summary .quem { margin: 0; flex: none; }
+.bloco-agente.pendencias summary .titulos { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(14px * var(--tipo)); color: var(--texto-2); }
+.bloco-agente.pendencias summary em { flex: none; font: 600 calc(12px * var(--tipo))/1 var(--cond); font-style: normal; letter-spacing: 0.12em; text-transform: uppercase; color: var(--texto-3); }
+.bloco-agente.pendencias summary:hover em { color: var(--texto); }
+.bloco-agente.pendencias[open] summary em { display: none; }
+.bloco-agente.pendencias[open] summary .titulos { display: none; }
+.bloco-agente.pendencias ul { padding: 4px 18px 14px; }
+@media (max-width: 1100px) { .bloco-agente { margin: 12px 24px 0; } }
+@media (max-width: 860px) { .bloco-agente { margin: 12px 16px 0; } }
 
 /* ------------------------------------------------ o pedido na gaveta (2026-10-22) */
 /* Na mesa fica só o aviso; o pedido (SPEC, plano, merge, conclusão, pergunta, comando no servidor) abre na gaveta. */

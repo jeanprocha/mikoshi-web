@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
-import { textoDaPergunta, textoDoGate } from '../servidor/respostas.ts'
+import { antesDoGate, textoDaPergunta, textoDoGate } from '../servidor/respostas.ts'
 import { abrirSse, DEMO, esperar, LAB, raizTemporaria, VENCIDAS } from './apoio.ts'
 
 // ------------------------------------------------------------------ regras de texto (as da v1)
@@ -237,4 +237,12 @@ test('sessão parada: a resposta relança a Arquiteta, retomando a sessão, com 
   assert.ok(Buffer.from(pedido.pedidoBase64, 'base64').toString('utf8').includes('relançada com a resposta'))
   assert.equal(existsSync(join(sessoes, 'arq-laboratorio.pergunta.json')), false, 'a pergunta sai: quem ouve é a sessão nova')
   assert.equal(existsSync(respostaDe(raiz, 'laboratorio')), false)
+})
+
+// ------------------------------------------------------------------ G.29: o modelo da relançada
+
+test('G.29: a relançada é Opus em tudo o que vem antes do ok do plano — inclusive `plano` — e não depois', () => {
+  for (const e of ['recebida', 'spec', 'plano', 'aguardando-ok', 'registrada', undefined]) assert.equal(antesDoGate(e), true, String(e))
+  // Executando é do techlead (Sonnet); qa é da QA (Sonnet); revisão e merge retomam a sessão em que estavam.
+  for (const e of ['executando', 'qa', 'revisao', 'aguardando-merge', 'concluida']) assert.equal(antesDoGate(e), false, e)
 })

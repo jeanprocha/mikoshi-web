@@ -1,0 +1,178 @@
+{
+  "apelido": "rein",
+  "slug": "rein-2026-10-27-tarefas-vencidas-na-listagem",
+  "titulo": "Tarefas vencidas na listagem",
+  "objetivo": "Fazer a listagem denunciar prazo vencido: marcar na linha a tarefa aberta cujo prazo já passou, permitir ver só as vencidas com `listar --vencidas` e ordenar a listagem por prazo com `listar --ordem prazo`, para que um prazo perdido não fique escondido no meio de uma lista longa.",
+  "estado": "revisao",
+  "fases": [
+    {
+      "numero": 1,
+      "nome": "vencida() no domínio",
+      "instrucao": "em `src/tarefas.js`, exporte `hojeIso()` (`new Date().toISOString().slice(0, 10)`), `vencida(tarefa, hoje = hojeIso())`: `true` só se `tarefa.estado === 'aberta'`, `typeof tarefa.prazo === 'string'`, `PRAZO_RE.test(tarefa.prazo)` e `tarefa.prazo < hoje`; e `vencidas(tarefas, hoje = hojeIso())`: `tarefas.filter((t) => vencida(t, hoje))`, preservando as referências. Não altere função existente. Em `testar.mjs`, seção de domínio, sete casos com `hoje = '2026-09-15'`: prazo anterior é vencida; prazo igual não é; prazo futuro não é; concluída com prazo anterior não é; sem prazo não é; prazo `01/09/2026` não é e não lança; `vencidas` devolve as mesmas referências das vencidas, na ordem original.",
+      "teste": "`node testar.mjs` sai 0 com os sete casos; `git diff --stat` mostra só `src/tarefas.js` e `testar.mjs`; `git diff src/tarefas.js` só acrescenta linhas.",
+      "depende": [],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [],
+      "observacoesNaTentativa": 2,
+      "emCursoDesde": "03:46",
+      "sessionId": "b05068b2-1f6d-492f-a72e-4904d0c392a1",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "node testar.mjs saiu 0, \"todos os casos passaram\"; diff --stat: só tarefas.js (+29) e testar.mjs (+36/-1)",
+      "concluidaEm": "03:47",
+      "origem": "plano"
+    },
+    {
+      "numero": 2,
+      "nome": "ordenarPorPrazo() no domínio",
+      "instrucao": "em `src/tarefas.js`, exporte `ordenarPorPrazo(tarefas)`: chave de cada tarefa é `tarefa.prazo` quando for string que casa `PRAZO_RE`, senão `null`; devolva `[...tarefas].sort(...)` com as com chave antes das sem chave, chaves em ordem crescente de string, e empate (inclusive entre duas sem chave) mantendo a ordem original — `sort` é estável, então basta o comparador devolver 0 no empate. Nunca clone as tarefas: o array é novo, os objetos são os mesmos. Não altere função existente. Em `testar.mjs`, seção de domínio, cinco casos: ordena três prazos fora de ordem; sem prazo vai para o fim; prazo inválido vai para o fim junto das sem prazo, na ordem original; empate mantém ordem; o array original não muda e os elementos são as mesmas referências.",
+      "teste": "`node testar.mjs` sai 0 com os cinco casos; `git diff --stat` mostra só `src/tarefas.js` e `testar.mjs`.",
+      "depende": [
+        1
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [],
+      "observacoesNaTentativa": 2,
+      "emCursoDesde": "03:47",
+      "sessionId": "b05068b2-1f6d-492f-a72e-4904d0c392a1",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "node testar.mjs saiu 0, \"todos os casos passaram\"; diff --stat: só tarefas.js (+55) e testar.mjs (+81/-1)",
+      "concluidaEm": "03:48",
+      "origem": "plano"
+    },
+    {
+      "numero": 3,
+      "nome": "marca \"vencida\" na linha",
+      "instrucao": "em `src/formatar.js`, importe `vencida` de `./tarefas.js` e, em `linha()`, troque a montagem de `prazo` por: sem `tarefa.prazo`, vazio; com prazo, o texto ` (até <prazo>, vencida)` quando `vencida(tarefa)` e ` (até <prazo>)` quando não. Nada mais muda em `linha()`, `lista()` ou `listaPadrao()`. Em `testar.mjs`, seção de formatação, quatro casos usando prazos fixos longe do relógio: aberta com prazo `2000-01-01` termina com ` (até 2000-01-01, vencida)`; aberta com prazo `2999-12-31` termina com ` (até 2999-12-31)`; concluída com prazo `2000-01-01` sem `, vencida`; aberta com prazo `01/01/2000` mostra ` (até 01/01/2000)` sem `, vencida` e sem lançar. ALÉM DISSO: há um teste pré-existente em testar.mjs (por volta da linha 274-275, \"linha de tarefa alta com prazo: prioridade vem antes do prazo, string exata\") que usa um prazo fixo `2026-09-10` — como essa data já passou (hoje é 2026-09-15), a nova marca \", vencida\" quebra a comparação de string exata desse teste. Troque esse prazo fixo por um prazo futuro bem distante (ex.: `2999-12-31`), ajustando a string esperada de acordo, para que o teste continue validando a mesma coisa (prioridade antes do prazo) sem ficar frágil com o avanço do tempo. Não altere mais nada nesse teste além do prazo e da string esperada.",
+      "teste": "`node testar.mjs` sai 0 com os quatro casos; `git diff --stat` mostra só `src/formatar.js` e `testar.mjs`.",
+      "depende": [
+        1
+      ],
+      "estado": "ok",
+      "tentativa": 2,
+      "atende": [
+        "C1",
+        "C6"
+      ],
+      "observacoesNaTentativa": 3,
+      "emCursoDesde": "03:50",
+      "sessionId": "a4c366c2-60ba-4925-9634-1ce4ebcad2fb",
+      "modelo": "claude-opus-5",
+      "modeloMotivo": "sugerido (padrão) — 2ª tentativa, subiu um degrau para claude-opus-5",
+      "evidencia": "node testar.mjs saiu 0 \"todos os casos passaram\"; formatar.js diff: só import de vencida + linha do prazo, escopo correto",
+      "concluidaEm": "03:51",
+      "origem": "plano"
+    },
+    {
+      "numero": 4,
+      "nome": "listar --vencidas na porta",
+      "instrucao": "em `bin/tarefa.js`, importe `vencidas` e, no `case 'listar'`, leia `const soVencidas = args.includes('--vencidas')` (flag sem valor, como `--todas`); após as checagens de conflito existentes, se `soVencidas` e (`todas` ou `estado` ou `etiqueta`) lance `--vencidas nao combina com outro filtro`; com `soVencidas`, `const v = vencidas(tarefas)`, imprima `v.length ? lista(v, tarefas) : 'nenhuma tarefa vencida.'` e `return 0`, antes do `console.log` atual, que não muda. Em `testar.mjs`, seção CLI, arquivo temporário com três tarefas (aberta `2000-01-01`, aberta `2999-12-31`, concluída `2000-01-01`): `--vencidas` mostra só ` 1.` sem aviso; arquivo sem vencidas imprime `nenhuma tarefa vencida.` e sai 0; `--vencidas` com `--todas`, `--estado aberta` e `--etiqueta x` sai 1 com a mensagem.",
+      "teste": "`node testar.mjs` sai 0 com os casos novos; `git diff --stat` mostra só `bin/tarefa.js` e `testar.mjs`.",
+      "depende": [
+        1,
+        3
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [
+        "C2",
+        "C3"
+      ],
+      "observacoesNaTentativa": 2,
+      "emCursoDesde": "03:51",
+      "sessionId": "a800e401-6b9a-476c-b188-dc22988634fa",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "node testar.mjs saiu 0 \"todos os casos passaram\"; git diff bin/tarefa.js confere exatamente com a instrução",
+      "concluidaEm": "03:53",
+      "origem": "plano"
+    },
+    {
+      "numero": 5,
+      "nome": "listar --ordem prazo na porta",
+      "instrucao": "em `bin/tarefa.js`, importe `ordenarPorPrazo` e, no `case 'listar'`, leia `const ordem = opcao(args, 'ordem')`; depois das checagens de conflito (incluindo a de `--vencidas`), se `ordem !== null && ordem !== 'prazo'` lance `ordem desconhecida: ${ordem}`; guarde as exibidas de cada ramo numa variável e, se `ordem === 'prazo'`, aplique `ordenarPorPrazo` antes de imprimir — no padrão, `listaPadrao(ordenarPorPrazo(semFechadas(tarefas)), tarefas)`. Em `testar.mjs`, seção CLI, cinco casos (prazos `2026-03-01`, nenhum, `2026-01-01`, `01/02/2026`): `--ordem prazo` sai 3, 1, 2, 4 com números reais; com `--todas` inclui uma concluída no lugar certo; com `--vencidas` só as vencidas ordenadas; `--ordem data` sai 1 com `ordem desconhecida: data`; sem `--todas` mantém o aviso.",
+      "teste": "`node testar.mjs` sai 0 com os cinco casos; `git diff --stat` mostra só `bin/tarefa.js` e `testar.mjs`.",
+      "depende": [
+        2,
+        4
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "observacoesNaTentativa": 3,
+      "emCursoDesde": "03:53",
+      "sessionId": "a800e401-6b9a-476c-b188-dc22988634fa",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "node testar.mjs saiu 0; git diff bin/tarefa.js confere com instrução (ordem prazo + erro ordem desconhecida); roteiro manual bateu com teste final",
+      "concluidaEm": "03:55",
+      "origem": "plano"
+    },
+    {
+      "numero": 6,
+      "nome": "README documenta vencidas e ordem",
+      "instrucao": "em `README.md`, acrescente à lista de \"Rodar\", depois de `listar --etiqueta casa`, as linhas `node bin/tarefa.js listar --vencidas` e `node bin/tarefa.js listar --ordem prazo`, e um parágrafo no tom dos existentes: o que é vencida (aberta, prazo `AAAA-MM-DD` anterior a hoje em UTC; hoje não conta; fechada nunca), a marca `, vencida` no sufixo de prazo, que `--vencidas` é filtro explícito sem aviso e não combina com `--todas`, `--estado` nem `--etiqueta`, e que `--ordem prazo` ordena as exibidas por prazo com as sem prazo (ou inválido) por último, combinando com os outros filtros, mantendo os números reais. Nada mais muda no arquivo.",
+      "teste": "`grep -c \"vencida\" README.md` devolve pelo menos 3 e `grep -c \"ordem prazo\" README.md` pelo menos 2; `git diff --stat` mostra só `README.md`; `node testar.mjs` continua verde.",
+      "depende": [
+        5
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [],
+      "observacoesNaTentativa": 4,
+      "emCursoDesde": "03:55",
+      "sessionId": "8453b780-6910-4b71-a967-a3a0016f5c99",
+      "modelo": "claude-haiku-4-5",
+      "modeloMotivo": "sugerido (só cita arquivo .md/.txt)",
+      "evidencia": "grep -c vencida README.md = 7 (>=3); grep -c \"ordem prazo\" = 2 (>=2); diff --stat só acrescenta README.md; node testar.mjs saiu 0",
+      "concluidaEm": "03:56",
+      "origem": "plano"
+    }
+  ],
+  "criadaEm": "2026-10-27T11:00:00.000Z",
+  "custoFasesUsd": 3.06,
+  "pasta": "/home/jean/atividades/rein-2026-10-27-tarefas-vencidas-na-listagem",
+  "modo": "exec-plan",
+  "criterios": [
+    {
+      "id": "C1",
+      "texto": "quando `listar` mostrar uma tarefa aberta com prazo anterior a hoje, a linha dela deve terminar com ` (até <prazo>, vencida)`; com prazo de hoje ou futuro, ou tarefa fechada, a linha fica igual à de hoje"
+    },
+    {
+      "id": "C2",
+      "texto": "quando `listar --vencidas` for chamado, só as tarefas abertas com prazo vencido devem aparecer, com o número real e sem aviso de escondidas; sem nenhuma, deve imprimir `nenhuma tarefa vencida.` e sair 0"
+    },
+    {
+      "id": "C3",
+      "texto": "quando `listar --vencidas` vier junto de `--todas`, `--estado` ou `--etiqueta`, deve sair 1 com `erro: --vencidas nao combina com outro filtro`"
+    },
+    {
+      "id": "C4",
+      "texto": "quando `listar --ordem prazo` for chamado, as tarefas exibidas devem sair em ordem crescente de prazo, as sem prazo por último na ordem original, cada uma com o seu número real; com `--todas`, `--estado`, `--etiqueta` e `--vencidas`, a ordenação se aplica ao resultado do filtro"
+    },
+    {
+      "id": "C5",
+      "texto": "quando `--ordem` vier com valor diferente de `prazo`, deve sair 1 com `erro: ordem desconhecida: <valor>`"
+    },
+    {
+      "id": "C6",
+      "texto": "quando uma tarefa tiver prazo em formato inválido, `listar` não deve marcá-la como vencida nem lançar, e `--ordem prazo` deve tratá-la como sem prazo"
+    }
+  ],
+  "custoConducaoUsd": 1.12,
+  "agente": "arquiteta",
+  "qa": {
+    "exigida": true,
+    "motivo": "C1 a C6 se provam pela linha de comando",
+    "rodada": 1
+  },
+  "triagens": 1,
+  "totalReviewsFinais": 1
+}

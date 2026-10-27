@@ -147,3 +147,37 @@ test('cadeia longa: só a partir de 2 ancestrais (a 3ª atividade) aparece o ale
   assert.deepEqual(alertas, ['Esta é a 3ª atividade de uma cadeia nascida de achados de review (origem: Primeira). Considere parar e registrar o resto para depois.'])
   assert.ok(montarTraco(conducao(), { cadeia: { profundidade: 6 } }).alertas[0]?.startsWith('Esta é a 7ª atividade'))
 })
+
+test('G.29: o traço soma por papel — PO, techlead, QA — e dev entra como executor; a troca de agente é marco, sem custo', () => {
+  seq = 0
+  const t = montarTraco([
+    ev('agente', 0, { ator: 'po', papel: 'po', modelo: 'claude-opus-5', motivo: 'inicio' }),
+    ev('uso', 1, { ator: 'po', modelo: 'claude-opus-5', custoEstimadoUsd: 0.1 }),
+    ev('ferramenta-inicio', 1, { toolUseId: 'p1', nome: 'mcp__arquiteta__aprovar_spec', ator: 'po' }),
+    ev('agente', 2, { ator: 'techlead', papel: 'techlead', modelo: 'claude-sonnet-5', motivo: 'troca' }),
+    ev('uso', 3, { ator: 'techlead', modelo: 'claude-sonnet-5', custoEstimadoUsd: 0.02 }),
+    ev('ferramenta-inicio', 3, { toolUseId: 't1', nome: 'mcp__arquiteta__executar_fase', ator: 'techlead' }),
+    ev('uso', 4, { ator: 'dev', modelo: 'claude-sonnet-5', custoEstimadoUsd: 0.03, fase: 1 }),
+    ev('ferramenta-inicio', 4, { toolUseId: 'd1', nome: 'Bash', ator: 'dev', fase: 1 }),
+    ev('fase-fim', 5, { ator: 'dev', fase: 1, custoUsd: 0.05, ms: 1000 }),
+    ev('agente', 6, { ator: 'qa', papel: 'qa', modelo: 'claude-sonnet-5', motivo: 'troca' }),
+    ev('uso', 7, { ator: 'qa', modelo: 'claude-sonnet-5', custoEstimadoUsd: 0.04 }),
+    ev('ferramenta-inicio', 7, { toolUseId: 'q1', nome: 'mcp__arquiteta__testar_na_tela', ator: 'qa' }),
+    ev('uso', 8, { ator: 'qa', modelo: 'claude-sonnet-5', custoEstimadoUsd: 0.01 }),
+    // O turno da QA fecha o "respondeu" dela, não o da Arquiteta.
+    ev('turno-fim', 9, { ator: 'qa', custoUsd: 0.06 })
+  ])
+  const por = (k: string) => [t.totais.porAtor[k]?.passos, Number((t.totais.porAtor[k]?.custoUsd ?? 0).toFixed(2))]
+  assert.deepEqual(Object.keys(t.totais.porAtor).sort(), ['executor', 'po', 'qa', 'techlead'], 'dev não abre uma linha à parte e a troca de agente não conta como ator')
+  assert.deepEqual(por('po'), [1, 0.1])
+  assert.deepEqual(por('techlead'), [1, 0.02])
+  assert.deepEqual(por('executor'), [2, 0.03], 'a ferramenta do dev e o fase-fim; o custo real do fase-fim não soma de novo')
+  assert.deepEqual(por('qa'), [2, 0.05], 'a ferramenta e o "respondeu" que o turno-fim da QA fechou')
+  const trocas = t.passos.filter((p) => p.tipo === 'agente')
+  assert.deepEqual(trocas.map((p) => [p.ator, p.acao, p.porque, p.modelo]), [
+    ['po', 'a bola passou para po', 'inicio', 'claude-opus-5'],
+    ['techlead', 'a bola passou para techlead', 'troca', 'claude-sonnet-5'],
+    ['qa', 'a bola passou para qa', 'troca', 'claude-sonnet-5']
+  ])
+  assert.equal(t.totais.custoEstimadoUsd.toFixed(2), '0.20')
+})

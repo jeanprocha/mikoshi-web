@@ -3,14 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { custo, detalhe, listar, localizar, perguntasAbertas, profundidadeDaCadeia } from '../servidor/atividades.ts'
-import { DEMO, DKT, ETIQUETAS, LAB, raizTemporaria, RENOMEAR, VENCIDAS } from './apoio.ts'
+import { custo, detalhe, listar, localizar, marcaDosAgentes, perguntasAbertas, profundidadeDaCadeia } from '../servidor/atividades.ts'
+import { DA_PENDENCIA, DEMO, DKT, EM_FECHAMENTO, EM_QA, EM_TRIAGEM, ETIQUETAS, LAB, raizTemporaria, RENOMEAR, VENCIDAS } from './apoio.ts'
 
 const raiz = raizTemporaria()
 
 test('lista separa em curso e backlog', () => {
   const { emCurso, backlog } = listar(raiz)
-  assert.deepEqual(emCurso.map((a) => a.slug).sort(), [DEMO, DKT, LAB].sort())
+  assert.deepEqual(emCurso.map((a) => a.slug).sort(), [DEMO, DKT, LAB, EM_QA, EM_TRIAGEM, EM_FECHAMENTO, DA_PENDENCIA].sort())
   assert.deepEqual(backlog.map((a) => a.slug), [VENCIDAS, ETIQUETAS, RENOMEAR], 'backlog do mais recente para o mais antigo')
 })
 
@@ -77,7 +77,7 @@ test('atividade.json quebrado é ignorado, não derruba a lista', () => {
   writeFileSync(join(r, 'atividades', DKT, 'atividade.json'), '{ quebrado', 'utf8')
   const { emCurso } = listar(r)
   assert.ok(!emCurso.some((a) => a.slug === DKT))
-  assert.equal(emCurso.length, 2)
+  assert.equal(emCurso.length, 6)
 })
 
 test('pergunta apagada pela ponte some da atividade', () => {
@@ -119,4 +119,69 @@ test('cadeia de origens: ciclo para sem repetir; pasta do pai ausente conta o el
   const vazia = mkdtempSync(join(tmpdir(), 'mikoshi-cadeia-'))
   after(() => rmSync(vazia, { recursive: true, force: true }))
   assert.deepEqual(profundidadeDaCadeia(vazia, 'qualquer'), { profundidade: 0, primeira: undefined })
+})
+
+test('G.29: o detalhe traz o agente com a bola, a prova da QA, a triagem e as pendências, já validados', () => {
+  const qa = detalhe(raiz, EM_QA)!
+  assert.deepEqual([qa.resumo.estado, qa.resumo.agente], ['qa', 'qa'])
+  assert.deepEqual([qa.qa?.veredito, qa.qa?.provados, qa.qa?.total, qa.qa?.rodada], ['reprovado', 3, 4, 1])
+  assert.equal(qa.qa?.criterios.find((c) => c.resultado === 'falhou')?.id, 'C2')
+  assert.deepEqual([qa.pendencias, qa.triagem], [null, null], 'sem o arquivo, null explícito: o SSE apaga o que sumiu')
+  const correcao = qa.atividade.fases.find((f) => f.numero === 4)
+  assert.deepEqual([correcao?.origem, correcao?.estado], ['qa', 'ok'], 'a fase de correção que a reprovação abriu')
+
+  const tri = detalhe(raiz, EM_TRIAGEM)!
+  assert.deepEqual([tri.resumo.estado, tri.resumo.agente], ['executando', 'techlead'])
+  assert.equal(tri.triagem?.resposta, null, 'aberta: a Arquiteta ainda não respondeu')
+  assert.match(tri.triagem?.motivo ?? '', /renumera/)
+  assert.deepEqual([tri.triagem?.fase, tri.triagem?.bloqueia], [5, true])
+
+  const fecha = detalhe(raiz, EM_FECHAMENTO)!
+  assert.deepEqual([fecha.resumo.estado, fecha.resumo.agente], ['revisao', 'arquiteta'])
+  assert.deepEqual([fecha.qa?.veredito, fecha.qa?.provados, fecha.qa?.total], ['aprovado', 6, 6])
+  assert.deepEqual(fecha.pendencias?.map((p) => [p.id, p.subAtividade]), [['p-1', DA_PENDENCIA], ['p-2', null]])
+  assert.equal(detalhe(raiz, DA_PENDENCIA)?.resumo.estado, 'registrada', 'a pendência registrada existe de verdade, para o link da tela abrir')
+
+  // Atividade de antes do G.29: nenhum campo novo, e a bola é da Arquiteta.
+  const lab = detalhe(raiz, LAB)!
+  assert.deepEqual([lab.resumo.agente, lab.qa, lab.pendencias, lab.triagem], ['arquiteta', null, null, null])
+})
+
+test('G.29: arquivo dos agentes fora da forma vira null, não derruba o detalhe', () => {
+  const r = raizTemporaria()
+  const pasta = join(r, 'atividades', EM_FECHAMENTO)
+  writeFileSync(join(pasta, 'qa.json'), '{ quebrado')
+  writeFileSync(join(pasta, 'pendencias.json'), JSON.stringify({ pendencias: 'não é lista' }))
+  writeFileSync(join(pasta, 'triagem.json'), JSON.stringify({ id: 't-9' }))
+  const d = detalhe(r, EM_FECHAMENTO)!
+  assert.deepEqual([d.qa, d.pendencias, d.triagem], [null, null, null])
+  assert.equal(d.resumo.slug, EM_FECHAMENTO)
+})
+
+test('G.29: a marca dos agentes muda quando um dos três arquivos é gravado ou apagado', async () => {
+  const r = raizTemporaria()
+  const pasta = join(r, 'atividades', EM_TRIAGEM)
+  const a = marcaDosAgentes(pasta)
+  await new Promise((ok) => setTimeout(ok, 15))
+  writeFileSync(join(pasta, 'qa.json'), '{}')
+  const b = marcaDosAgentes(pasta)
+  assert.notEqual(a, b)
+  rmSync(join(pasta, 'triagem.json'))
+  assert.notEqual(b, marcaDosAgentes(pasta))
+})
+
+test('G.29: na lista em curso, QA, revisão e merge contam como rodando; plano, como a SPEC', () => {
+  const r = mkdtempSync(join(tmpdir(), 'mikoshi-ordem-'))
+  after(() => rmSync(r, { recursive: true, force: true }))
+  const estados = ['registrada', 'plano', 'spec', 'aguardando-merge', 'revisao', 'qa', 'executando']
+  estados.forEach((estado, i) => {
+    const pasta = join(r, 'atividades', `a-${estado}`)
+    mkdirSync(pasta, { recursive: true })
+    writeFileSync(join(pasta, 'atividade.json'), JSON.stringify({ slug: `a-${estado}`, apelido: 'lab', titulo: estado, estado, fases: [], criadaEm: `2026-10-27T10:0${i}:00Z` }))
+  })
+  const ordem = listar(r).emCurso.map((a) => a.estado)
+  const rodando = ['executando', 'qa', 'revisao', 'aguardando-merge']
+  assert.deepEqual(ordem.slice(0, 4).sort(), [...rodando].sort(), 'os que rodam vêm primeiro')
+  assert.deepEqual(ordem.slice(4, 6).sort(), ['plano', 'spec'], 'a SPEC e o plano são a Arquiteta escrevendo, depois de quem roda')
+  assert.equal(ordem.at(-1), 'registrada')
 })

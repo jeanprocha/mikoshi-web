@@ -8,6 +8,9 @@
 
 import type { EstadoAtividade } from './tipos.ts'
 
+/** Os estados em que "a sessão não está de pé e nada foi perguntado" é erro (todos os ativos menos `recebida`, que ainda pode estar subindo). */
+const ESTADOS_COM_SESSAO: readonly EstadoAtividade[] = ['spec', 'plano', 'aguardando-ok', 'executando', 'qa', 'revisao', 'aguardando-merge']
+
 export type CorDoSinal = 'verde' | 'amarelo' | 'vermelho' | 'neutro'
 
 export type EntradaDoSinal = {
@@ -43,12 +46,19 @@ export function decidirSinal(e: EntradaDoSinal): DecisaoDoSinal {
   if (e.pergunta) return { cor: 'amarelo', rotulo: 'Esperando você', motivo: ESPERA[e.pergunta.tipo] ?? 'Uma pergunta da Arquiteta', comFase: true }
   if (e.falhou) return { cor: 'vermelho', rotulo: 'A sessão da Arquiteta caiu', motivo: e.falhou.mensagem, comFase: true }
   // Sem pergunta aberta, uma atividade que diz estar andando com a sessão fora do ar é erro, não espera.
-  if ((e.estado === 'executando' || e.estado === 'spec' || e.estado === 'aguardando-ok') && e.arquiteta === 'livre') {
+  // G.29: os estados novos (plano, qa, revisao, aguardando-merge) também têm uma sessão por trás — a de quem tem a bola.
+  if (ESTADOS_COM_SESSAO.includes(e.estado) && e.arquiteta === 'livre') {
     return { cor: 'vermelho', rotulo: 'A Arquiteta parou', motivo: 'A sessão dela não está rodando, e nada foi perguntado.', comFase: true }
   }
   if (e.estado === 'aguardando-ok') return { cor: 'verde', rotulo: 'Arquiteta trabalhando', motivo: 'Não há nada para você responder agora: ela está preparando o próximo passo.', comFase: true }
   if (e.estado === 'executando') return { cor: 'verde', rotulo: 'Executando', motivo: e.temFase ? null : 'Entre uma fase e outra', comFase: true }
   if (e.estado === 'spec') return { cor: 'verde', rotulo: 'Escrevendo a SPEC', motivo: null, ...fim }
+  if (e.estado === 'plano') return { cor: 'verde', rotulo: 'Arquiteta planejando', motivo: 'Ela escreve o plano a partir da SPEC aprovada.', ...fim }
+  // A QA não é um gate (G.29 §0): é trabalho andando, e o veredito dela chega anexado ao ok do merge.
+  if (e.estado === 'qa') return { cor: 'verde', rotulo: 'QA provando', motivo: 'A QA prova os critérios da SPEC pela interface, sem ler o código.', comFase: true }
+  if (e.estado === 'revisao') return { cor: 'verde', rotulo: 'Arquiteta fechando', motivo: 'Ela faz o review final, consolida e prepara o boletim.', comFase: true }
+  // Com a pergunta aberta o caso já saiu acima (amarelo, "o seu ok no merge"); aqui o ok foi dado e ela faz o merge.
+  if (e.estado === 'aguardando-merge') return { cor: 'verde', rotulo: 'Arquiteta no merge', motivo: 'Não há nada para você responder agora: ela está cuidando do merge.', ...fim }
   // Nasce no envio: a sessão pode ainda estar subindo, então "livre" aqui não é "parou".
   if (e.estado === 'recebida') return { cor: 'verde', rotulo: 'Lendo o pedido', motivo: 'A Arquiteta está decidindo o que é: trabalho ou pergunta', ...fim }
   return { cor: 'neutro', rotulo: e.rotuloDoEstado, motivo: null, ...fim }

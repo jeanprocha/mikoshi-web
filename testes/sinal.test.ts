@@ -41,3 +41,30 @@ test('selo: os demais estados mantêm a cor de sempre', () => {
 test('assumir: o texto do pedido é exatamente o que a Arquiteta entende', () => {
   assert.equal(pedidoDeAssumir('Exemplo registrado sem fases'), 'Assuma a atividade registrada "Exemplo registrado sem fases"')
 })
+
+test('G.29: plano, QA e revisão são trabalho andando, em verde, com o texto de quem tem a bola', () => {
+  const plano = decidirSinal({ ...base, estado: 'plano' })
+  assert.deepEqual([plano.cor, plano.rotulo, plano.comFase], ['verde', 'Arquiteta planejando', false])
+  const qa = decidirSinal({ ...base, estado: 'qa' })
+  assert.deepEqual([qa.cor, qa.rotulo], ['verde', 'QA provando'])
+  assert.match(qa.motivo ?? '', /QA prova/)
+  const revisao = decidirSinal({ ...base, estado: 'revisao' })
+  assert.deepEqual([revisao.cor, revisao.rotulo], ['verde', 'Arquiteta fechando'])
+})
+
+test('G.29: aguardando-merge com a pergunta aberta é espera do Jean (amarelo); sem ela, a Arquiteta cuida do merge', () => {
+  const espera = decidirSinal({ ...base, estado: 'aguardando-merge', pergunta: { tipo: 'gate-merge' } })
+  assert.deepEqual([espera.cor, espera.rotulo, espera.motivo], ['amarelo', 'Esperando você', 'O seu ok no merge'])
+  const fazendo = decidirSinal({ ...base, estado: 'aguardando-merge' })
+  assert.deepEqual([fazendo.cor, fazendo.rotulo], ['verde', 'Arquiteta no merge'])
+})
+
+test('G.29: "A Arquiteta parou" vale para os estados novos; a pergunta aberta ainda vence a sessão caída', () => {
+  for (const estado of ['plano', 'qa', 'revisao', 'aguardando-merge'] as const) {
+    const x = decidirSinal({ ...base, estado, arquiteta: 'livre' })
+    assert.deepEqual([x.cor, x.rotulo], ['vermelho', 'A Arquiteta parou'], estado)
+    assert.equal(decidirSinal({ ...base, estado, arquiteta: 'livre', pergunta: { tipo: 'pergunta' } }).cor, 'amarelo', estado)
+    // Sessão desconhecida (projetos ainda carregando) não acusa parada.
+    assert.equal(decidirSinal({ ...base, estado, arquiteta: undefined }).cor, 'verde', estado)
+  }
+})

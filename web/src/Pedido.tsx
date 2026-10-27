@@ -15,7 +15,7 @@ import { rotulosDoGate } from '../../compartilhado/gate.ts'
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
 import { type RespostaAnterior, repeteAResposta } from '../../compartilhado/repeticao.ts'
 import { pedidoDoJean, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
-import { alvoDoGate, ehGate, type ContratoDaSpec, type Pergunta, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
+import { alvoDoGate, ehGate, type ContratoDaSpec, type Pergunta, type ProvaPor, type Qa, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
 import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
 import { relativo } from './formatos.ts'
 
@@ -44,7 +44,7 @@ export function rotuloDoPedido(p: Pergunta): string {
  * com a resposta dada não há mais nada a ler ali; o cartão seguinte, se vier, abre a gaveta de novo sozinho.
  * `anterior`: a última resposta do Jean nesta atividade (do histórico), para avisar quando ele manda o mesmo texto de novo.
  */
-export function Pedido({ slug, pergunta, caminho, aoResponder, anterior }: { slug: string; pergunta: Pergunta; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null }) {
+export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, documentos, aoAbrirDocumento }: { slug: string; pergunta: Pergunta; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
   const gate = ehGate(pergunta.tipo)
   // O ok do merge na base (docs/PLANO-MERGE-MULTI-REPO.md da v1): a lista do que entra em cada base vem estruturada.
   const merge = pergunta.tipo === 'gate-merge'
@@ -95,7 +95,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior }: { slu
         {/* O texto do cartão numa caixa só: na gaveta é ela que rola, e o pé (campo e botões) fica fixo embaixo, à vista. */}
         <div className="pedido-conteudo">
         {repos.length > 0 ? (
-          <PedidoDeMerge slug={slug} texto={pergunta.texto} repos={repos} />
+          <PedidoDeMerge slug={slug} texto={pergunta.texto} repos={repos} qa={qa ?? null} documentos={documentos} aoAbrirDocumento={aoAbrirDocumento} />
         ) : alvo === 'spec' && spec ? (
           <PedidoDeSpec texto={pergunta.texto} spec={spec} />
         ) : fundida && spec ? (
@@ -104,7 +104,11 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior }: { slu
             <div className="texto">{md(semSpecJunto(pergunta.texto))}</div>
           </>
         ) : (
-          <div className="texto">{md(pergunta.texto)}</div>
+          <>
+            {/* O ok do merge sem a lista de repositórios (ponte antiga) também mostra a QA: o veredito não depende da lista. */}
+            {merge && qa && <QaDoMerge qa={qa} documentos={documentos} aoAbrirDocumento={aoAbrirDocumento} />}
+            <div className="texto">{md(pergunta.texto)}</div>
+          </>
         )}
 
         {gate && decisoesTexto && <div className="texto">{md(decisoesTexto)}</div>}
@@ -221,7 +225,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior }: { slu
 const BLOCOS_DO_MERGE = ['**Fica de fora:**', '**Base da verdade:**', '**Preview:**', '**Roteiro para você testar:**']
 const LINHA_PREVIEW = /\n*\*\*Preview:\*\* \[[^\]]*\]\(([^)\s]+)\)([^\n]*)/
 
-function PedidoDeMerge({ slug, texto, repos }: { slug: string; texto: string; repos: RepositorioDoMerge[] }) {
+function PedidoDeMerge({ slug, texto, repos, qa, documentos, aoAbrirDocumento }: { slug: string; texto: string; repos: RepositorioDoMerge[]; qa: Qa | null; documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
   const [antes = '', ...depois] = texto.split(/\n\n---\n\n/)
   // Tudo o que vem depois da lista (a ponte manda a lista estruturada à parte).
   // Antes, só aparecia a partir de "Fica de fora" — sem ele, o roteiro sumia.
@@ -257,10 +261,87 @@ function PedidoDeMerge({ slug, texto, repos }: { slug: string; texto: string; re
           </li>
         ))}
       </ul>
+      {/* G.29: a QA vem logo depois do que entra na base e antes do resto — o Jean vê "critérios provados N de M" antes de aprovar. */}
+      {qa && <QaDoMerge qa={qa} documentos={documentos} aoAbrirDocumento={aoAbrirDocumento} />}
       {preview && <PreviewDoMerge slug={slug} url={preview[1]!} nota={preview[2]!.replace(/^\s*—\s*/, '')} />}
       {apos.trim() && <div className="texto">{md(apos.trim())}</div>}
       {resto && <div className="texto">{md(resto)}</div>}
     </>
+  )
+}
+
+const RESULTADO_QA = { passou: 'PASSOU', falhou: 'FALHOU', 'nao-testavel-aqui': 'NÃO TESTÁVEL AQUI' } as const
+
+/**
+ * "QA: N de M critérios provados" (G.29 §6): o veredito da QA por critério, anexado ao ok do merge. A QA não é um gate;
+ * este bloco é o que o Jean lê antes de aprovar. A prova mora em `provas/qa/`, que a gaveta não lista (a prova se
+ * abre pelo QA.md), então cada critério mostra o caminho da prova e o bloco leva ao QA.md e ao qa.json quando existem.
+ * Sem `qa.json` o cartão nem chama este componente.
+ */
+function QaDoMerge({ qa, documentos, aoAbrirDocumento }: { qa: Qa; documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
+  const naoTestaveis = qa.criterios.filter((c) => c.resultado === 'nao-testavel-aqui').length
+  const abrir = (caminho: string, rotulo: string) =>
+    aoAbrirDocumento && documentos?.includes(caminho) ? (
+      <button className="botao" onClick={() => aoAbrirDocumento(caminho)}>
+        {rotulo}
+      </button>
+    ) : null
+  return (
+    <section className="merge-qa" data-veredito={qa.veredito} aria-label="Prova da QA">
+      <div className="merge-qa-cab">
+        <strong>
+          QA: {qa.provados} de {qa.total} critérios provados
+        </strong>
+        <span className="res-qa" data-resultado={qa.veredito === 'aprovado' ? 'passou' : 'falhou'}>
+          {qa.veredito === 'aprovado' ? 'APROVADO' : 'REPROVADO'}
+        </span>
+        <span className="merge-qa-rodada">
+          rodada {qa.rodada}
+          {naoTestaveis > 0 ? ` · ${naoTestaveis} não testável aqui` : ''}
+        </span>
+      </div>
+      <ul className="merge-qa-criterios">
+        {qa.criterios.map((c) => (
+          <li key={c.id} data-resultado={c.resultado}>
+            <div className="merge-qa-linha">
+              <code>{c.id}</code>
+              <span className="res-qa" data-resultado={c.resultado}>
+                {RESULTADO_QA[c.resultado]}
+              </span>
+            </div>
+            <div className="merge-qa-texto">
+              {c.resultado === 'passou' && c.como && <p>{c.como}</p>}
+              {c.resultado === 'falhou' && (
+                <>
+                  {c.oQueVi && <p>Viu: {c.oQueVi}</p>}
+                  {c.esperava && <p>Esperava: {c.esperava}</p>}
+                  {c.como && <p>{c.como}</p>}
+                </>
+              )}
+              {c.resultado === 'nao-testavel-aqui' && c.porque && <p>{c.porque}</p>}
+              {c.prova && <small>prova: {c.prova}</small>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {qa.notas.length > 0 && (
+        <details className="merge-qa-notas">
+          <summary>{qa.notas.length === 1 ? '1 nota fora dos critérios' : `${qa.notas.length} notas fora dos critérios`}</summary>
+          <ul>
+            {qa.notas.map((n, i) => (
+              <li key={i}>
+                <span className="tag">{n.nivel}</span> {n.oQue}
+                {n.onde && <small> · {n.onde}</small>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <div className="acoes">
+        {abrir('QA.md', 'Abrir o QA.md')}
+        {abrir('qa.json', 'Ver o qa.json')}
+      </div>
+    </section>
   )
 }
 
@@ -307,6 +388,13 @@ function ListaDaSpec({ itens, vazio }: { itens: string[]; vazio: string }) {
   )
 }
 
+const ROTULO_DA_PROVA: Record<ProvaPor, string> = { tela: 'tela', api: 'API', codigo: 'código' }
+const DICA_DA_PROVA: Record<ProvaPor, string> = {
+  tela: 'A QA abre o sistema e confere pela tela',
+  api: 'A QA chama a API e confere a resposta',
+  codigo: 'Só se prova lendo o código (fica para o review final)'
+}
+
 /** O objetivo e os critérios: o que o Jean está aprovando como contrato da atividade. */
 function ObjetivoECriterios({ spec }: { spec: SpecDoGate }) {
   return (
@@ -324,6 +412,12 @@ function ObjetivoECriterios({ spec }: { spec: SpecDoGate }) {
             <li key={c.id}>
               <code>{c.id}</code>
               <span>{md(c.texto)}</span>
+              {/* G.29: por onde o critério se prova. Sem o campo (SPEC sem PO, ponte antiga), sem selo — nada de inventar "código". */}
+              {c.provaPor && (
+                <span className="prova-por" title={DICA_DA_PROVA[c.provaPor]}>
+                  {ROTULO_DA_PROVA[c.provaPor]}
+                </span>
+              )}
             </li>
           ))}
         </ul>

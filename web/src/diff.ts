@@ -46,6 +46,14 @@ export function nomeDoDocumento(caminho: string): string {
   if (caminho === 'historico.md') return 'Histórico'
   if (caminho === 'JUIZ.md') return 'Juízo'
   if (caminho === 'fases/achados.jsonl') return 'Achados'
+  // G.29: os arquivos dos agentes. QA.md é o relatório (o que o Jean lê); qa.json é o mesmo veredito em dados.
+  if (caminho === 'QA.md') return 'QA'
+  if (caminho === 'qa.json') return 'QA (dados)'
+  // As rodadas anteriores que `escreverQa` guarda quando a seguinte é gravada (qa.rodada-1.json, QA.rodada-1.md).
+  const rodada = /^(qa|QA)\.rodada-(\d+)\.(json|md)$/.exec(caminho)
+  if (rodada) return `QA · rodada ${rodada[2]}${rodada[3] === 'json' ? ' (dados)' : ''}`
+  if (caminho === 'pendencias.json') return 'Pendências'
+  if (caminho === 'triagem.json') return 'Triagem'
   if (caminho === 'atividade.json') return 'atividade.json'
   return caminho.replace(/\.md$/, '')
 }

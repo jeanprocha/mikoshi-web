@@ -32,6 +32,26 @@ test('specDe lê o que a ponte manda e descarta o que não tem forma', () => {
   assert.equal(specDe({ dentro: ['x'] }), null, 'sem objetivo e sem critério não há SPEC')
 })
 
+test('specDe lê o provaPor de cada critério (tela, api, codigo) e tolera a ausência', () => {
+  const s = specDe({
+    objetivo: 'x',
+    criterios: [
+      { id: 'C1', texto: 'abro a tela e vejo', provaPor: 'tela' },
+      { id: 'C2', texto: 'a rota devolve', provaPor: 'api' },
+      { id: 'C3', texto: 'o código tem teste', provaPor: 'codigo' },
+      { id: 'C4', texto: 'sem declarar' },
+      { id: 'C5', texto: 'valor que a ponte não conhece', provaPor: 'olhometro' },
+      { id: 'C6', texto: 'valor de outro tipo', provaPor: 3 }
+    ]
+  })
+  assert.deepEqual(
+    s?.criterios.map((c) => c.provaPor),
+    ['tela', 'api', 'codigo', undefined, undefined, undefined]
+  )
+  assert.equal('provaPor' in (s?.criterios[3] ?? {}), false, 'sem provaPor na ponte, a chave nem existe (o cartão não mostra selo)')
+  assert.equal('provaPor' in (s?.criterios[4] ?? {}), false, 'valor desconhecido some em vez de virar selo')
+})
+
 test('o pedido do Jean e o começo da SPEC junto', () => {
   const texto = '**Objetivo:** x\n\n---\n\n**O pedido, como o Jean escreveu:**\n\n> quero a versão'
   assert.equal(pedidoDoJean(texto), '**O pedido, como o Jean escreveu:**\n\n> quero a versão')

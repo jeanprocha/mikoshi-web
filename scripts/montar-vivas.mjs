@@ -10,6 +10,9 @@
 //      tipo gate-plano com fases e decisões.
 //   3. dkt — registrada: só a pasta e o atividade.json, sem fases.
 //
+//   4-6. (G.29, os agentes da atividade) ctrle2 em `qa` com o veredito reprovado e a fase de correção que ele abriu;
+//      vps-teste executando com o techlead e uma triagem aberta; rein em `revisao` com a QA aprovada e duas pendências.
+//
 // Uso: node scripts/montar-vivas.mjs
 
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -176,6 +179,374 @@ function renomearSlug(ls, de, para, apelidoDe, apelidoPara) {
     custoFasesUsd: 0
   })
   writeFileSync(join(destino, 'SPEC.md'), '# Exemplo registrado sem fases\n\nRegistrada, ainda sem plano.\n', 'utf8')
+}
+
+// ---------------------------------------------------------------- G.29: as vivas dos agentes
+// Três atividades que mostram a divisão em agentes (docs/PLANO-G29.md): uma na QA com o veredito reprovado e a fase
+// de correção que ele abriu, uma no techlead com a triagem aberta, uma no fechamento com as pendências. Cada uma é de
+// um projeto próprio, porque o JSONL vivo é UM por projeto (arq-<apelido>.jsonl) e as três contam histórias diferentes.
+//
+// O JSONL de cada uma é o de uma atividade real do backlog, só que (1) com `ator` em cada evento — o que a ponte do
+// G.29 passa a gravar — e (2) com os eventos novos (`agente`, `qa-veredito`, `triagem-pedida`, `pendencias-registradas`)
+// costurados nos pontos certos. A ponte velha não grava nada disso; aqui é fixture, escrita à mão.
+
+const OPUS = 'claude-opus-5'
+const SONNET = 'claude-sonnet-5'
+const EM_ZERO = Date.parse('2000-01-01T00:00:00.000Z')
+const emDe = (l) => Date.parse(/"em":"([^"]+)"/.exec(l)?.[1] ?? '')
+
+/**
+ * Põe `ator` em cada evento do JSONL real, que não o tem. Segue a mesma regra que o normalizador da tela usava para
+ * inferir (compartilhado/linhas.ts): ferramenta da Arquiteta é de quem conduz; ferramenta comum é do dev dentro de uma
+ * fase e do revisor fora dela; o texto com `tipo` é de quem conduz.
+ */
+function marcar(ls, condutor) {
+  let naFase = false
+  let revisando = false
+  let ultimo = condutor
+  return ls.map((l) => {
+    if (!l.trim()) return l
+    const e = JSON.parse(l)
+    const nome = String(e.nome ?? '')
+    let ator = condutor
+    switch (e.event) {
+      case 'ferramenta-inicio':
+        if (nome.startsWith('mcp__arquiteta__')) {
+          const curto = nome.slice('mcp__arquiteta__'.length)
+          if (curto === 'executar_fase') naFase = true
+          if (curto === 'revisar_mudanca') revisando = true
+        } else if (['Bash', 'Read', 'Edit', 'Write', 'Grep', 'Glob'].includes(nome)) ator = e.revisorFundo || revisando || !naFase ? 'revisor' : 'executor'
+        ultimo = ator
+        break
+      case 'ferramenta-fim':
+      case 'permissao-decidida':
+        ator = ultimo
+        break
+      case 'texto':
+        ator = e.tipo ? condutor : naFase ? 'executor' : 'revisor'
+        break
+      case 'fase-fim':
+        ator = e.revisorFundo ? 'revisor' : 'executor'
+        if (!e.revisorFundo) naFase = false
+        break
+      case 'review-veredito':
+        ator = 'revisor'
+        revisando = false
+        break
+      case 'resposta':
+        ator = 'jean'
+        break
+    }
+    const { em, event, ...resto } = e
+    return JSON.stringify({ em, event, ator, ...resto })
+  })
+}
+
+/** Eventos escritos à mão: `[evento, ator, campos, folga antes em ms]`. O `em` é relativo; o `encadear` põe cada trecho no lugar. */
+function sint(lista) {
+  let t = EM_ZERO
+  return lista.map(([event, ator, campos = {}, folga = 1500]) => {
+    t += folga
+    return JSON.stringify({ em: new Date(t).toISOString(), event, ator, ...campos })
+  })
+}
+
+/** Cola os trechos em ordem de tempo: cada um começa 1,5 s depois do fim do anterior, com as durações internas intactas. */
+function encadear(trechos, inicio) {
+  const saida = []
+  let fim = Date.parse(inicio) - 1500
+  for (const t of trechos) {
+    const d = deslocar(t, new Date(fim + 1500).toISOString())
+    saida.push(...d)
+    fim = Math.max(fim, ...d.map(emDe).filter(Number.isFinite))
+  }
+  return saida
+}
+
+/** A passagem da bola: o evento `agente`, a sessão nova do papel e o `atividade` que a ponte emite ao abrir o estado. */
+function troca(a, papel, modelo, motivo, estado) {
+  return sint([
+    ['agente', papel, { papel, modelo, motivo }],
+    ['sessao', papel, { sessionId: `sim-${papel}-${a.apelido}`, modelo }],
+    ['atividade', papel, { resumo: { projeto: a.apelido, titulo: a.titulo, estado, slug: a.slug, fases: [], custoTotalUsd: 0 } }]
+  ])
+}
+
+const FASE_SEM_MEDIDA = ['observacoesNaTentativa', 'sessionId', 'emCursoDesde', 'concluidaEm']
+
+/** Base de uma viva do G.29: copia a atividade do backlog, tira o que é de atividade fechada e carimba o que é do G.29. */
+function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agente, fasesAte }) {
+  const origem = join(BACKLOG, slugOrigem)
+  const destino = join(ATIVIDADES, slug)
+  copiarDocs(origem, destino, ['SPEC.md', 'PLAN.md'])
+  const a = lerJson(join(origem, 'atividade.json'))
+  a.apelido = apelido
+  a.slug = slug
+  a.titulo = titulo
+  a.estado = estado
+  a.agente = agente
+  a.criadaEm = criadaEm
+  for (const k of ['concluidaEm', 'custoTotalUsd', 'juiz', 'consolidacao', 'totalReviewsFinais', 'primeiroReviewFinalEm', 'nitsGuardados', 'sessaoExecutor']) delete a[k]
+  a.pasta = `/home/jean/atividades/${slug}`
+  a.fases = a.fases
+    .filter((f) => f.numero <= fasesAte)
+    .map((f) => {
+      const g = { ...f, origem: 'plano' }
+      delete g.acrescentadaEm
+      return g
+    })
+  return { a, origem, destino }
+}
+
+// ---------------------------------------------------------------- 4. qa: reprovada na rodada 1, em prova de novo
+{
+  const slugOrigem = 'laboratorio-2026-09-14-renomear-uma-tarefa'
+  const slug = 'ctrle2-2026-10-27-renomear-uma-tarefa'
+  const { a, origem, destino } = baseDaViva({ slugOrigem, apelido: 'ctrle2', slug, titulo: 'Renomear uma tarefa', criadaEm: '2026-10-27T09:00:00.000Z', estado: 'qa', agente: 'qa', fasesAte: 3 })
+  mkdirSync(join(destino, 'fases'), { recursive: true })
+  // O backlog desta atividade só guardou os diffs das fases 1 e 2.
+  for (const n of [1, 2]) cpSync(join(origem, 'fases', `fase-${n}.diff`), join(destino, 'fases', `fase-${n}.diff`))
+
+  // O plano diz como provar cada fase (comoProvar): a tela mostra no título da fase.
+  const COMO = [
+    'node testar.mjs sai 0 com os casos de renomear()',
+    'tarefa renomear 1 "Pagar o boleto" imprime "renomeada: Pagar o boleto"',
+    'o README cita o comando renomear com um exemplo'
+  ]
+  a.fases.forEach((f, i) => (f.comoProvar = COMO[i]))
+  a.fases.push({
+    numero: 4,
+    nome: 'renomear aceita tarefa concluída',
+    instrucao: 'em `src/tarefas.js`, `renomear` não pode recusar tarefa com estado concluida ou cancelada (C2); o estado fica como estava.',
+    teste: '`node testar.mjs` sai 0 com o caso novo de renomear numa tarefa concluída.',
+    depende: [1],
+    estado: 'ok',
+    tentativa: 1,
+    atende: ['C2'],
+    origem: 'qa',
+    comoProvar: 'tarefa renomear 2 "Outro nome" numa tarefa concluída imprime "renomeada: Outro nome" e o estado segue concluída',
+    modelo: SONNET,
+    acrescentadaEm: '2026-10-27T09:07:30.000Z',
+    concluidaEm: '09:09'
+  })
+  a.qa = { exigida: true, motivo: 'C1 a C4 se provam pela linha de comando do preview', rodada: 2 }
+  a.custoFasesUsd = 1.08
+  a.custoConducaoUsd = 0.52
+  gravarJson(join(destino, 'atividade.json'), a)
+
+  const criterios = a.criterios
+  gravarJson(join(destino, 'qa.json'), {
+    rodada: 1,
+    em: '2026-10-27T09:06:40.000Z',
+    veredito: 'reprovado',
+    criterios: [
+      { id: 'C1', resultado: 'passou', prova: 'provas/qa/c1/', como: 'tarefa renomear 1 "Pagar o boleto": saiu 0 e imprimiu "renomeada: Pagar o boleto"; prazo, prioridade e depende ficaram como estavam' },
+      { id: 'C2', resultado: 'falhou', prova: 'provas/qa/c2/', oQueVi: 'renomear 2 "Outro nome" numa tarefa concluída saiu 1 com "erro: tarefa concluída não pode ser renomeada"', esperava: 'renomear igual a qualquer tarefa, imprimindo "renomeada: Outro nome" e mantendo o estado concluída', porque: 'a trava de estado do domínio vale também para renomear' },
+      { id: 'C3', resultado: 'passou', prova: 'provas/qa/c3/', como: 'renomear 1 "   " saiu 1 com "erro: tarefa precisa de título", e a tarefa seguiu com o título antigo' },
+      { id: 'C4', resultado: 'passou', prova: 'provas/qa/c4/', como: 'renomear 99 "x" saiu 1 com "erro: não existe a tarefa 99"' }
+    ],
+    notas: [{ nivel: 'nit', oQue: 'a mensagem de uso de renomear não aparece em `tarefa ajuda`', onde: 'bin/tarefa.js', prova: 'provas/qa/notas/ajuda.txt' }]
+  })
+  writeFileSync(
+    join(destino, 'QA.md'),
+    `# QA · rodada 1: reprovado (3 de ${criterios.length} critérios)\n\n| Critério | Resultado | O que a QA viu |\n|---|---|---|\n| C1 | passou | renomear 1 "Pagar o boleto" imprimiu "renomeada: Pagar o boleto" |\n| C2 | **falhou** | numa tarefa concluída saiu 1 com "erro: tarefa concluída não pode ser renomeada"; a SPEC pede que funcione igual |\n| C3 | passou | título vazio saiu 1 com "erro: tarefa precisa de título" |\n| C4 | passou | tarefa inexistente saiu 1 com "erro: não existe a tarefa 99" |\n\n## Notas fora dos critérios\n\n- nit · a mensagem de uso de renomear não aparece em \`tarefa ajuda\` (bin/tarefa.js)\n\nA fase 4 (correção, origem QA) foi aberta para o C2.\n`,
+    'utf8'
+  )
+
+  const real = renomearSlug(linhas(join(origem, 'sessao.jsonl')), slugOrigem, slug, 'laboratorio', 'ctrle2')
+  const jsonl = encadear(
+    [
+      sint([['sessao', 'arquiteta', { sessionId: 'sim-arquiteta-ctrle2', modelo: OPUS }, 0], ['agente', 'arquiteta', { papel: 'arquiteta', modelo: OPUS, motivo: 'inicio' }]]),
+      marcar(real.slice(1, 15), 'arquiteta'),
+      troca(a, 'techlead', SONNET, 'troca', 'executando'),
+      marcar(real.slice(15, 152), 'techlead'),
+      sint([
+        ['texto', 'techlead', { texto: 'As três fases passaram. Entrego para a QA provar C1 a C4 pela linha de comando do preview.', tipo: 'marco' }],
+        ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-a1', nome: 'mcp__arquiteta__entregar_para_qa', input: {} }],
+        ['atividade', 'techlead', { resumo: { projeto: 'ctrle2', titulo: a.titulo, estado: 'qa', slug, fases: [], custoTotalUsd: 0 } }],
+        ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-a1', nome: 'mcp__arquiteta__entregar_para_qa', ok: true, ms: 41, resumo: 'estado: qa (rodada 1)' }]
+      ]),
+      troca(a, 'qa', SONNET, 'troca', 'qa'),
+      sint([
+        ['texto', 'qa', { texto: 'Provo na ordem da SPEC, C1 a C4, pelo preview. Não leio o código.', tipo: 'narracao' }],
+        ['ferramenta-inicio', 'qa', { toolUseId: 'sim-a2', nome: 'mcp__arquiteta__testar_na_tela', input: { roteiro: 'C1: renomear 1 "Pagar o boleto"; C2: renomear numa concluída; C3: título vazio; C4: tarefa inexistente' } }, 3000],
+        ['ferramenta-resultado', 'qa', { toolUseId: 'sim-a2', nome: 'mcp__arquiteta__testar_na_tela', ok: true, ms: 41000, resumo: '4 roteiros rodados; provas em provas/qa/' }, 41000],
+        ['texto', 'qa', { texto: '**C2 falhou:** renomear numa tarefa concluída sai 1 com "tarefa concluída não pode ser renomeada". C1, C3 e C4 passaram.', tipo: 'marco' }, 4000],
+        ['ferramenta-inicio', 'qa', { toolUseId: 'sim-a3', nome: 'mcp__arquiteta__entregar_veredito_qa', input: { veredito: 'reprovado' } }],
+        ['qa-veredito', 'qa', { veredito: 'reprovado', provados: 3, total: 4, rodada: 1 }],
+        ['ferramenta-resultado', 'qa', { toolUseId: 'sim-a3', nome: 'mcp__arquiteta__entregar_veredito_qa', ok: true, ms: 63, resumo: 'reprovado: fase 4 de correção aberta (origem qa)' }]
+      ]),
+      troca(a, 'techlead', SONNET, 'troca', 'executando'),
+      sint([
+        ['texto', 'techlead', { texto: 'A QA reprovou o C2. A correção está dentro da SPEC, então abri a fase 4 sem pedir ok.', tipo: 'marco' }],
+        ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-a4', nome: 'mcp__arquiteta__executar_fase', input: { numero: 4 } }, 2000],
+        ['ferramenta-inicio', 'executor', { toolUseId: 'sim-a5', nome: 'Edit', input: { file_path: '/home/jean/projetos/laboratorio/src/tarefas.js' }, fase: 4 }, 6000],
+        ['ferramenta-inicio', 'executor', { toolUseId: 'sim-a6', nome: 'Bash', input: { command: 'node testar.mjs; echo "EXIT=$?"' }, fase: 4 }, 9000],
+        ['ferramenta-fim', 'executor', { toolUseId: 'sim-a6', saida: 'todos os casos passaram\nEXIT=0', erro: false, fase: 4 }, 1500],
+        ['texto', 'executor', { texto: '**Fatos:** `renomear` deixou de recusar tarefa concluída ou cancelada; o estado não muda. `node testar.mjs` saiu 0.', fase: 4 }, 3000],
+        ['fase-fim', 'executor', { custoUsd: 0.21, resultado: '**Fatos:** `renomear` deixou de recusar tarefa concluída ou cancelada; o estado não muda. `node testar.mjs` saiu 0.' }, 800],
+        ['teste-da-fase', 'techlead', { numero: 4, comando: 'node testar.mjs', codigo: 0, ms: 1400 }, 1500],
+        ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-a4', nome: 'mcp__arquiteta__executar_fase', ok: true, ms: 24000, resumo: 'fase 4: teste passou' }],
+        ['texto', 'techlead', { texto: 'Fase 4 confere com o diff: só `src/tarefas.js` e `testar.mjs`. Entrego para a rodada 2 da QA.', tipo: 'narracao' }, 3000],
+        ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-a7', nome: 'mcp__arquiteta__entregar_para_qa', input: {} }, 2000],
+        ['atividade', 'techlead', { resumo: { projeto: 'ctrle2', titulo: a.titulo, estado: 'qa', slug, fases: [], custoTotalUsd: 0 } }],
+        ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-a7', nome: 'mcp__arquiteta__entregar_para_qa', ok: true, ms: 38, resumo: 'estado: qa (rodada 2)' }]
+      ]),
+      troca(a, 'qa', SONNET, 'troca', 'qa'),
+      sint([['texto', 'qa', { texto: 'Rodada 2: provo de novo o C2, depois confiro que C1, C3 e C4 seguem passando.', tipo: 'narracao' }]])
+    ],
+    a.criadaEm
+  )
+  writeFileSync(join(SESSOES, 'arq-ctrle2.jsonl'), jsonl.join('\n') + '\n', 'utf8')
+  // Os diffs da fase 4 não existem no backlog: a fase de correção não tem diff para abrir, e tudo bem.
+}
+
+// ---------------------------------------------------------------- 5. executando com o techlead e uma triagem aberta
+{
+  const slugOrigem = 'laboratorio-2026-09-15-etiquetas-nas-tarefas-2'
+  const slug = 'vps-teste-2026-10-27-etiquetas-nas-tarefas'
+  const { a, origem, destino } = baseDaViva({ slugOrigem, apelido: 'vps-teste', slug, titulo: 'Etiquetas nas tarefas', criadaEm: '2026-10-27T10:00:00.000Z', estado: 'executando', agente: 'techlead', fasesAte: 6 })
+  mkdirSync(join(destino, 'fases'), { recursive: true })
+  for (const n of [1, 2, 3]) cpSync(join(origem, 'fases', `fase-${n}.diff`), join(destino, 'fases', `fase-${n}.diff`))
+  // Fases 1 a 4 prontas; a 5 rodou e espera o julgamento do techlead (a triagem a segura); a 6 pendente.
+  a.fases = a.fases.map((f) => {
+    if (f.numero <= 4) return f
+    const g = { ...f }
+    for (const k of FASE_SEM_MEDIDA) delete g[k]
+    delete g.evidencia
+    g.estado = f.numero === 5 ? 'em-curso' : 'pendente'
+    g.tentativa = 1
+    if (f.numero === 5) g.emCursoDesde = '10:09'
+    if (f.numero !== 5) {
+      delete g.modelo
+      delete g.modeloMotivo
+    }
+    return g
+  })
+  a.fases[4].comoProvar = 'tarefa listar --etiqueta casa mostra só as abertas com #casa e o número real de cada uma'
+  a.triagens = 0
+  a.custoFasesUsd = 2.14
+  a.custoConducaoUsd = 0.61
+  delete a.custoAoVivoUsd
+  gravarJson(join(destino, 'atividade.json'), a)
+
+  const motivo =
+    'A fase 5 passou no teste, mas `listar --etiqueta` renumera as tarefas depois do filtro: o número que aparece não é o da tarefa. Corrigir exige mudar o formato da saída do `listar`, e a SPEC (C5) não diz nada sobre isso.'
+  gravarJson(join(destino, 'triagem.json'), { id: 't-1', em: '2026-10-27T10:10:20.000Z', motivo, fase: 5, bloqueia: true, achados: ['a-3'] })
+  writeFileSync(
+    join(destino, 'fases', 'achados.jsonl'),
+    JSON.stringify({ id: 'a-3', em: '2026-10-27T10:10:10.000Z', origem: 'techlead', fase: 5, nivel: 'bloqueia', oQue: 'listar --etiqueta renumera depois do filtro', onde: 'src/formatar.js:41', destino: null }) + '\n',
+    'utf8'
+  )
+
+  const real = renomearSlug(linhas(join(origem, 'sessao.jsonl')), slugOrigem, slug, 'laboratorio', 'vps-teste')
+  const jsonl = encadear(
+    [
+      sint([['sessao', 'arquiteta', { sessionId: 'sim-arquiteta-vps-teste', modelo: OPUS }, 0], ['agente', 'arquiteta', { papel: 'arquiteta', modelo: OPUS, motivo: 'inicio' }]]),
+      marcar(real.slice(1, 17), 'arquiteta'),
+      troca(a, 'techlead', SONNET, 'troca', 'executando'),
+      marcar(real.slice(17, 303), 'techlead'),
+      sint([
+        ['texto', 'techlead', { texto: 'A fase 5 passou no teste, mas o dev relatou que `listar --etiqueta` renumera as tarefas depois do filtro. Não consigo corrigir sem mudar o formato da saída, e isso a SPEC não cobre. Registro o achado e peço triagem.', tipo: 'narracao' }],
+        ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-b1', nome: 'mcp__arquiteta__registrar_achado', input: { nivel: 'bloqueia', oQue: 'listar --etiqueta renumera depois do filtro', onde: 'src/formatar.js:41', fase: 5 } }, 4000],
+        ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-b1', nome: 'mcp__arquiteta__registrar_achado', ok: true, ms: 18, resumo: 'achado a-3 registrado (bloqueia): peça triagem' }],
+        ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-b2', nome: 'mcp__arquiteta__pedir_triagem', input: { motivo, fase: 5, bloqueia: true, achados: ['a-3'] } }, 2000],
+        ['triagem-pedida', 'techlead', { id: 't-1', motivo, fase: 5, bloqueia: true, achados: ['a-3'] }]
+      ])
+    ],
+    a.criadaEm
+  )
+  writeFileSync(join(SESSOES, 'arq-vps-teste.jsonl'), jsonl.join('\n') + '\n', 'utf8')
+}
+
+// ---------------------------------------------------------------- 6. revisao: a Arquiteta fecha, com pendências
+{
+  const slugOrigem = 'laboratorio-2026-09-15-tarefas-vencidas-na-listagem'
+  const slug = 'rein-2026-10-27-tarefas-vencidas-na-listagem'
+  const { a, origem, destino } = baseDaViva({ slugOrigem, apelido: 'rein', slug, titulo: 'Tarefas vencidas na listagem', criadaEm: '2026-10-27T11:00:00.000Z', estado: 'revisao', agente: 'arquiteta', fasesAte: 6 })
+  mkdirSync(join(destino, 'fases'), { recursive: true })
+  for (const n of [1, 2, 3]) cpSync(join(origem, 'fases', `fase-${n}.diff`), join(destino, 'fases', `fase-${n}.diff`))
+  cpSync(join(origem, 'REVIEW.md'), join(destino, 'REVIEW.md'))
+  a.qa = { exigida: true, motivo: 'C1 a C6 se provam pela linha de comando', rodada: 1 }
+  a.triagens = 1
+  a.totalReviewsFinais = 1
+  a.custoFasesUsd = 3.06
+  a.custoConducaoUsd = 1.12
+  gravarJson(join(destino, 'atividade.json'), a)
+
+  gravarJson(join(destino, 'qa.json'), {
+    rodada: 1,
+    em: '2026-10-27T11:52:00.000Z',
+    veredito: 'aprovado',
+    // Cada critério passou pelo roteiro dele no preview; o texto do critério, encurtado, faz as vezes do "como" que a QA escreveria.
+    criterios: a.criterios.map((c) => ({ id: c.id, resultado: 'passou', prova: `provas/qa/${c.id.toLowerCase()}/`, como: `Rodei o roteiro no preview e a saída bateu: ${c.texto.replace(/`/g, '').slice(0, 120)}…` })),
+    notas: [{ nivel: 'nit', oQue: 'o aviso "N escondidas" usa singular mesmo com uma só tarefa escondida', onde: 'src/formatar.js', prova: 'provas/qa/notas/escondidas.txt' }]
+  })
+  writeFileSync(
+    join(destino, 'QA.md'),
+    `# QA · rodada 1: aprovado (${a.criterios.length} de ${a.criterios.length} critérios)\n\nTodos os critérios da SPEC passaram na prova pela linha de comando do preview. As provas estão em \`provas/qa/\`.\n\n## Notas fora dos critérios\n\n- nit · o aviso "N escondidas" usa singular mesmo com uma só tarefa escondida (src/formatar.js)\n`,
+    'utf8'
+  )
+  gravarJson(join(destino, 'pendencias.json'), {
+    pendencias: [
+      { id: 'p-1', titulo: 'README: documentar que --vencidas não combina com --todas', motivo: 'O review final achou a afirmação errada no README. Corrigir é documentação, fora do que a SPEC prometeu e sem quebrar nenhum critério; vira atividade própria.', achados: ['a-2'], nivel: 'bloqueia', subAtividade: 'rein-2026-10-27-readme-vencidas-e-todas' },
+      { id: 'p-2', titulo: 'Plural do aviso de tarefas escondidas', motivo: 'Dois nits de texto no aviso; nada quebra e a SPEC não fala do plural. Fica anotado para a próxima passagem pelo formatar.js.', achados: ['a-5', 'a-6'], nivel: 'nit', subAtividade: null }
+    ]
+  })
+  // A sub-atividade que a pendência p-1 virou: registrada, na lista do projeto.
+  const sub = join(ATIVIDADES, 'rein-2026-10-27-readme-vencidas-e-todas')
+  mkdirSync(sub, { recursive: true })
+  gravarJson(join(sub, 'atividade.json'), {
+    apelido: 'rein',
+    slug: 'rein-2026-10-27-readme-vencidas-e-todas',
+    titulo: 'README: documentar que --vencidas não combina com --todas',
+    objetivo: 'Registrada no fechamento de "Tarefas vencidas na listagem", pendência p-1.',
+    estado: 'registrada',
+    fases: [],
+    criadaEm: '2026-10-27T12:05:00.000Z',
+    origem: { slug, titulo: a.titulo },
+    custoFasesUsd: 0
+  })
+  writeFileSync(join(sub, 'SPEC.md'), '# README: documentar que --vencidas não combina com --todas\n\nRegistrada, ainda sem plano.\n', 'utf8')
+
+  const real = renomearSlug(linhas(join(origem, 'sessao.jsonl')), slugOrigem, slug, 'laboratorio', 'rein')
+  // O review desta atividade achou um bloqueia no README (na história real virou a fase 7). Aqui o fechamento o decide de outro jeito:
+  // é afirmação errada de documentação, não quebra critério da SPEC, e vai para as pendências com os dois nits.
+  const review = marcar(real.slice(528, 597), 'arquiteta')
+  const jsonl = encadear(
+    [
+      sint([['sessao', 'arquiteta', { sessionId: 'sim-arquiteta-rein', modelo: OPUS }, 0], ['agente', 'arquiteta', { papel: 'arquiteta', modelo: OPUS, motivo: 'inicio' }]]),
+      marcar(real.slice(1, 16), 'arquiteta'),
+      troca(a, 'techlead', SONNET, 'troca', 'executando'),
+      marcar(real.slice(16, 527), 'techlead'),
+      sint([
+        ['texto', 'techlead', { texto: 'As seis fases passaram. Entrego para a QA provar C1 a C6.', tipo: 'marco' }],
+        ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-c1', nome: 'mcp__arquiteta__entregar_para_qa', input: {} }],
+        ['atividade', 'techlead', { resumo: { projeto: 'rein', titulo: a.titulo, estado: 'qa', slug, fases: [], custoTotalUsd: 0 } }],
+        ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-c1', nome: 'mcp__arquiteta__entregar_para_qa', ok: true, ms: 40, resumo: 'estado: qa (rodada 1)' }]
+      ]),
+      troca(a, 'qa', SONNET, 'troca', 'qa'),
+      sint([
+        ['texto', 'qa', { texto: 'Provo C1 a C6 pelo preview, na ordem da SPEC.', tipo: 'narracao' }],
+        ['ferramenta-inicio', 'qa', { toolUseId: 'sim-c2', nome: 'mcp__arquiteta__testar_na_tela', input: { roteiro: 'C1 a C6' } }, 3000],
+        ['ferramenta-resultado', 'qa', { toolUseId: 'sim-c2', nome: 'mcp__arquiteta__testar_na_tela', ok: true, ms: 52000, resumo: '6 roteiros rodados; todos passaram' }, 52000],
+        ['ferramenta-inicio', 'qa', { toolUseId: 'sim-c3', nome: 'mcp__arquiteta__entregar_veredito_qa', input: { veredito: 'aprovado' } }, 2000],
+        ['qa-veredito', 'qa', { veredito: 'aprovado', provados: a.criterios.length, total: a.criterios.length, rodada: 1 }],
+        ['ferramenta-resultado', 'qa', { toolUseId: 'sim-c3', nome: 'mcp__arquiteta__entregar_veredito_qa', ok: true, ms: 55, resumo: 'aprovado: estado revisao' }]
+      ]),
+      troca(a, 'arquiteta', OPUS, 'troca', 'revisao'),
+      sint([['texto', 'arquiteta', { texto: 'A QA aprovou os seis critérios. Faço o review final do diff contra a SPEC.', tipo: 'marco' }]]),
+      review,
+      sint([
+        ['texto', 'arquiteta', { texto: 'O único `bloqueia` do review é de documentação (o README afirma que `--vencidas` combina com `--todas`) e não quebra critério da SPEC; os dois `nit` são de texto. Não abro fase: registro as duas pendências em lote, e a do README vira atividade própria.', tipo: 'marco' }, 4000],
+        ['ferramenta-inicio', 'arquiteta', { toolUseId: 'sim-c4', nome: 'mcp__arquiteta__registrar_pendencias', input: { pendencias: [{ titulo: 'README: documentar que --vencidas não combina com --todas', registrar: true }, { titulo: 'Plural do aviso de tarefas escondidas', registrar: false }] } }, 3000],
+        ['pendencias-registradas', 'arquiteta', { quantas: 2 }],
+        ['ferramenta-resultado', 'arquiteta', { toolUseId: 'sim-c4', nome: 'mcp__arquiteta__registrar_pendencias', ok: true, ms: 120, resumo: '2 pendências gravadas; 1 registrada como atividade' }]
+      ])
+    ],
+    a.criadaEm
+  )
+  writeFileSync(join(SESSOES, 'arq-rein.jsonl'), jsonl.join('\n') + '\n', 'utf8')
 }
 
 console.log('fixtures vivas montadas')

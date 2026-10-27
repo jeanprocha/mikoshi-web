@@ -1,0 +1,10 @@
+{
+  "id": "t-1",
+  "em": "2026-10-27T10:10:20.000Z",
+  "motivo": "A fase 5 passou no teste, mas `listar --etiqueta` renumera as tarefas depois do filtro: o número que aparece não é o da tarefa. Corrigir exige mudar o formato da saída do `listar`, e a SPEC (C5) não diz nada sobre isso.",
+  "fase": 5,
+  "bloqueia": true,
+  "achados": [
+    "a-3"
+  ]
+}

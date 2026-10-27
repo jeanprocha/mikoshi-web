@@ -8,9 +8,9 @@
 
 import { useEffect, useRef } from 'react'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
-import type { Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
+import { ESTADOS_ATIVOS, type Resumo, type ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Ativa } from './abas.ts'
-import { ESTADO, projeto, sigla } from './formatos.ts'
+import { COM_ARTIGO, ESTADO, projeto, sigla } from './formatos.ts'
 
 /**
  * A cor da bolinha da aba: a mesma decisão da página da atividade (compartilhado/sinal.ts), lida do resumo da
@@ -90,7 +90,7 @@ export function Abas(p: {
                 }
               }}
             >
-              <button className="aba-abrir" onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.respondida ? 'Respondida' : a.local === 'backlog' ? (a.estado === 'cancelada' ? 'Cancelada' : 'Concluída') : ESTADO[a.estado]}`}>
+              <button className="aba-abrir" onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.respondida ? 'Respondida' : a.local === 'backlog' ? (a.estado === 'cancelada' ? 'Cancelada' : 'Concluída') : ESTADO[a.estado]}${a.local === 'atividades' && ESTADOS_ATIVOS.includes(a.estado) ? ` · com ${COM_ARTIGO[a.agente]}` : ''}`}>
                 <span className="bolinha" role="img" aria-label={sinal.rotulo} />
                 <span className="aba-titulo">{a.titulo}</span>
               </button>

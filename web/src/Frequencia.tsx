@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ehMecanica, emOrdem, type Linha } from '../../compartilhado/linhas.ts'
-import { ATOR, dur, hora, plural, usd } from './formatos.ts'
+import { ATOR, COM_ARTIGO, dur, hora, modeloCurto, plural, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -115,6 +115,20 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta }: { l: Linha; nova: boolea
         </li>
       )
     }
+    case 'agente': {
+      // G.29: a passagem de bola é marco, como o separador de fase: uma régua com a frase e a hora.
+      const quem = COM_ARTIGO[l.papel]
+      const Quem = quem.charAt(0).toUpperCase() + quem.slice(1)
+      const frase = l.motivo === 'inicio' ? `${Quem} começou` : l.motivo === 'retomada' ? `${Quem} retomou a sessão` : `A bola passou para ${quem}`
+      return (
+        <li className={`separador agente${nova ? ' chegou' : ''}`}>
+          <i className={`forma ${l.papel}`} aria-hidden="true" />
+          {frase}
+          {l.modelo && <small>({modeloCurto(l.modelo)})</small>}
+          <small>{hora(l.em)}</small>
+        </li>
+      )
+    }
     case 'fase-fim':
       return (
         <li className={cls}>
@@ -149,9 +163,9 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta }: { l: Linha; nova: boolea
       return (
         <li className={cls}>
           {h}
-          <Pista ator="arquiteta" />
+          <Pista ator={l.ator} />
           <div className="c pergunta-linha">
-            <div className="quem">Arquiteta perguntou</div>
+            <div className="quem">{ATOR[l.ator]} perguntou</div>
             <div className="fala">{md(l.texto)}</div>
             {perguntaAberta === l.perguntaId && <div className="aberta">aberta: responda na gaveta (Documentos)</div>}
           </div>
@@ -197,6 +211,12 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta }: { l: Linha; nova: boolea
                   <code>
                     fases {usd(l.custo.fases)} · condução {usd(l.custo.conducao)} · total {usd(l.custo.total)}
                   </code>
+                </p>
+              )}
+              {/* G.29: o que o fechamento deixou para depois (o detalhe está na ficha e em Pendências, na gaveta). */}
+              {l.pendencias !== null && (
+                <p>
+                  <code>{l.pendencias === 0 ? 'nenhuma pendência registrada' : plural(l.pendencias, 'pendência registrada', 'pendências registradas')}</code>
                 </p>
               )}
             </div>

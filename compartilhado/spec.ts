@@ -2,9 +2,11 @@
 // `.pergunta.json` lido com cuidado, porque vem de um arquivo que outro
 // programa escreve. O que não tem a forma esperada vira vazio, não erro.
 
-import type { ContratoDaSpec, SpecDoGate } from './tipos.ts'
+import type { ContratoDaSpec, ProvaPor, SpecDoGate } from './tipos.ts'
 
 const textos = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && s.trim() !== '').map((s) => s.trim()) : [])
+
+const provaPorDe = (v: unknown): ProvaPor | undefined => (v === 'tela' || v === 'api' || v === 'codigo' ? v : undefined)
 
 /** O `spec` da pergunta, ou `null` sem objetivo e sem critério nenhum (aí não há SPEC para mostrar). */
 export function specDe(cru: unknown): SpecDoGate | null {
@@ -12,9 +14,11 @@ export function specDe(cru: unknown): SpecDoGate | null {
   const s = cru as Record<string, unknown>
   const criterios = Array.isArray(s.criterios)
     ? s.criterios
-        .filter((c): c is { id: unknown; texto: unknown } => !!c && typeof c === 'object')
-        .map((c) => ({ id: String(c.id ?? '').trim(), texto: String(c.texto ?? '').trim() }))
+        .filter((c): c is { id: unknown; texto: unknown; provaPor?: unknown } => !!c && typeof c === 'object')
+        .map((c) => ({ id: String(c.id ?? '').trim(), texto: String(c.texto ?? '').trim(), provaPor: provaPorDe(c.provaPor) }))
         .filter((c) => c.id && c.texto)
+        // `provaPor` é opcional (ponte antiga, SPEC sem PO): a chave nem existe quando não veio ou não tem a forma esperada.
+        .map(({ provaPor, ...c }) => (provaPor ? { ...c, provaPor } : c))
     : []
   const objetivo = typeof s.objetivo === 'string' ? s.objetivo.trim() : ''
   if (!objetivo && criterios.length === 0) return null

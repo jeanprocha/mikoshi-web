@@ -6,7 +6,8 @@
 import { useEffect, useState } from 'react'
 import type { Passo, SomaPorChave, Traco as DadosDoTraco } from '../../compartilhado/traco.ts'
 
-const ATOR: Record<string, string> = { arquiteta: 'Arquiteta', executor: 'Executor', revisor: 'Revisor', observador: 'Observador', jean: 'Você' }
+// G.29: o ator do passo é o papel (po, techlead, qa…); "Por quem" é, portanto, a soma por papel. `dev` é o executor.
+const ATOR: Record<string, string> = { arquiteta: 'Arquiteta', executor: 'Executor', dev: 'Executor', revisor: 'Revisor', observador: 'Observador', jean: 'Você', po: 'PO', techlead: 'Techlead', qa: 'QA' }
 
 const usd = (v: number | null) => (v === null ? '—' : v < 0.01 && v > 0 ? '< US$ 0,01' : `US$ ${v.toFixed(2).replace('.', ',')}`)
 function duracao(ms: number | null): string {

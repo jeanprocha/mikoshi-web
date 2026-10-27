@@ -7,11 +7,11 @@
 // caminhos foi o que aconteceu.
 
 import { useState } from 'react'
+import { ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
 import { escrever } from './dados.ts'
 
-/** Os estados em que há uma Arquiteta conduzindo a atividade (a registrada espera o Jean; as do backlog acabaram). */
-const ATIVOS = ['recebida', 'spec', 'aguardando-ok', 'executando']
-export const aceitaRecado = (estado: string, local: string) => local === 'atividades' && ATIVOS.includes(estado)
+/** Os estados em que há um agente conduzindo a atividade (a registrada espera o Jean; as do backlog acabaram): a lista única de compartilhado/tipos.ts. */
+export const aceitaRecado = (estado: string, local: string) => local === 'atividades' && (ESTADOS_ATIVOS as readonly string[]).includes(estado)
 
 type Modo = 'fechado' | 'recado' | 'cancelar' | 'confirmar-cancelamento'
 type Entrega = { mensagem: string; esperaResposta: boolean }

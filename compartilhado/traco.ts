@@ -14,13 +14,13 @@
 
 import type { EventoCru } from './linhas.ts'
 
-export type TipoDePasso = 'ferramenta' | 'resposta' | 'fase' | 'espera' | 'review' | 'teste'
+export type TipoDePasso = 'ferramenta' | 'resposta' | 'fase' | 'espera' | 'review' | 'teste' | 'agente'
 
 export type Passo = {
   seq: number
   em: string | null
   tipo: TipoDePasso
-  /** arquiteta, executor, revisor, observador ou jean. */
+  /** Quem agiu: po, arquiteta, techlead, executor (o dev), qa, revisor, observador ou jean. */
   ator: string
   acao: string
   porque: string | null
@@ -39,6 +39,7 @@ export type Traco = {
   totais: {
     custoEstimadoUsd: number
     custoRealUsd: number
+    /** G.29: `ator` é o papel (po, arquiteta, techlead, executor, qa, revisor…), então esta soma é a soma por papel. */
     porAtor: SomaPorChave
     porModelo: SomaPorChave
     /** Tempo que a atividade passou esperando o Jean responder. */
@@ -68,9 +69,12 @@ export const FASE_LONGA_MS = 15 * 60_000
 const curto = (nome: unknown) => String(nome ?? '').replace(/^mcp__.*?__/, '')
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-/** Quem agiu, quando o evento não diz (jsonl de antes da instrumentação). */
+/**
+ * Quem agiu, quando o evento não diz (jsonl de antes da instrumentação). G.29: `dev` é o `executor` com o nome novo
+ * (a soma por papel não pode abrir uma linha a mais para o mesmo agente); os demais papéis passam como vêm.
+ */
 function atorDe(e: EventoCru): string {
-  if (typeof e.ator === 'string') return e.ator
+  if (typeof e.ator === 'string') return e.ator === 'dev' ? 'executor' : e.ator
   if (e.observador) return 'observador'
   if (e.revisorFundo) return 'revisor'
   if (typeof e.fase === 'number') return 'executor'
@@ -203,9 +207,17 @@ export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; cu
         custoFinalUsd = num(e.total)
         break
       case 'turno-fim':
-        fecharUso('arquiteta')
+        // G.29: cada perna (PO, Arquiteta, techlead, QA) fecha o turno dela; sem `ator` o turno é o da Arquiteta, como sempre foi.
+        fecharUso(typeof e.ator === 'string' ? atorDe(e) : 'arquiteta')
         turnoFimUsd += num(e.custoUsd) ?? 0
         break
+      case 'agente': {
+        // G.29: a bola passou. Fica no traço como um passo sem custo (a soma por papel não o conta), para ler a troca entre os passos dos dois lados.
+        const papel = typeof e.papel === 'string' ? (e.papel === 'dev' ? 'executor' : e.papel) : 'arquiteta'
+        const modelo = typeof e.modelo === 'string' && e.modelo ? e.modelo : null
+        passos.push({ seq: e.seq, em, tipo: 'agente', ator: papel, acao: `a bola passou para ${papel}`, porque: typeof e.motivo === 'string' && e.motivo ? e.motivo : null, ms: null, modelo, custoUsd: null, tokens: null, fase: null })
+        break
+      }
       case 'pergunta':
         if (typeof e.id === 'string') perguntas.set(e.id, e)
         break
@@ -233,6 +245,8 @@ export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; cu
   const porAtor: SomaPorChave = {}
   const porModelo: SomaPorChave = {}
   const somar = (alvo: SomaPorChave, chave: string, p: Passo) => {
+    // A troca de agente é um marco, não trabalho: não entra na contagem de passos nem de modelo.
+    if (p.tipo === 'agente') return
     const s = (alvo[chave] ??= { passos: 0, ms: 0, custoUsd: 0 })
     s.passos++
     s.ms += p.ms ?? 0

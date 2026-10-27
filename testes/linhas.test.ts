@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { emOrdem, linhasDe, medidasDasFases, Normalizador, type EventoCru } from '../compartilhado/linhas.ts'
+import { ehMecanica, emOrdem, linhasDe, medidasDasFases, Normalizador, type EventoCru } from '../compartilhado/linhas.ts'
 import { lerHistorico } from '../servidor/historico.ts'
 import { LAB, raizTemporaria, VENCIDAS } from './apoio.ts'
 
@@ -111,4 +111,98 @@ test('viva: a pergunta aberta fica na fase em curso', () => {
   const ls = linhasDe(lerHistorico(raiz, LAB, 0, 100000)!.eventos)
   const p = ls.at(-1)
   assert.ok(p?.tipo === 'pergunta' && p.fase === 4)
+})
+
+test('G.29: o evento agente vira uma linha de marco, e a bola muda de mãos para o que vem depois', () => {
+  const n = new Normalizador()
+  for (const e of [
+    ev('agente', { ator: 'arquiteta', papel: 'arquiteta', modelo: 'claude-opus-5', motivo: 'inicio' }),
+    ev('texto', { texto: 'Plano pronto.', tipo: 'marco', ator: 'arquiteta' }),
+    ev('agente', { ator: 'techlead', papel: 'techlead', modelo: 'claude-sonnet-5', motivo: 'troca' }),
+    ev('texto', { texto: 'Começo pela fase 1.', tipo: 'narracao', ator: 'techlead' }),
+    ev('agente', { papel: 'qa', modelo: 'claude-sonnet-5', motivo: 'troca' }),
+    // Sem `ator` no evento: o texto com tipo é de quem conduz, e quem conduz agora é a QA.
+    ev('texto', { texto: 'Provo C1.', tipo: 'marco' })
+  ])
+    n.empurrar(e)
+  const ls = n.linhas
+  assert.deepEqual(ls.map((l) => l.tipo), ['agente', 'fala', 'agente', 'fala', 'agente', 'fala'])
+  const trocas = ls.filter((l) => l.tipo === 'agente').map((l) => l.tipo === 'agente' && [l.papel, l.modelo, l.motivo])
+  assert.deepEqual(trocas, [['arquiteta', 'claude-opus-5', 'inicio'], ['techlead', 'claude-sonnet-5', 'troca'], ['qa', 'claude-sonnet-5', 'troca']])
+  assert.deepEqual(ls.filter((l) => l.tipo === 'fala').map((l) => l.tipo === 'fala' && l.ator), ['arquiteta', 'techlead', 'qa'])
+})
+
+test('G.29: PO, techlead e QA são atores; dev é o executor; o dev devolve a vez a quem conduz', () => {
+  const n = new Normalizador()
+  for (const e of [
+    ev('agente', { papel: 'techlead', modelo: 'claude-sonnet-5', motivo: 'troca' }),
+    ev('ferramenta-inicio', { nome: 'mcp__arquiteta__executar_fase', input: { numero: 1 }, ator: 'techlead' }),
+    ev('ferramenta-inicio', { nome: 'Bash', input: { command: 'node testar.mjs' }, ator: 'dev' }),
+    ev('texto', { texto: 'fiz a fase', ator: 'dev' }),
+    ev('fase-fim', { ator: 'dev', custoUsd: 0.1, resultado: 'ok' }),
+    // Depois do dev, a vez volta ao techlead, não à Arquiteta.
+    ev('texto', { texto: 'Confere com o diff.', tipo: 'narracao' }),
+    ev('texto', { texto: 'falei como PO', tipo: 'marco', ator: 'po' }),
+    ev('pergunta', { id: 'q1', tipo: 'pergunta', texto: 'Qual dos dois?', ator: 'po' })
+  ])
+    n.empurrar(e)
+  const ls = n.linhas
+  const g = ls.find((l) => l.tipo === 'ferramentas')
+  assert.ok(g?.tipo === 'ferramentas' && g.ator === 'executor', 'dev lido como executor')
+  const falas = ls.filter((l) => l.tipo === 'fala').map((l) => l.tipo === 'fala' && [l.ator, l.texto])
+  assert.deepEqual(falas, [['executor', 'fiz a fase'], ['techlead', 'Confere com o diff.'], ['po', 'falei como PO']])
+  const p = ls.find((l) => l.tipo === 'pergunta')
+  assert.ok(p?.tipo === 'pergunta' && p.ator === 'po')
+})
+
+test('G.29: as falas do condutor são marcos; a do dev e a do revisor, mecânicas; JSONL sem ator segue como antes', () => {
+  const ls = linhasDe([
+    ev('agente', { papel: 'techlead', modelo: 'claude-sonnet-5', motivo: 'troca' }),
+    ev('texto', { texto: 'solto do techlead', ator: 'techlead' }),
+    ev('texto', { texto: 'solto da QA', ator: 'qa' }),
+    ev('texto', { texto: 'solto do dev', ator: 'dev' }),
+    ev('texto', { texto: 'solto do observador', ator: 'observador' })
+  ])
+  const mecanica = ls.filter((l) => l.tipo === 'fala').map((l) => [l.tipo === 'fala' && l.ator, ehMecanica(l)])
+  assert.deepEqual(mecanica, [['techlead', false], ['qa', false], ['executor', true], ['revisor', true]])
+  // Sem o campo, a regra de antes: fora de fase e sem tipo, quem fala é o revisor de fundo.
+  const velho = linhasDe([ev('texto', { texto: 'antigo' }), ev('texto', { texto: 'antigo com tipo', tipo: 'marco' })])
+  assert.deepEqual(velho.map((l) => l.tipo === 'fala' && l.ator), ['revisor', 'arquiteta'])
+})
+
+test('G.29: veredito da QA, triagem e pendências viram marcos de quem os produziu', () => {
+  const ls = linhasDe([
+    ev('qa-veredito', { veredito: 'reprovado', provados: 3, total: 4, rodada: 1 }),
+    ev('triagem-pedida', { motivo: 'O achado a-3 bloqueia o C5.' }),
+    ev('triagem-respondida', { decisao: 'fase' }),
+    ev('pendencias-registradas', { quantas: 2 }),
+    ev('pendencias-registradas', { quantas: 0 }),
+    ev('qa-veredito', { veredito: 'talvez' })
+  ])
+  const m = ls.map((l) => l.tipo === 'fala' && [l.ator, l.marco, l.texto])
+  assert.deepEqual(m, [
+    ['qa', true, 'Veredito da QA: reprovado — 3 de 4 critérios provados.'],
+    ['techlead', true, 'Pediu triagem à Arquiteta: O achado a-3 bloqueia o C5.'],
+    ['arquiteta', true, 'Respondeu a triagem: fase.'],
+    ['arquiteta', true, 'Registrou 2 pendências para depois.'],
+    ['arquiteta', true, 'Não ficou pendência para depois.']
+  ])
+})
+
+test('G.29: a conclusão traz a contagem de pendências quando o aviso a manda', () => {
+  const com = linhasDe([ev('aviso', { tipo: 'concluida', texto: 'Pronto.', pendencias: 2 })])[0]
+  const comLista = linhasDe([ev('aviso', { tipo: 'concluida', texto: 'Pronto.', pendencias: [{ titulo: 'a' }, { titulo: 'b' }, { titulo: 'c' }] })])[0]
+  const sem = linhasDe([ev('aviso', { tipo: 'concluida', texto: 'Pronto.' })])[0]
+  assert.ok(com?.tipo === 'conclusao' && com.pendencias === 2)
+  assert.ok(comLista?.tipo === 'conclusao' && comLista.pendencias === 3)
+  assert.ok(sem?.tipo === 'conclusao' && sem.pendencias === null)
+})
+
+test('G.29: as vivas dos agentes mostram quem conduz em cada trecho', () => {
+  const ls = linhasDe(lerHistorico(raiz, 'ctrle2-2026-10-27-renomear-uma-tarefa', 0, 100000)!.eventos, new Map([[4, 'renomear aceita tarefa concluída']]))
+  assert.deepEqual(ls.filter((l) => l.tipo === 'agente').map((l) => l.tipo === 'agente' && l.papel), ['arquiteta', 'techlead', 'qa', 'techlead', 'qa'])
+  const fase4 = ls.find((l) => l.tipo === 'fase-inicio' && l.fase === 4)
+  assert.ok(fase4?.tipo === 'fase-inicio' && fase4.nome === 'renomear aceita tarefa concluída')
+  const veredito = ls.find((l) => l.tipo === 'fala' && l.ator === 'qa' && l.texto.startsWith('Veredito'))
+  assert.ok(veredito?.tipo === 'fala' && veredito.texto.includes('3 de 4'))
 })

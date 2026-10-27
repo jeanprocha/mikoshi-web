@@ -8,7 +8,8 @@ import { Abas } from './Abas.tsx'
 import { type Ativa, rotaDaWorkstation, useAbas } from './abas.ts'
 import { Baia } from './Baia.tsx'
 import { useAgora, useAtividade, useLista, useProjetos } from './dados.ts'
-import { projeto } from './formatos.ts'
+import { COM_ARTIGO, projeto } from './formatos.ts'
+import { ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
 import { Gaveta } from './Gaveta.tsx'
 import { Inicio } from './Inicio.tsx'
 import { Liberar } from './Liberar.tsx'
@@ -146,8 +147,11 @@ export function App() {
 
   useEffect(() => {
     const onde = ws ? projeto(ws) : null
-    document.title = [slug ? detalhe?.resumo.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : null, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
-  }, [detalhe?.resumo.titulo, slug, ws, rota.tipo, projetos])
+    // G.29: o título da aba do navegador diz com quem está a bola ("com o techlead"), para ver de outra janela.
+    const r = detalhe?.resumo
+    const comQuem = slug && r && r.local === 'atividades' && ESTADOS_ATIVOS.includes(r.estado) ? `com ${COM_ARTIGO[r.agente]}` : null
+    document.title = [slug ? r?.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
+  }, [detalhe?.resumo.titulo, detalhe?.resumo.agente, detalhe?.resumo.estado, slug, ws, rota.tipo, projetos])
 
   const registrado = !!ws && !!projetos?.some((p) => p.apelido === ws)
 
@@ -229,7 +233,7 @@ export function App() {
           ir({ tipo: 'config', apelido })
         }}
       />
-      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} anterior={ultimaRespostaDoJean(linhas)} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
+      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
   )
 }

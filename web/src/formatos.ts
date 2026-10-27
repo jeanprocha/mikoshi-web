@@ -1,18 +1,32 @@
 // Como a tela escreve tempo, dinheiro, estado e quem fala. Tudo em pt-BR.
 
-import type { EstadoAtividade } from '../../compartilhado/tipos.ts'
+import type { EstadoAtividade, Papel } from '../../compartilhado/tipos.ts'
 import type { Ator } from '../../compartilhado/linhas.ts'
 
 export const ESTADO: Record<EstadoAtividade, string> = {
   registrada: 'Registrada',
   recebida: 'Lendo o pedido',
   spec: 'Escrevendo a SPEC',
+  // G.29: os estados que a divisão em agentes trouxe.
+  plano: 'Planejando',
   'aguardando-ok': 'Esperando o seu ok',
   executando: 'Executando',
+  qa: 'Em prova',
+  revisao: 'Fechando',
+  'aguardando-merge': 'Esperando o merge',
   concluida: 'Concluída',
   cancelada: 'Cancelada'
 }
-export const ATOR: Record<Ator, string> = { arquiteta: 'Arquiteta', executor: 'Executor', revisor: 'Revisor', jean: 'Jean' }
+// G.29: PO, Techlead e QA são os agentes novos; o dev continua "Executor" na tela (o JSONL novo o chama de `dev`).
+export const ATOR: Record<Ator, string> = { arquiteta: 'Arquiteta', executor: 'Executor', revisor: 'Revisor', jean: 'Jean', po: 'PO', techlead: 'Techlead', qa: 'QA' }
+/** O papel com a bola em frase ("a bola passou para o techlead"): com o artigo, que muda por agente. */
+export const COM_ARTIGO: Record<Papel, string> = { po: 'a PO', arquiteta: 'a Arquiteta', techlead: 'o techlead', qa: 'a QA' }
+/** "claude-sonnet-5" → "Sonnet". Modelo que não é da família conhecida aparece sem o prefixo. */
+export function modeloCurto(modelo: string | null | undefined): string {
+  if (!modelo) return ''
+  const m = /(opus|sonnet|haiku)/i.exec(modelo)
+  return m ? m[1]!.charAt(0).toUpperCase() + m[1]!.slice(1).toLowerCase() : modelo.replace(/^claude-/, '')
+}
 export const PROJETO: Record<string, string> = { laboratorio: 'Laboratório', demo: 'Demo', dkt: 'DKT', ctrle2: 'Ctrl-e', 'vps-teste': 'VPS teste' }
 export const SIGLA: Record<string, string> = { laboratorio: 'LAB', demo: 'DEM', dkt: 'DKT', ctrle2: 'CTE', 'vps-teste': 'VPS' }
 export const sigla = (apelido: string) => SIGLA[apelido] ?? apelido.slice(0, 3).toUpperCase()

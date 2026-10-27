@@ -13,10 +13,13 @@ import { Pedido } from './Pedido.tsx'
 import { ARQUITETA, NovaAtividade } from './NovaAtividade.tsx'
 
 type Grupo = [string, (a: Resumo) => boolean]
+// G.29: plano, QA, revisão e o merge já dado são trabalho andando, como executando e spec. `aguardando-ok` sem pergunta
+// (a Arquiteta refazendo o plano) e `recebida` seguem em "Registradas", como antes.
+const EM_EXECUCAO: readonly string[] = ['executando', 'spec', 'plano', 'qa', 'revisao', 'aguardando-merge']
 const GRUPOS: Grupo[] = [
   ['Esperam você', pede],
-  ['Em execução', (a) => a.local === 'atividades' && !pede(a) && (a.estado === 'executando' || a.estado === 'spec')],
-  ['Registradas', (a) => a.local === 'atividades' && !pede(a) && a.estado !== 'executando' && a.estado !== 'spec'],
+  ['Em execução', (a) => a.local === 'atividades' && !pede(a) && EM_EXECUCAO.includes(a.estado)],
+  ['Registradas', (a) => a.local === 'atividades' && !pede(a) && !EM_EXECUCAO.includes(a.estado)],
   ['Concluídas', (a) => a.local === 'backlog']
 ]
 

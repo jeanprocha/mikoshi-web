@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { abrirSse, DEMO, esperar, LAB, raizTemporaria, subirServidor, VENCIDAS } from './apoio.ts'
+import { abrirSse, DEMO, EM_FECHAMENTO, EM_QA, EM_TRIAGEM, esperar, LAB, raizTemporaria, subirServidor, VENCIDAS } from './apoio.ts'
 
 const raiz = raizTemporaria()
 const base = await subirServidor(raiz)
@@ -18,7 +18,7 @@ test('saúde', async () => {
 test('lista de atividades', async () => {
   const { status, corpo } = await get('/api/atividades')
   assert.equal(status, 200)
-  assert.equal(corpo.emCurso.length, 3)
+  assert.equal(corpo.emCurso.length, 7, 'as 3 de antes, as 3 vivas dos agentes (G.29) e a registrada que uma pendência virou')
   assert.equal(corpo.backlog.length, 3)
 })
 
@@ -143,4 +143,52 @@ test('detalhe de atividade registrada de cadeia longa traz o aviso; cadeia curta
   assert.equal((await ler('c-neta')).alertaDeCadeia, 'Esta é a 3ª atividade de uma cadeia nascida de achados de review (origem: c-raiz). Considere parar e registrar o resto para depois.')
   assert.equal('alertaDeCadeia' in (await ler('c-curta')), false, 'a 2ª da cadeia ainda não avisa')
   assert.equal('alertaDeCadeia' in (await ler('c-neta-rodando')), false, 'fora de "registrada" a resposta não muda')
+})
+
+test('G.29: GET da atividade traz o agente, a QA, a triagem e as pendências no corpo', async () => {
+  const qa = (await get(`/api/atividades/${EM_QA}`)).corpo
+  assert.deepEqual([qa.resumo.agente, qa.qa.veredito, qa.qa.provados, qa.qa.total, qa.triagem, qa.pendencias], ['qa', 'reprovado', 3, 4, null, null])
+  assert.deepEqual(qa.documentos.map((d: any) => d.caminho).slice(0, 4), ['SPEC.md', 'PLAN.md', 'QA.md', 'qa.json'])
+  const fecha = (await get(`/api/atividades/${EM_FECHAMENTO}`)).corpo
+  assert.equal(fecha.pendencias.length, 2)
+  assert.equal(fecha.resumo.agente, 'arquiteta')
+  const tri = (await get(`/api/atividades/${EM_TRIAGEM}`)).corpo
+  assert.equal(tri.triagem.resposta, null)
+  // O QA.md e o qa.json se leem pela rota de documentos, como qualquer outro.
+  const doc = await get(`/api/atividades/${EM_QA}/documentos/qa.json`)
+  assert.equal(doc.corpo.tipo, 'json')
+  assert.equal(JSON.parse(doc.corpo.conteudo).veredito, 'reprovado')
+  assert.equal((await get(`/api/atividades/${EM_QA}/documentos/QA.md`)).corpo.tipo, 'markdown')
+})
+
+test('G.29: SSE reenvia "atividade" quando qa.json, triagem.json ou pendencias.json mudam, mesmo com o atividade.json parado', async () => {
+  const pasta = join(raiz, 'atividades', EM_TRIAGEM)
+  const sse = await abrirSse(`${base}/api/atividades/${EM_TRIAGEM}/eventos`)
+  const primeiro = await sse.esperar((m) => m.evento === 'atividade')
+  assert.deepEqual([primeiro.dados.triagem.resposta, primeiro.dados.qa, primeiro.dados.pendencias], [null, null, null])
+  const paradoEm = statSync(join(pasta, 'atividade.json')).mtimeMs
+
+  // A Arquiteta responde a triagem, no mesmo arquivo.
+  const t = JSON.parse(readFileSync(join(pasta, 'triagem.json'), 'utf8'))
+  await esperar(20)
+  writeFileSync(join(pasta, 'triagem.json'), JSON.stringify({ ...t, resposta: { em: '2026-10-27T10:20:00.000Z', decisao: 'fase', fases: [7], pendencias: [], texto: 'Abri a fase 7.' } }))
+  const respondida = await sse.esperar((m) => m.evento === 'atividade' && m.dados.triagem?.resposta?.decisao === 'fase')
+  assert.equal(respondida.dados.modificadoEm, paradoEm, 'o atividade.json não mudou: foi só a marca dos agentes')
+
+  // A QA grava o veredito.
+  await esperar(20)
+  writeFileSync(join(pasta, 'qa.json'), JSON.stringify({ rodada: 1, veredito: 'aprovado', criterios: [{ id: 'C1', resultado: 'passou' }] }))
+  const qa = await sse.esperar((m) => m.evento === 'atividade' && m.dados.qa?.veredito === 'aprovado')
+  assert.deepEqual([qa.dados.qa.provados, qa.dados.qa.total], [1, 1])
+
+  // O fechamento registra as pendências.
+  await esperar(20)
+  writeFileSync(join(pasta, 'pendencias.json'), JSON.stringify({ pendencias: [{ id: 'p-1', titulo: 'Depois', motivo: 'm', nivel: 'nit' }] }))
+  await sse.esperar((m) => m.evento === 'atividade' && m.dados.pendencias?.[0]?.titulo === 'Depois')
+
+  // E o que some da pasta some da tela: o detalhe seguinte traz null.
+  await esperar(20)
+  rmSync(join(pasta, 'triagem.json'))
+  await sse.esperar((m) => m.evento === 'atividade' && m.dados.triagem === null && m.dados.qa?.veredito === 'aprovado')
+  sse.fechar()
 })

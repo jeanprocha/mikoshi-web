@@ -1,0 +1,25 @@
+{
+  "pendencias": [
+    {
+      "id": "p-1",
+      "titulo": "README: documentar que --vencidas não combina com --todas",
+      "motivo": "O review final achou a afirmação errada no README. Corrigir é documentação, fora do que a SPEC prometeu e sem quebrar nenhum critério; vira atividade própria.",
+      "achados": [
+        "a-2"
+      ],
+      "nivel": "bloqueia",
+      "subAtividade": "rein-2026-10-27-readme-vencidas-e-todas"
+    },
+    {
+      "id": "p-2",
+      "titulo": "Plural do aviso de tarefas escondidas",
+      "motivo": "Dois nits de texto no aviso; nada quebra e a SPEC não fala do plural. Fica anotado para a próxima passagem pelo formatar.js.",
+      "achados": [
+        "a-5",
+        "a-6"
+      ],
+      "nivel": "nit",
+      "subAtividade": null
+    }
+  ]
+}

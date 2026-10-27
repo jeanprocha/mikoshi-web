@@ -1,0 +1,279 @@
+diff --git a/bin/tarefa.js b/bin/tarefa.js
+index 5ea0bba..eaaf565 100644
+--- a/bin/tarefa.js
++++ b/bin/tarefa.js
+@@ -9,7 +9,7 @@
+ import { join } from 'path'
+ import { homedir } from 'os'
+ import { carregar, gravar } from '../src/armazenamento.js'
+-import { criar, concluir, cancelar, reabrir, filtrar, depender, validarDependenciaDeNova, priorizar, semFechadas, buscar, renomear } from '../src/tarefas.js'
++import { criar, concluir, cancelar, reabrir, filtrar, depender, validarDependenciaDeNova, priorizar, semFechadas, buscar, renomear, etiquetar, comEtiqueta } from '../src/tarefas.js'
+ import { lista, listaPadrao } from '../src/formatar.js'
+ 
+ const ARQUIVO = process.env.TAREFAS_ARQUIVO || join(homedir(), '.tarefas.json')
+@@ -27,6 +27,7 @@ function main() {
+     case 'listar': {
+       // base do bloqueio tem que ser a lista completa, nunca a filtrada, pois é nela que `depende` guarda a posição
+       const estado = opcao(args, 'estado')
++      const etiqueta = opcao(args, 'etiqueta')
+       // '--todas' não tem valor, então não usa `opcao`: `opcao` leria o argumento seguinte como valor
+       const todas = args.includes('--todas')
+       // conflito é erro do dedo do usuário: mais perto dele do que a validade do valor de
+@@ -34,12 +35,21 @@ function main() {
+       // valida a prioridade antes do estado da tarefa) — senão "--todas --estado invalido"
+       // reportaria "estado desconhecido" em vez do conflito de verdade
+       if (todas && estado) throw new Error('use --todas ou --estado, nao os dois')
++      if (etiqueta && estado) throw new Error('use --estado ou --etiqueta, nao os dois')
+       // sem --estado, a porta esconde as fechadas por padrão (e o aviso de quantas ficaram
+       // de fora sai da formatação); com --estado, o filtro foi pedido de propósito pelo
+       // usuário, e ele não precisa de aviso do que ele mesmo escolheu ver. '--todas' desfaz
+-      // o esconderijo padrão: mostra tudo, sem nada pra avisar
++      // o esconderijo padrão: mostra tudo, sem nada pra avisar. '--etiqueta' é filtro
++      // explícito igual a '--estado': sem aviso, e '--todas' desfaz o esconderijo antes
++      // de filtrar por etiqueta
+       console.log(
+-        estado ? lista(filtrar(tarefas, estado), tarefas) : todas ? lista(tarefas, tarefas) : listaPadrao(semFechadas(tarefas), tarefas),
++        etiqueta
++          ? lista(comEtiqueta(todas ? tarefas : semFechadas(tarefas), etiqueta), tarefas)
++          : estado
++            ? lista(filtrar(tarefas, estado), tarefas)
++            : todas
++              ? lista(tarefas, tarefas)
++              : listaPadrao(semFechadas(tarefas), tarefas),
+       )
+       return 0
+     }
+@@ -53,6 +63,7 @@ function main() {
+         prazo: opcao(args, 'prazo'),
+         depende: dependeNumero,
+         prioridade: opcao(args, 'prioridade'),
++        etiquetas: opcao(args, 'etiqueta') ?? [],
+       })
+       gravar(ARQUIVO, [...tarefas, nova])
+       console.log(`criada: ${nova.titulo}`)
+@@ -110,6 +121,17 @@ function main() {
+       console.log(`prioridade de ${tarefas[i].titulo}: ${valor}`)
+       return 0
+     }
++    case 'etiquetar': {
++      const [n, ...mudancas] = args
++      const i = Number(n) - 1
++      if (!tarefas[i]) throw new Error(`não existe a tarefa ${n}`)
++      // quem valida `mudancas` e aplica adição/remoção é o domínio; a porta só chama
++      tarefas[i] = etiquetar(tarefas[i], mudancas)
++      gravar(ARQUIVO, tarefas)
++      const texto = tarefas[i].etiquetas.length ? tarefas[i].etiquetas.map((e) => ` #${e}`).join('') : ' nenhuma'
++      console.log(`etiquetas de ${tarefas[i].titulo}:${texto}`)
++      return 0
++    }
+     case 'buscar': {
+       const termo = args.join(' ')
+       // quem valida o termo vazio é o domínio; a porta só chama e deixa o erro subir
+@@ -122,7 +144,7 @@ function main() {
+       return 0
+     }
+     default:
+-      console.log('uso: tarefa <listar|buscar|nova|concluir|cancelar|reabrir|renomear|depender|prioridade> [args]')
++      console.log('uso: tarefa <listar|buscar|nova|concluir|cancelar|reabrir|renomear|depender|prioridade|etiquetar> [args]')
+       return comando ? 1 : 0
+   }
+ }
+diff --git a/src/formatar.js b/src/formatar.js
+index a497018..c789e9f 100644
+--- a/src/formatar.js
++++ b/src/formatar.js
+@@ -5,7 +5,7 @@
+  * não deveria arrastar regra de negócio junto.
+  */
+ 
+-import { bloqueada, prioridadeDe } from './tarefas.js'
++import { bloqueada, etiquetasDe, prioridadeDe } from './tarefas.js'
+ 
+ const MARCA = { aberta: '[ ]', concluida: '[x]', cancelada: '[-]' }
+ 
+@@ -20,7 +20,8 @@ export function linha(tarefa, indice, tarefas = []) {
+   // o '!' é sobre prioridade, não sobre estado: tarefa alta já concluída continua marcada
+   const marcaPrioridade = prioridade === 'alta' ? '!' : ''
+   const sufixoPrioridade = ` (prioridade ${prioridade})`
+-  return `${String(indice + 1).padStart(2)}. ${marca} ${marcaPrioridade}${tarefa.titulo}${sufixoPrioridade}${prazo}${indicacao}`
++  const etiquetas = etiquetasDe(tarefa).map((e) => ' #' + e).join('')
++  return `${String(indice + 1).padStart(2)}. ${marca} ${marcaPrioridade}${tarefa.titulo}${etiquetas}${sufixoPrioridade}${prazo}${indicacao}`
+ }
+ 
+ export function lista(tarefas, todas = tarefas) {
+diff --git a/src/tarefas.js b/src/tarefas.js
+index acf893f..62cfbfe 100644
+--- a/src/tarefas.js
++++ b/src/tarefas.js
+@@ -42,7 +42,7 @@ export function validarDependenciaDeNova(tarefas, depende) {
+   }
+ }
+ 
+-export function criar(titulo, { prazo = null, depende = null, prioridade = null } = {}) {
++export function criar(titulo, { prazo = null, depende = null, prioridade = null, etiquetas = [] } = {}) {
+   const t = String(titulo ?? '').trim()
+   if (!t) throw new Error('tarefa precisa de título')
+   // guarda só posição válida (1-based); qualquer outra coisa vira null em vez de propagar lixo pro arquivo
+@@ -59,10 +59,73 @@ export function criar(titulo, { prazo = null, depende = null, prioridade = null
+     prioridade: prio,
+     prazo,
+     depende: dep,
++    etiquetas: normalizarEtiquetas(etiquetas),
+     criadaEm: new Date().toISOString(),
+   }
+ }
+ 
++/** Formato aceito por `ETIQUETA_RE`: letras minúsculas sem acento, dígitos e hífen, de 1 a 20 caracteres. */
++export const ETIQUETA_RE = /^[a-z0-9-]{1,20}$/
++
++/**
++ * Normaliza uma lista de etiquetas (array) ou uma string separada por vírgula: apara
++ * espaços e baixa a caixa de cada item, ignora vazios, lança na primeira que não casar
++ * com `ETIQUETA_RE`, e devolve sem repetição e em ordem alfabética.
++ */
++export function normalizarEtiquetas(lista) {
++  const itens = Array.isArray(lista) ? lista : String(lista ?? '').split(',')
++  const normalizadas = []
++  for (const item of itens) {
++    const valor = String(item ?? '').trim().toLowerCase()
++    if (!valor) continue
++    if (!ETIQUETA_RE.test(valor)) throw new Error(`etiqueta inválida: ${valor}`)
++    normalizadas.push(valor)
++  }
++  return [...new Set(normalizadas)].sort()
++}
++
++/** Leitura tolerante, mesma postura de `prioridadeDe`: campo ausente ou fora do formato vira `[]`. */
++export function etiquetasDe(tarefa) {
++  return Array.isArray(tarefa?.etiquetas) ? tarefa.etiquetas : []
++}
++
++/**
++ * Aplica `mudancas` (lista de strings `+a`/`-b`) às etiquetas de `tarefa`. Separa
++ * adições e remoções pelo primeiro caractere; lista vazia ou item sem `+`/`-` na
++ * frente lança o uso. Tirar uma etiqueta que não existe não é erro. Vale em
++ * qualquer estado — quem decide se `etiquetar` é permitido ali é quem chama.
++ */
++export function etiquetar(tarefa, mudancas) {
++  if (!Array.isArray(mudancas) || mudancas.length === 0) {
++    throw new Error('uso: tarefa etiquetar <N> [+a] [-b]')
++  }
++  const adicoes = []
++  const remocoes = []
++  for (const item of mudancas) {
++    const s = String(item ?? '')
++    const sinal = s[0]
++    if (sinal !== '+' && sinal !== '-') {
++      throw new Error('uso: tarefa etiquetar <N> [+a] [-b]')
++    }
++    ;(sinal === '+' ? adicoes : remocoes).push(s.slice(1))
++  }
++  const remover = new Set(normalizarEtiquetas(remocoes))
++  const etiquetas = new Set(etiquetasDe(tarefa))
++  for (const e of normalizarEtiquetas(adicoes)) etiquetas.add(e)
++  for (const e of remover) etiquetas.delete(e)
++  return { ...tarefa, etiquetas: [...etiquetas].sort() }
++}
++
++/**
++ * Filtra as tarefas que têm `etiqueta` (normalizada do mesmo jeito de sempre; inválida
++ * lança). Devolve as MESMAS referências (filter, nunca clona): a numeração de `lista()`
++ * depende da identidade dos objetos, mesma regra de `buscar()`.
++ */
++export function comEtiqueta(tarefas, etiqueta) {
++  const alvo = normalizarEtiquetas([etiqueta])[0]
++  return tarefas.filter((tarefa) => etiquetasDe(tarefa).includes(alvo))
++}
++
+ /**
+  * Leitura tolerante de prioridade: arquivo antigo (de antes de `prioridade` existir)
+  * ou editado à mão pode não ter o campo, ou ter algo fora de `PRIORIDADES` — nesse
+diff --git a/testar.mjs b/testar.mjs
+index 84862f5..66d211b 100644
+--- a/testar.mjs
++++ b/testar.mjs
+@@ -6,7 +6,7 @@
+  * ganhar: dependência nova aqui é complexidade que ninguém escolheu, e a graça
+  * do laboratório é a complexidade ser escolhida.
+  */
+-import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar, renomear } from './src/tarefas.js'
++import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar, renomear, normalizarEtiquetas, etiquetasDe, etiquetar, comEtiqueta } from './src/tarefas.js'
+ import { linha, lista, listaPadrao } from './src/formatar.js'
+ import { carregar, gravar } from './src/armazenamento.js'
+ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs'
+@@ -261,6 +261,23 @@ ok(
+     ' 1. [x] !ja concluida alta (prioridade alta)',
+ )
+ 
++// formatacao: etiquetas
++ok(
++  'linha com etiquetas mostra #casa #urgente entre o titulo e a prioridade, string exata',
++  linha(etiquetar(criar('lavar roupa'), ['+casa', '+urgente']), 0) ===
++    ' 1. [ ] lavar roupa #casa #urgente (prioridade media)',
++)
++ok(
++  'linha sem etiquetas fica identica a de antes',
++  linha(criar('regar planta'), 0) === ' 1. [ ] regar planta (prioridade media)',
++)
++const tarefaAntigaSemEtiquetas = { titulo: 'antiga', estado: 'aberta', prazo: null, criadaEm: new Date().toISOString() }
++delete tarefaAntigaSemEtiquetas.etiquetas
++ok(
++  'tarefa antiga sem o campo etiquetas fica identica a de antes',
++  linha(tarefaAntigaSemEtiquetas, 0) === ' 1. [ ] antiga (prioridade media)',
++)
++
+ // formatacao: bloqueio
+ const baseParaLinha = criar('base para linha')
+ const bloqueadaParaLinha = criar('bloqueada para linha', { depende: 1 })
+@@ -885,6 +902,51 @@ ok(
+     renomeada.depende === paraRenomear.depende,
+ )
+ 
++// dominio: etiquetas
++ok(
++  'normalizarEtiquetas apara espaco e baixa a caixa',
++  normalizarEtiquetas([' Casa ']).length === 1 && normalizarEtiquetas([' Casa '])[0] === 'casa',
++)
++ok(
++  'normalizarEtiquetas ordena e deduplica',
++  JSON.stringify(normalizarEtiquetas(['urgente', 'casa', 'casa'])) === JSON.stringify(['casa', 'urgente']),
++)
++ok(
++  'normalizarEtiquetas aceita string separada por virgula',
++  JSON.stringify(normalizarEtiquetas('urgente, Casa')) === JSON.stringify(['casa', 'urgente']),
++)
++lanca('normalizarEtiquetas com etiqueta invalida lanca', () => normalizarEtiquetas(['a b']))
++ok('criar sem etiquetas grava lista vazia', JSON.stringify(criar('sem etiquetas').etiquetas) === '[]')
++ok(
++  'criar com etiquetas grava normalizado',
++  JSON.stringify(criar('com etiquetas', { etiquetas: ['Urgente', 'casa'] }).etiquetas) === JSON.stringify(['casa', 'urgente']),
++)
++ok('etiquetasDe de objeto sem o campo devolve lista vazia', JSON.stringify(etiquetasDe({})) === '[]')
++
++// dominio: etiquetar
++const paraEtiquetar = criar('para etiquetar', { etiquetas: ['casa'] })
++ok(
++  'etiquetar adiciona',
++  JSON.stringify(etiquetar(paraEtiquetar, ['+urgente']).etiquetas) === JSON.stringify(['casa', 'urgente']),
++)
++ok('etiquetar remove', JSON.stringify(etiquetar(paraEtiquetar, ['-casa']).etiquetas) === JSON.stringify([]))
++ok(
++  'etiquetar remove inexistente sem erro',
++  JSON.stringify(etiquetar(paraEtiquetar, ['-lazer']).etiquetas) === JSON.stringify(['casa']),
++)
++lanca('etiquetar com lista vazia lanca', () => etiquetar(paraEtiquetar, []))
++lanca('etiquetar com item sem sinal lanca', () => etiquetar(paraEtiquetar, ['casa']))
++ok('etiquetar nao muda o original', JSON.stringify(paraEtiquetar.etiquetas) === JSON.stringify(['casa']))
++
++// dominio: comEtiqueta
++const tarefaComCasa = criar('tarefa com casa', { etiquetas: ['casa'] })
++const tarefaComTrabalho = criar('tarefa com trabalho', { etiquetas: ['trabalho'] })
++const tarefasComEtiqueta = [tarefaComCasa, tarefaComTrabalho]
++ok('comEtiqueta filtra', comEtiqueta(tarefasComEtiqueta, 'casa').length === 1)
++ok('comEtiqueta normaliza a etiqueta pedida (Casa acha casa)', comEtiqueta(tarefasComEtiqueta, 'Casa')[0] === tarefaComCasa)
++ok('comEtiqueta devolve as mesmas referencias', comEtiqueta(tarefasComEtiqueta, 'casa')[0] === tarefaComCasa)
++lanca('comEtiqueta com etiqueta invalida lanca', () => comEtiqueta(tarefasComEtiqueta, 'a b'))
++
+ // formatacao: listaPadrao (esconde fechadas por padrao, com aviso de quantas ficaram de fora)
+ const abertaCenario1 = criar('aberta 1')
+ const fechadaCenario1a = concluir(criar('fechada 1'))

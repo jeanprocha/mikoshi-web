@@ -9,7 +9,7 @@
 // Uso: npm run simular   (ou npm run dev, que sobe isto e o Vite juntos)
 // Nada nas fixtures do repositório é alterado.
 
-import { appendFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -58,6 +58,23 @@ for (const [arquivo, delta] of [
   writeFileSync(arquivo, JSON.stringify(a, null, 2))
 }
 
+// G.29: as três vivas dos agentes (scripts/montar-vivas.mjs) também "acontecem agora": o último evento de cada uma cai
+// 20 s atrás, e a atividade nasce no primeiro evento. Os projetos delas (ctrle2, vps-teste, rein) não estão no registro das
+// fixtures, então a sessão da Arquiteta é desconhecida e a tela não as acusa de paradas.
+const DOS_AGENTES = ['ctrle2', 'vps-teste', 'rein']
+for (const apelido of DOS_AGENTES) {
+  const jsonl = join(raiz, 'mikoshi-ponte', 'sessoes', `arq-${apelido}.jsonl`)
+  aproximar(jsonl, agora - 20_000)
+  const primeiro = Date.parse(/"em":"([^"]+)"/.exec(readFileSync(jsonl, 'utf8'))![1]!)
+  for (const pasta of readdirSync(join(raiz, 'atividades')).filter((p) => p.startsWith(`${apelido}-`))) {
+    const arq = join(raiz, 'atividades', pasta, 'atividade.json')
+    const a = JSON.parse(readFileSync(arq, 'utf8'))
+    // A registrada que a pendência virou nasceu depois do fechamento.
+    a.criadaEm = new Date(a.estado === 'registrada' ? agora - 2 * 60_000 : primeiro).toISOString()
+    writeFileSync(arq, JSON.stringify(a, null, 2))
+  }
+}
+
 // Os próximos eventos reais: linhas 300 a 377 da atividade original (fim da fase 4).
 const proximos = readFileSync(join('fixtures/raiz/backlog/laboratorio-2026-09-15-tarefas-vencidas-na-listagem/sessao.jsonl'), 'utf8')
   .split('\n')
@@ -67,7 +84,7 @@ const proximos = readFileSync(join('fixtures/raiz/backlog/laboratorio-2026-09-15
 // Fora da VPS não há tmux: a simulação guarda quais "sessões" estão de pé.
 // laboratorio e demo começam com a Arquiteta rodando (têm pergunta aberta); o
 // sandbox das fixtures começa livre, para abrir uma atividade nova pela home.
-const vivas = new Set(['laboratorio', 'demo'])
+const vivas = new Set(['laboratorio', 'demo', 'rein'])
 /** Atividades abertas pela home nesta simulação: apelido → arquivo do atividade.json. */
 const abertas = new Map<string, string>()
 
@@ -235,7 +252,7 @@ function lerJson<T>(arquivo: string): T | null {
 }
 type PerguntaArquivo = { id: string; tipo: string; texto: string; [c: string]: unknown }
 const ponte = setInterval(() => {
-  for (const apelido of ['laboratorio', 'demo', ...abertas.keys()]) {
+  for (const apelido of ['laboratorio', 'demo', 'rein', ...abertas.keys()]) {
     const arqResposta = join(sessoes, `arq-${apelido}.resposta.json`)
     const arqPergunta = join(sessoes, `arq-${apelido}.pergunta.json`)
     const r = lerJson<{ id?: string; texto?: string; aprovado?: boolean }>(arqResposta)
@@ -246,6 +263,11 @@ const ponte = setInterval(() => {
     const aprovado = r.aprovado === true
     appendFileSync(join(sessoes, `arq-${apelido}.jsonl`), JSON.stringify({ em: new Date().toISOString(), event: 'resposta', id: p.id, tipo: p.tipo, texto: String(r.texto ?? ''), aprovado }) + '\n')
     console.log(`[simulação] a ponte leu a resposta de ${apelido}: ${String(r.texto ?? '').slice(0, 80)}`)
+    if (p.tipo === 'gate-merge' && aprovado) {
+      const concluida = lerJson<Record<string, unknown>>(atividadeRein)
+      if (concluida) writeFileSync(atividadeRein, JSON.stringify({ ...concluida, estado: 'concluida', concluidaEm: new Date().toISOString() }, null, 2))
+      console.log('[simulação] merge autorizado; a atividade da rein concluiu')
+    }
     if (p.tipo !== 'gate-plano') continue
     const arqAtividade = apelido === 'demo' ? atividadeDemo : abertas.get(apelido)
     if (!arqAtividade) continue
@@ -291,10 +313,47 @@ const t = setInterval(() => {
   appendFileSync(vivo, linha.replace(EM, `"em":"${new Date().toISOString()}"`) + '\n')
 }, INTERVALO_MS)
 
+// G.29: doze segundos depois de a simulação subir, o fechamento da `rein` termina o review e pede o ok do merge — com a
+// QA aprovada ao lado, para o cartão do merge mostrar "QA: N de M critérios provados". Aprovar conclui a atividade.
+const atividadeRein = join(raiz, 'atividades', 'rein-2026-10-27-tarefas-vencidas-na-listagem', 'atividade.json')
+const gateDoMerge = setTimeout(() => {
+  const a = lerJson<Record<string, unknown>>(atividadeRein)
+  if (!a) return
+  a.estado = 'aguardando-merge'
+  writeFileSync(atividadeRein, JSON.stringify(a, null, 2))
+  const pergunta = {
+    id: String(Date.now()),
+    tipo: 'gate-merge',
+    texto: [
+      'Pronto para o merge de **Tarefas vencidas na listagem**.',
+      '**Fica de fora:** o README sobre `--vencidas` com `--todas` virou a atividade registrada rein-2026-10-27-readme-vencidas-e-todas.',
+      '**Roteiro para você testar:**\n\n1. `node bin/tarefa.js listar --vencidas`\n2. `node bin/tarefa.js listar --ordem prazo`'
+    ].join('\n\n'),
+    frase: 'O merge de Tarefas vencidas na listagem espera o seu ok.',
+    repositorios: [
+      {
+        nome: 'laboratorio',
+        branch: 'mikoshi/rein-2026-10-27-tarefas-vencidas',
+        base: 'main',
+        commits: [
+          { sha: '4be1c07', assunto: 'vencida() e ordenarPorPrazo() no domínio' },
+          { sha: '9a77d3e', assunto: 'marca "vencida" na linha da listagem' },
+          { sha: 'c20f8b1', assunto: 'listar --vencidas e --ordem prazo na porta' }
+        ]
+      }
+    ],
+    em: new Date().toISOString()
+  }
+  writeFileSync(join(sessoes, 'arq-rein.pergunta.json'), JSON.stringify(pergunta, null, 2))
+  appendFileSync(join(sessoes, 'arq-rein.jsonl'), JSON.stringify({ event: 'pergunta', ator: 'arquiteta', ...pergunta }) + '\n')
+  console.log('[simulação] a "Arquiteta" da rein terminou o review e pediu o ok do merge (com a QA aprovada)')
+}, 12_000)
+
 for (const sinal of ['SIGINT', 'SIGTERM'] as const)
   process.on(sinal, () => {
     clearInterval(t)
     clearInterval(ponte)
+    clearTimeout(gateDoMerge)
     servidor.closeAllConnections()
     servidor.close()
     limpar()

@@ -10,7 +10,8 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { Fase, ResumoProjeto } from '../../compartilhado/tipos.ts'
+import { origemDaFase, papelDe } from '../../compartilhado/agentes.ts'
+import { ESTADOS_ATIVOS, type Fase, type Pendencia, type ResumoProjeto, type Triagem } from '../../compartilhado/tipos.ts'
 import { ehMecanica, type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
 import type { Conexao, DetalheCompleto } from './dados.ts'
@@ -18,7 +19,7 @@ import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
 import { Frequencia } from './Frequencia.tsx'
 import { rotuloDoPedido } from './Pedido.tsx'
 import { aceitaRecado, RecadoDaAtividade } from './RecadoDaAtividade.tsx'
-import { ESTADO, projeto, relogio, sigla, usd } from './formatos.ts'
+import { ATOR, ESTADO, projeto, relogio, sigla, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -116,6 +117,8 @@ export function Trabalho(p: Props) {
   const fim = a.concluidaEm ? Date.parse(a.concluidaEm) : r.local === 'atividades' && r.estado !== 'registrada' ? agora : null
   const duracao = fim ? fim - Date.parse(inicio) : null
   const espera = pergunta !== null
+  // O campo vem do atividade.json (chega pelo SSE). Ausente, inválido ou atividade que já acabou: sem ninguém com a bola.
+  const comQuem = a.agente !== undefined && ESTADOS_ATIVOS.includes(r.estado) ? ATOR[papelDe(a.agente)] : null
   const [aberta, setAberta] = useState(fichaAbertaGuardada)
   useEffect(() => {
     try {
@@ -158,6 +161,11 @@ export function Trabalho(p: Props) {
                 <span>Critérios</span>
                 <b>{r.criterios || '—'}</b>
               </div>
+              {/* G.29: quem está com a bola. Só atividade andando tem; a ponte antiga não grava o campo, e aí fica o traço. */}
+              <div className="campo">
+                <span>Com quem</span>
+                <b title={comQuem ? 'O agente que conduz a atividade agora' : undefined}>{comQuem ?? '—'}</b>
+              </div>
             </>
           )}
           <button className="expandir" onClick={() => setAberta((v) => !v)} aria-expanded={aberta} aria-controls="ficha-detalhes" aria-label={aberta ? 'Recolher os detalhes da atividade' : 'Ver os detalhes da atividade'} title={aberta ? 'Recolher os detalhes' : 'Estado, branches, tempo, custo e critérios'}>
@@ -183,6 +191,10 @@ export function Trabalho(p: Props) {
           <em>abrir</em>
         </button>
       )}
+
+      {/* G.29: a triagem aberta (o techlead pediu, a Arquiteta decide) e o que o fechamento deixou para depois. */}
+      <TriagemAberta triagem={detalhe.triagem ?? null} />
+      {(r.estado === 'revisao' || r.estado === 'aguardando-merge' || r.estado === 'concluida') && <Pendencias itens={detalhe.pendencias ?? null} aoAbrir={p.aoAbrirAtividade} />}
 
       {/* Registrada: a decisão do Jean é assumir já ou cancelar (a Arquiteta só a assume quando ele manda). */}
       {r.estado === 'registrada' && r.local === 'atividades' && <AcoesDaRegistrada key={r.slug} slug={r.slug} apelido={r.apelido} titulo={r.titulo} arquiteta={p.arquiteta} aoAbrir={p.aoAbrirAtividade} aoMudar={p.aoMudar} />}
@@ -293,11 +305,14 @@ function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[];
           const tentativa = m?.tentativa ?? f.tentativa ?? 1
           const classe = f.estado === 'em-curso' ? 'curso' : f.estado === 'pendente' ? 'pendente' : 'feito'
           const estado = f.estado === 'ok' ? (m?.codigo === 0 ? 'passou' : 'ok') : f.estado === 'em-curso' ? 'em curso' : 'pendente'
+          const origem = origemDaFase(f.origem)
           return (
             <li key={f.numero} className={`passo ${classe}${p.fase === f.numero ? ' ativo' : ''}`} aria-current={f.estado === 'em-curso' ? 'step' : undefined}>
               <button className="passo-alvo" aria-pressed={p.fase === f.numero} title={p.fase === f.numero ? 'Voltar a ver todas as fases na frequência' : `Mostrar só a fase ${f.numero} na frequência`} onClick={() => p.aoFiltrar(p.fase === f.numero ? null : f.numero)}>
                 <span className="n">{f.numero}</span>
-                <span className="t">{f.nome}</span>
+                <span className="t" title={typeof f.comoProvar === 'string' && f.comoProvar.trim() ? `Como provar: ${f.comoProvar.trim()}` : undefined}>
+                  {f.nome}
+                </span>
                 <span className="m">
                   {typeof f.repositorio === 'string' && <span className="r">{f.repositorio}</span>}
                   {f.tipo === 'ambiente' && (
@@ -316,6 +331,12 @@ function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[];
                       +
                     </span>
                   )}
+                  {/* G.29: a fase de correção diz de onde veio. A do plano é o normal e não ganha etiqueta. */}
+                  {origem && (
+                    <span className="tag origem" title={ORIGEM[origem].dica}>
+                      {ORIGEM[origem].rotulo}
+                    </span>
+                  )}
                   <span className="ms">{m?.ms != null ? relogio(m.ms) : '—'}</span>
                 </span>
               </button>
@@ -329,5 +350,68 @@ function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[];
         })}
       </ol>
     </nav>
+  )
+}
+
+/** As três origens de uma fase de correção (G.29 §6): a etiqueta e a frase que a explica. */
+const ORIGEM = {
+  qa: { rotulo: 'QA', dica: 'Fase de correção aberta pela QA: um critério da SPEC não passou na prova' },
+  review: { rotulo: 'REVIEW', dica: 'Fase de correção aberta pelo review final' },
+  triagem: { rotulo: 'TRIAGEM', dica: 'Fase aberta pela Arquiteta ao decidir uma triagem do techlead' }
+} as const
+
+/**
+ * A triagem sem resposta: o techlead achou algo que não é dele decidir e a Arquiteta está resolvendo (G.29 §1). Com
+ * resposta, nada aqui — a decisão fica na gaveta (Triagem). Contorno tracejado: é espera de um agente, não do Jean.
+ */
+function TriagemAberta({ triagem }: { triagem: Triagem | null }) {
+  if (!triagem || triagem.resposta) return null
+  return (
+    <section className="bloco-agente triagem" aria-label="Triagem aberta">
+      <div className="quem">Triagem aberta</div>
+      <p>
+        {triagem.motivo}
+        {triagem.fase !== null && <small> · fase {triagem.fase}</small>}
+      </p>
+      <small>{triagem.bloqueia ? 'Bloqueia um critério: o techlead espera a Arquiteta decidir.' : 'A Arquiteta está decidindo o que fazer com isto.'}</small>
+    </section>
+  )
+}
+
+/**
+ * O que o fechamento deixou para depois, com o motivo de cada uma e, quando virou atividade registrada, o caminho até ela.
+ * Recolhido por padrão, só com os títulos numa linha: a Frequência é o assunto da mesa e este bloco não pode tomar a altura dela.
+ */
+function Pendencias({ itens, aoAbrir }: { itens: Pendencia[] | null; aoAbrir: (slug: string) => void }) {
+  if (!itens || itens.length === 0) return null
+  return (
+    <details className="bloco-agente pendencias" aria-label="Pendências">
+      <summary>
+        <span className="quem">
+          Pendências<b>{itens.length}</b>
+        </span>
+        <span className="titulos">{itens.map((x) => x.titulo).join(' · ')}</span>
+        <em>motivos</em>
+      </summary>
+      <ul>
+        {itens.map((x) => (
+          <li key={x.id}>
+            <strong>{x.titulo}</strong>
+            <span className="tag" title="O nível do achado que originou a pendência">
+              {x.nivel}
+            </span>
+            {x.motivo && <p>{x.motivo}</p>}
+            {x.subAtividade && (
+              <small>
+                registrada como{' '}
+                <button className="link" onClick={() => aoAbrir(x.subAtividade!)}>
+                  {x.subAtividade}
+                </button>
+              </small>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }

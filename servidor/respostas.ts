@@ -191,8 +191,17 @@ async function relancarComPedido(raiz: string, apelido: string, texto: string, r
   // Antes do ok do plano a condução é Opus; o modelo pós-gate de uma atividade anterior faria a SPEC desta nascer em
   // Sonnet (aconteceu na relançada do vigia, 23/10). Depois do gate, o modelo em que a sessão estava.
   const estado = listar(raiz).emCurso.find((a) => a.apelido === apelido)?.estado
-  const antesDoGate = !estado || ['spec', 'aguardando-ok', 'registrada', 'recebida'].includes(estado)
-  await lancar(chave, antesDoGate ? MODELO_ARQUITETA : modelo || MODELO_ARQUITETA, sessao)
+  await lancar(chave, antesDoGate(estado) ? MODELO_ARQUITETA : modelo || MODELO_ARQUITETA, sessao)
+}
+
+/**
+ * O estado em que a condução ainda é a do Opus: tudo o que vem ANTES do ok do plano. G.29: `plano` (a Arquiteta
+ * escrevendo o plano depois da SPEC aprovada) entra aqui; `executando` (techlead, Sonnet), `qa` (Sonnet) e
+ * `revisao`/`aguardando-merge` (fechamento, em que o vigia retoma na sessão em que estava) não. Sem atividade
+ * ativa no projeto (`undefined`) também é antes: é um pedido novo.
+ */
+export function antesDoGate(estado: string | undefined): boolean {
+  return !estado || ['spec', 'plano', 'aguardando-ok', 'registrada', 'recebida'].includes(estado)
 }
 
 /** A última sessão do jsonl (id e modelo), para retomar a conversa — o mesmo critério do vigia da VPS. */

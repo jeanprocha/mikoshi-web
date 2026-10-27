@@ -1,0 +1,41 @@
+{
+  "rodada": 1,
+  "em": "2026-10-27T09:06:40.000Z",
+  "veredito": "reprovado",
+  "criterios": [
+    {
+      "id": "C1",
+      "resultado": "passou",
+      "prova": "provas/qa/c1/",
+      "como": "tarefa renomear 1 \"Pagar o boleto\": saiu 0 e imprimiu \"renomeada: Pagar o boleto\"; prazo, prioridade e depende ficaram como estavam"
+    },
+    {
+      "id": "C2",
+      "resultado": "falhou",
+      "prova": "provas/qa/c2/",
+      "oQueVi": "renomear 2 \"Outro nome\" numa tarefa concluída saiu 1 com \"erro: tarefa concluída não pode ser renomeada\"",
+      "esperava": "renomear igual a qualquer tarefa, imprimindo \"renomeada: Outro nome\" e mantendo o estado concluída",
+      "porque": "a trava de estado do domínio vale também para renomear"
+    },
+    {
+      "id": "C3",
+      "resultado": "passou",
+      "prova": "provas/qa/c3/",
+      "como": "renomear 1 \"   \" saiu 1 com \"erro: tarefa precisa de título\", e a tarefa seguiu com o título antigo"
+    },
+    {
+      "id": "C4",
+      "resultado": "passou",
+      "prova": "provas/qa/c4/",
+      "como": "renomear 99 \"x\" saiu 1 com \"erro: não existe a tarefa 99\""
+    }
+  ],
+  "notas": [
+    {
+      "nivel": "nit",
+      "oQue": "a mensagem de uso de renomear não aparece em `tarefa ajuda`",
+      "onde": "bin/tarefa.js",
+      "prova": "provas/qa/notas/ajuda.txt"
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+diff --git a/src/tarefas.js b/src/tarefas.js
+index dec337b..f91206e 100644
+--- a/src/tarefas.js
++++ b/src/tarefas.js
+@@ -282,3 +282,32 @@ export function definirPrazo(tarefa, prazo) {
+   if (tarefa.estado !== 'aberta') throw new Error(`tarefa já está ${tarefa.estado}`)
+   return { ...tarefa, prazo: valorFinal }
+ }
++
++/** Data de hoje no mesmo formato AAAA-MM-DD de `PRAZO_RE`, pra comparar com `prazo` como string. */
++export function hojeIso() {
++  return new Date().toISOString().slice(0, 10)
++}
++
++/**
++ * Vencida é aberta, com prazo no formato de `PRAZO_RE` e anterior a `hoje` (comparação
++ * de string funciona porque o formato é AAAA-MM-DD). Tolerante como `bloqueada`: prazo
++ * fora do formato (ex.: `01/09/2026` de arquivo editado à mão) não lança, só não conta
++ * como vencida.
++ */
++export function vencida(tarefa, hoje = hojeIso()) {
++  return (
++    tarefa?.estado === 'aberta' &&
++    typeof tarefa?.prazo === 'string' &&
++    PRAZO_RE.test(tarefa.prazo) &&
++    tarefa.prazo < hoje
++  )
++}
++
++/**
++ * Filtra as vencidas. Devolve as MESMAS referências (filter, nunca clona), mesma regra
++ * de `buscar()` e `comEtiqueta()` — a numeração de `lista()` depende da identidade dos
++ * objetos.
++ */
++export function vencidas(tarefas, hoje = hojeIso()) {
++  return tarefas.filter((t) => vencida(t, hoje))
++}
+diff --git a/testar.mjs b/testar.mjs
+index 524547c..17e9e1c 100644
+--- a/testar.mjs
++++ b/testar.mjs
+@@ -6,7 +6,7 @@
+  * ganhar: dependência nova aqui é complexidade que ninguém escolheu, e a graça
+  * do laboratório é a complexidade ser escolhida.
+  */
+-import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar, renomear, normalizarEtiquetas, etiquetasDe, etiquetar, comEtiqueta, definirPrazo } from './src/tarefas.js'
++import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar, renomear, normalizarEtiquetas, etiquetasDe, etiquetar, comEtiqueta, definirPrazo, vencida, vencidas } from './src/tarefas.js'
+ import { linha, lista, listaPadrao } from './src/formatar.js'
+ import { carregar, gravar } from './src/armazenamento.js'
+ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs'
+@@ -1074,6 +1074,40 @@ ok(
+ 
+ ok('definirPrazo nao muda o original', paraDefinirPrazo.prazo === null)
+ 
++// dominio: vencida / vencidas
++const hojeVencidas = '2026-09-15'
++const vencidaPrazoAnterior = criar('prazo anterior', { prazo: '2026-09-01' })
++ok('vencida com prazo anterior a hoje e vencida', vencida(vencidaPrazoAnterior, hojeVencidas))
++
++const naoVencidaPrazoIgual = criar('prazo igual a hoje', { prazo: '2026-09-15' })
++ok('vencida com prazo igual a hoje nao e vencida', !vencida(naoVencidaPrazoIgual, hojeVencidas))
++
++const naoVencidaPrazoFuturo = criar('prazo futuro', { prazo: '2026-09-16' })
++ok('vencida com prazo futuro nao e vencida', !vencida(naoVencidaPrazoFuturo, hojeVencidas))
++
++const concluidaPrazoAnterior = concluir(criar('concluida com prazo anterior', { prazo: '2026-09-01' }))
++ok('vencida em tarefa concluida com prazo anterior nao e vencida', !vencida(concluidaPrazoAnterior, hojeVencidas))
++
++const abertaSemPrazo = criar('sem prazo')
++ok('vencida sem prazo nao e vencida', !vencida(abertaSemPrazo, hojeVencidas))
++
++const prazoFormatoInvalido = { ...criar('prazo em formato invalido'), prazo: '01/09/2026' }
++ok(
++  'vencida com prazo em formato invalido (01/09/2026) nao e vencida e nao lanca',
++  !vencida(prazoFormatoInvalido, hojeVencidas),
++)
++
++const tarefasParaVencidas = [
++  vencidaPrazoAnterior,
++  naoVencidaPrazoIgual,
++  naoVencidaPrazoFuturo,
++  concluidaPrazoAnterior,
++  abertaSemPrazo,
++  prazoFormatoInvalido,
++]
++const resultadoVencidas = vencidas(tarefasParaVencidas, hojeVencidas)
++ok('vencidas devolve so a vencida, na ordem original', resultadoVencidas.length === 1 && resultadoVencidas[0] === vencidaPrazoAnterior)
++
+ // formatacao: listaPadrao (esconde fechadas por padrao, com aviso de quantas ficaram de fora)
+ const abertaCenario1 = criar('aberta 1')
+ const fechadaCenario1a = concluir(criar('fechada 1'))

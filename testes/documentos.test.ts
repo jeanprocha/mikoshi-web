@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { caminhoValido, LIMITE_BYTES, lerDocumento, listarDocumentos } from '../servidor/documentos.ts'
-import { raizTemporaria, VENCIDAS } from './apoio.ts'
+import { EM_FECHAMENTO, EM_QA, EM_TRIAGEM, raizTemporaria, VENCIDAS } from './apoio.ts'
 
 const raiz = raizTemporaria()
 const pasta = join(raiz, 'backlog', VENCIDAS)
@@ -44,4 +44,23 @@ test('documento grande é cortado no limite e avisa', () => {
   const d = lerDocumento(pasta, 'grande.txt')!
   assert.equal(d.cortado, true)
   assert.equal(d.conteudo.length, LIMITE_BYTES)
+})
+
+test('G.29: QA.md, qa.json, pendencias.json e triagem.json vêm depois do REVIEW e antes do histórico', () => {
+  const dir = (slug: string) => join(raiz, 'atividades', slug)
+  const topo = (slug: string) => listarDocumentos(dir(slug)).map((d) => d.caminho).filter((c) => !c.startsWith('fases/'))
+  assert.deepEqual(topo(EM_FECHAMENTO), ['SPEC.md', 'PLAN.md', 'REVIEW.md', 'QA.md', 'qa.json', 'pendencias.json', 'atividade.json'])
+  assert.deepEqual(topo(EM_QA), ['SPEC.md', 'PLAN.md', 'QA.md', 'qa.json', 'atividade.json'])
+  assert.deepEqual(topo(EM_TRIAGEM), ['SPEC.md', 'PLAN.md', 'triagem.json', 'atividade.json'])
+  // Com tudo na pasta, a ordem fixa é a do plano.
+  for (const n of ['QA.md', 'qa.json', 'pendencias.json', 'triagem.json', 'REVIEW.md', 'historico.md']) writeFileSync(join(dir(EM_QA), n), n.endsWith('.json') ? '{}' : '# x')
+  assert.deepEqual(topo(EM_QA), ['SPEC.md', 'PLAN.md', 'REVIEW.md', 'QA.md', 'qa.json', 'pendencias.json', 'triagem.json', 'historico.md', 'atividade.json'])
+})
+
+test('G.29: a prova da QA (provas/qa/) fica fora da gaveta: só se abre pelo QA.md', () => {
+  for (const c of ['provas/qa/c1/tela.txt', 'provas/qa/c1', 'provas/x.txt']) {
+    assert.equal(caminhoValido(c), false, c)
+    assert.equal(lerDocumento(join(raiz, 'atividades', EM_QA), c), null, c)
+  }
+  assert.equal(lerDocumento(join(raiz, 'atividades', EM_QA), 'qa.json')?.tipo, 'json')
 })

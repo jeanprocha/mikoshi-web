@@ -1,0 +1,51 @@
+{
+  "rodada": 1,
+  "em": "2026-10-27T11:52:00.000Z",
+  "veredito": "aprovado",
+  "criterios": [
+    {
+      "id": "C1",
+      "resultado": "passou",
+      "prova": "provas/qa/c1/",
+      "como": "Rodei o roteiro no preview e a saída bateu: quando listar mostrar uma tarefa aberta com prazo anterior a hoje, a linha dela deve terminar com  (até <prazo>, vencida…"
+    },
+    {
+      "id": "C2",
+      "resultado": "passou",
+      "prova": "provas/qa/c2/",
+      "como": "Rodei o roteiro no preview e a saída bateu: quando listar --vencidas for chamado, só as tarefas abertas com prazo vencido devem aparecer, com o número real e sem av…"
+    },
+    {
+      "id": "C3",
+      "resultado": "passou",
+      "prova": "provas/qa/c3/",
+      "como": "Rodei o roteiro no preview e a saída bateu: quando listar --vencidas vier junto de --todas, --estado ou --etiqueta, deve sair 1 com erro: --vencidas nao combina com…"
+    },
+    {
+      "id": "C4",
+      "resultado": "passou",
+      "prova": "provas/qa/c4/",
+      "como": "Rodei o roteiro no preview e a saída bateu: quando listar --ordem prazo for chamado, as tarefas exibidas devem sair em ordem crescente de prazo, as sem prazo por úl…"
+    },
+    {
+      "id": "C5",
+      "resultado": "passou",
+      "prova": "provas/qa/c5/",
+      "como": "Rodei o roteiro no preview e a saída bateu: quando --ordem vier com valor diferente de prazo, deve sair 1 com erro: ordem desconhecida: <valor>…"
+    },
+    {
+      "id": "C6",
+      "resultado": "passou",
+      "prova": "provas/qa/c6/",
+      "como": "Rodei o roteiro no preview e a saída bateu: quando uma tarefa tiver prazo em formato inválido, listar não deve marcá-la como vencida nem lançar, e --ordem prazo dev…"
+    }
+  ],
+  "notas": [
+    {
+      "nivel": "nit",
+      "oQue": "o aviso \"N escondidas\" usa singular mesmo com uma só tarefa escondida",
+      "onde": "src/formatar.js",
+      "prova": "provas/qa/notas/escondidas.txt"
+    }
+  ]
+}

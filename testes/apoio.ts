@@ -12,6 +12,12 @@ export const DKT = 'dkt-2026-10-15-exemplo-registrado-sem-fases'
 export const VENCIDAS = 'laboratorio-2026-09-15-tarefas-vencidas-na-listagem'
 export const RENOMEAR = 'laboratorio-2026-09-14-renomear-uma-tarefa'
 export const ETIQUETAS = 'laboratorio-2026-09-15-etiquetas-nas-tarefas-2'
+// G.29: as vivas dos agentes (scripts/montar-vivas.mjs): a QA com o veredito reprovado, o techlead com a triagem aberta,
+// o fechamento com as pendências, e a atividade registrada que uma dessas pendências virou.
+export const EM_QA = 'ctrle2-2026-10-27-renomear-uma-tarefa'
+export const EM_TRIAGEM = 'vps-teste-2026-10-27-etiquetas-nas-tarefas'
+export const EM_FECHAMENTO = 'rein-2026-10-27-tarefas-vencidas-na-listagem'
+export const DA_PENDENCIA = 'rein-2026-10-27-readme-vencidas-e-todas'
 
 /** Cópia descartável das fixtures: cada arquivo de teste pode mexer na sua. */
 export function raizTemporaria(): string {

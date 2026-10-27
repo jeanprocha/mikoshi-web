@@ -16,8 +16,12 @@ const CAMINHO_RE = /^(?:fases\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/
 const FORA = new Set(['sessao.jsonl'])
 export const LIMITE_BYTES = 2 * 1024 * 1024
 
-/** A ordem em que a dock mostra: os quatro documentos do método primeiro. */
-const ORDEM = ['SPEC.md', 'PLAN.md', 'REVIEW.md', 'historico.md', 'JUIZ.md', 'atividade.json']
+/**
+ * A ordem em que a dock mostra: os documentos do método primeiro. G.29: os arquivos dos agentes (a prova da QA, as
+ * pendências do fechamento e a triagem) entram logo depois do REVIEW, que é onde o Jean lê o fechamento. `provas/qa/`
+ * fica fora (CAMINHO_RE não lista subpasta além de `fases/`): a prova se abre pelo QA.md.
+ */
+const ORDEM = ['SPEC.md', 'PLAN.md', 'REVIEW.md', 'QA.md', 'qa.json', 'pendencias.json', 'triagem.json', 'historico.md', 'JUIZ.md', 'atividade.json']
 
 function tipoDe(nome: string): TipoDocumento | null {
   const i = nome.lastIndexOf('.')

@@ -77,10 +77,10 @@ Abre em `http://127.0.0.1:5173/`. `SIMULAR_INTERVALO_MS=400 npm run dev` acelera
 | `GET /api/saude` | `{ ok, versao }` |
 | `GET /api/atividades` | `{ emCurso, backlog }`, cada item um resumo (estado, fases, custo, pergunta aberta) |
 | `GET /api/perguntas` | perguntas abertas de todos os projetos, com a atividade dona |
-| `GET /api/atividades/:slug` | `{ resumo, atividade, pergunta, documentos }` |
+| `GET /api/atividades/:slug` | `{ resumo, atividade, pergunta, documentos, qa, pendencias, triagem }`; os três últimos são os arquivos dos agentes (G.29: `qa.json`, `pendencias.json`, `triagem.json`) já lidos e validados, `null` sem o arquivo. `resumo.agente` é o papel com a bola (`po`, `arquiteta`, `techlead` ou `qa`) |
 | `GET /api/atividades/:slug/documentos/:caminho` | conteúdo de `SPEC.md`, `PLAN.md`, `fases/fase-N.diff` etc. |
 | `GET /api/atividades/:slug/historico?desde=&limite=` | eventos do JSONL da atividade, paginados por `seq` |
-| `GET /api/atividades/:slug/eventos` | SSE: `atividade` (estado), `evento` (com `id` = `seq`), `reiniciar`; retoma com `Last-Event-ID` |
+| `GET /api/atividades/:slug/eventos` | SSE: `atividade` (estado; reenviado também quando muda o `qa.json`, a `triagem.json` ou a `pendencias.json`), `evento` (com `id` = `seq`), `reiniciar`; retoma com `Last-Event-ID` |
 | `GET /api/projetos` | os projetos de `~/mikoshi-web/projetos.json` (ou das pastas de `~/projetos/`), cada um com `arquiteta` (`livre`, `trabalhando`, `espera-voce`), contagens e as três atividades mais recentes |
 | `POST /api/projetos/:apelido/atividades` | abre uma atividade nova sem o app da v1. Corpo `{ pedido }` (até 20 mil caracteres). Grava `sessoes/arq-<apelido>.pedido.json` no formato da v1, limpa a sessão anterior, zera o `.jsonl` e sobe a Arquiteta no tmux por `systemd-run --user --scope`. Exige a chave de um navegador liberado, JSON e mesma origem; recusa (409) com a Arquiteta já de pé no projeto. |
 | `GET /api/chave` | `{ liberado, nome }`: se a chave que este navegador manda em `x-mikoshi-chave` está liberada |
@@ -89,13 +89,13 @@ Abre em `http://127.0.0.1:5173/`. `SIMULAR_INTERVALO_MS=400 npm run dev` acelera
 
 ## Fixtures
 
-`fixtures/raiz` imita o HOME da VPS (com `mikoshi-web/projetos.json`: laboratorio, demo e sandbox, este livre para abrir atividade na simulação): três atividades reais do projeto laboratorio trazidas do backlog, e três "vivas" montadas a partir delas (uma executando com pergunta aberta, uma esperando o ok do plano, uma registrada). Para atualizar: `bash scripts/trazer-fixtures.sh` (só lê a VPS; confere segredos antes de terminar).
+`fixtures/raiz` imita o HOME da VPS (com `mikoshi-web/projetos.json`: laboratorio, demo e sandbox, este livre para abrir atividade na simulação): três atividades reais do projeto laboratorio trazidas do backlog, e três "vivas" montadas a partir delas (uma executando com pergunta aberta, uma esperando o ok do plano, uma registrada). Desde o G.29 há mais três vivas, uma por agente, cada uma num projeto próprio (o JSONL vivo é um por projeto): `ctrle2` em `qa` com o veredito reprovado e a fase de correção que ele abriu, `vps-teste` com o techlead e uma triagem aberta, `rein` em `revisao` com a QA aprovada e duas pendências (uma virou a registrada `rein-2026-10-27-readme-vencidas-e-todas`). Na simulação (`npm run dev`) a `rein` pede o ok do merge 12 s depois de subir, para ver o cartão com a QA. Para regenerar as vivas: `node scripts/montar-vivas.mjs`. Para atualizar as atividades reais: `bash scripts/trazer-fixtures.sh` (só lê a VPS; confere segredos antes de terminar).
 
 ## Estrutura
 
 ```
 servidor/      config, atividades, documentos, historico, seguidor (tail do JSONL), http (rotas + SSE), principal
-compartilhado/ tipos que o servidor entrega e o front lê; linhas.ts, o normalizador do histórico
+compartilhado/ tipos que o servidor entrega e o front lê; linhas.ts, o normalizador do histórico; agentes.ts, a leitura do papel e dos arquivos dos agentes (G.29)
 web/           o front React (src/) e o build (dist/)
 testes/     node:test contra cópias temporárias das fixtures
 scripts/    trazer-fixtures.sh, montar-vivas.mjs, simular-ao-vivo.ts, dev.ts, implantar.sh

@@ -1,0 +1,165 @@
+{
+  "apelido": "vps-teste",
+  "slug": "vps-teste-2026-10-27-etiquetas-nas-tarefas",
+  "titulo": "Etiquetas nas tarefas",
+  "objetivo": "Permitir marcar tarefas com etiquetas curtas (`#casa`, `#trabalho`), na criação e depois, mostrá-las na listagem e filtrar por uma etiqueta, para que uma lista longa possa ser vista por assunto sem depender do título.",
+  "estado": "executando",
+  "fases": [
+    {
+      "numero": 1,
+      "nome": "etiquetas no domínio: criar e ler",
+      "instrucao": "em `src/tarefas.js`, exporte `ETIQUETA_RE = /^[a-z0-9-]{1,20}$/` e `normalizarEtiquetas(lista)`: recebe array ou string separada por vírgula, aplica `trim().toLowerCase()` a cada uma, ignora vazias, lança `etiqueta inválida: ${valor}` na primeira que não casar com `ETIQUETA_RE`, e devolve sem repetição e em ordem alfabética. `criar` ganha a opção `etiquetas = []` e grava `etiquetas: normalizarEtiquetas(etiquetas)`. Exporte `etiquetasDe(tarefa)`: devolve `tarefa.etiquetas` se for array, senão `[]`. Não altere outras funções. Em `testar.mjs`, seção de domínio, sete casos: normaliza maiúscula e espaço; ordena e deduplica; string com vírgula; inválida lança; `criar` sem etiquetas grava `[]`; `criar` com etiquetas grava normalizado; `etiquetasDe({})` devolve `[]`.",
+      "teste": "`node testar.mjs` sai 0 com os sete casos; `git diff --stat` mostra só `src/tarefas.js` e `testar.mjs`.",
+      "depende": [],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [],
+      "observacoesNaTentativa": 3,
+      "emCursoDesde": "01:00",
+      "sessionId": "9ddefe71-6c21-4684-af3e-08366e0aa080",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "git diff --stat: só tarefas.js e testar.mjs (+110/-2); node testar.mjs saiu 0 \"todos os casos passaram\"",
+      "concluidaEm": "01:01",
+      "origem": "plano"
+    },
+    {
+      "numero": 2,
+      "nome": "etiquetar() no domínio",
+      "instrucao": "em `src/tarefas.js`, exporte `etiquetar(tarefa, mudancas)`: `mudancas` é uma lista de strings `+a`/`-b`; separe adições e remoções pelo primeiro caractere, lance `uso: tarefa etiquetar <N> [+a] [-b]` se a lista estiver vazia ou algum item não começar com `+` ou `-`; normalize com `normalizarEtiquetas`; parta de `etiquetasDe(tarefa)`, acrescente as adições, tire as remoções (tirar inexistente não é erro), e devolva `{ ...tarefa, etiquetas }` ordenado e sem repetição, em qualquer estado. Em `testar.mjs`, seção de domínio, seis casos: adiciona; remove; remove inexistente sem erro; lista vazia lança; item sem sinal lança; o original não muda.",
+      "teste": "`node testar.mjs` sai 0 com os seis casos; `git diff --stat` mostra só `src/tarefas.js` e `testar.mjs`.",
+      "depende": [
+        1
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [],
+      "observacoesNaTentativa": 1,
+      "emCursoDesde": "01:01",
+      "sessionId": "9ddefe71-6c21-4684-af3e-08366e0aa080",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "git diff --stat inalterado (mesmo diff da fase 1); node testar.mjs saiu 0 \"todos os casos passaram\", inclui os 6 casos de etiquetar()",
+      "concluidaEm": "01:01",
+      "origem": "plano"
+    },
+    {
+      "numero": 3,
+      "nome": "filtro comEtiqueta() no domínio",
+      "instrucao": "em `src/tarefas.js`, exporte `comEtiqueta(tarefas, etiqueta)`: normaliza a etiqueta com `normalizarEtiquetas([etiqueta])[0]` (inválida lança como sempre) e devolve `tarefas.filter(...)` das que a contêm em `etiquetasDe`, preservando as referências (nunca clonar, a numeração depende da identidade). Em `testar.mjs`, seção de domínio, quatro casos: filtra; normaliza a etiqueta pedida (`Casa` acha `casa`); devolve as mesmas referências; inválida lança.",
+      "teste": "`node testar.mjs` sai 0 com os quatro casos; `git diff --stat` mostra só `src/tarefas.js` e `testar.mjs`.",
+      "depende": [
+        2
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [],
+      "observacoesNaTentativa": 1,
+      "emCursoDesde": "01:01",
+      "sessionId": "9ddefe71-6c21-4684-af3e-08366e0aa080",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "git diff --stat inalterado; node testar.mjs saiu 0, inclui os 4 casos de comEtiqueta()",
+      "concluidaEm": "01:02",
+      "origem": "plano"
+    },
+    {
+      "numero": 4,
+      "nome": "etiquetas na linha da listagem",
+      "instrucao": "em `src/formatar.js`, importe `etiquetasDe` e, em `linha()`, monte `const etiquetas = etiquetasDe(tarefa).map((e) => ' #' + e).join('')` e insira logo depois de `${tarefa.titulo}` e antes de `${sufixoPrioridade}`. Nada mais muda em `linha()`, `lista()` ou `listaPadrao()`. Em `testar.mjs`, seção de formatação, três casos: tarefa com `[\"casa\", \"urgente\"]` mostra ` #casa #urgente` entre o título e `(prioridade`; sem etiquetas a linha é idêntica à de antes; tarefa antiga sem o campo também.",
+      "teste": "`node testar.mjs` sai 0 com os três casos; `git diff --stat` mostra só `src/formatar.js` e `testar.mjs`.",
+      "depende": [
+        1
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [
+        "C7"
+      ],
+      "observacoesNaTentativa": 2,
+      "emCursoDesde": "01:02",
+      "sessionId": "33f28f5e-a6e5-4124-b0c6-6444a449873c",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "git diff --stat: formatar.js +3/-2, testar.mjs cresceu; node testar.mjs saiu 0 \"todos os casos passaram\"",
+      "concluidaEm": "01:03",
+      "origem": "plano"
+    },
+    {
+      "numero": 5,
+      "nome": "porta: nova --etiqueta, etiquetar e listar --etiqueta",
+      "instrucao": "em `bin/tarefa.js`: `nova` passa `etiquetas: opcao(args, 'etiqueta') ?? []` a `criar`; novo `case 'etiquetar'`: `[n, ...mudancas] = args`, resolve o índice (`não existe a tarefa ${n}`), `tarefas[i] = etiquetar(tarefas[i], mudancas)`, `gravar`, imprime `etiquetas de ${titulo}: ` + as etiquetas como ` #a #b` (ou `nenhuma`), `return 0`; em `listar`, leia `--etiqueta`; com `--estado` junto lance `use --estado ou --etiqueta, nao os dois`; com etiqueta, a base é `todas ? tarefas : semFechadas(tarefas)` filtrada por `comEtiqueta`, impressa com `lista(filtradas, tarefas)` sem aviso. Uso do `default` ganha `etiquetar`. Em `testar.mjs`, seção CLI, seis casos cobrindo C1 a C6 com arquivo temporário.",
+      "teste": "`node testar.mjs` sai 0 com os seis casos; à mão, `nova \"Lavar\" --etiqueta casa`, `etiquetar 1 +urgente`, `listar --etiqueta casa` mostra ` 1. [ ] Lavar #casa #urgente (prioridade media)`.",
+      "depende": [
+        2,
+        3,
+        4
+      ],
+      "estado": "em-curso",
+      "tentativa": 1,
+      "atende": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6"
+      ],
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "origem": "plano",
+      "emCursoDesde": "10:09",
+      "comoProvar": "tarefa listar --etiqueta casa mostra só as abertas com #casa e o número real de cada uma"
+    },
+    {
+      "numero": 6,
+      "nome": "README documenta etiquetas",
+      "instrucao": "em `README.md`, acrescente à lista de \"Rodar\" as linhas `node bin/tarefa.js nova \"lavar roupa\" --etiqueta casa,urgente`, `node bin/tarefa.js etiquetar 1 +lazer -urgente` e `node bin/tarefa.js listar --etiqueta casa`, e um parágrafo no tom dos existentes: o que é etiqueta válida, que a lista fica ordenada e sem repetição, que `listar --etiqueta` é filtro explícito sem aviso, combina com `--todas` e não com `--estado`, e como aparece na linha. Nada mais muda no arquivo.",
+      "teste": "`grep -c \"etiqueta\" README.md` devolve pelo menos 5; `git diff --stat` mostra só `README.md`; `node testar.mjs` continua verde.",
+      "depende": [
+        5
+      ],
+      "estado": "pendente",
+      "tentativa": 1,
+      "atende": [],
+      "origem": "plano"
+    }
+  ],
+  "criadaEm": "2026-10-27T10:00:00.000Z",
+  "custoFasesUsd": 2.14,
+  "pasta": "/home/jean/atividades/vps-teste-2026-10-27-etiquetas-nas-tarefas",
+  "modo": "exec-plan",
+  "criterios": [
+    {
+      "id": "C1",
+      "texto": "quando `nova \"x\" --etiqueta Casa,urgente` for chamado, a tarefa deve nascer com `etiquetas: [\"casa\", \"urgente\"]`"
+    },
+    {
+      "id": "C2",
+      "texto": "quando `nova \"x\" --etiqueta \"a b\"` for chamado, deve sair 1 com `erro: etiqueta inválida: a b`"
+    },
+    {
+      "id": "C3",
+      "texto": "quando `etiquetar N +lazer -casa` for chamado, a tarefa N deve ganhar `lazer` e perder `casa`, imprimindo `etiquetas de <título>: #lazer #urgente` e saindo 0"
+    },
+    {
+      "id": "C4",
+      "texto": "quando `etiquetar N` for chamado sem `+`/`-`, deve sair 1 com `erro: uso: tarefa etiquetar <N> [+a] [-b]`"
+    },
+    {
+      "id": "C5",
+      "texto": "quando `listar --etiqueta casa` for chamado, só as tarefas abertas com `casa` devem aparecer, com o número real e sem aviso de escondidas; com `--todas`, as fechadas também"
+    },
+    {
+      "id": "C6",
+      "texto": "quando `listar --etiqueta casa --estado aberta` for chamado, deve sair 1 com `erro: use --estado ou --etiqueta, nao os dois`"
+    },
+    {
+      "id": "C7",
+      "texto": "quando uma tarefa tiver etiquetas, `listar` deve mostrar ` #a #b` depois do título e antes de `(prioridade …)`; sem etiquetas, a linha fica igual à de hoje"
+    }
+  ],
+  "custoConducaoUsd": 0.61,
+  "agente": "techlead",
+  "triagens": 0
+}

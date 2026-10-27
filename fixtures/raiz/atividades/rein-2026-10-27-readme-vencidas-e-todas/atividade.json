@@ -1,0 +1,14 @@
+{
+  "apelido": "rein",
+  "slug": "rein-2026-10-27-readme-vencidas-e-todas",
+  "titulo": "README: documentar que --vencidas não combina com --todas",
+  "objetivo": "Registrada no fechamento de \"Tarefas vencidas na listagem\", pendência p-1.",
+  "estado": "registrada",
+  "fases": [],
+  "criadaEm": "2026-10-27T12:05:00.000Z",
+  "origem": {
+    "slug": "rein-2026-10-27-tarefas-vencidas-na-listagem",
+    "titulo": "Tarefas vencidas na listagem"
+  },
+  "custoFasesUsd": 0
+}

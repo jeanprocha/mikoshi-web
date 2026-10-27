@@ -1,8 +1,34 @@
 // Os tipos que o servidor entrega e o front lê. Só tipos, sem código: o
 // navegador importa daqui sem puxar nada de Node.
 
-export type EstadoAtividade = 'registrada' | 'recebida' | 'spec' | 'aguardando-ok' | 'executando' | 'concluida' | 'cancelada'
+// G.29: `plano`, `qa`, `revisao` e `aguardando-merge` nascem da divisão da Arquiteta em agentes (docs/PLANO-G29.md §2).
+// Atividade antiga, sem esses estados, lê como sempre.
+export type EstadoAtividade =
+  | 'registrada'
+  | 'recebida'
+  | 'spec'
+  | 'plano'
+  | 'aguardando-ok'
+  | 'executando'
+  | 'qa'
+  | 'revisao'
+  | 'aguardando-merge'
+  | 'concluida'
+  | 'cancelada'
+
+/**
+ * Os estados em que há uma sessão conduzindo a atividade. Uma lista só, para o servidor (fila, perguntas, recado) e o
+ * front (quem aceita recado) nunca divergirem: no G.29 a cópia do front ficou velha uma vez e ia recusar recado na QA.
+ * `recebida` (2026-10-22): a atividade nasce no envio do pedido, antes de a Arquiteta ler, e já é ativa.
+ */
+export const ESTADOS_ATIVOS: readonly EstadoAtividade[] = ['recebida', 'spec', 'plano', 'aguardando-ok', 'executando', 'qa', 'revisao', 'aguardando-merge']
+
 export type EstadoFase = 'pendente' | 'em-curso' | 'ok'
+
+/** O agente que tem a bola (G.29): o papel da sessão que conduz a atividade agora. */
+export type Papel = 'po' | 'arquiteta' | 'techlead' | 'qa'
+/** De onde a fase nasceu: do plano aprovado, de uma reprovação da QA, do review final ou da decisão da Arquiteta na triagem. */
+export type OrigemDaFase = 'plano' | 'qa' | 'review' | 'triagem'
 
 export type Fase = {
   numero: number
@@ -17,7 +43,10 @@ export type Fase = {
   evidencia?: string
   emCursoDesde?: string
   concluidaEm?: string
+  /** Lido com `origemDaFase`: o valor vem de um arquivo que outro programa escreve. */
   origem?: string
+  /** G.29: como provar a fase (o plano escreve; a tela mostra no título da fase). */
+  comoProvar?: string
   acrescentadaEm?: string
   [campo: string]: unknown
 }
@@ -31,6 +60,8 @@ export type Atividade = {
   fases: Fase[]
   criadaEm: string
   concluidaEm?: string
+  /** G.29: o papel com a bola agora. Ausente (atividade antiga) é a Arquiteta. Lido com `papelDe`. */
+  agente?: string
   /** O pedido que a Arquiteta só respondeu, sem abrir trabalho: fecha como concluída, mas não é atividade de verdade. */
   respondida?: boolean
   criterios?: { id: string; texto: string }[]
@@ -61,12 +92,16 @@ export type Pergunta = {
 
 export type RepositorioDoMerge = { nome: string; branch: string; base: string; commits: { sha: string; assunto: string }[] }
 
+/** G.29: por onde um critério da SPEC se prova (`spec.json`): a tela, a API ou só lendo o código. */
+export type ProvaPor = 'tela' | 'api' | 'codigo'
+
 /** A SPEC no pedido de ok: objetivo e critérios vêm do disco; escopo, decisões e discovery, da Arquiteta. */
 export type SpecDoGate = {
   objetivo: string
   dentro: string[]
   fora: string[]
-  criterios: { id: string; texto: string }[]
+  /** `provaPor` (G.29): por onde o critério se prova — o selo "tela | API | código" ao lado dele. Ausente = a ponte não declarou. */
+  criterios: { id: string; texto: string; provaPor?: ProvaPor }[]
   decisoes: string[]
   lido: string[]
   naoVerificado: string[]
@@ -108,9 +143,46 @@ export type Resumo = {
   criterios: number
   custo: { fasesUsd: number; conducaoUsd: number; totalUsd: number; /** Estimativa ao vivo (a atividade está rodando): a tela mostra "≈". */ aoVivo?: boolean }
   perguntaAberta: { id: string; tipo: string } | null
+  /** G.29: o papel com a bola, já validado (`papelDe`); sempre presente, `arquiteta` quando a atividade não diz. */
+  agente: Papel
 }
 
-export type Detalhe = { resumo: Resumo; atividade: Atividade; pergunta: Pergunta | null; modificadoEm: number }
+// ---- Os arquivos de passagem do G.29 (docs/PLANO-G29.md §3), já lidos e validados por compartilhado/agentes.ts.
+
+/** O resultado de um critério na prova da QA. */
+export type ResultadoQa = 'passou' | 'falhou' | 'nao-testavel-aqui'
+export type CriterioQa = { id: string; resultado: ResultadoQa; prova?: string; como?: string; oQueVi?: string; esperava?: string; porque?: string }
+export type NotaQa = { nivel: string; oQue: string; onde?: string; prova?: string }
+/** O `qa.json`: o veredito por critério. `provados` é quantos passaram; `total`, quantos critérios a QA listou. */
+export type Qa = { rodada: number; em?: string; veredito: 'aprovado' | 'reprovado'; criterios: CriterioQa[]; notas: NotaQa[]; provados: number; total: number }
+
+/** Uma pendência do `pendencias.json`: o que ficou para depois, com o motivo. `subAtividade` é o slug quando virou atividade registrada. */
+export type Pendencia = { id: string; titulo: string; motivo: string; nivel: string; achados: string[]; subAtividade: string | null }
+
+/** O `triagem.json`: o techlead pergunta, a Arquiteta responde no mesmo arquivo. Sem `resposta`, está aberta. */
+export type Triagem = {
+  id: string
+  em?: string
+  motivo: string
+  fase: number | null
+  bloqueia: boolean
+  achados: string[]
+  resposta: { em?: string; decisao: 'fase' | 'pendencia' | 'jean' | string; fases: number[]; pendencias: string[]; texto: string } | null
+}
+
+/**
+ * `qa`, `pendencias` e `triagem` vêm sempre no detalhe (`null` sem o arquivo, ou com ele fora da forma): assim o SSE,
+ * que a tela junta por cima do detalhe anterior, também APAGA o que sumiu da pasta.
+ */
+export type Detalhe = {
+  resumo: Resumo
+  atividade: Atividade
+  pergunta: Pergunta | null
+  modificadoEm: number
+  qa?: Qa | null
+  pendencias?: Pendencia[] | null
+  triagem?: Triagem | null
+}
 
 export type TipoDocumento = 'markdown' | 'diff' | 'json' | 'jsonl' | 'texto'
 

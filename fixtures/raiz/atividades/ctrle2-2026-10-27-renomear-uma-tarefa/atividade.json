@@ -1,0 +1,120 @@
+{
+  "apelido": "ctrle2",
+  "slug": "ctrle2-2026-10-27-renomear-uma-tarefa",
+  "titulo": "Renomear uma tarefa",
+  "objetivo": "Permitir trocar o título de uma tarefa já criada com `renomear N <novo título>`, para que um erro de digitação ou uma mudança de nome não obrigue a cancelar e recriar a tarefa, perdendo prazo, prioridade, dependência e a posição na lista.",
+  "estado": "qa",
+  "fases": [
+    {
+      "numero": 1,
+      "nome": "renomear() em tarefas.js",
+      "instrucao": "em `src/tarefas.js`, exporte `renomear(tarefa, titulo)`: `const t = String(titulo ?? '').trim()`; se vazio, lance `tarefa precisa de título`; devolva `{ ...tarefa, titulo: t }`. Não altere função existente. Em `testar.mjs`, importe `renomear` e acrescente na seção de domínio seis casos com `ok`/`lanca`: renomeia aberta; renomeia concluída mantendo `estado: 'concluida'`; apara espaços das pontas; título só de espaços lança; `undefined` lança; o original não muda e `prazo`/`prioridade`/`depende` ficam iguais na cópia.",
+      "teste": "`node testar.mjs` termina com `todos os casos passaram` e sai 0; `git diff --stat` mostra só `src/tarefas.js` e `testar.mjs`; `git diff src/tarefas.js` só acrescenta linhas.",
+      "depende": [],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [],
+      "observacoesNaTentativa": 3,
+      "sessionId": "7e97cab4-e81e-4097-ad8b-e3270335d603",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "node testar.mjs: todos os casos passaram (0); diff só acrescenta em tarefas.js e testar.mjs",
+      "concluidaEm": "16:29",
+      "origem": "plano",
+      "comoProvar": "node testar.mjs sai 0 com os casos de renomear()"
+    },
+    {
+      "numero": 2,
+      "nome": "comando renomear em tarefa.js",
+      "instrucao": "em `bin/tarefa.js`, importe `renomear` e acrescente `case 'renomear'` no molde de `cancelar`: `const i = Number(args[0]) - 1`; sem tarefa nessa posição, lance `não existe a tarefa ${args[0]}`; `tarefas[i] = renomear(tarefas[i], args.slice(1).join(' '))`; `gravar(ARQUIVO, tarefas)`; imprima `renomeada: ${tarefas[i].titulo}`; `return 0`. No uso do `default`, inclua `renomear` depois de `reabrir`. Em `testar.mjs`, seção de CLI, quatro casos com arquivo temporário (\"Comprar pão\" aberta, \"Pagar boleto\" concluída): (a) `renomear 1 Comprar pão integral` sai 0 e grava o título novo com `estado` igual; (b) `renomear 2 Pagar o boleto` sai 0 e mantém `concluida`; (c) `renomear 1` sem título sai 1 com `tarefa precisa de título`, arquivo intacto; (d) `renomear 9 x` sai 1 com `não existe a tarefa 9`.",
+      "teste": "`node testar.mjs` sai 0 com os quatro casos novos passando; à mão, num arquivo temporário com uma tarefa, `TAREFAS_ARQUIVO=<arquivo> node bin/tarefa.js renomear 1 Nome novo` e depois `listar` mostra ` 1. [ ] Nome novo` com o mesmo número de antes.",
+      "depende": [
+        1
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [
+        "C1",
+        "C2",
+        "C3",
+        "C4"
+      ],
+      "observacoesNaTentativa": 3,
+      "sessionId": "7e97cab4-e81e-4097-ad8b-e3270335d603",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "node testar.mjs: todos os casos passaram (0); diff bin/tarefa.js confere com o plano (case renomear + uso atualizado)",
+      "concluidaEm": "16:30",
+      "origem": "plano",
+      "comoProvar": "tarefa renomear 1 \"Pagar o boleto\" imprime \"renomeada: Pagar o boleto\""
+    },
+    {
+      "numero": 3,
+      "nome": "README documenta renomear",
+      "instrucao": "em `README.md`, acrescente `node bin/tarefa.js renomear 1 \"comprar pão integral\"` à lista de \"Rodar\", logo depois de `reabrir 1`, e um parágrafo curto no tom dos existentes: `renomear N <novo título>` troca o título mantendo número, estado, prazo, prioridade e dependência; funciona em tarefa fechada também; título vazio é recusado com `erro: tarefa precisa de título` e código 1. Nada mais muda no arquivo.",
+      "teste": "`grep -c \"renomear\" README.md` devolve pelo menos 2; `git diff --stat` mostra só `README.md`; `node testar.mjs` continua verde.",
+      "depende": [
+        2
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [],
+      "observacoesNaTentativa": 3,
+      "sessionId": "7e97cab4-e81e-4097-ad8b-e3270335d603",
+      "modelo": "claude-sonnet-5",
+      "modeloMotivo": "sugerido (padrão)",
+      "evidencia": "grep -c renomear README.md = 3; diff só acrescenta 7 linhas no README; node testar.mjs verde",
+      "concluidaEm": "16:30",
+      "origem": "plano",
+      "comoProvar": "o README cita o comando renomear com um exemplo"
+    },
+    {
+      "numero": 4,
+      "nome": "renomear aceita tarefa concluída",
+      "instrucao": "em `src/tarefas.js`, `renomear` não pode recusar tarefa com estado concluida ou cancelada (C2); o estado fica como estava.",
+      "teste": "`node testar.mjs` sai 0 com o caso novo de renomear numa tarefa concluída.",
+      "depende": [
+        1
+      ],
+      "estado": "ok",
+      "tentativa": 1,
+      "atende": [
+        "C2"
+      ],
+      "origem": "qa",
+      "comoProvar": "tarefa renomear 2 \"Outro nome\" numa tarefa concluída imprime \"renomeada: Outro nome\" e o estado segue concluída",
+      "modelo": "claude-sonnet-5",
+      "acrescentadaEm": "2026-10-27T09:07:30.000Z",
+      "concluidaEm": "09:09"
+    }
+  ],
+  "criadaEm": "2026-10-27T09:00:00.000Z",
+  "pasta": "/home/jean/atividades/ctrle2-2026-10-27-renomear-uma-tarefa",
+  "modo": "exec-plan",
+  "criterios": [
+    {
+      "id": "C1",
+      "texto": "quando `renomear N Pagar o boleto` for chamado numa tarefa existente, a tarefa N deve ficar com `titulo: \"Pagar o boleto\"`, mantendo estado, prazo, prioridade e `depende`, e o comando deve imprimir `renomeada: Pagar o boleto` e sair 0"
+    },
+    {
+      "id": "C2",
+      "texto": "quando `renomear N` for chamado numa tarefa concluída ou cancelada, deve funcionar igual, sem mudar o estado"
+    },
+    {
+      "id": "C3",
+      "texto": "quando o título novo for vazio ou só espaços, o comando deve imprimir `erro: tarefa precisa de título` e sair 1, sem alterar a tarefa"
+    },
+    {
+      "id": "C4",
+      "texto": "quando N não existir, o comando deve imprimir `erro: não existe a tarefa N` e sair 1"
+    }
+  ],
+  "custoConducaoUsd": 0.52,
+  "agente": "qa",
+  "qa": {
+    "exigida": true,
+    "motivo": "C1 a C4 se provam pela linha de comando do preview",
+    "rodada": 2
+  },
+  "custoFasesUsd": 1.08
+}

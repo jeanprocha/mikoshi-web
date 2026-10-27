@@ -10,7 +10,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, relative, resolve } from 'node:path'
-import { detalhe, lerAtividade, listar, localizar, perguntasAbertas, profundidadeDaCadeia } from './atividades.ts'
+import { detalhe, lerAtividade, listar, localizar, marcaDosAgentes, perguntasAbertas, profundidadeDaCadeia } from './atividades.ts'
 import type { Config } from './config.ts'
 import { listarDocumentos, lerDocumento } from './documentos.ts'
 import { eventosDaAtividade, fonteDoHistorico, lerHistorico, parsearLinha, Segmentador } from './historico.ts'
@@ -97,7 +97,13 @@ function fluxoDaAtividade(cfg: Config, req: IncomingMessage, res: ServerResponse
 
   let desde = desdePedido
   let local = inicial.resumo.local
-  let marca = `${inicial.modificadoEm}|${inicial.pergunta?.id ?? ''}`
+  // G.29: a marca inclui os mtimes de qa.json, triagem.json e pendencias.json — a QA grava o veredito e a Arquiteta
+  // responde a triagem sem tocar no atividade.json, e a tela precisa saber na hora.
+  const marcaDe = (d: { modificadoEm: number; pergunta: { id: string } | null }) => {
+    const pasta = localizar(cfg.raiz, slug)?.pasta
+    return `${d.modificadoEm}|${d.pergunta?.id ?? ''}|${pasta ? marcaDosAgentes(pasta) : ''}`
+  }
+  let marca = marcaDe(inicial)
   enviar('atividade', inicial)
 
   let pararSeguidor: (() => void) | null = null
@@ -136,7 +142,7 @@ function fluxoDaAtividade(cfg: Config, req: IncomingMessage, res: ServerResponse
       seguirFonte()
       return
     }
-    const nova = `${d.modificadoEm}|${d.pergunta?.id ?? ''}`
+    const nova = marcaDe(d)
     if (nova !== marca) {
       marca = nova
       enviar('atividade', d)

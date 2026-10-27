@@ -1,0 +1,187 @@
+diff --git a/bin/tarefa.js b/bin/tarefa.js
+index eb7cb16..5ea0bba 100644
+--- a/bin/tarefa.js
++++ b/bin/tarefa.js
+@@ -9,7 +9,7 @@
+ import { join } from 'path'
+ import { homedir } from 'os'
+ import { carregar, gravar } from '../src/armazenamento.js'
+-import { criar, concluir, cancelar, reabrir, filtrar, depender, validarDependenciaDeNova, priorizar, semFechadas, buscar } from '../src/tarefas.js'
++import { criar, concluir, cancelar, reabrir, filtrar, depender, validarDependenciaDeNova, priorizar, semFechadas, buscar, renomear } from '../src/tarefas.js'
+ import { lista, listaPadrao } from '../src/formatar.js'
+ 
+ const ARQUIVO = process.env.TAREFAS_ARQUIVO || join(homedir(), '.tarefas.json')
+@@ -83,6 +83,14 @@ function main() {
+       console.log(`reaberta: ${tarefas[i].titulo}`)
+       return 0
+     }
++    case 'renomear': {
++      const i = Number(args[0]) - 1
++      if (!tarefas[i]) throw new Error(`não existe a tarefa ${args[0]}`)
++      tarefas[i] = renomear(tarefas[i], args.slice(1).join(' '))
++      gravar(ARQUIVO, tarefas)
++      console.log(`renomeada: ${tarefas[i].titulo}`)
++      return 0
++    }
+     case 'depender': {
+       const [n, m] = args
+       if (!n || !m) throw new Error('uso: tarefa depender <N> <M>')
+@@ -114,7 +122,7 @@ function main() {
+       return 0
+     }
+     default:
+-      console.log('uso: tarefa <listar|buscar|nova|concluir|cancelar|reabrir|depender|prioridade> [args]')
++      console.log('uso: tarefa <listar|buscar|nova|concluir|cancelar|reabrir|renomear|depender|prioridade> [args]')
+       return comando ? 1 : 0
+   }
+ }
+diff --git a/src/tarefas.js b/src/tarefas.js
+index 2728f56..acf893f 100644
+--- a/src/tarefas.js
++++ b/src/tarefas.js
+@@ -184,3 +184,10 @@ export function buscar(tarefas, termo) {
+   if (!termoNormalizado) throw new Error('uso: tarefa buscar <texto>')
+   return tarefas.filter((tarefa) => normalizarBusca(tarefa.titulo).includes(termoNormalizado))
+ }
++
++/** Troca o título de uma tarefa existente. Mesmo tratamento de `criar`: apara espaços e recusa vazio. */
++export function renomear(tarefa, titulo) {
++  const t = String(titulo ?? '').trim()
++  if (!t) throw new Error('tarefa precisa de título')
++  return { ...tarefa, titulo: t }
++}
+diff --git a/testar.mjs b/testar.mjs
+index 22eb0ba..84862f5 100644
+--- a/testar.mjs
++++ b/testar.mjs
+@@ -6,7 +6,7 @@
+  * ganhar: dependência nova aqui é complexidade que ninguém escolheu, e a graça
+  * do laboratório é a complexidade ser escolhida.
+  */
+-import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar } from './src/tarefas.js'
++import { criar, concluir, cancelar, reabrir, filtrar, ESTADOS, bloqueada, depender, validarDependenciaDeNova, PRIORIDADES, prioridadeDe, priorizar, fechada, semFechadas, buscar, renomear } from './src/tarefas.js'
+ import { linha, lista, listaPadrao } from './src/formatar.js'
+ import { carregar, gravar } from './src/armazenamento.js'
+ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs'
+@@ -742,6 +742,91 @@ ok('cli reabrir 9 avisa "não existe a tarefa 9" no stderr', cliReabrirInexisten
+ 
+ rmSync(dirReabrirCli, { recursive: true, force: true })
+ 
++// cli: renomear (troca o titulo de uma tarefa existente, pelo binario de verdade)
++const dirRenomearCli = criarDiretorioTemporario('lab-renomear-cli-')
++const arquivoRenomearCli = join(dirRenomearCli, 'renomear.json')
++const dadosRenomearCli = [
++  { titulo: 'Comprar pão', estado: 'aberta', prazo: null, depende: null, criadaEm: '2024-01-01T00:00:00.000Z' },
++  {
++    titulo: 'Pagar boleto',
++    estado: 'concluida',
++    prazo: null,
++    depende: null,
++    criadaEm: '2024-01-01T00:00:00.000Z',
++    fechadaEm: '2024-01-02T00:00:00.000Z',
++  },
++]
++writeFileSync(arquivoRenomearCli, `${JSON.stringify(dadosRenomearCli, null, 2)}\n`, 'utf8')
++const envRenomearCli = { ...process.env, TAREFAS_ARQUIVO: arquivoRenomearCli }
++
++// (a) renomear 1 Comprar pão integral sai 0 e grava o titulo novo, com o mesmo estado (aberta)
++try {
++  const saidaRenomearCli1 = execFileSync('node', [BIN, 'renomear', '1', 'Comprar', 'pão', 'integral'], {
++    env: envRenomearCli,
++    encoding: 'utf8',
++  })
++  ok('cli renomear 1 imprime renomeada com o titulo novo, string exata', saidaRenomearCli1.trim() === 'renomeada: Comprar pão integral')
++  const gravadasRenomearCli1 = JSON.parse(readFileSync(arquivoRenomearCli, 'utf8'))
++  ok('cli renomear 1 grava o titulo novo', gravadasRenomearCli1[0].titulo === 'Comprar pão integral')
++  ok('cli renomear 1 mantem o estado aberta', gravadasRenomearCli1[0].estado === 'aberta')
++} catch (e) {
++  falhas++
++  console.log(`FALHOU: cli renomear 1 (arquivo renomear) deveria sair 0 (${e.message})`)
++}
++
++// (b) renomear 2 Pagar o boleto sai 0 e mantem concluida
++try {
++  const saidaRenomearCli2 = execFileSync('node', [BIN, 'renomear', '2', 'Pagar', 'o', 'boleto'], {
++    env: envRenomearCli,
++    encoding: 'utf8',
++  })
++  ok('cli renomear 2 imprime renomeada com o titulo novo, string exata', saidaRenomearCli2.trim() === 'renomeada: Pagar o boleto')
++  const gravadasRenomearCli2 = JSON.parse(readFileSync(arquivoRenomearCli, 'utf8'))
++  ok('cli renomear 2 grava o titulo novo', gravadasRenomearCli2[1].titulo === 'Pagar o boleto')
++  ok('cli renomear 2 mantem o estado concluida', gravadasRenomearCli2[1].estado === 'concluida')
++} catch (e) {
++  falhas++
++  console.log(`FALHOU: cli renomear 2 (arquivo renomear) deveria sair 0 (${e.message})`)
++}
++
++// (c) renomear 1 sem titulo sai 1 com "tarefa precisa de título", arquivo intacto
++const antesRenomearVazio = readFileSync(arquivoRenomearCli, 'utf8')
++let cliRenomearVazioStatus = null
++let cliRenomearVazioStderr = ''
++try {
++  execFileSync('node', [BIN, 'renomear', '1'], {
++    env: envRenomearCli,
++    encoding: 'utf8',
++    // falha de propósito: captura o stderr do filho em vez de deixá-lo herdar o do
++    // pai, pra não poluir uma rodada verde com "erro:" de um caso que passou
++    stdio: ['ignore', 'pipe', 'pipe'],
++  })
++} catch (e) {
++  cliRenomearVazioStatus = e.status
++  cliRenomearVazioStderr = e.stderr ?? ''
++}
++ok('cli renomear 1 sem titulo sai com codigo 1', cliRenomearVazioStatus === 1)
++ok('cli renomear 1 sem titulo avisa "tarefa precisa de título" no stderr', cliRenomearVazioStderr.includes('tarefa precisa de título'))
++ok('cli renomear 1 sem titulo nao altera o arquivo', readFileSync(arquivoRenomearCli, 'utf8') === antesRenomearVazio)
++
++// (d) renomear 9 x (posicao inexistente) sai 1 com "não existe a tarefa 9"
++let cliRenomearInexistenteStatus = null
++let cliRenomearInexistenteStderr = ''
++try {
++  execFileSync('node', [BIN, 'renomear', '9', 'x'], {
++    env: envRenomearCli,
++    encoding: 'utf8',
++    stdio: ['ignore', 'pipe', 'pipe'],
++  })
++} catch (e) {
++  cliRenomearInexistenteStatus = e.status
++  cliRenomearInexistenteStderr = e.stderr ?? ''
++}
++ok('cli renomear 9 x sai com codigo 1', cliRenomearInexistenteStatus === 1)
++ok('cli renomear 9 x avisa "não existe a tarefa 9" no stderr', cliRenomearInexistenteStderr.includes('não existe a tarefa 9'))
++
++rmSync(dirRenomearCli, { recursive: true, force: true })
++
+ // dominio: fechada / semFechadas (fechada e conceito proprio, nao "tudo que nao e aberta")
+ ok('fechada e verdadeiro para concluida', fechada({ estado: 'concluida' }))
+ ok('fechada e verdadeiro para cancelada', fechada({ estado: 'cancelada' }))
+@@ -777,6 +862,29 @@ ok(
+   tarefasBusca.length === antesBusca.length && tarefasBusca.every((tarefa, i) => tarefa === antesBusca[i]),
+ )
+ 
++// dominio: renomear
++const paraRenomear = criar('titulo antigo', { prazo: '2026-01-01', prioridade: 'alta', depende: null })
++const renomeada = renomear(paraRenomear, 'titulo novo')
++ok('renomear aberta troca o titulo', renomeada.titulo === 'titulo novo')
++
++const concluidaParaRenomear = concluir(criar('concluida antes de renomear'))
++const concluidaRenomeada = renomear(concluidaParaRenomear, 'concluida com titulo novo')
++ok('renomear concluida troca o titulo', concluidaRenomeada.titulo === 'concluida com titulo novo')
++ok('renomear concluida mantem o estado concluida', concluidaRenomeada.estado === 'concluida')
++
++ok('renomear apara espacos das pontas', renomear(criar('x'), '  espacado  ').titulo === 'espacado')
++
++lanca('renomear com titulo so de espacos e recusado', () => renomear(criar('x'), '   '))
++lanca('renomear com titulo undefined e recusado', () => renomear(criar('x'), undefined))
++
++ok('renomear nao muda o original', paraRenomear.titulo === 'titulo antigo')
++ok(
++  'renomear preserva prazo, prioridade e depende na copia',
++  renomeada.prazo === paraRenomear.prazo &&
++    renomeada.prioridade === paraRenomear.prioridade &&
++    renomeada.depende === paraRenomear.depende,
++)
++
+ // formatacao: listaPadrao (esconde fechadas por padrao, com aviso de quantas ficaram de fora)
+ const abertaCenario1 = criar('aberta 1')
+ const fechadaCenario1a = concluir(criar('fechada 1'))

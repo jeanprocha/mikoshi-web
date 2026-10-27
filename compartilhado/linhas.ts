@@ -9,13 +9,24 @@
 //   - ferramenta comum (Bash, Read, Edit…) é de quem estiver com a vez; fora
 //     de fase e de review final, é do revisor de fundo (parcial da fase
 //     anterior), porque a Arquiteta só tem as dela;
-//   - texto com `tipo` (narracao, marco, achado) é da Arquiteta; sem `tipo`, de
+//   - texto com `tipo` (narracao, marco, achado) é da Arquiteta (G.29: ou do
+//     agente que o evento declara em `ator`: PO, techlead, QA); sem `tipo`, de
 //     quem estiver com a vez, pela mesma regra.
+//   - G.29: o evento `agente` ({ papel, modelo, motivo }) marca a troca de quem
+//     conduz a atividade e vira uma linha de marco na Frequência. Quem conduz
+//     (`condutor`) é quem recebe a vez de volta quando o dev ou o revisor termina.
 
 import { type Opcao, opcoesDe } from './opcoes.ts'
-import { type AlvoDoGate, alvoDoGate, ehGate } from './tipos.ts'
+import { type AlvoDoGate, alvoDoGate, ehGate, type Papel } from './tipos.ts'
+import { contagemDePendencias } from './agentes.ts'
 
-export type Ator = 'arquiteta' | 'executor' | 'revisor' | 'jean'
+/**
+ * Quem fala numa linha. G.29: `po`, `techlead` e `qa` são os agentes novos; `executor` é o dev (o JSONL novo pode
+ * dizer `dev`, lido como `executor`).
+ */
+export type Ator = 'arquiteta' | 'executor' | 'revisor' | 'jean' | 'po' | 'techlead' | 'qa'
+/** Os atores que CONDUZEM a atividade (sessões próprias); os outros trabalham para eles. */
+export type Condutor = Papel
 
 export type EventoCru = { seq: number; event: string; em?: string; [campo: string]: unknown }
 
@@ -26,10 +37,12 @@ export type Linha =
   | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string })
   | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string })
   | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean; /** O ok da SPEC, o do plano ou o do merge na base. */ alvo: AlvoDoGate })
-  | (Base & { tipo: 'pergunta'; fase: number | null; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean })
+  | (Base & { tipo: 'pergunta'; fase: number | null; ator: Ator; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean })
   | (Base & { tipo: 'resposta'; fase: number | null; texto: string })
   | (Base & { tipo: 'review'; fase: number | null; final: boolean; sintese: boolean; achados: { bloqueia: number; corrige: number; nit: number } | null; ms: number | null })
-  | (Base & { tipo: 'conclusao'; fase: null; texto: string; custo: { fases: number; conducao: number; total: number } | null })
+  | (Base & { tipo: 'conclusao'; fase: null; texto: string; custo: { fases: number; conducao: number; total: number } | null; /** Quantas pendências o fechamento registrou (campo opcional do aviso); `null` quando a ponte não disse. */ pendencias: number | null })
+  /** G.29: a bola passou para outro agente. `papel` é quem passa a conduzir; `motivo` é `inicio`, `troca` ou `retomada`. */
+  | (Base & { tipo: 'agente'; fase: null; papel: Condutor; modelo: string | null; motivo: string })
 
 export type MedidaFase = { inicio?: string; fim?: string; ms: number | null; custoUsd: number | null; codigo: number | null; tentativa: number }
 
@@ -46,10 +59,40 @@ function alvoDe(nome: string, input: Record<string, unknown> | undefined): strin
   return ''
 }
 
+const inteiro = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/**
+ * Os eventos novos do G.29 (docs/PLANO-G29.md §3) que a Frequência conta como marcos. Cada um é a fala de quem o
+ * produziu, escrita aqui porque o evento só traz os dados (veredito, motivo, quantas), não a frase.
+ */
+const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => string }> = {
+  'qa-veredito': {
+    ator: 'qa',
+    texto: (e) => {
+      const provados = inteiro(e.provados)
+      const total = inteiro(e.total)
+      const veredito = e.veredito === 'aprovado' ? 'aprovado' : e.veredito === 'reprovado' ? 'reprovado' : ''
+      if (!veredito) return ''
+      return `Veredito da QA: ${veredito}${provados !== null && total !== null ? ` — ${provados} de ${total} critérios provados` : ''}.`
+    }
+  },
+  'triagem-pedida': { ator: 'techlead', texto: (e) => `Pediu triagem à Arquiteta${typeof e.motivo === 'string' && e.motivo.trim() ? `: ${curta(e.motivo, 220)}` : '.'}` },
+  'triagem-respondida': { ator: 'arquiteta', texto: (e) => `Respondeu a triagem${typeof e.decisao === 'string' && e.decisao ? `: ${e.decisao}` : ''}.` },
+  'pendencias-registradas': {
+    ator: 'arquiteta',
+    texto: (e) => {
+      const n = inteiro(e.quantas)
+      return n === null ? 'Registrou as pendências para depois.' : n === 0 ? 'Não ficou pendência para depois.' : `Registrou ${n} ${n === 1 ? 'pendência' : 'pendências'} para depois.`
+    }
+  }
+}
+
 export class Normalizador {
   private ls: Linha[] = []
   private fase: number | null = null
   private ator: Ator = 'arquiteta'
+  /** Quem conduz a atividade agora: recebe a vez de volta quando o dev ou o revisor termina. Sem evento `agente`, é a Arquiteta, como sempre foi. */
+  private condutor: Condutor = 'arquiteta'
   private tentativas = new Map<number, number>()
   private inicioFase: string | undefined
   private grupo = -1
@@ -103,7 +146,11 @@ export class Normalizador {
         this.inicioFase = e.em
         this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-inicio', fase: f, tentativa: t, nome: this.nomes.get(f) ?? `Fase ${f}` })
       } else if (curto === 'revisar_mudanca') this.ator = 'revisor'
-      else this.ator = 'arquiteta'
+      else {
+        // G.29: as ferramentas MCP são de todos os agentes (o servidor MCP é um só); quem chamou vem em `ator`.
+        this.condutor = condutorDoEvento(e) ?? this.condutor
+        this.ator = this.condutor
+      }
       return
     }
     if (e.event === 'ferramenta-inicio') {
@@ -118,7 +165,8 @@ export class Normalizador {
     if (e.event === 'texto') {
       this.grupo = -1
       const tipo = e.tipo as string | undefined
-      const quem: Ator = tipo ? 'arquiteta' : (atorDoEvento(e) ?? (this.ator === 'arquiteta' ? 'revisor' : this.ator))
+      // Texto com `tipo` é de quem conduz: a Arquiteta, a menos que o evento diga que foi a PO, o techlead ou a QA.
+      const quem: Ator = tipo ? (condutorDoEvento(e) ?? this.condutor) : (atorDoEvento(e) ?? (this.ator === 'arquiteta' ? 'revisor' : this.ator))
       const texto = String(e.texto ?? '').trim()
       if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto, marco: tipo === 'marco' || tipo === 'achado' })
       return
@@ -130,7 +178,7 @@ export class Normalizador {
       if (this.ator !== 'executor' || this.fase === null) return
       const ms = this.inicioFase && e.em ? Date.parse(e.em) - Date.parse(this.inicioFase) : null
       this.ultimoFim = this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-fim', fase: this.fase, codigo: null, comando: null, ms, custoUsd: typeof e.custoUsd === 'number' ? e.custoUsd : null, resumo: curta(e.resultado, 280) })
-      this.ator = 'arquiteta'
+      this.ator = this.condutor
       return
     }
     if (e.event === 'teste-da-fase') {
@@ -146,6 +194,7 @@ export class Normalizador {
         em: e.em,
         tipo: 'pergunta',
         fase: this.fase,
+        ator: condutorDoEvento(e) ?? this.condutor,
         perguntaId: String(e.id ?? ''),
         texto: String(e.texto ?? ''),
         opcoes: opcoesDe(e.opcoes),
@@ -175,13 +224,33 @@ export class Normalizador {
         achados: a ? { bloqueia: a.bloqueia ?? 0, corrige: a.corrige ?? 0, nit: a.nit ?? 0 } : null,
         ms: typeof e.ms === 'number' ? e.ms : null
       })
-      this.ator = 'arquiteta'
+      this.ator = this.condutor
       return
     }
     if (e.event === 'aviso' && e.tipo === 'concluida') {
       this.grupo = -1
-      this.ultimaConclusao = this.push({ id, seq: e.seq, em: e.em, tipo: 'conclusao', fase: null, texto: String(e.texto ?? ''), custo: this.custoPendente })
+      this.ultimaConclusao = this.push({ id, seq: e.seq, em: e.em, tipo: 'conclusao', fase: null, texto: String(e.texto ?? ''), custo: this.custoPendente, pendencias: contagemDePendencias(e.pendencias) })
       this.custoPendente = null
+      return
+    }
+    if (e.event === 'agente') {
+      // G.29: a bola passou. Só os agentes que conduzem (PO, Arquiteta, techlead, QA) têm sessão própria; o resto vem do dev/revisor.
+      const papel = condutorDoEvento({ ...e, ator: e.papel })
+      if (!papel) return
+      this.grupo = -1
+      this.condutor = papel
+      this.ator = papel
+      // Quem recebe a bola não está numa fase: as falas dele não podem cair no filtro da última fase que o techlead rodou.
+      this.fase = null
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'agente', fase: null, papel, modelo: typeof e.modelo === 'string' && e.modelo ? e.modelo : null, motivo: typeof e.motivo === 'string' ? e.motivo : 'troca' })
+      return
+    }
+    // G.29 §3: os eventos dos arquivos de passagem viram marcos de quem os produziu (a QA, o techlead, a Arquiteta).
+    const marcoDoAgente = G29_MARCOS[e.event]
+    if (marcoDoAgente) {
+      this.grupo = -1
+      const texto = marcoDoAgente.texto(e)
+      if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: condutorDoEvento(e) ?? marcoDoAgente.ator, fase: this.fase, texto, marco: true })
       return
     }
     if (e.event === 'custo-final') {
@@ -216,12 +285,22 @@ export function emOrdem(linhas: readonly Linha[]): Linha[] {
   return linhas.map((l, i) => [l, i] as const).sort((x, y) => t(x[0]) - t(y[0]) || x[1] - y[1]).map((x) => x[0])
 }
 
-/** O ator que a ponte declarou no evento (2026-10-22). O observador age pela Arquiteta, como um ajudante de leitura. */
+/**
+ * O ator que a ponte declarou no evento (2026-10-22). O observador age pela Arquiteta, como um ajudante de leitura.
+ * G.29: `po`, `techlead` e `qa` entram como são, e `dev` é o `executor` com o nome novo.
+ */
 function atorDoEvento(e: EventoCru): Ator | null {
   const a = e.ator
-  if (a === 'arquiteta' || a === 'executor' || a === 'revisor' || a === 'jean') return a
+  if (a === 'arquiteta' || a === 'executor' || a === 'revisor' || a === 'jean' || a === 'po' || a === 'techlead' || a === 'qa') return a
+  if (a === 'dev') return 'executor'
   if (a === 'observador') return 'revisor'
   return null
+}
+
+/** O ator do evento quando é um dos que conduzem a atividade; `null` para o dev, o revisor e o Jean. */
+function condutorDoEvento(e: EventoCru): Condutor | null {
+  const a = atorDoEvento(e)
+  return a === 'arquiteta' || a === 'po' || a === 'techlead' || a === 'qa' ? a : null
 }
 
 /**
@@ -234,5 +313,6 @@ function atorDoEvento(e: EventoCru): Ator | null {
  */
 export function ehMecanica(l: Linha): boolean {
   if (l.tipo === 'ferramentas') return true
-  return l.tipo === 'fala' && l.ator !== 'arquiteta' && !l.marco
+  // G.29: a fala solta de quem conduz (Arquiteta, PO, techlead, QA) é decisão e fica à vista; a do dev e a do revisor é o trabalho acontecendo.
+  return l.tipo === 'fala' && (l.ator === 'executor' || l.ator === 'revisor') && !l.marco
 }
