@@ -333,3 +333,45 @@ export type ConjuntoBanco = {
 }
 export type EstadoBanco = { conjuntos: ConjuntoBanco[]; vpn: TipoVpn; tiposDisponiveis: TipoBanco[] }
 export type ResultadoBanco = { ok: boolean; etapas: EtapaTeste[]; versao: string | null; tabelas: number | null; ms: number }
+
+/**
+ * A ficha de QA do projeto (servidor/qa.ts): o `navegador.json` que a ponte lê para `testar_na_tela` e `chamar_api`,
+ * com os campos novos do G.29 (§5 item 1). `hosts`, `logins` e cada passo seguem o esquema da ponte (mikoshi,
+ * src/main/navegador.ts) à letra.
+ */
+/** Um passo de tela do login, como `validarPassos` da ponte o aceita (`{{usuario}}`, `{{senha}}` e `{{url}}` só aqui). */
+export type PassoDeTelaQa = { acao: string; url?: string; alvo?: string; texto?: string; tecla?: string; ms?: number; nome?: string; exato?: boolean }
+export type LoginQa = {
+  nome: string
+  descricao?: string
+  /** A tela de login. Ausente: o valor da variável `url` (ou `NAVEGADOR_<NOME>_URL`) do segredos.env. */
+  url?: string
+  /** NOMES de variáveis do segredos.env, nunca valores. Ausente: `NAVEGADOR_<NOME>_URL|USUARIO|SENHA`. */
+  segredos?: { url?: string; usuario?: string; senha?: string }
+  passos: PassoDeTelaQa[]
+  entrouQuando: { texto?: string; urlContem?: string }
+  hosts?: string[]
+}
+export type FichaQa = {
+  /** Hosts de tela e de API (uma lista só: a ponte usa a mesma para as duas provas). */
+  hosts: string[]
+  logins: LoginQa[]
+  /** O nome de um ambiente do ambientes.json (ex.: teste05). */
+  ambienteDeTeste?: string
+  podeCriarDados?: boolean
+  /** Comandos ou rotas, texto livre, um por linha. */
+  dadosDeTeste?: { criar: string[]; limpar: string[] }
+  observacoes?: string
+}
+export type EstadoQa = {
+  caminho: string
+  existe: boolean
+  modificadoEm: number | null
+  /** `null` sem arquivo, ou com arquivo que não abre (`erro` diz). */
+  ficha: FichaQa | null
+  erro: string | null
+  /** Os nomes dos ambientes do ambientes.json do projeto, para escolher o de teste. */
+  ambientes: string[]
+  /** Os NOMES das variáveis do segredos.env, para escolher usuário e senha do login. */
+  variaveis: string[]
+}
