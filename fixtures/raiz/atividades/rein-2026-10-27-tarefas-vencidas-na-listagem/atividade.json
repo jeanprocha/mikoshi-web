@@ -171,6 +171,7 @@
   "qa": {
     "exigida": true,
     "motivo": "C1 a C6 se provam pela linha de comando",
+    "modelo": "claude-sonnet-5",
     "rodada": 1
   },
   "triagens": 1,

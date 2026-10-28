@@ -14,7 +14,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
-import { agoraDe, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
+import { agoraDe, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
 import { ATOR, dur, hora, modeloCurto, plural, relogio, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
@@ -151,7 +151,16 @@ function Secao({ perna: p, emCursoDaPerna, tudo, fasesEmCurso, agora, desdeVivo,
           </span>
         )}
         {/* Como a sessão nasceu, quando a ponte diz; sem o campo, o motivo da troca já conta a retomada. */}
-        {p.sessao ? <span className="pm sessao">{SESSAO_ROTULO[p.sessao]}</span> : motivo === 'retomada' ? <span className="pm sessao">retomada</span> : null}
+        {/* Quando a ponte descartou uma sessão e abriu outra (contexto grande, retomada que falhou…), o chip diz por quê e toma o lugar do "sessão nova" simples. */}
+        {p.sessaoNova ? (
+          <span className="pm sessao-nova" title="A ponte não retomou a sessão anterior deste papel: abriu uma nova">
+            {rotuloDaSessaoNova(p.sessaoNova)}
+          </span>
+        ) : p.sessao ? (
+          <span className="pm sessao">{SESSAO_ROTULO[p.sessao]}</span>
+        ) : motivo === 'retomada' ? (
+          <span className="pm sessao">retomada</span>
+        ) : null}
       </header>
       {p.linhas.length === 0 ? (
         <p className="perna-vazia">{emCursoDaPerna ? 'Acabou de receber a bola.' : 'Nada registrado nesta perna.'}</p>

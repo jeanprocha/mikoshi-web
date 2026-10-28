@@ -10,8 +10,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { correcoesDoTechleadDe, documentacoesDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, TETO_DE_CORRECOES_DO_TECHLEAD, verificacaoDaFase } from '../../compartilhado/agentes.ts'
-import { type DocumentacaoFeita, ESTADOS_ATIVOS, type Fase, type Pendencia, type ResumoProjeto, type Triagem } from '../../compartilhado/tipos.ts'
+import { correcoesDoTechleadDe, documentacoesDe, modeloDaQaDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, TETO_DE_CORRECOES_DO_TECHLEAD, testeDecididoDe, verificacaoDaFase } from '../../compartilhado/agentes.ts'
+import { type DocumentacaoFeita, ESTADOS_ATIVOS, type Fase, type ModeloDaQaNaTela, type Pendencia, type PreviewAtivo, type ResumoProjeto, type TesteDecidido, type Triagem } from '../../compartilhado/tipos.ts'
 import { type Ator, ehMecanica, type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import { ATORES_DO_FILTRO, atorDaLinha, pernasDe } from '../../compartilhado/pernas.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
@@ -20,7 +20,7 @@ import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
 import { Frequencia } from './Frequencia.tsx'
 import { rotuloDoPedido } from './Pedido.tsx'
 import { aceitaRecado, RecadoDaAtividade } from './RecadoDaAtividade.tsx'
-import { ATOR, ESTADO, projeto, relogio, sigla, usd } from './formatos.ts'
+import { ATOR, ESTADO, modeloCurto, projeto, relogio, sigla, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -231,6 +231,8 @@ export function Trabalho(p: Props) {
 
       {/* G.29: a triagem aberta (o techlead pediu, a Arquiteta decide) e o que o fechamento deixou para depois. */}
       <TriagemAberta triagem={detalhe.triagem ?? null} />
+      {/* 28/10: o modelo que a Arquiteta decidiu para a QA (e, no Haiku, o porquê) e o preview de pé que ela usa. */}
+      <QaDaFicha modelo={modeloDaQaDe(a.qa) ?? detalhe.planoQa ?? null} preview={detalhe.preview ?? null} />
       {noFechamento && <Pendencias itens={detalhe.pendencias ?? null} aoAbrir={p.aoAbrirAtividade} />}
       {/* G.29 bloco 1b: o que a Arquiteta documentou por `documentar`, sem fase — sem isto não deixaria rastro na mesa. */}
       {noFechamento && <Documentacoes itens={documentacoesDe(a.documentacoes)} diffs={detalhe.documentos.map((d) => d.caminho)} aoVerDiff={(c) => p.aoChamarPasta(c)} />}
@@ -374,6 +376,7 @@ function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[];
           const origem = origemDaFase(f.origem)
           const padroes = padroesDaFase(f.padroes)
           const verificacao = verificacaoDaFase(f.verificacao)
+          const teste = testeDecididoDe(f.testeDecidido)
           return (
             <li key={f.numero} className={`passo ${classe}${p.fase === f.numero ? ' ativo' : ''}`} aria-current={f.estado === 'em-curso' ? 'step' : undefined}>
               <button className="passo-alvo" aria-pressed={p.fase === f.numero} title={p.fase === f.numero ? 'Voltar a ver todas as fases na frequência' : `Mostrar só a fase ${f.numero} na frequência`} onClick={() => p.aoFiltrar(p.fase === f.numero ? null : f.numero)}>
@@ -419,6 +422,7 @@ function Rota(p: { sinal: Sinal; agora: number; conexao: Conexao; fases: Fase[];
                   ver diff
                 </button>
               )}
+              {teste && <TesteDaFase teste={teste} />}
               {(padroes.length > 0 || verificacao) && <DetalheDaFase padroes={padroes} verificacao={verificacao} />}
             </li>
           )
@@ -435,6 +439,22 @@ const ORIGEM = {
   triagem: { rotulo: 'TRIAGEM', dica: 'Fase aberta pela Arquiteta ao decidir uma triagem do techlead' },
   techlead: { rotulo: 'TECHLEAD', dica: 'Fase de correção que o techlead abriu por conta própria: problema pequeno, dentro do que a atividade já tocou, sem triagem' }
 } as const
+
+const SITUACAO_DO_TESTE = { novo: 'novo', estendido: 'estendido', 'ja-coberto': 'já coberto' } as const
+
+/**
+ * O teste que o techlead decidiu para a fase (28/10): "teste: <arquivo> · <caso> (<situação>)". É o que o dev escreve e roda — e
+ * só isso —, então fica à vista na linha da fase; a justificativa de não ser redundante e o comando vão no título.
+ */
+function TesteDaFase({ teste }: { teste: TesteDecidido }) {
+  const dica = [teste.redundancia && `Por que não é redundante: ${teste.redundancia}`, teste.comando && `Comando: ${teste.comando}`].filter(Boolean).join('\n')
+  return (
+    <p className="fase-teste" title={dica || undefined}>
+      teste: <code>{teste.arquivo}</code> · {teste.caso}
+      {teste.situacao && ` (${SITUACAO_DO_TESTE[teste.situacao]})`}
+    </p>
+  )
+}
 
 /**
  * O detalhe de uma fase na Rota (G.29 bloco 1): os padrões do projeto que ela segue (o que o dev lê e o techlead cobra) e a
@@ -525,6 +545,31 @@ function TriagemAberta({ triagem }: { triagem: Triagem | null }) {
         {triagem.fase !== null && <small> · fase {triagem.fase}</small>}
       </p>
       <small>{triagem.bloqueia ? 'Bloqueia um critério: o techlead espera a Arquiteta decidir.' : 'A Arquiteta está decidindo o que fazer com isto.'}</small>
+    </section>
+  )
+}
+
+/**
+ * A QA da atividade numa linha (28/10): o modelo que a Arquiteta decidiu — Sonnet por padrão; Haiku só com o motivo escrito, porque
+ * na rodada 0 da REIN a QA em Haiku errou em série — e o preview de pé em que ela prova. Some sem uma coisa nem outra.
+ * `dePe` `false`: o registro existe, mas o processo do preview morreu; a tela diz isso em vez de oferecer o que não abre.
+ */
+function QaDaFicha({ modelo, preview }: { modelo: ModeloDaQaNaTela | null; preview: PreviewAtivo | null }) {
+  if (!modelo && !preview) return null
+  return (
+    <section className="bloco-agente qa-ficha" aria-label="QA">
+      {modelo && (
+        <p className="qa-modelo" data-haiku={/haiku/i.test(modelo.modelo) || undefined}>
+          <strong>QA em {modeloCurto(modelo.modelo)}</strong>
+          {modelo.motivo && <span> — {modelo.motivo}</span>}
+        </p>
+      )}
+      {preview && (
+        <p className="qa-preview" data-de-pe={preview.dePe === false ? 'nao' : 'sim'} title={preview.subidoEm ? `Subido em ${preview.subidoEm}` : undefined}>
+          {preview.dePe === false ? 'preview caiu (última entrada): ' : 'preview de pé: '}
+          <code>{preview.entrada}</code>
+        </p>
+      )}
     </section>
   )
 }

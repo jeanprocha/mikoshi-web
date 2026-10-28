@@ -50,7 +50,7 @@ test('documento grande é cortado no limite e avisa', () => {
 test('G.29: QA.md, qa.json, pendencias.json e triagem.json vêm depois do REVIEW e antes do histórico', () => {
   const dir = (slug: string) => join(raiz, 'atividades', slug)
   const topo = (slug: string) => listarDocumentos(dir(slug)).map((d) => d.caminho).filter((c) => !c.startsWith('fases/') && !c.startsWith('prompts/'))
-  assert.deepEqual(topo(EM_FECHAMENTO), ['SPEC.md', 'PLAN.md', 'REVIEW.md', 'QA.md', 'qa.json', 'pendencias.json', 'atividade.json'])
+  assert.deepEqual(topo(EM_FECHAMENTO), ['SPEC.md', 'PLAN.md', 'plano.json', 'REVIEW.md', 'QA.md', 'qa.json', 'pendencias.json', 'preview-ativo.json', 'atividade.json'])
   assert.deepEqual(topo(EM_QA), ['SPEC.md', 'PLAN.md', 'QA.md', 'qa.json', 'atividade.json'])
   assert.deepEqual(topo(EM_TRIAGEM), ['SPEC.md', 'PLAN.md', 'triagem.json', 'atividade.json'])
   // Com tudo na pasta, a ordem fixa é a do plano.
@@ -88,7 +88,7 @@ test('G.29: a prova da QA (provas/qa/) fica fora da gaveta: só se abre pelo QA.
 test('item 19: prompts/*.md entram no fim da lista (um nível só), com nome por perna e as seções recolhíveis', () => {
   const dir = join(raiz, 'atividades', EM_FECHAMENTO)
   const docs = listarDocumentos(dir).map((d) => d.caminho)
-  assert.deepEqual(docs.slice(-2), ['prompts/01-po.md', 'prompts/02-arquiteta-plano.md'], 'depois de tudo, em ordem')
+  assert.deepEqual(docs.slice(-3), ['prompts/01-po.md', 'prompts/02-arquiteta-plano.md', 'prompts/revisor-1.md'], 'depois de tudo, em ordem')
   assert.ok(docs.indexOf('prompts/01-po.md') > docs.indexOf('fases/doc-1.diff'))
   const p = lerDocumento(dir, 'prompts/02-arquiteta-plano.md')!
   assert.equal(p.tipo, 'markdown')
@@ -100,10 +100,14 @@ test('item 19: prompts/*.md entram no fim da lista (um nível só), com nome por
   // Mais prompts, com os nomes do item 19: ordem numérica e os nomes legíveis da gaveta.
   for (const n of ['dev-fase-3-t1.md', 'revisor-2.md', 'qa.md', '10-techlead.md', '03-arquiteta-triagem.md']) writeFileSync(join(dir, 'prompts', n), '# x\n\n## System prompt\n\na\nb\n\n## Prompt de abertura\n\nc\n')
   const prompts = listarDocumentos(dir).map((d) => d.caminho).filter((c) => c.startsWith('prompts/'))
-  assert.deepEqual(prompts, ['prompts/01-po.md', 'prompts/02-arquiteta-plano.md', 'prompts/03-arquiteta-triagem.md', 'prompts/10-techlead.md', 'prompts/dev-fase-3-t1.md', 'prompts/qa.md', 'prompts/revisor-2.md'])
-  assert.deepEqual(prompts.map(nomeDoDocumento), ['Prompt 01 · PO', 'Prompt 02 · Arquiteta · plano', 'Prompt 03 · Arquiteta · triagem', 'Prompt 10 · Techlead', 'Pacote do dev · fase 3 · t1', 'Prompt · QA', 'Prompt · Revisor 2'])
+  assert.deepEqual(prompts, ['prompts/01-po.md', 'prompts/02-arquiteta-plano.md', 'prompts/03-arquiteta-triagem.md', 'prompts/10-techlead.md', 'prompts/dev-fase-3-t1.md', 'prompts/qa.md', 'prompts/revisor-1.md', 'prompts/revisor-2.md'])
+  assert.deepEqual(prompts.map(nomeDoDocumento), ['Prompt 01 · PO', 'Prompt 02 · Arquiteta · plano', 'Prompt 03 · Arquiteta · triagem', 'Prompt 10 · Techlead', 'Pacote do dev · fase 3 · t1', 'Prompt · QA', 'Prompt · Revisor 1', 'Prompt · Revisor 2'])
   assert.equal(nomeDoDocumento('prompts/dev-fase-12.md'), 'Pacote do dev · fase 12')
   assert.equal(nomeDoDocumento('SPEC.md'), 'SPEC', 'o resto não muda')
+  // 28/10: o revisor tem um prompt por revisão (revisor-N) e os dois arquivos novos de passagem têm nome.
+  assert.equal(nomeDoDocumento('prompts/revisor-1.md'), 'Prompt · Revisor 1')
+  assert.equal(nomeDoDocumento('plano.json'), 'Plano (dados)')
+  assert.equal(nomeDoDocumento('preview-ativo.json'), 'Preview ativo')
   const s = secoesDoPrompt(lerDocumento(dir, 'prompts/qa.md')!.conteudo)
   assert.equal(s.cabeca, '# x')
   assert.deepEqual(s.secoes, [{ titulo: 'System prompt', corpo: 'a\nb', linhas: 2 }, { titulo: 'Prompt de abertura', corpo: 'c', linhas: 1 }])

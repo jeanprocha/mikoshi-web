@@ -63,32 +63,99 @@ function slugDoEvento(ev: Evento): string | null {
 }
 
 /**
+ * Os eventos que a ponte de 28/10 grava ao ABRIR uma perna, ANTES do `sessao` dela. Mesma lista de `ABERTURA_DE_PERNA` em
+ * `scripts/medir-atividade.mjs` (mikoshi) — se uma mudar, a outra muda junto.
+ */
+const ABERTURA_DE_PERNA = new Set(['agente', 'hooks-da-perna', 'sessao-nova'])
+/** A abertura só conta como "desta sessão" se estiver a menos disto do `sessao`: mais longe é de outra coisa. */
+const JANELA_DA_ABERTURA_MS = 30_000
+
+const tempoDe = (ev: Evento): number | null => {
+  const t = typeof ev.em === 'string' ? Date.parse(ev.em) : NaN
+  return Number.isFinite(t) ? t : null
+}
+
+/** `a` está a menos de 30 s de `b`. Sem hora num dos dois, não está: sem prova de que são da mesma abertura, não recua. */
+function pertoDe(a: Evento, b: Evento): boolean {
+  const ta = tempoDe(a)
+  const tb = tempoDe(b)
+  return ta !== null && tb !== null && Math.abs(ta - tb) <= JANELA_DA_ABERTURA_MS
+}
+
+/**
  * Separa os eventos por atividade, um de cada vez — o mesmo objeto serve à
  * leitura inteira e ao SSE, que recebe linha a linha.
+ *
+ * A abertura da perna (28/10): a ponte grava `agente`, `hooks-da-perna` e `sessao-nova` ANTES do `sessao`. Na PO que abre
+ * a atividade (`agente` com `motivo: 'inicio'`) esses eventos ainda não sabem o slug, e o `sessao` costumava jogar fora tudo
+ * o que estava pendente — a 1ª perna da PO da atividade de teste da REIN (15 min, US$ 1,56) sumiu do histórico. Agora os
+ * eventos de abertura esperam num buffer até saber o que vem depois: se for o `sessao`, os que estão a menos de 30 s dele
+ * são a abertura da perna e, quando ela ainda não tem dono (início do arquivo, ou perna que começa a atividade), vão com o
+ * `sessao` para os pendentes e saem para o slug que o `atividade` seguinte disser; retomada e troca de papel continuam no
+ * slug atual. Qualquer outro evento solta o buffer para o slug atual. Mesma regra de `eventosDoSlug` em
+ * `scripts/medir-atividade.mjs`.
  */
 export class Segmentador {
   atual: string | null = null
   pendentes: Evento[] = []
+  /** A abertura de perna que ainda não sabe se vem um `sessao` logo depois. */
+  private abertura: Evento[] = []
+
+  /** Dá aos eventos o dono de agora: o slug atual, ou os pendentes enquanto não há slug. */
+  private soltar(evs: Evento[]): { slug: string; ev: Evento }[] {
+    const saida: { slug: string; ev: Evento }[] = []
+    for (const ev of evs) {
+      if (this.atual === null) this.pendentes.push(ev)
+      else saida.push({ slug: this.atual, ev })
+    }
+    return saida
+  }
 
   /** Devolve os eventos que AGORA têm dono, cada um com o slug dele. */
   empurrar(ev: Evento): { slug: string; ev: Evento }[] {
-    if (ev.event === 'sessao') {
-      this.atual = null
-      this.pendentes = [ev]
+    if (ABERTURA_DE_PERNA.has(ev.event)) {
+      this.abertura.push(ev)
       return []
     }
+    if (ev.event === 'sessao') {
+      // Os últimos eventos de abertura, colados no `sessao`, são a abertura DESTA sessão; o que sobrar antes é de outra coisa.
+      let k = this.abertura.length
+      while (k > 0 && pertoDe(this.abertura[k - 1]!, ev)) k--
+      const antigos = this.abertura.slice(0, k)
+      const daSessao = this.abertura.slice(k)
+      this.abertura = []
+      const saida = this.soltar(antigos)
+      const semDono = daSessao.length > 0 && (this.atual === null || daSessao.some((x) => x.motivo === 'inicio'))
+      if (!semDono) saida.push(...this.soltar(daSessao))
+      this.atual = null
+      this.pendentes = semDono ? [...daSessao, ev] : [ev]
+      return saida
+    }
+    const saida = this.soltar(this.abertura)
+    this.abertura = []
     const slug = slugDoEvento(ev)
     if (slug) {
       this.atual = slug
-      const saida = [...this.pendentes, ev].map((e) => ({ slug, ev: e }))
+      saida.push(...[...this.pendentes, ev].map((e) => ({ slug, ev: e })))
       this.pendentes = []
       return saida
     }
     if (this.atual === null) {
       this.pendentes.push(ev)
-      return []
+      return saida
     }
-    return [{ slug: this.atual, ev }]
+    saida.push({ slug: this.atual, ev })
+    return saida
+  }
+
+  /**
+   * O arquivo acabou: a abertura que ficou no buffer (uma perna que abriu e não chegou a escrever o `sessao`) é do slug
+   * atual. Na leitura inteira basta chamar uma vez no fim; no SSE o buffer sai com o próximo evento, que vem em segundos.
+   */
+  fim(): { slug: string; ev: Evento }[] {
+    const saida = this.soltar(this.abertura)
+    this.abertura = []
+    return saida
   }
 }
 
@@ -112,6 +179,7 @@ export function eventosDe(conteudo: string, slug: string): Evento[] {
     if (!ev) return
     for (const x of seg.empurrar(ev)) if (x.slug === slug) r.push(x.ev)
   })
+  for (const x of seg.fim()) if (x.slug === slug) r.push(x.ev)
   // Arquivo de UMA atividade sem nenhum evento `atividade` (sessão que morreu
   // no começo): no backlog ele é dela de qualquer jeito.
   return r

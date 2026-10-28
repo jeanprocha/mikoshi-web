@@ -290,3 +290,37 @@ test('G.29: as vivas dos agentes mostram quem conduz em cada trecho', () => {
   assert.ok(fecha.some((l) => l.tipo === 'mecanica' && l.ator === 'arquiteta' && l.texto === 'observação recusada: teto de 2 na perna do fechamento (3ª chamada)'))
   assert.ok(fecha.some((l) => l.tipo === 'fala' && l.ator === 'arquiteta' && l.marco && l.texto.startsWith('Documentou d-1:') && l.texto.endsWith('(US$ 0,04).')))
 })
+
+// 28/10: o techlead decide o teste de cada fase (decidir_teste); a Frequência marca o momento.
+test('teste-decidido vira o marco "TESTE DECIDIDO · fase N · arquivo · caso" do techlead; sem os dados, não vira nada', () => {
+  const [marco] = linhasDe([ev('teste-decidido', { numero: 7, arquivo: 'tests/Feature/OsTest.php', caso: 'test_os_sem_pendencia', situacao: 'novo', comando: 'php artisan test --filter=test_os_sem_pendencia' })])
+  assert.ok(marco?.tipo === 'fala' && marco.ator === 'techlead' && marco.marco)
+  assert.equal(marco.texto, 'TESTE DECIDIDO · fase 7 · `tests/Feature/OsTest.php` · `test_os_sem_pendencia`', 'em código: o _ do nome não vira itálico')
+  assert.equal(ehMecanica(marco), false, 'é marco: fica à vista')
+  assert.equal(marco.fase, 7, 'o marco é da fase decidida (o techlead decide antes de executá-la), não da que estava em curso')
+  for (const torto of [{ arquivo: 'a.test.ts', caso: 'x' }, { numero: 1, caso: 'x' }, { numero: 1, arquivo: 'a.test.ts' }]) assert.equal(linhasDe([ev('teste-decidido', torto)]).length, 0, JSON.stringify(torto))
+})
+
+test('sessao-nova antes do agente entra na perna dele; o de outro papel ou de mais de 30 s antes cai fora', () => {
+  const em = (s: number) => new Date(Date.UTC(2026, 9, 28, 10, 0, s)).toISOString()
+  const e = (s: number, event: string, campos: Record<string, unknown> = {}): EventoCru => ({ seq: seq++, event, em: em(s), ...campos })
+  const agentes = (eventos: EventoCru[]) => linhasDe(eventos).filter((l) => l.tipo === 'agente').map((l) => (l.tipo === 'agente' ? l.sessaoNova : null))
+  assert.deepEqual(agentes([e(0, 'sessao-nova', { motivo: 'contexto-grande', papel: 'arquiteta', razao: 'tokens', tokens: 159400, teto: 150000 }), e(1, 'agente', { papel: 'arquiteta', motivo: 'retomada' })]), [{ motivo: 'contexto-grande', razao: 'tokens', tokens: 159400, teto: 150000 }])
+  assert.deepEqual(agentes([e(0, 'sessao-nova', { motivo: 'contexto-grande', papel: 'qa' }), e(1, 'agente', { papel: 'techlead', motivo: 'troca' })]), [null], 'é da QA, não do techlead')
+  assert.deepEqual(agentes([e(0, 'sessao-nova', { motivo: 'contexto-grande', papel: 'arquiteta' }), e(90, 'agente', { papel: 'arquiteta', motivo: 'troca' })]), [null], 'velho demais')
+  // Sem papel (atividade-anterior-fechada): vale para a perna que abre logo depois. Só uma perna recebe cada sessao-nova.
+  assert.deepEqual(agentes([e(0, 'sessao-nova', { motivo: 'atividade-anterior-fechada' }), e(1, 'agente', { papel: 'po', motivo: 'inicio' }), e(2, 'agente', { papel: 'arquiteta', motivo: 'troca' })]), [{ motivo: 'atividade-anterior-fechada', razao: null, tokens: null, teto: null }, null])
+})
+
+test('sessao-nova da retomada que falhou vem DEPOIS do agente e vai para a perna em curso', () => {
+  const [a] = linhasDe([ev('agente', { papel: 'techlead', motivo: 'retomada', sessao: 'retomada' }), ev('sessao-nova', { motivo: 'retomada-falhou', papel: 'techlead', retomadaDescartada: 's-1', mensagem: 'x' })])
+  assert.ok(a?.tipo === 'agente' && a.sessaoNova?.motivo === 'retomada-falhou' && a.sessao === 'retomada')
+})
+
+test('G.29 (28/10): a viva do techlead mostra o teste decidido da fase 7, e a do fechamento a sessão nova por contexto grande', () => {
+  const tri = linhasDe(lerHistorico(raiz, 'vps-teste-2026-10-27-etiquetas-nas-tarefas', 0, 100000)!.eventos)
+  assert.ok(tri.some((l) => l.tipo === 'fala' && l.ator === 'techlead' && l.texto === 'TESTE DECIDIDO · fase 7 · `testar.mjs` · `tarefa ajuda imprime a linha de uso do listar com --etiqueta`'))
+  const fecha = linhasDe(lerHistorico(raiz, 'rein-2026-10-27-tarefas-vencidas-na-listagem', 0, 100000)!.eventos)
+  const ultima = fecha.filter((l) => l.tipo === 'agente').at(-1)
+  assert.ok(ultima?.tipo === 'agente' && ultima.papel === 'arquiteta' && ultima.sessaoNova?.tokens === 159400)
+})

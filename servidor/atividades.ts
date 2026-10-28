@@ -8,7 +8,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { caminhos } from './config.ts'
-import { papelDe, pendenciasDe, qaDe, triagemDe } from '../compartilhado/agentes.ts'
+import { modeloDaQaDe, papelDe, pendenciasDe, previewAtivoDe, qaDe, triagemDe } from '../compartilhado/agentes.ts'
+import { lerPreview } from './preview.ts'
 import { ESTADOS_ATIVOS, type Atividade, type Detalhe, type Local, type Pergunta, type Resumo } from '../compartilhado/tipos.ts'
 
 export type { Atividade, Detalhe, EstadoAtividade, EstadoFase, Fase, Local, Pergunta, Resumo } from '../compartilhado/tipos.ts'
@@ -205,7 +206,7 @@ export function listar(raiz: string): { emCurso: Resumo[]; backlog: Resumo[] } {
  * um é lido e validado aqui (compartilhado/agentes.ts), então a tela só recebe o que tem a forma esperada; arquivo
  * ausente ou torto é `null`, e o `null` vai explícito para o SSE apagar o que sumiu.
  */
-export const ARQUIVOS_DOS_AGENTES = ['qa.json', 'triagem.json', 'pendencias.json'] as const
+export const ARQUIVOS_DOS_AGENTES = ['qa.json', 'triagem.json', 'pendencias.json', 'plano.json', 'preview-ativo.json'] as const
 
 /**
  * Os mtimes dos arquivos dos agentes numa só marca. O tique do SSE compara esta marca: quando a QA grava o veredito ou
@@ -228,8 +229,21 @@ export function detalhe(raiz: string, slug: string): Detalhe | null {
     modificadoEm: statSync(join(onde.pasta, 'atividade.json')).mtimeMs,
     qa: qaDe(lerJson<unknown>(join(onde.pasta, 'qa.json'))),
     pendencias: pendenciasDe(lerJson<unknown>(join(onde.pasta, 'pendencias.json'))),
-    triagem: triagemDe(lerJson<unknown>(join(onde.pasta, 'triagem.json')))
+    triagem: triagemDe(lerJson<unknown>(join(onde.pasta, 'triagem.json'))),
+    // 28/10: o modelo da QA decidido no plano.json (o cartão do plano o mostra antes de a atividade espelhá-lo) e o preview de pé.
+    planoQa: modeloDaQaDe(lerJson<{ qa?: unknown }>(join(onde.pasta, 'plano.json'))?.qa),
+    preview: previewAtivoDe(lerJson<unknown>(join(onde.pasta, 'preview-ativo.json')), dePeDoPreview(onde.pasta))
   }
+}
+
+/**
+ * O preview registrado no `preview-ativo.json` está de pé? Quem diz é o processo do `preview.json` (o mesmo que serve
+ * `/preview/<slug>/`): vivo é `true`, morto é `false`, e sem `preview.json` para conferir é `null` — o registro existe, mas a
+ * plataforma não tem como saber, e a tela não afirma nem nega.
+ */
+function dePeDoPreview(pasta: string): boolean | null {
+  if (!existsSync(join(pasta, 'preview.json'))) return null
+  return lerPreview(pasta) !== null
 }
 
 /** Perguntas abertas de todos os projetos, cada uma com a atividade dona. */

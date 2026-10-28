@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type EventoCru, linhasDe } from '../compartilhado/linhas.ts'
-import { agoraDe, atorDaLinha, blocosDe, descricaoDaLinha, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, pernasDe } from '../compartilhado/pernas.ts'
+import { agoraDe, atorDaLinha, blocosDe, descricaoDaLinha, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, pernasDe, rotuloDaSessaoNova } from '../compartilhado/pernas.ts'
 import { lerHistorico } from '../servidor/historico.ts'
 import { EM_FECHAMENTO, raizTemporaria, VENCIDAS } from './apoio.ts'
 
@@ -100,7 +100,7 @@ test('JSONL sem evento agente (a Arquiteta de antes do G.29) cai numa seção ú
   assert.deepEqual(pernasDe([]), [])
 })
 
-test('a viva rein (fixture): quatro pernas, com momento, sessão e custo', () => {
+test('a viva rein (fixture): quatro pernas, com momento, sessão e custo; o fechamento nasceu de sessão nova por contexto grande', () => {
   const pernas = pernasDe(linhasDe(lerHistorico(raiz, EM_FECHAMENTO, 0, 100000)!.eventos))
   assert.deepEqual(
     pernas.map((p) => [nomeDaPerna(p), p.sessao, p.custoUsd]),
@@ -108,9 +108,12 @@ test('a viva rein (fixture): quatro pernas, com momento, sessão e custo', () =>
       ['Arquiteta · plano', 'nova', 0.31],
       ['Techlead', 'fork', 0.18],
       ['QA', 'nova', 0.05],
-      ['Arquiteta · fechamento', 'retomada', 0.22]
+      ['Arquiteta · fechamento', 'nova', 0.22]
     ]
   )
+  // 28/10: o `sessao-nova` que a ponte grava antes do `agente` vira o chip da perna.
+  assert.deepEqual(pernas.map((p) => p.sessaoNova?.motivo ?? null), [null, null, null, 'contexto-grande'])
+  assert.equal(rotuloDaSessaoNova(pernas[3]!.sessaoNova!), 'sessão nova (contexto 159 mil > 150 mil)')
   assert.equal(pernas[3]!.fim, null, 'o fechamento está em curso')
 })
 
@@ -177,4 +180,14 @@ test('agoraDe e descricaoDaLinha: a perna em curso e o último passo numa frase'
   assert.equal(descricaoDaLinha(por('fala')), 'SPEC escrita; peço o ok.')
   const ferr = ls.find((l) => l.tipo === 'ferramentas' && l.ator === 'executor')!
   assert.equal(descricaoDaLinha(ferr), 'Bash node testar.mjs')
+})
+
+test('o chip da sessão nova diz o porquê: contexto com os números, ou o motivo em palavras', () => {
+  const s = (motivo: string, extra: object = {}) => rotuloDaSessaoNova({ motivo, razao: null, tokens: null, teto: null, ...extra })
+  assert.equal(s('contexto-grande', { razao: 'tokens', tokens: 159400, teto: 150000 }), 'sessão nova (contexto 159 mil > 150 mil)')
+  assert.equal(s('contexto-grande', { razao: 'podado' }), 'sessão nova (contexto compactado)')
+  assert.equal(s('contexto-grande', { tokens: 171000 }), 'sessão nova (contexto 171 mil)')
+  assert.equal(s('retomada-falhou'), 'sessão nova (a retomada falhou)')
+  assert.equal(s('papel-diferente'), 'sessão nova (a sessão era de outro papel)')
+  assert.equal(s('motivo-que-a-tela-nao-conhece'), 'sessão nova (motivo que a tela nao conhece)', 'motivo novo da ponte não derruba a tela')
 })

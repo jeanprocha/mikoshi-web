@@ -163,6 +163,11 @@ function renomearSlug(ls, de, para, apelidoDe, apelidoPara) {
   vivo.push(JSON.stringify({ event: 'pergunta', ...pergunta }))
   writeFileSync(join(SESSOES, 'arq-demo.jsonl'), vivo.join('\n') + '\n', 'utf8')
   gravarJson(join(SESSOES, 'arq-demo.pergunta.json'), pergunta)
+  // 28/10: o plano.json diz com que modelo a QA prova; Haiku só com o motivo escrito (na rodada 0 da REIN a QA em Haiku errou em série).
+  gravarJson(join(destino, 'plano.json'), {
+    fases: a.fases.map((f) => ({ numero: f.numero, nome: f.nome })),
+    qa: { exigida: true, motivo: 'a renomeação se prova pela linha de comando', modelo: 'claude-haiku-4-5', motivoDoModelo: 'as provas são só saída de comando, sem tela nem API: o Haiku dá conta e custa menos' }
+  })
 }
 
 // ---------------------------------------------------------------- 3. registrada
@@ -268,10 +273,13 @@ function encadear(trechos, inicio) {
 /**
  * A passagem da bola: o evento `agente`, a sessão nova do papel e o `atividade` que a ponte emite ao abrir o estado.
  * `perna` (item 22): `momento` da Arquiteta (plano, triagem, fechamento) e `sessao` — como a sessão do papel nasceu
- * (`nova`, `retomada`, ou `fork` da Arquiteta, item 8).
+ * (`nova`, `retomada`, ou `fork` da Arquiteta, item 8). `antes` (28/10): eventos `[evento, ator, campos]` que a ponte grava ANTES do
+ * `agente` — o `sessao-nova` de uma sessão descartada, que vira o chip "sessão nova (contexto 159 mil > 150 mil)" da perna.
  */
-function troca(a, papel, modelo, motivo, estado, perna = {}) {
+function troca(a, papel, modelo, motivo, estado, perna = {}, antes = []) {
   return sint([
+    // 28/10: a ponte grava o `sessao-nova` (sessão descartada) ANTES do `agente` da perna que abre.
+    ...antes,
     ['agente', papel, { papel, ...perna, modelo, motivo }],
     ['sessao', papel, { sessionId: `sim-${papel}-${a.apelido}`, modelo }],
     ['atividade', papel, { resumo: { projeto: a.apelido, titulo: a.titulo, estado, slug: a.slug, fases: [], custoTotalUsd: 0 } }]
@@ -442,6 +450,8 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
   // G.29 bloco 1: o plano diz os padrões da fase, e o harness mede a verificação do projeto antes e depois do dev. Na fase 5
   // a verificação passou (o detalhe da Rota mostra o caso sem falha).
   a.fases[4].padroes = ['CLAUDE.md §Comandos: todo comando novo atualiza a linha de uso em bin/tarefa.js', 'como bin/tarefa.js faz com o comando prazo: um caso de CLI em testar.mjs']
+  // 28/10 (regra do Jean, rodada 0): o teste da fase é o que o techlead decidiu por decidir_teste, não o filtro largo do plano.
+  a.fases[4].testeDecidido = { arquivo: 'testar.mjs', caso: 'listar --etiqueta casa mostra só as abertas com #casa', situacao: 'novo', redundancia: 'nenhum caso de testar.mjs cobre o filtro por etiqueta: o mais próximo (listar --vencidas) não toca etiquetas', comando: 'node testar.mjs', em: '2026-10-27T10:05:40.000Z', tentativa: 1 }
   a.fases[4].verificacao = { nova_falha: false, resumo: '`npm run lint` → 0 (antes 0) · `node testar.mjs` → 0 (antes 0)', novas: [], antigas: [] }
   // G.29 bloco 1b (decisão 8 do Jean): a fase 7 é a correção que o techlead abriu por conta própria (origem techlead) — a linha
   // de uso que a fase 4 esqueceu. O dev rodou, mas o lint passou a falhar: o techlead recusou a tentativa 1 pela falha nova e
@@ -458,6 +468,7 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
     origem: 'techlead',
     acrescentadaEm: '2026-10-27T10:12:00.000Z',
     padroes: ['CLAUDE.md §Comandos: todo comando novo atualiza a linha de uso em bin/tarefa.js'],
+    testeDecidido: { arquivo: 'testar.mjs', caso: 'tarefa ajuda imprime a linha de uso do listar com --etiqueta', situacao: 'estendido', redundancia: 'o caso de ajuda existente confere a linha do prazo; este acrescenta a do listar sem repetir a do prazo', comando: 'node testar.mjs', em: '2026-10-27T10:12:40.000Z', tentativa: 1 },
     verificacao: { nova_falha: true, resumo: '`npm run lint` → 1 (antes 0, NOVO) · `node testar.mjs` → 0 (antes 0)', novas: [{ comando: 'npm run lint', codigo: 1 }], antigas: [] },
     modelo: SONNET
   })
@@ -499,6 +510,9 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
         ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-b3', nome: 'mcp__arquiteta__acrescentar_fase', input: { origem: 'techlead', fases: [{ nome: 'linha de uso do listar com --etiqueta' }] } }, 3000],
         ['correcao-do-techlead', 'techlead', { fases: [7], motivo: 'a fase 4 esqueceu a linha de uso do listar com --etiqueta (CLAUDE.md §Comandos)', restantes: 2 }],
         ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-b3', nome: 'mcp__arquiteta__acrescentar_fase', ok: true, ms: 30, resumo: 'fase 7 acrescentada (origem techlead); restam 2 correções próprias' }],
+        ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-b8', nome: 'mcp__arquiteta__decidir_teste', input: { numero: 7, arquivo: 'testar.mjs', situacao: 'estendido' } }, 2000],
+        ['teste-decidido', 'techlead', { numero: 7, arquivo: 'testar.mjs', caso: 'tarefa ajuda imprime a linha de uso do listar com --etiqueta', situacao: 'estendido', comando: 'node testar.mjs' }],
+        ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-b8', nome: 'mcp__arquiteta__decidir_teste', ok: true, ms: 35, resumo: 'teste da fase 7 decidido: testar.mjs (estendido)' }],
         ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-b4', nome: 'mcp__arquiteta__executar_fase', input: { numero: 7 } }, 2000],
         ['ferramenta-inicio', 'executor', { toolUseId: 'sim-b5', nome: 'Edit', input: { file_path: '/home/jean/projetos/laboratorio/bin/tarefa.js' }, fase: 7 }, 7000],
         ['ferramenta-inicio', 'executor', { toolUseId: 'sim-b6', nome: 'Bash', input: { command: 'node testar.mjs; echo "EXIT=$?"' }, fase: 7 }, 6000],
@@ -526,7 +540,10 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
   mkdirSync(join(destino, 'fases'), { recursive: true })
   for (const n of [1, 2, 3]) cpSync(join(origem, 'fases', `fase-${n}.diff`), join(destino, 'fases', `fase-${n}.diff`))
   cpSync(join(origem, 'REVIEW.md'), join(destino, 'REVIEW.md'))
-  a.qa = { exigida: true, motivo: 'C1 a C6 se provam pela linha de comando', rodada: 1 }
+  a.qa = { exigida: true, motivo: 'C1 a C6 se provam pela linha de comando', modelo: SONNET, rodada: 1 }
+  gravarJson(join(destino, 'plano.json'), { fases: a.fases.map((f) => ({ numero: f.numero, nome: f.nome })), qa: { exigida: true, motivo: a.qa.motivo, modelo: SONNET } })
+  // 28/10 (D1 da rodada 0): o registro que subir_preview grava; a QA entra no preview pelo login "preview", sem usuário nem senha.
+  gravarJson(join(destino, 'preview-ativo.json'), { url: 'http://127.0.0.1:47850/preview/rein-2026-10-27-tarefas-vencidas-na-listagem/', entrada: 'http://127.0.0.1:47850/preview/rein-2026-10-27-tarefas-vencidas-na-listagem/#/inicio?demo=1', login: 'preview', subidoEm: '2026-10-27T11:38:00.000Z', repositorio: 'laboratorio' })
   a.triagens = 1
   a.totalReviewsFinais = 1
   // G.29 bloco 1b (decisão 9 do Jean): a documentação é da Arquiteta, por `documentar`, sem fase. A atividade criou um estado
@@ -638,8 +655,9 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
         ['qa-veredito', 'qa', { veredito: 'aprovado', provados: a.criterios.length, total: a.criterios.length, rodada: 1 }],
         ['ferramenta-resultado', 'qa', { toolUseId: 'sim-c3', nome: 'mcp__arquiteta__entregar_veredito_qa', ok: true, ms: 55, resumo: 'aprovado: estado revisao' }]
       ]),
-      // Item 8: a Arquiteta do fechamento é a MESMA sessão do plano, retomada.
-      troca(a, 'arquiteta', OPUS, 'retomada', 'revisao', { momento: 'fechamento', sessao: 'retomada' }),
+      // Item 8: o fechamento costuma ser a MESMA sessão do plano, retomada. Aqui (28/10) ela passou do teto de contexto, e a ponte abriu
+      // uma NOVA (`sessao-nova` antes do `agente`) em vez de retomar — o chip "sessão nova (contexto 159 mil > 150 mil)" da perna.
+      troca(a, 'arquiteta', OPUS, 'retomada', 'revisao', { momento: 'fechamento', sessao: 'nova' }, [['sessao-nova', 'arquiteta', { motivo: 'contexto-grande', papel: 'arquiteta', momento: 'fechamento', retomadaDescartada: 'sim-arquiteta-rein', razao: 'tokens', tokens: 159400, teto: 150000 }]]),
       sint([uso('arquiteta', OPUS, 0.22), ['texto', 'arquiteta', { texto: 'A QA aprovou os seis critérios. Faço o review final do diff contra a SPEC.', tipo: 'marco' }]]),
       review,
       sint([
@@ -671,6 +689,23 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
   // Item 19: a ponte grava os prompts de cada perna em `prompts/NN-<papel>[-<momento>].md`. Aqui, os dois primeiros, curtos,
   // no molde que a gaveta lê (as seções `## System prompt` e `## Prompt de abertura` recolhíveis).
   mkdirSync(join(destino, 'prompts'), { recursive: true })
+  // 28/10: o revisor ganha um prompt por revisão (revisor-N): na gaveta aparece como "Prompt · Revisor 1".
+  writeFileSync(
+    join(destino, 'prompts', 'revisor-1.md'),
+    `# Prompt do revisor 1
+
+Gravado pela ponte ao abrir o review final (modelo ${OPUS}).
+
+## System prompt
+
+Você é o revisor. Lê o diff da atividade contra a SPEC e classifica cada achado: bloqueia, corrige, endurece ou nit. Não edita código.
+
+## Prompt de abertura
+
+Review final de "Tarefas vencidas na listagem". Critérios C1 a C6 na SPEC.md; diff em fases/. Devolva os achados com arquivo e linha.
+`,
+    'utf8'
+  )
   writeFileSync(
     join(destino, 'prompts', '01-po.md'),
     `# Prompt da perna 01 · PO\n\nGravado pela ponte ao abrir a perna (modelo ${OPUS}).\n\n## System prompt\n\nVocê é a PO da Mikoshi. Lê o pedido do Jean e o projeto, escreve a SPEC (objetivo, dentro, fora, critérios com provaPor) e pede o ok dele.\nNão planeja fases, não escreve código. Pergunta só o que trava a SPEC; o que não trava vai junto no cartão do ok.\n\nFerramentas desta perna: estado_da_atividade, observar_projeto (teto 2), escrever_spec, pedir_ok_spec.\n\n## Prompt de abertura\n\nPedido do Jean: "Tarefas vencidas na listagem — quero ver as vencidas e ordenar por prazo."\n\nComece por \`estado_da_atividade\`. Leia o CLAUDE.md e a docs/.IA do projeto antes de escrever.\n`,

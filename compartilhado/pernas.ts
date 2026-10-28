@@ -6,7 +6,7 @@
 // Sem Node e sem DOM: a tela agrupa, os testes conferem. O que é texto de apresentação (o nome da perna, a frase do
 // "agora") também mora aqui, para ser testado sem React.
 
-import { type Ator, type Condutor, ehMecanica, emOrdem, type Linha, type SessaoDaPerna } from './linhas.ts'
+import { type Ator, type Condutor, ehMecanica, emOrdem, type Linha, type SessaoDaPerna, type SessaoNovaDaPerna } from './linhas.ts'
 
 export type LinhaAgente = Extract<Linha, { tipo: 'agente' }>
 
@@ -17,6 +17,8 @@ export type Perna = {
   momento: string | null
   modelo: string | null
   sessao: SessaoDaPerna | null
+  /** Por que a sessão da perna nasceu nova (o `sessao-nova` que veio antes do `agente`); `null` sem ele. */
+  sessaoNova: SessaoNovaDaPerna | null
   /** O `em` da abertura (ou da primeira linha, na perna única). */
   inicio: string | undefined
   /** O `em` da abertura da perna seguinte, ou da conclusão quando ela está nesta perna; `null` = ainda em curso. */
@@ -33,6 +35,7 @@ const nova = (abertura: LinhaAgente | null, primeira?: Linha): Perna => ({
   momento: abertura?.momento ?? null,
   modelo: abertura?.modelo ?? null,
   sessao: abertura?.sessao ?? null,
+  sessaoNova: abertura?.sessaoNova ?? null,
   inicio: abertura?.em ?? primeira?.em,
   fim: null,
   custoUsd: abertura?.custoUsd ?? null,
@@ -84,6 +87,34 @@ export function nomeDaPerna(p: Pick<Perna, 'papel' | 'momento'>): string {
 
 /** O que a etiqueta de sessão diz: `sessão nova`, `retomada`, `fork`. */
 export const SESSAO_ROTULO: Record<SessaoDaPerna, string> = { nova: 'sessão nova', retomada: 'retomada', fork: 'fork' }
+
+const mil = (n: number) => Math.round(n / 1000)
+
+/**
+ * O chip de uma sessão que nasceu nova por um motivo (evento `sessao-nova`, 28/10): "sessão nova (contexto 159 mil > 150 mil)".
+ * O teto é a regra de contexto da ponte; sem os números (sessão podada/compactada, motivos de outra natureza), a razão em palavras.
+ */
+export function rotuloDaSessaoNova(s: SessaoNovaDaPerna): string {
+  const motivo = (() => {
+    switch (s.motivo) {
+      case 'contexto-grande':
+        if (s.tokens !== null && s.teto !== null) return `contexto ${mil(s.tokens)} mil > ${mil(s.teto)} mil`
+        if (s.tokens !== null) return `contexto ${mil(s.tokens)} mil`
+        return s.razao === 'podado' ? 'contexto compactado' : 'contexto grande'
+      case 'retomada-falhou':
+        return 'a retomada falhou'
+      case 'papel-diferente':
+        return 'a sessão era de outro papel'
+      case 'atividade-anterior-fechada':
+        return 'a atividade anterior fechou'
+      case 'atividade-fechada-e-pedido-novo':
+        return 'atividade fechada, pedido novo'
+      default:
+        return s.motivo.replace(/-/g, ' ')
+    }
+  })()
+  return `sessão nova (${motivo})`
+}
 
 /**
  * De quem é a linha, para o filtro por papel. As que não trazem ator: o início de fase é de quem conduz a perna (o

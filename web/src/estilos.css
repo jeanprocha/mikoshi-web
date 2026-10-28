@@ -198,6 +198,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .merge-qa[data-veredito="reprovado"] { border: 2px solid var(--pede-tinta); }
 .merge-qa-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .merge-qa-cab strong { font: 700 calc(13px * var(--tipo))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; }
+.plano-qa { flex: none; align-self: start; width: 100%; box-sizing: border-box; }
+.plano-qa .merge-qa-cab span { font-size: calc(13.5px * var(--tipo)); }
 .merge-qa-rodada { margin-left: auto; font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--pede-tinta-2); }
 .res-qa { font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1 var(--mono); padding: 3px 6px; border: 1px solid var(--pede-tinta); white-space: nowrap; }
 .res-qa[data-resultado="passou"] { background: var(--pede-tinta); color: var(--pede); }
@@ -286,6 +288,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tag.falha-nova { color: var(--sinal-vermelho); opacity: 1; }
 .passo.ativo .tag.falha-nova { color: inherit; }
 /* O detalhe da fase (padrões e verificação), recolhido numa linha mono abaixo do passo. */
+/* 28/10: o teste que o techlead decidiu para a fase — arquivo e caso, sem o filtro largo do plano. */
+.passo .fase-teste { grid-column: 2; margin: 6px 0 0; font: 400 calc(11.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-3); overflow-wrap: anywhere; }
+.passo .fase-teste code { color: var(--texto-2); }
+.passo.ativo .fase-teste, .passo.ativo .fase-teste code { color: inherit; }
 .passo .fase-detalhe { grid-column: 2; margin-top: 6px; font: 400 calc(11.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-3); }
 .passo .fase-detalhe summary { cursor: pointer; list-style: none; }
 .passo .fase-detalhe summary::-webkit-details-marker { display: none; }
@@ -357,6 +363,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .perna-cab .pm { font: 400 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--mono); color: var(--texto-3); font-variant-numeric: tabular-nums; }
 .perna-cab .pm.vivo { color: var(--texto); }
 .perna-cab .pm.sessao { border: 1px solid var(--linha-forte); padding: 2px 5px; }
+/* 28/10: a sessão que a ponte descartou e abriu de novo (contexto grande, retomada que falhou): tracejado, como a espera de um agente. */
+.perna-cab .pm.sessao-nova { border: 1px dashed var(--tracejado); padding: 2px 5px; color: var(--texto-2); }
 .perna.em-curso .perna-cab { border-top-color: var(--texto); }
 .perna.chegou .perna-cab { animation: chega 1.6s var(--saida) both; }
 .perna-vazia { margin: 0; padding: 10px 8px 0 122px; font: 400 calc(13px * var(--tipo)) var(--sans); color: var(--texto-3); }
@@ -1139,6 +1147,14 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .bloco-agente li strong { font: 600 calc(15px * var(--tipo))/1.2 var(--cond); color: var(--texto); margin-right: 8px; }
 .bloco-agente .link { color: var(--texto); }
 /* Pendências recolhidas: uma linha com os títulos; abrir mostra o motivo de cada uma. */
+/* 28/10: a QA numa linha — o modelo decidido (e o motivo, no Haiku) e o preview em que ela prova. */
+.bloco-agente.qa-ficha { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; padding: 9px 18px; }
+.bloco-agente.qa-ficha p { margin: 0; font-size: calc(13.5px * var(--tipo)); color: var(--texto-2); }
+.bloco-agente.qa-ficha strong { font: 700 calc(12.5px * var(--tipo))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto); }
+.bloco-agente.qa-ficha .qa-modelo[data-haiku] strong { border-bottom: 2px solid currentColor; padding-bottom: 1px; }
+.bloco-agente.qa-ficha .qa-preview code { font: 400 calc(12px * var(--tipo)) var(--mono); color: var(--texto); overflow-wrap: anywhere; }
+.bloco-agente.qa-ficha .qa-preview[data-de-pe="nao"] { color: var(--texto-3); }
+.bloco-agente.qa-ficha .qa-preview[data-de-pe="nao"] code { color: var(--texto-3); }
 .bloco-agente.pendencias { padding: 0; }
 .bloco-agente.pendencias summary { display: flex; align-items: baseline; gap: 14px; padding: 10px 18px; cursor: pointer; list-style: none; }
 .bloco-agente.pendencias summary::-webkit-details-marker { display: none; }

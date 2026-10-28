@@ -99,6 +99,9 @@ export function nomeDoDocumento(caminho: string): string {
   if (rodada) return `QA · rodada ${rodada[2]}${rodada[3] === 'json' ? ' (dados)' : ''}`
   if (caminho === 'pendencias.json') return 'Pendências'
   if (caminho === 'triagem.json') return 'Triagem'
+  // 28/10: o plano em dados (fases, teste decidido por fase, modelo da QA) e o registro do preview que a QA usa.
+  if (caminho === 'plano.json') return 'Plano (dados)'
+  if (caminho === 'preview-ativo.json') return 'Preview ativo'
   if (caminho === 'atividade.json') return 'atividade.json'
   return caminho.replace(/\.md$/, '')
 }

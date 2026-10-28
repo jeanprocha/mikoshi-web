@@ -1,0 +1,22 @@
+{
+  "fases": [
+    {
+      "numero": 1,
+      "nome": "renomear() em tarefas.js"
+    },
+    {
+      "numero": 2,
+      "nome": "comando renomear em tarefa.js"
+    },
+    {
+      "numero": 3,
+      "nome": "README documenta renomear"
+    }
+  ],
+  "qa": {
+    "exigida": true,
+    "motivo": "a renomeação se prova pela linha de comando",
+    "modelo": "claude-haiku-4-5",
+    "motivoDoModelo": "as provas são só saída de comando, sem tela nem API: o Haiku dá conta e custa menos"
+  }
+}

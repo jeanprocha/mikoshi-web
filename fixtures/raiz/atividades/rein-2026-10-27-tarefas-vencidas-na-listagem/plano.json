@@ -1,0 +1,33 @@
+{
+  "fases": [
+    {
+      "numero": 1,
+      "nome": "vencida() no domínio"
+    },
+    {
+      "numero": 2,
+      "nome": "ordenarPorPrazo() no domínio"
+    },
+    {
+      "numero": 3,
+      "nome": "marca \"vencida\" na linha"
+    },
+    {
+      "numero": 4,
+      "nome": "listar --vencidas na porta"
+    },
+    {
+      "numero": 5,
+      "nome": "listar --ordem prazo na porta"
+    },
+    {
+      "numero": 6,
+      "nome": "README documenta vencidas e ordem"
+    }
+  ],
+  "qa": {
+    "exigida": true,
+    "motivo": "C1 a C6 se provam pela linha de comando",
+    "modelo": "claude-sonnet-5"
+  }
+}

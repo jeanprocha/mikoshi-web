@@ -14,6 +14,7 @@ import { Gaveta } from './Gaveta.tsx'
 import { Inicio } from './Inicio.tsx'
 import { Liberar } from './Liberar.tsx'
 import { NovoProjeto } from './NovoProjeto.tsx'
+import { modeloDaQaDe } from '../../compartilhado/agentes.ts'
 import { useRota } from './navegacao.ts'
 import { Configuracao } from './Configuracao.tsx'
 import { AbaNova, Projeto } from './Projeto.tsx'
@@ -233,7 +234,7 @@ export function App() {
           ir({ tipo: 'config', apelido })
         }}
       />
-      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
+      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
   )
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contagemDePendencias, correcoesDoTechleadDe, documentacoesDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, pendenciasDe, qaDe, triagemDe, verificacaoDaFase } from '../compartilhado/agentes.ts'
+import { contagemDePendencias, correcoesDoTechleadDe, documentacoesDe, modeloDaQaDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, pendenciasDe, previewAtivoDe, qaDe, testeDecididoDe, triagemDe, verificacaoDaFase } from '../compartilhado/agentes.ts'
 
 // O que os arquivos de passagem do G.29 (docs/PLANO-G29.md §3) trazem é escrito por outro programa: a tela os lê com
 // cuidado. Estes testes fixam o que cada leitor aceita e o que joga fora.
@@ -114,4 +114,28 @@ test('triagem.json: sem motivo não há pergunta; resposta sem decisão é como 
   assert.equal(triagemDe({ motivo: 'm', resposta: {} })!.resposta, null)
   assert.equal(triagemDe({ motivo: 'm', resposta: { texto: 'sem decisão' } })!.resposta, null)
   assert.equal(triagemDe({ motivo: 'm' })!.id, 't-1', 'sem id, o padrão do plano (uma por vez)')
+})
+
+// 28/10: o teste que o techlead decidiu, o modelo da QA e o preview de pé — arquivos escritos pela ponte, lidos com cuidado.
+test('teste decidido: arquivo e caso são o mínimo; a situação desconhecida não derruba a linha', () => {
+  assert.deepEqual(testeDecididoDe({ arquivo: 'testar.mjs', caso: 'renomear em concluída', situacao: 'estendido', redundancia: 'não repete C1', comando: 'node testar.mjs', em: '2026-10-28T10:00:00Z', tentativa: 2 }), {
+    arquivo: 'testar.mjs', caso: 'renomear em concluída', situacao: 'estendido', redundancia: 'não repete C1', comando: 'node testar.mjs', em: '2026-10-28T10:00:00Z', tentativa: 2
+  })
+  assert.equal(testeDecididoDe({ arquivo: 'a.ts', caso: 'x', situacao: 'ja-coberto' })?.situacao, 'ja-coberto')
+  assert.equal(testeDecididoDe({ arquivo: 'a.ts', caso: 'x', situacao: 'inventada' })?.situacao, null)
+  for (const v of [undefined, null, 'x', [], {}, { arquivo: 'a.ts' }, { caso: 'x' }, { arquivo: ' ', caso: 'x' }]) assert.equal(testeDecididoDe(v), null, JSON.stringify(v))
+})
+
+test('modelo da QA: só diz o que a Arquiteta decidiu; plano sem o modelo ou QA dispensada não inventa "Sonnet"', () => {
+  assert.deepEqual(modeloDaQaDe({ exigida: true, modelo: 'claude-sonnet-5' }), { modelo: 'claude-sonnet-5', motivo: null })
+  assert.deepEqual(modeloDaQaDe({ exigida: true, modelo: 'claude-haiku-4-5', motivoDoModelo: ' só saída de comando ' }), { modelo: 'claude-haiku-4-5', motivo: 'só saída de comando' })
+  for (const v of [undefined, null, 'x', {}, { exigida: true }, { exigida: true, motivo: 'tela' }, { exigida: false, modelo: 'claude-sonnet-5' }, { modelo: '' }]) assert.equal(modeloDaQaDe(v), null, JSON.stringify(v))
+})
+
+test('preview ativo: a entrada é o mínimo; "de pé" é do servidor, não do arquivo', () => {
+  const cru = { url: 'http://h/preview/x/', entrada: 'http://h/preview/x/#/inicio', login: 'preview', subidoEm: '2026-10-28T09:00:00Z', repositorio: 'api' }
+  assert.deepEqual(previewAtivoDe(cru, true), { ...cru, dePe: true })
+  assert.equal(previewAtivoDe(cru)?.dePe, null)
+  assert.equal(previewAtivoDe({ entrada: 'http://h/' })?.login, 'preview', 'o login do preview é o padrão')
+  for (const v of [undefined, null, 'x', {}, { url: 'http://h/' }]) assert.equal(previewAtivoDe(v), null, JSON.stringify(v))
 })

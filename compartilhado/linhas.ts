@@ -54,11 +54,18 @@ export type Linha =
    * grava; `custoUsd` é a soma dos `uso` DESTE papel desde esta linha até a próxima troca (`null` até o primeiro uso: um
    * JSONL sem `uso` não vira "US$ 0,00").
    */
-  | (Base & { tipo: 'agente'; fase: null; papel: Condutor; modelo: string | null; motivo: string; momento: string | null; sessao: SessaoDaPerna | null; custoUsd: number | null })
+  | (Base & { tipo: 'agente'; fase: null; papel: Condutor; modelo: string | null; motivo: string; momento: string | null; sessao: SessaoDaPerna | null; /** O `sessao-nova` que a ponte grava ANTES do `agente` quando descartou uma sessão (28/10); `null` sem ele. */ sessaoNova: SessaoNovaDaPerna | null; custoUsd: number | null })
 
 /** Como a sessão de uma perna nasceu (campo `sessao` do evento `agente`, item 22 das pendências da v2). */
 export type SessaoDaPerna = 'nova' | 'retomada' | 'fork'
 const sessaoDe = (v: unknown): SessaoDaPerna | null => (v === 'nova' || v === 'retomada' || v === 'fork' ? v : null)
+
+/**
+ * Por que a perna abriu sessão NOVA em vez de retomar (evento `sessao-nova`, 28/10): `contexto-grande` (a sessão passou do teto de
+ * contexto ou foi compactada: `razao` `tokens` ou `podado`, com `tokens` e `teto`), `retomada-falhou`, `papel-diferente`,
+ * `atividade-anterior-fechada`… `motivo` fica texto aberto: a ponte pode ganhar motivos novos sem derrubar a tela.
+ */
+export type SessaoNovaDaPerna = { motivo: string; razao: string | null; tokens: number | null; teto: number | null }
 
 export type MedidaFase = { inicio?: string; fim?: string; ms: number | null; custoUsd: number | null; codigo: number | null; tentativa: number }
 
@@ -81,7 +88,7 @@ const inteiro = (v: unknown): number | null => (typeof v === 'number' && Number.
  * Os eventos novos do G.29 (docs/PLANO-G29.md §3) que a Frequência conta como marcos. Cada um é a fala de quem o
  * produziu, escrita aqui porque o evento só traz os dados (veredito, motivo, quantas), não a frase.
  */
-const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => string }> = {
+const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => string; /** A fase a que o marco pertence, quando o evento a diz (o padrão é a fase em curso da leitura). */ fase?: (e: EventoCru) => number | null }> = {
   'qa-veredito': {
     ator: 'qa',
     texto: (e) => {
@@ -113,6 +120,9 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
       return `Abriu ${quantas} de correção por conta própria${motivo}${restantes !== null ? ` (${restantes === 0 ? 'nenhuma correção própria restante: a próxima é triagem' : `restam ${restantes}`})` : ''}`
     }
   },
+  // G.29 (28/10, regra do Jean na rodada 0): o teste da fase é o que o techlead decidiu, não o filtro largo do plano.
+  // O techlead decide o teste ANTES de executar a fase, quando a fase em curso da leitura ainda é a anterior: a fase vem do evento.
+  'teste-decidido': { ator: 'techlead', texto: testeDecididoMarco, fase: (e) => inteiro(e.numero) },
   // G.29 bloco 1b (decisão 9): a Arquiteta documentou por `documentar`, sem fase; o custo entra na frase porque não há fase-fim que o mostre.
   'documentacao-feita': {
     ator: 'arquiteta',
@@ -124,6 +134,20 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
       return `Documentou${id}: ${arquivos.map((a) => `\`${a}\``).join(', ')}${custo}.`
     }
   }
+}
+
+/**
+ * G.29 (28/10): o techlead decidiu o teste de uma fase (`decidir_teste`). O marco diz a fase, o arquivo e o caso; a situação
+ * (novo, estendido, já coberto) fica na linha da fase, na Rota. Arquivo e caso em código: nomes de teste têm `_` e `*`, que o
+ * markdown da Frequência comeria.
+ */
+function testeDecididoMarco(e: EventoCru): string {
+  const limpo = (v: unknown) => (typeof v === 'string' ? v.replace(/`/g, "'").trim() : '')
+  const numero = inteiro(e.numero)
+  const arquivo = limpo(e.arquivo)
+  const caso = limpo(e.caso)
+  if (numero === null || !arquivo || !caso) return ''
+  return `TESTE DECIDIDO · fase ${numero} · \`${arquivo}\` · \`${caso}\``
 }
 
 /**
@@ -166,6 +190,8 @@ export class Normalizador {
   private ultimaConclusao = -1
   /** A linha `agente` da perna em curso: é nela que o custo dos `uso` do papel se acumula (item 22). */
   private perna = -1
+  /** O `sessao-nova` que a ponte grava ANTES do `agente` da perna que abre: espera a linha dela para entrar nela. */
+  private sessaoNova: { dado: SessaoNovaDaPerna; papel: Condutor | null; em?: string } | null = null
   /** A ponte grava o custo-final às vezes antes, às vezes depois do aviso de conclusão. */
   private custoPendente: { fases: number; conducao: number; total: number } | null = null
   private nomes: Map<number, string>
@@ -192,6 +218,36 @@ export class Normalizador {
     const novo = this.ls.slice()
     novo[i] = l
     this.ls = novo
+  }
+
+  /**
+   * O `sessao-nova` (28/10) entra na perna que ele abre. A ponte o grava ANTES do `agente` dela, então espera aqui; o da
+   * `retomada-falhou` vem DEPOIS (a retomada falha com a perna já aberta) e vai direto para a perna em curso.
+   */
+  private sessaoNovaDoEvento(e: EventoCru) {
+    const dado: SessaoNovaDaPerna = {
+      motivo: typeof e.motivo === 'string' && e.motivo ? e.motivo : 'sessao-nova',
+      razao: typeof e.razao === 'string' && e.razao ? e.razao : null,
+      tokens: inteiro(e.tokens),
+      teto: inteiro(e.teto)
+    }
+    const papel = condutorDoEvento({ ...e, ator: e.papel })
+    const p = this.perna >= 0 ? this.ls[this.perna] : undefined
+    if (dado.motivo === 'retomada-falhou' && p?.tipo === 'agente' && !p.sessaoNova && (!papel || p.papel === papel)) {
+      this.trocar(this.perna, { ...p, sessaoNova: dado })
+      return
+    }
+    this.sessaoNova = { dado, papel, em: e.em }
+  }
+
+  /** O `sessao-nova` guardado vale para o `agente` de agora se é do mesmo papel e de menos de 30 s antes; senão é de outra perna e cai fora. */
+  private tomarSessaoNova(papel: Condutor, em: string | undefined): SessaoNovaDaPerna | null {
+    const s = this.sessaoNova
+    this.sessaoNova = null
+    if (!s || (s.papel && s.papel !== papel)) return null
+    const ta = s.em ? Date.parse(s.em) : NaN
+    const tb = em ? Date.parse(em) : NaN
+    return Number.isFinite(ta) && Number.isFinite(tb) && Math.abs(ta - tb) > 30_000 ? null : s.dado
   }
 
   empurrar(e: EventoCru): void {
@@ -330,6 +386,10 @@ export class Normalizador {
       this.custoPendente = null
       return
     }
+    if (e.event === 'sessao-nova') {
+      this.sessaoNovaDoEvento(e)
+      return
+    }
     if (e.event === 'agente') {
       // G.29: a bola passou. Só os agentes que conduzem (PO, Arquiteta, techlead, QA) têm sessão própria; o resto vem do dev/revisor.
       const papel = condutorDoEvento({ ...e, ator: e.papel })
@@ -350,6 +410,7 @@ export class Normalizador {
         motivo: typeof e.motivo === 'string' ? e.motivo : 'troca',
         momento: typeof e.momento === 'string' && e.momento ? e.momento : null,
         sessao: sessaoDe(e.sessao),
+        sessaoNova: this.tomarSessaoNova(papel, e.em),
         custoUsd: null
       })
       return
@@ -359,7 +420,7 @@ export class Normalizador {
     if (marcoDoAgente) {
       this.grupo = -1
       const texto = marcoDoAgente.texto(e)
-      if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: condutorDoEvento(e) ?? marcoDoAgente.ator, fase: this.fase, texto, marco: true })
+      if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: condutorDoEvento(e) ?? marcoDoAgente.ator, fase: marcoDoAgente.fase ? marcoDoAgente.fase(e) : this.fase, texto, marco: true })
       return
     }
     if (e.event === 'custo-final') {

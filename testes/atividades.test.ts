@@ -196,3 +196,40 @@ test('G.29: na lista em curso, QA, revisão e merge contam como rodando; plano, 
   assert.deepEqual(ordem.slice(4, 6).sort(), ['plano', 'spec'], 'a SPEC e o plano são a Arquiteta escrevendo, depois de quem roda')
   assert.equal(ordem.at(-1), 'registrada')
 })
+
+// 28/10: o modelo da QA do plano.json e o preview-ativo.json chegam no detalhe, já validados.
+test('detalhe traz o modelo da QA do plano.json e o preview de pé; sem os arquivos, null', () => {
+  const fecha = detalhe(raiz, EM_FECHAMENTO)!
+  assert.deepEqual(fecha.planoQa, { modelo: 'claude-sonnet-5', motivo: null })
+  assert.equal(fecha.preview?.dePe, null, 'há o registro, mas sem preview.json a plataforma não sabe se o processo vive')
+  assert.match(fecha.preview!.entrada, /\/preview\/rein-2026-10-27-tarefas-vencidas-na-listagem\//)
+  assert.deepEqual(detalhe(raiz, DEMO)!.planoQa, { modelo: 'claude-haiku-4-5', motivo: 'as provas são só saída de comando, sem tela nem API: o Haiku dá conta e custa menos' })
+  const lab = detalhe(raiz, LAB)!
+  assert.deepEqual([lab.planoQa, lab.preview], [null, null])
+
+  // Com o preview.json de um processo que morreu, o registro diz "caiu"; com um vivo (este mesmo processo), "de pé".
+  const r = raizTemporaria()
+  const pasta = join(r, 'atividades', EM_FECHAMENTO)
+  writeFileSync(join(pasta, 'preview.json'), JSON.stringify({ pid: 2 ** 22 + 12345, base: '/preview/x/', rotas: [] }))
+  assert.equal(detalhe(r, EM_FECHAMENTO)!.preview?.dePe, false)
+  writeFileSync(join(pasta, 'preview.json'), JSON.stringify({ pid: process.pid, base: '/preview/x/', rotas: [] }))
+  assert.equal(detalhe(r, EM_FECHAMENTO)!.preview?.dePe, true)
+  // Arquivo torto não derruba o detalhe.
+  writeFileSync(join(pasta, 'plano.json'), '{ quebrado')
+  writeFileSync(join(pasta, 'preview-ativo.json'), JSON.stringify({ url: 'sem entrada' }))
+  const torto = detalhe(r, EM_FECHAMENTO)!
+  assert.deepEqual([torto.planoQa, torto.preview], [null, null])
+})
+
+test('a marca dos agentes também muda com o plano.json e o preview-ativo.json', async () => {
+  const r = raizTemporaria()
+  const pasta = join(r, 'atividades', EM_TRIAGEM)
+  const a = marcaDosAgentes(pasta)
+  await new Promise((ok) => setTimeout(ok, 15))
+  writeFileSync(join(pasta, 'plano.json'), '{}')
+  const b = marcaDosAgentes(pasta)
+  assert.notEqual(a, b)
+  await new Promise((ok) => setTimeout(ok, 15))
+  writeFileSync(join(pasta, 'preview-ativo.json'), '{}')
+  assert.notEqual(b, marcaDosAgentes(pasta))
+})

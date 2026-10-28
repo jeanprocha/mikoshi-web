@@ -114,6 +114,15 @@
         "CLAUDE.md §Comandos: todo comando novo atualiza a linha de uso em bin/tarefa.js",
         "como bin/tarefa.js faz com o comando prazo: um caso de CLI em testar.mjs"
       ],
+      "testeDecidido": {
+        "arquivo": "testar.mjs",
+        "caso": "listar --etiqueta casa mostra só as abertas com #casa",
+        "situacao": "novo",
+        "redundancia": "nenhum caso de testar.mjs cobre o filtro por etiqueta: o mais próximo (listar --vencidas) não toca etiquetas",
+        "comando": "node testar.mjs",
+        "em": "2026-10-27T10:05:40.000Z",
+        "tentativa": 1
+      },
       "verificacao": {
         "nova_falha": false,
         "resumo": "`npm run lint` → 0 (antes 0) · `node testar.mjs` → 0 (antes 0)",
@@ -152,6 +161,15 @@
       "padroes": [
         "CLAUDE.md §Comandos: todo comando novo atualiza a linha de uso em bin/tarefa.js"
       ],
+      "testeDecidido": {
+        "arquivo": "testar.mjs",
+        "caso": "tarefa ajuda imprime a linha de uso do listar com --etiqueta",
+        "situacao": "estendido",
+        "redundancia": "o caso de ajuda existente confere a linha do prazo; este acrescenta a do listar sem repetir a do prazo",
+        "comando": "node testar.mjs",
+        "em": "2026-10-27T10:12:40.000Z",
+        "tentativa": 1
+      },
       "verificacao": {
         "nova_falha": true,
         "resumo": "`npm run lint` → 1 (antes 0, NOVO) · `node testar.mjs` → 0 (antes 0)",

@@ -16,9 +16,9 @@ import { BLOCO_DA_DOCUMENTACAO, type DocumentacaoDoCartao, extrairDocumentacaoDo
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
 import { type RespostaAnterior, repeteAResposta } from '../../compartilhado/repeticao.ts'
 import { type EscolhaDaSpec, escolhasIniciais, LIMITE_RESPOSTA_DA_SPEC, pedidoDoJean, respostasDaSpec, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
-import { alvoDoGate, ehGate, type ContratoDaSpec, type Pergunta, type PerguntaDaSpec, type ProvaPor, type Qa, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
+import { alvoDoGate, ehGate, type ContratoDaSpec, type ModeloDaQaNaTela, type Pergunta, type PerguntaDaSpec, type ProvaPor, type Qa, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
 import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
-import { relativo } from './formatos.ts'
+import { modeloCurto, relativo } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -45,7 +45,7 @@ export function rotuloDoPedido(p: Pergunta): string {
  * com a resposta dada não há mais nada a ler ali; o cartão seguinte, se vier, abre a gaveta de novo sozinho.
  * `anterior`: a última resposta do Jean nesta atividade (do histórico), para avisar quando ele manda o mesmo texto de novo.
  */
-export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, documentos, aoAbrirDocumento }: { slug: string; pergunta: Pergunta; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
+export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento }: { slug: string; pergunta: Pergunta; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
   const gate = ehGate(pergunta.tipo)
   // O ok do merge na base (docs/PLANO-MERGE-MULTI-REPO.md da v1): a lista do que entra em cada base vem estruturada.
   const merge = pergunta.tipo === 'gate-merge'
@@ -117,6 +117,9 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, doc
             <div className="texto">{md(pergunta.texto)}</div>
           </>
         )}
+
+        {/* O ok do plano (também o fundido com a SPEC) mostra com que modelo a QA vai provar: é uma decisão da Arquiteta que o Jean confirma ao aprovar. */}
+        {alvo === 'plano' && gate && modeloDaQa && <QaDoPlano modelo={modeloDaQa} />}
 
         {gate && decisoesTexto && <div className="texto">{md(decisoesTexto)}</div>}
         {gate && decisoes.length > 0 && (
@@ -278,6 +281,21 @@ function PedidoDeMerge({ slug, texto, repos, qa, documentos, aoAbrirDocumento }:
       {apos.trim() && <div className="texto">{md(apos.trim())}</div>}
       {resto && <div className="texto">{md(resto)}</div>}
     </>
+  )
+}
+
+/**
+ * O bloco da QA no cartão do plano (28/10): "QA em Sonnet" ou "QA em Haiku — <motivo>". Sonnet é o padrão; Haiku a Arquiteta só
+ * escolhe com o motivo escrito (na rodada 0 da REIN a QA em Haiku errou em série), e é o motivo que o Jean lê aqui antes de aprovar.
+ */
+function QaDoPlano({ modelo }: { modelo: ModeloDaQaNaTela }) {
+  return (
+    <section className="merge-qa plano-qa" aria-label="Modelo da QA">
+      <div className="merge-qa-cab">
+        <strong>QA em {modeloCurto(modelo.modelo)}</strong>
+        {modelo.motivo && <span>— {modelo.motivo}</span>}
+      </div>
+    </section>
   )
 }
 

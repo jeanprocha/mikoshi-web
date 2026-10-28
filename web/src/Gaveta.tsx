@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { RespostaAnterior } from '../../compartilhado/repeticao.ts'
-import type { Conteudo, Documento, Pergunta, Qa } from '../../compartilhado/tipos.ts'
+import type { Conteudo, Documento, ModeloDaQaNaTela, Pergunta, Qa } from '../../compartilhado/tipos.ts'
 import { lerDiff, nomeDoDocumento, resumoDoDiff, secoesDoPrompt } from './diff.ts'
 import { Pedido, rotuloDoPedido } from './Pedido.tsx'
 import { Traco } from './Traco.tsx'
@@ -18,7 +18,7 @@ export const ABA_PEDIDO = '@pedido'
 export const ABA_TRACO = '@traco'
 const ehVirtual = (c: string | null) => c === ABA_PEDIDO || c === ABA_TRACO
 
-export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
+export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
   const [docs, setDocs] = useState<Documento[] | null>(null)
   const [conteudo, setConteudo] = useState<Conteudo | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -99,7 +99,7 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
         <div className={`leitor${atual === ABA_PEDIDO && props.pergunta ? ' leitor-pedido' : ''}`}>
           {atual === ABA_PEDIDO ? (
             props.pergunta ? (
-              <Pedido key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} anterior={props.anterior} qa={props.qa} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
+              <Pedido key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} anterior={props.anterior} qa={props.qa} modeloDaQa={props.modeloDaQa} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
             ) : (
               <p className="vazio-indice">Nada esperando você agora.</p>
             )

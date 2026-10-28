@@ -22,9 +22,10 @@ export const LIMITE_BYTES = 2 * 1024 * 1024
 /**
  * A ordem em que a dock mostra: os documentos do método primeiro. G.29: os arquivos dos agentes (a prova da QA, as
  * pendências do fechamento e a triagem) entram logo depois do REVIEW, que é onde o Jean lê o fechamento. `provas/qa/`
- * fica fora (CAMINHO_RE não lista subpasta além de `fases/`): a prova se abre pelo QA.md.
+ * fica fora (CAMINHO_RE não lista subpasta além de `fases/`): a prova se abre pelo QA.md. 28/10: `plano.json` (o plano em dados: teste
+ * decidido por fase, modelo da QA) vem logo depois do PLAN.md, e `preview-ativo.json` (o preview que a QA usa) junto dos arquivos da QA.
  */
-const ORDEM = ['SPEC.md', 'PLAN.md', 'REVIEW.md', 'QA.md', 'qa.json', 'pendencias.json', 'triagem.json', 'historico.md', 'JUIZ.md', 'atividade.json']
+const ORDEM = ['SPEC.md', 'PLAN.md', 'plano.json', 'REVIEW.md', 'QA.md', 'qa.json', 'pendencias.json', 'triagem.json', 'preview-ativo.json', 'historico.md', 'JUIZ.md', 'atividade.json']
 
 function tipoDe(nome: string): TipoDocumento | null {
   const i = nome.lastIndexOf('.')

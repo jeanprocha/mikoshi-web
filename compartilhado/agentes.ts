@@ -5,7 +5,7 @@
 //
 // Sem Node e sem DOM: o servidor lê o arquivo e passa o JSON; a tela e os testes importam daqui.
 
-import type { CriterioQa, DocumentacaoFeita, NotaQa, OrigemDaFase, Papel, Pendencia, Qa, ResultadoQa, Triagem, VerificacaoDaFase } from './tipos.ts'
+import type { CriterioQa, DocumentacaoFeita, ModeloDaQaNaTela, NotaQa, OrigemDaFase, Papel, Pendencia, PreviewAtivo, Qa, ResultadoQa, TesteDecidido, Triagem, VerificacaoDaFase } from './tipos.ts'
 
 const PAPEIS: readonly string[] = ['po', 'arquiteta', 'techlead', 'qa']
 
@@ -65,6 +65,54 @@ export function verificacaoDaFase(cru: unknown): VerificacaoDaFase | null {
   const v = objeto(cru)
   if (!v || !texto(v.resumo)) return null
   return { nova_falha: v.nova_falha === true, resumo: texto(v.resumo), novas: falhas(v.novas), antigas: falhas(v.antigas) }
+}
+
+const SITUACOES_DO_TESTE: readonly string[] = ['novo', 'estendido', 'ja-coberto']
+
+/**
+ * O `testeDecidido` de uma fase (28/10). `null` sem `arquivo` ou sem `caso`: sem eles não há o que dizer na linha da fase. A
+ * situação fora dos três valores não derruba a linha (vira `null` e a linha sai sem ela): o arquivo é escrito por outro programa.
+ */
+export function testeDecididoDe(cru: unknown): TesteDecidido | null {
+  const t = objeto(cru)
+  if (!t || !texto(t.arquivo) || !texto(t.caso)) return null
+  return {
+    arquivo: texto(t.arquivo),
+    caso: texto(t.caso),
+    situacao: SITUACOES_DO_TESTE.includes(t.situacao as string) ? (t.situacao as TesteDecidido['situacao']) : null,
+    redundancia: texto(t.redundancia),
+    ...(texto(t.comando) ? { comando: texto(t.comando) } : {}),
+    ...(texto(t.em) ? { em: texto(t.em) } : {}),
+    ...(typeof t.tentativa === 'number' && Number.isInteger(t.tentativa) && t.tentativa > 0 ? { tentativa: t.tentativa } : {})
+  }
+}
+
+/**
+ * O bloco `qa` de `plano.json` ou de `atividade.json` (28/10): o modelo da QA e, no Haiku, o motivo. `null` quando o bloco não
+ * diz o modelo, ou diz que a QA não é exigida — plano gravado antes da decisão nem declara o modelo, e a tela não inventa "Sonnet"
+ * por ele: só mostra o que a Arquiteta decidiu.
+ */
+export function modeloDaQaDe(cru: unknown): ModeloDaQaNaTela | null {
+  const q = objeto(cru)
+  if (!q || q.exigida === false || !texto(q.modelo)) return null
+  return { modelo: texto(q.modelo), motivo: texto(q.motivoDoModelo) || null }
+}
+
+/**
+ * O `preview-ativo.json`. `null` sem `entrada` (a URL de demonstração completa): sem ela não há o que abrir. `dePe` é o que o
+ * servidor conferiu no processo do preview (ver `PreviewAtivo`).
+ */
+export function previewAtivoDe(cru: unknown, dePe: boolean | null = null): PreviewAtivo | null {
+  const p = objeto(cru)
+  if (!p || !texto(p.entrada)) return null
+  return {
+    url: texto(p.url),
+    entrada: texto(p.entrada),
+    login: texto(p.login) || 'preview',
+    subidoEm: texto(p.subidoEm) || null,
+    ...(texto(p.repositorio) ? { repositorio: texto(p.repositorio) } : {}),
+    dePe
+  }
 }
 
 /**

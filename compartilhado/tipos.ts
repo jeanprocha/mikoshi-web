@@ -64,6 +64,22 @@ export type DocumentacaoFeita = {
   modelo?: string
 }
 
+/**
+ * G.29 (28/10, regra do Jean na rodada 0 da REIN): o teste da fase é o que o techlead DECIDIU por `decidir_teste` — o arquivo e o
+ * caso, e se é novo, estendido ou já coberto —, não o filtro largo do plano (na rodada 0 o filtro eram 673 testes e 20 min).
+ * Vem em `atividade.json` e em `plano.json` (`fases[].testeDecidido`). Lido com `testeDecididoDe`.
+ */
+export type TesteDecidido = {
+  arquivo: string
+  caso: string
+  /** `null` quando o arquivo traz um valor fora de novo, estendido e já-coberto: a linha sai sem a situação. */
+  situacao: 'novo' | 'estendido' | 'ja-coberto' | null
+  redundancia: string
+  comando?: string
+  em?: string
+  tentativa?: number
+}
+
 export type Fase = {
   numero: number
   nome: string
@@ -85,6 +101,8 @@ export type Fase = {
   padroes?: unknown
   /** G.29 bloco 1: a verificação mecânica do projeto na última tentativa. Lido com `verificacaoDaFase`. */
   verificacao?: unknown
+  /** G.29 (28/10): o teste que o techlead decidiu para a fase. Lido com `testeDecididoDe`. */
+  testeDecidido?: unknown
   acrescentadaEm?: string
   [campo: string]: unknown
 }
@@ -112,6 +130,20 @@ export type Atividade = {
   documentacoes?: unknown
   [campo: string]: unknown
 }
+
+/**
+ * Decisão do Jean, 28/10: a QA roda em Sonnet por padrão; Haiku só com motivo (na rodada 0 a QA em Haiku errou em série). Vem em
+ * `plano.json.qa` e é espelhado em `atividade.json.qa`. `modelo` fica texto aberto: um modelo que a tela não conhece aparece
+ * pelo nome em vez de sumir. Lido com `modeloDaQaDe`.
+ */
+export type ModeloDaQaNaTela = { modelo: string; motivo: string | null }
+
+/**
+ * O `preview-ativo.json` da pasta da atividade (D1 da rodada 0 da REIN): o registro que `subir_preview` grava com a entrada de
+ * demonstração e o login `preview` que a QA usa. `dePe` é do servidor, não do arquivo: o processo do `preview.json` está vivo
+ * (`true`), morreu (`false`) ou não há `preview.json` para conferir (`null`). Lido com `previewAtivoDe`.
+ */
+export type PreviewAtivo = { url: string; entrada: string; login: string; subidoEm: string | null; repositorio?: string; dePe: boolean | null }
 
 /** O `.pergunta.json` que a ponte grava (`ponte/ponte-arquiteta.mjs#perguntar`). */
 export type Pergunta = {
@@ -232,6 +264,10 @@ export type Detalhe = {
   qa?: Qa | null
   pendencias?: Pendencia[] | null
   triagem?: Triagem | null
+  /** O modelo da QA que o `plano.json` decidiu (`null` sem plano ou sem a decisão): o cartão do plano o mostra antes de qualquer espelho no atividade.json. */
+  planoQa?: ModeloDaQaNaTela | null
+  /** O `preview-ativo.json` da atividade, quando existe. */
+  preview?: PreviewAtivo | null
 }
 
 export type TipoDocumento = 'markdown' | 'diff' | 'json' | 'jsonl' | 'texto'
