@@ -7,12 +7,13 @@
 // O pedido (ok do plano ou pergunta) mora em Pedido.tsx; os documentos abrem
 // na gaveta (Gaveta.tsx), chamada pelo botão ou por "ver diff".
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { correcoesDoTechleadDe, documentacoesDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, TETO_DE_CORRECOES_DO_TECHLEAD, verificacaoDaFase } from '../../compartilhado/agentes.ts'
 import { type DocumentacaoFeita, ESTADOS_ATIVOS, type Fase, type Pendencia, type ResumoProjeto, type Triagem } from '../../compartilhado/tipos.ts'
-import { ehMecanica, type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
+import { type Ator, ehMecanica, type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
+import { ATORES_DO_FILTRO, atorDaLinha, pernasDe } from '../../compartilhado/pernas.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
 import type { Conexao, DetalheCompleto } from './dados.ts'
 import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
@@ -96,10 +97,34 @@ function detalhesGuardados(): boolean {
   }
 }
 
+/** O rótulo curto de cada chip do filtro por papel (item 22). */
+const CHIP: Record<Ator, string> = { po: 'PO', arquiteta: 'Arq', techlead: 'Tech', qa: 'QA', executor: 'Dev', revisor: 'Revisor', jean: 'Jean' }
+
 export function Trabalho(p: Props) {
   const { detalhe, linhas, agora } = p
   const [detalhes, setDetalhes] = useState(detalhesGuardados)
   const mecanicas = linhas.filter(ehMecanica).length
+  // O filtro por papel (item 22): `null` é todos. Só os papéis que falam nesta atividade viram chip — um JSONL antigo
+  // não ganha PO/Tech/QA vazios. O Trabalho sobrevive à troca de aba, então o filtro zera por slug.
+  const [atores, setAtores] = useState<ReadonlySet<Ator> | null>(null)
+  useEffect(() => setAtores(null), [detalhe.resumo.slug])
+  const presentes = useMemo(() => {
+    const s = new Set<Ator>()
+    for (const perna of pernasDe(linhas)) {
+      s.add(perna.papel)
+      for (const l of perna.linhas) s.add(atorDaLinha(l, perna.papel))
+    }
+    return ATORES_DO_FILTRO.filter((a) => s.has(a))
+  }, [linhas])
+  const alternarAtor = (a: Ator) => {
+    setAtores((atual) => {
+      const s = new Set(atual ?? presentes)
+      if (s.has(a) && s.size > 1) s.delete(a)
+      else s.add(a)
+      // Tudo marcado é o mesmo que sem filtro.
+      return presentes.every((x) => s.has(x)) ? null : s
+    })
+  }
   const alternarDetalhes = () => {
     const novo = !detalhes
     setDetalhes(novo)
@@ -220,6 +245,21 @@ export function Trabalho(p: Props) {
         <section className="leitura" aria-label="Frequência">
           <div className="freq-cab">
             <h2>Frequência</h2>
+            {/* Os chips por papel (item 22): marcados, filtram; todos marcados é sem filtro. Só aparecem com mais de um papel. */}
+            {presentes.length > 1 && (
+              <span className="chips" role="group" aria-label="Filtrar por papel">
+                {presentes.map((a) => (
+                  <button key={a} className="chip" aria-pressed={atores === null || atores.has(a)} onClick={() => alternarAtor(a)} title={`${atores === null || atores.has(a) ? 'Esconder' : 'Mostrar'} as linhas de ${ATOR[a]}`}>
+                    {CHIP[a]}
+                  </button>
+                ))}
+                {atores !== null && (
+                  <button className="chip limpar" onClick={() => setAtores(null)}>
+                    todos
+                  </button>
+                )}
+              </span>
+            )}
             <span className="filtro">
               {p.fase !== null ? (
                 <>
@@ -230,8 +270,8 @@ export function Trabalho(p: Props) {
                 <>
                   {linhas.length - (detalhes ? 0 : mecanicas)} registros
                   {mecanicas > 0 && (
-                    <button onClick={() => alternarDetalhes()} aria-pressed={detalhes}>
-                      {detalhes ? 'só os marcos' : `+ ${mecanicas} detalhes`}
+                    <button onClick={() => alternarDetalhes()} aria-pressed={detalhes} title={detalhes ? 'Recolher o mecânico em "N passos mecânicos"' : `Mostrar os ${mecanicas} passos mecânicos em linha`}>
+                      {detalhes ? 'só marcos' : 'tudo'}
                     </button>
                   )}
                 </>
@@ -239,7 +279,19 @@ export function Trabalho(p: Props) {
               {p.conexao === 'reconectando' && <span className="sem-conexao"> · sem conexão, tentando de novo</span>}
             </span>
           </div>
-          <Frequencia linhas={linhas} fase={p.fase} desdeVivo={p.desdeVivo} perguntaAberta={pergunta?.id ?? null} estado={r.estado} detalhes={detalhes} alertaDeCadeia={detalhe.alertaDeCadeia} />
+          <Frequencia
+            linhas={linhas}
+            fase={p.fase}
+            desdeVivo={p.desdeVivo}
+            perguntaAberta={pergunta?.id ?? null}
+            pedido={pergunta ? rotuloDoPedido(pergunta) : null}
+            estado={r.estado}
+            detalhes={detalhes}
+            alertaDeCadeia={detalhe.alertaDeCadeia}
+            agora={agora}
+            ativa={r.local === 'atividades' && ESTADOS_ATIVOS.includes(r.estado)}
+            atores={atores}
+          />
         </section>
 
         <Rota sinal={sinalDaAtividade(detalhe, medidas, p.arquiteta, p.falhou)} agora={agora} conexao={p.conexao} fases={a.fases} medidas={medidas} fase={p.fase} aoFiltrar={p.aoFiltrar} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />

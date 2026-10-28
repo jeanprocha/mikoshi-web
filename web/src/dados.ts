@@ -149,7 +149,8 @@ export const useAgora = () => useSyncExternalStore(assinar, () => agoraAtual)
 
 // ------------------------------------------------------------------ resposta
 export type CorpoResposta =
-  | { tipo: 'gate'; perguntaId: string; decisao: 'aprovar' | 'reprovar'; comentario: string }
+  /** `respostas` (item 15): as respostas às perguntas da SPEC que foram no cartão do ok, `{ [id]: texto }`; só com perguntas. */
+  | { tipo: 'gate'; perguntaId: string; decisao: 'aprovar' | 'reprovar'; comentario: string; respostas?: Record<string, string> }
   | { tipo: 'pergunta'; perguntaId: string; opcao?: string; texto: string }
 
 /** Entrega a resposta do Jean (fase 5). A recusa vem com a mensagem do servidor, pronta para mostrar. */

@@ -132,6 +132,29 @@ test('G.29: o evento agente vira uma linha de marco, e a bola muda de mãos para
   assert.deepEqual(ls.filter((l) => l.tipo === 'fala').map((l) => l.tipo === 'fala' && l.ator), ['arquiteta', 'techlead', 'qa'])
 })
 
+test('item 22: a linha agente traz momento, sessão e o custo dos uso do papel; o uso de outro papel não entra', () => {
+  const n = new Normalizador()
+  for (const e of [
+    ev('uso', { ator: 'arquiteta', custoEstimadoUsd: 9 }), // antes de qualquer perna: não há onde somar
+    ev('agente', { papel: 'arquiteta', momento: 'plano', sessao: 'nova', modelo: 'claude-opus-5', motivo: 'inicio' }),
+    ev('uso', { ator: 'arquiteta', custoEstimadoUsd: 0.2 }),
+    ev('uso', { custoEstimadoUsd: 0.1 }), // sem ator: de quem conduz
+    ev('uso', { ator: 'dev', custoEstimadoUsd: 5, fase: 1 }),
+    ev('uso', { ator: 'arquiteta', custoEstimadoUsd: 'x' }), // torto: ignorado
+    ev('agente', { papel: 'techlead', sessao: 'fork', modelo: 'claude-sonnet-5', motivo: 'troca' }),
+    ev('uso', { ator: 'arquiteta', custoEstimadoUsd: 7 }), // de outro papel durante a perna do techlead: não é dele
+    ev('agente', { papel: 'qa', sessao: 'torta', momento: '', motivo: 'troca' })
+  ])
+    n.empurrar(e)
+  const pernas = n.linhas.filter((l) => l.tipo === 'agente').map((l) => l.tipo === 'agente' && [l.papel, l.momento, l.sessao, l.custoUsd])
+  assert.deepEqual(pernas, [
+    ['arquiteta', 'plano', 'nova', 0.30000000000000004],
+    ['techlead', null, 'fork', null],
+    ['qa', null, null, null]
+  ])
+  assert.equal(n.linhas.length, 3, 'uso não vira linha')
+})
+
 test('G.29: PO, techlead e QA são atores; dev é o executor; o dev devolve a vez a quem conduz', () => {
   const n = new Normalizador()
   for (const e of [

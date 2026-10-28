@@ -246,3 +246,36 @@ test('G.29: a relançada é Opus em tudo o que vem antes do ok do plano — incl
   // Executando é do techlead (Sonnet); qa é da QA (Sonnet); revisão e merge retomam a sessão em que estavam.
   for (const e of ['executando', 'qa', 'revisao', 'aguardando-merge', 'concluida']) assert.equal(antesDoGate(e), false, e)
 })
+
+// ------------------------------------------------------------------ item 15: as perguntas da PO no ok da SPEC
+
+test('item 15: as respostas às perguntas da SPEC vão junto no ok e caem no .resposta.json; id inexistente e texto longo são recusa', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const arquivo = join(raiz, 'mikoshi-ponte/sessoes', 'arq-demo.pergunta.json')
+  const spec = {
+    objetivo: 'listar vencidas',
+    criterios: [{ id: 'C1', texto: 'listar --vencidas mostra só as vencidas' }],
+    perguntas: [{ id: 'q1', texto: 'Vale também com --todas?', opcoes: [{ rotulo: 'Sim', porque: 'caso útil' }, { rotulo: 'Não' }], recomendacao: 'Sim' }, { id: 'q2', texto: 'Marca na linha?' }]
+  }
+  writeFileSync(arquivo, JSON.stringify({ id: '999', tipo: 'gate-spec', texto: '**Objetivo:** listar vencidas', spec }))
+  const erro = async (r: Response) => ({ status: r.status, corpo: (await r.json()) as { erro: string; mensagem: string } })
+
+  const idErrado = await erro(await postar(base, DEMO, { tipo: 'gate', perguntaId: '999', decisao: 'aprovar', comentario: '', respostas: { q9: 'x' } }))
+  assert.equal(idErrado.status, 400)
+  assert.match(idErrado.corpo.mensagem, /q9/)
+  const longo = await erro(await postar(base, DEMO, { tipo: 'gate', perguntaId: '999', decisao: 'aprovar', comentario: '', respostas: { q1: 'x'.repeat(401) } }))
+  assert.equal(longo.status, 400)
+  assert.match(longo.corpo.mensagem, /400/)
+  assert.equal(existsSync(respostaDe(raiz, 'demo')), false, 'nada gravado na recusa')
+
+  const r = await postar(base, DEMO, { tipo: 'gate', perguntaId: '999', decisao: 'aprovar', comentario: '', respostas: { q1: 'Sim', q2: '  uma marca "vencida" no fim  ' } })
+  assert.equal(r.status, 202)
+  assert.equal(readFileSync(respostaDe(raiz, 'demo'), 'utf8'), JSON.stringify({ id: '999', texto: 'Aprovado pela tela.', aprovado: true, respostas: { q1: 'Sim', q2: 'uma marca "vencida" no fim' } }) + '\n')
+  rmSync(respostaDe(raiz, 'demo'))
+
+  // Sem respostas (ou só vazias), o arquivo é o de sempre: a ponte velha não vê nada diferente.
+  const sem = await postar(base, DEMO, { tipo: 'gate', perguntaId: '999', decisao: 'reprovar', comentario: 'falta o C2', respostas: { q2: '' } })
+  assert.equal(sem.status, 202)
+  assert.equal(readFileSync(respostaDe(raiz, 'demo'), 'utf8'), JSON.stringify({ id: '999', texto: 'falta o C2', aprovado: false }) + '\n')
+})

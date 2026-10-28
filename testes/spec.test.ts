@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pedidoDoJean, semSpecJunto, specDe } from '../compartilhado/spec.ts'
+import { escolhasIniciais, LIMITE_RESPOSTA_DA_SPEC, pedidoDoJean, respostasDaSpec, semSpecJunto, specDe, validarRespostasDaSpec } from '../compartilhado/spec.ts'
 import { alvoDoGate, ehGate } from '../compartilhado/tipos.ts'
 
 test('os três gates', () => {
@@ -80,4 +80,47 @@ test('specDe lê a declaração de contrato quando a ponte manda, e não inventa
     consumidores: [{ repositorio: 'web', onde: 'src/Cliente.vue:12', comoProcurei: 'git grep id' }]
   })
   assert.deepEqual(specDe({ ...base, contrato: { muda: false } })?.contrato, { muda: false, consumidores: [] })
+})
+
+// ------------------------------------------------------------------ item 15: as perguntas da PO no ok da SPEC
+
+const PERGUNTAS = [
+  { id: 'q1', texto: 'Ordenar por prazo vale também para --todas?', opcoes: [{ rotulo: 'Sim', porque: 'é o caso útil' }, { rotulo: 'Não' }], recomendacao: 'Sim' },
+  { id: 'q2', texto: 'Sem opções: resposta livre' },
+  { id: 'q1', texto: 'id repetido sai' },
+  { id: '', texto: 'sem id sai' },
+  { id: 'q3', texto: 'recomendação que não é opção some', opcoes: ['A'], recomendacao: 'B' },
+  null
+]
+
+test('specDe lê as perguntas da SPEC e descarta o que não tem forma; sem perguntas, a chave nem existe', () => {
+  const s = specDe({ objetivo: 'x', perguntas: PERGUNTAS })!
+  assert.deepEqual(s.perguntas, [
+    { id: 'q1', texto: 'Ordenar por prazo vale também para --todas?', opcoes: [{ rotulo: 'Sim', porque: 'é o caso útil' }, { rotulo: 'Não' }], recomendacao: 'Sim' },
+    { id: 'q2', texto: 'Sem opções: resposta livre', opcoes: [] },
+    { id: 'q3', texto: 'recomendação que não é opção some', opcoes: [{ rotulo: 'A' }] }
+  ])
+  assert.equal('perguntas' in (specDe({ objetivo: 'x' }) ?? {}), false)
+  assert.equal('perguntas' in (specDe({ objetivo: 'x', perguntas: [] }) ?? {}), false)
+  assert.equal('perguntas' in (specDe({ objetivo: 'x', perguntas: 'não é lista' }) ?? {}), false)
+})
+
+test('o cartão: a recomendada nasce marcada; a resposta é o texto livre, senão a opção; sem nada, a pergunta não vai', () => {
+  const perguntas = specDe({ objetivo: 'x', perguntas: PERGUNTAS })!.perguntas!
+  const iniciais = escolhasIniciais(perguntas)
+  assert.deepEqual(iniciais, { q1: { opcao: 'Sim', outra: '' }, q2: { opcao: null, outra: '' }, q3: { opcao: null, outra: '' } })
+  assert.deepEqual(respostasDaSpec(iniciais), { q1: 'Sim' })
+  assert.deepEqual(respostasDaSpec({ ...iniciais, q1: { opcao: 'Sim', outra: '  só para abertas ' }, q2: { opcao: null, outra: 'livre' } }), { q1: 'só para abertas', q2: 'livre' })
+})
+
+test('o servidor: id existente e texto até 400; vazio sai; nada útil é null', () => {
+  const perguntas = specDe({ objetivo: 'x', perguntas: PERGUNTAS })!.perguntas!
+  assert.deepEqual(validarRespostasDaSpec(perguntas, undefined), { ok: true, respostas: null })
+  assert.deepEqual(validarRespostasDaSpec(perguntas, { q1: ' Sim ', q2: '   ' }), { ok: true, respostas: { q1: 'Sim' } })
+  assert.deepEqual(validarRespostasDaSpec(perguntas, { q2: '' }), { ok: true, respostas: null })
+  assert.equal(validarRespostasDaSpec(perguntas, { q9: 'x' }).ok, false, 'id que não existe')
+  assert.equal(validarRespostasDaSpec(perguntas, { q1: 'x'.repeat(LIMITE_RESPOSTA_DA_SPEC + 1) }).ok, false, 'acima do limite')
+  assert.equal(validarRespostasDaSpec(perguntas, { q1: 3 }).ok, false, 'não é texto')
+  assert.equal(validarRespostasDaSpec(perguntas, ['q1']).ok, false, 'lista não é objeto')
+  assert.equal(validarRespostasDaSpec([], { q1: 'x' }).ok, false, 'SPEC sem perguntas não aceita resposta')
 })

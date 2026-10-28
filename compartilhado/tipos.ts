@@ -1,6 +1,8 @@
 // Os tipos que o servidor entrega e o front lê. Só tipos, sem código: o
 // navegador importa daqui sem puxar nada de Node.
 
+import type { Opcao } from './opcoes.ts'
+
 // G.29: `plano`, `qa`, `revisao` e `aguardando-merge` nascem da divisão da Arquiteta em agentes (docs/PLANO-G29.md §2).
 // Atividade antiga, sem esses estados, lê como sempre.
 export type EstadoAtividade =
@@ -150,7 +152,15 @@ export type SpecDoGate = {
    * desenvolvimento num projeto com vários repositórios diz se muda algo que outro repositório usa e quem usa. Ausente nos outros casos.
    */
   contrato?: ContratoDaSpec
+  /**
+   * Item 15 das pendências da v2: a pergunta da PO que não trava a SPEC vai junto no cartão do ok da SPEC (um clique só).
+   * Cada uma tem opções com o porquê e, às vezes, a recomendada; o Jean responde no mesmo ok (`respostas` no `.resposta.json`).
+   * Ausente ou vazio: nada muda no cartão.
+   */
+  perguntas?: PerguntaDaSpec[]
 }
+
+export type PerguntaDaSpec = { id: string; texto: string; opcoes: Opcao[]; recomendacao?: string }
 
 export type ContratoDaSpec = {
   muda: boolean

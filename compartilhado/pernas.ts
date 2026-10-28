@@ -1,0 +1,221 @@
+// A Frequência por perna (item 22 das pendências da v2, 28/10): depois da divisão da Arquiteta em agentes (G.29), o
+// Jean não conseguia acompanhar a lista plana de linhas. Cada evento `agente` abre uma PERNA — quem conduz, com que
+// modelo, por quanto tempo e a que custo — e as linhas que vêm até a próxima troca ficam dentro dela. Um JSONL sem
+// `agente` (a Arquiteta de antes do G.29) cai numa perna única.
+//
+// Sem Node e sem DOM: a tela agrupa, os testes conferem. O que é texto de apresentação (o nome da perna, a frase do
+// "agora") também mora aqui, para ser testado sem React.
+
+import { type Ator, type Condutor, ehMecanica, emOrdem, type Linha, type SessaoDaPerna } from './linhas.ts'
+
+export type LinhaAgente = Extract<Linha, { tipo: 'agente' }>
+
+export type Perna = {
+  /** A linha `agente` que abriu a perna; `null` na perna única de um JSONL sem o evento. */
+  abertura: LinhaAgente | null
+  papel: Condutor
+  momento: string | null
+  modelo: string | null
+  sessao: SessaoDaPerna | null
+  /** O `em` da abertura (ou da primeira linha, na perna única). */
+  inicio: string | undefined
+  /** O `em` da abertura da perna seguinte, ou da conclusão quando ela está nesta perna; `null` = ainda em curso. */
+  fim: string | null
+  /** A soma dos `uso` do papel na perna; `null` quando não houve `uso` (JSONL antigo). */
+  custoUsd: number | null
+  /** As linhas da perna, em ordem de hora, sem a própria abertura. */
+  linhas: Linha[]
+}
+
+const nova = (abertura: LinhaAgente | null, primeira?: Linha): Perna => ({
+  abertura,
+  papel: abertura?.papel ?? 'arquiteta',
+  momento: abertura?.momento ?? null,
+  modelo: abertura?.modelo ?? null,
+  sessao: abertura?.sessao ?? null,
+  inicio: abertura?.em ?? primeira?.em,
+  fim: null,
+  custoUsd: abertura?.custoUsd ?? null,
+  linhas: []
+})
+
+/** As pernas, em ordem de hora. Vazio para zero linhas. */
+export function pernasDe(linhas: readonly Linha[]): Perna[] {
+  const pernas: Perna[] = []
+  let atual: Perna | null = null
+  for (const l of emOrdem(linhas)) {
+    if (l.tipo === 'agente') {
+      atual = nova(l)
+      pernas.push(atual)
+      continue
+    }
+    if (!atual) {
+      // Linhas antes da primeira troca (ou JSONL sem troca nenhuma): a Arquiteta, como sempre foi.
+      atual = nova(null, l)
+      pernas.push(atual)
+    }
+    atual.linhas.push(l)
+    // A conclusão fecha a última perna: o relógio dela não pode seguir correndo depois que a atividade acabou.
+    if (l.tipo === 'conclusao' && l.em) atual.fim = l.em
+  }
+  for (let i = 0; i < pernas.length - 1; i++) {
+    const p = pernas[i]!
+    if (p.fim === null) p.fim = pernas[i + 1]!.inicio ?? null
+  }
+  return pernas
+}
+
+/**
+ * Quanto a perna durou. Em curso (sem `fim`), vai até `agora`; sem `agora` (a atividade não está mais viva e o JSONL
+ * não trouxe conclusão), até a última linha dela. `null` sem hora de início.
+ */
+export function duracaoDaPerna(p: Perna, agora: number | null): number | null {
+  if (!p.inicio) return null
+  const fim = p.fim ? Date.parse(p.fim) : agora !== null ? agora : Date.parse(p.linhas.at(-1)?.em ?? p.inicio)
+  return Math.max(0, fim - Date.parse(p.inicio))
+}
+
+const NOME_DO_PAPEL: Record<Condutor, string> = { po: 'PO', arquiteta: 'Arquiteta', techlead: 'Techlead', qa: 'QA' }
+
+/** "Arquiteta · fechamento", "Techlead", "QA": o nome da perna no cabeçalho da seção. */
+export function nomeDaPerna(p: Pick<Perna, 'papel' | 'momento'>): string {
+  return p.momento ? `${NOME_DO_PAPEL[p.papel]} · ${p.momento}` : NOME_DO_PAPEL[p.papel]
+}
+
+/** O que a etiqueta de sessão diz: `sessão nova`, `retomada`, `fork`. */
+export const SESSAO_ROTULO: Record<SessaoDaPerna, string> = { nova: 'sessão nova', retomada: 'retomada', fork: 'fork' }
+
+/**
+ * De quem é a linha, para o filtro por papel. As que não trazem ator: o início de fase é de quem conduz a perna (o
+ * techlead manda o dev rodar), o fim é do dev, gate e resposta são do Jean, review é do revisor, a conclusão é da Arquiteta.
+ */
+export function atorDaLinha(l: Linha, papelDaPerna: Condutor): Ator {
+  switch (l.tipo) {
+    case 'fala':
+    case 'ferramentas':
+    case 'pergunta':
+    case 'mecanica':
+      return l.ator
+    case 'agente':
+      return l.papel
+    case 'fase-inicio':
+      return papelDaPerna
+    case 'fase-fim':
+      return 'executor'
+    case 'gate':
+    case 'resposta':
+      return 'jean'
+    case 'review':
+      return 'revisor'
+    case 'conclusao':
+      return 'arquiteta'
+  }
+}
+
+/** Os chips do filtro, na ordem da tela: quem conduz, depois quem trabalha, depois o Jean. */
+export const ATORES_DO_FILTRO: readonly Ator[] = ['po', 'arquiteta', 'techlead', 'qa', 'executor', 'revisor', 'jean']
+
+/**
+ * As pernas que a tela mostra com os filtros aplicados: por fase (a Rota) e por ator (os chips; `null` = todos). Uma perna
+ * fica se sobrou linha nela — ou, sem filtro de fase, se o papel dela está entre os escolhidos ou é a perna em curso (a
+ * última): a troca de bola que acabou de acontecer precisa aparecer mesmo antes da primeira linha.
+ */
+export function filtrarPernas(pernas: readonly Perna[], atores: ReadonlySet<Ator> | null, fase: number | null): Perna[] {
+  const saida: Perna[] = []
+  pernas.forEach((p, i) => {
+    const linhas = p.linhas.filter((l) => (fase === null || l.fase === fase) && (atores === null || atores.has(atorDaLinha(l, p.papel))))
+    const ultima = i === pernas.length - 1
+    const doPapel = atores === null || atores.has(p.papel)
+    if (linhas.length > 0 || (fase === null && doPapel && (ultima || atores !== null))) saida.push({ ...p, linhas })
+  })
+  return saida
+}
+
+/** Um marco à vista, ou uma sequência de passos mecânicos recolhida numa linha só ("N passos mecânicos · ver"). */
+export type Bloco = { tipo: 'marco'; linha: Linha } | { tipo: 'mecanicos'; linhas: Linha[]; passos: number }
+
+/** Quantos passos uma linha vale na contagem do bloco recolhido: cada ferramenta conta; o resto, um. */
+const passosDe = (l: Linha) => (l.tipo === 'ferramentas' ? l.itens.length : 1)
+
+/** As linhas de uma perna em blocos: os marcos soltos, e cada corrida de linhas mecânicas junta num bloco. */
+export function blocosDe(linhas: readonly Linha[]): Bloco[] {
+  const blocos: Bloco[] = []
+  for (const l of linhas) {
+    if (!ehMecanica(l)) {
+      blocos.push({ tipo: 'marco', linha: l })
+      continue
+    }
+    const ultimo = blocos.at(-1)
+    if (ultimo?.tipo === 'mecanicos') {
+      ultimo.linhas.push(l)
+      ultimo.passos += passosDe(l)
+    } else blocos.push({ tipo: 'mecanicos', linhas: [l], passos: passosDe(l) })
+  }
+  return blocos
+}
+
+/** As fases que começaram e ainda não terminaram (o contador vivo do separador): pela ordem das linhas. */
+export function fasesEmCurso(linhas: readonly Linha[]): Set<number> {
+  const abertas = new Set<number>()
+  for (const l of emOrdem(linhas)) {
+    if (l.tipo === 'fase-inicio') abertas.add(l.fase)
+    if (l.tipo === 'fase-fim') abertas.delete(l.fase)
+  }
+  return abertas
+}
+
+const curta = (s: string, n: number) => {
+  const t = s.replace(/\s+/g, ' ').trim()
+  return t.length > n ? t.slice(0, n - 1) + '…' : t
+}
+
+/**
+ * O que a perna está fazendo, numa frase curta para a barra AGORA: a última ferramenta ou o último marco. Texto puro
+ * (sem markdown), porque a barra é uma linha só.
+ */
+export function descricaoDaLinha(l: Linha): string {
+  switch (l.tipo) {
+    case 'fala':
+      return curta(l.texto.replace(/[*`_#>]/g, ''), 110)
+    case 'ferramentas': {
+      const u = l.itens.at(-1)
+      return u ? `${u.nome}${u.alvo ? ` ${u.alvo}` : ''}` : 'ferramenta'
+    }
+    case 'fase-inicio':
+      return `começou a fase ${l.fase} · ${l.nome}${l.tentativa > 1 ? ` (tentativa ${l.tentativa})` : ''}`
+    case 'fase-fim':
+      return `fase ${l.fase} terminou${l.codigo === 0 ? ': teste passou' : l.codigo === null ? '' : ': teste falhou'}`
+    case 'gate':
+      return l.aprovado ? `o Jean aprovou (${l.alvo})` : `o Jean devolveu (${l.alvo})`
+    case 'pergunta':
+      return `perguntou: ${curta(l.texto.replace(/[*`_#>]/g, ''), 90)}`
+    case 'resposta':
+      return `o Jean respondeu: ${curta(l.texto, 90)}`
+    case 'review':
+      return l.final ? 'review final entregue' : 'review da fase entregue'
+    case 'mecanica':
+      return l.texto
+    case 'conclusao':
+      return 'concluiu a atividade'
+    case 'agente':
+      return 'acabou de receber a bola'
+  }
+}
+
+export type Agora = {
+  perna: Perna
+  /** A última linha da perna, ou `null` se ela acabou de abrir. */
+  ultima: Linha | null
+  /** A frase do que está fazendo. */
+  fazendo: string
+  /** Desde quando (o `em` da última linha, ou o da abertura). */
+  desde: string | undefined
+}
+
+/** O AGORA: a perna em curso e o último passo dela. `null` sem perna. */
+export function agoraDe(pernas: readonly Perna[]): Agora | null {
+  const perna = pernas.at(-1)
+  if (!perna) return null
+  const ultima = perna.linhas.at(-1) ?? null
+  return { perna, ultima, fazendo: ultima ? descricaoDaLinha(ultima) : 'acabou de receber a bola', desde: ultima?.em ?? perna.inicio }
+}

@@ -18,6 +18,7 @@ import { execFile } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { opcoesDe } from '../compartilhado/opcoes.ts'
+import { specDe, validarRespostasDaSpec } from '../compartilhado/spec.ts'
 import { type AlvoDoGate, alvoDoGate, ehGate, type Pergunta } from '../compartilhado/tipos.ts'
 import { detalhe, lerPergunta, listar } from './atividades.ts'
 import { caminhos } from './config.ts'
@@ -30,7 +31,9 @@ export type PedidoResposta =
   | { tipo: 'pergunta'; perguntaId: string; opcao?: string; texto?: string }
 
 export type Recusa = { status: 400 | 404 | 409; codigo: string; mensagem: string }
-export type Resultado = { ok: true; arquivo: string; gravado: { id: string; texto: string; aprovado?: boolean }; relancada?: boolean } | ({ ok: false } & Recusa)
+/** O que vai para o `.resposta.json`. `respostas` (item 15): as respostas às perguntas da SPEC, só quando o Jean respondeu alguma. */
+export type Gravado = { id: string; texto: string; aprovado?: boolean; respostas?: Record<string, string> }
+export type Resultado = { ok: true; arquivo: string; gravado: Gravado; relancada?: boolean } | ({ ok: false } & Recusa)
 
 /** Pergunta se a sessão tmux da Arquiteta daquele projeto está de pé. */
 export type ChecarSessao = (apelido: string) => Promise<boolean>
@@ -105,11 +108,14 @@ async function responderPergunta(raiz: string, apelido: string, pergunta: Pergun
   const alvo = alvoDoGate(pergunta.tipo)
   if ((p.tipo === 'gate') !== gate) return recusa(400, 'tipo-errado', gate ? `Esta pergunta é o ok ${alvo === 'spec' ? 'da SPEC' : `do ${alvo}`}.` : 'Esta pergunta não é um pedido de ok.')
 
-  let gravado: { id: string; texto: string; aprovado?: boolean }
+  let gravado: Gravado
   if (gate) {
     const v = textoDoGate(p.decisao, p.comentario, alvo)
     if (!v.ok) return recusa(400, 'resposta-invalida', v.mensagem)
-    gravado = { id: pergunta.id, texto: v.texto, aprovado: v.aprovado }
+    // Item 15: as perguntas da PO que foram junto na SPEC. Conferidas contra a pergunta aberta, não contra o que a tela diz.
+    const r = validarRespostasDaSpec(specDe(pergunta.spec)?.perguntas ?? [], p.respostas)
+    if (!r.ok) return recusa(400, 'resposta-invalida', r.mensagem)
+    gravado = { id: pergunta.id, texto: v.texto, aprovado: v.aprovado, ...(r.respostas ? { respostas: r.respostas } : {}) }
   } else {
     const v = textoDaPergunta(pergunta.opcoes, p.opcao, p.texto)
     if (!v.ok) return recusa(400, 'resposta-invalida', v.mensagem)

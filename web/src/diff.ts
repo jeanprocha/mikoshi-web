@@ -39,10 +39,49 @@ export function resumoDoDiff(linhas: LinhaDiff[]) {
   return { mais, menos, arquivos }
 }
 
+/** O nome de cada papel no título de um prompt (item 19). */
+const PAPEL_DO_PROMPT: Record<string, string> = { po: 'PO', arquiteta: 'Arquiteta', techlead: 'Techlead', qa: 'QA', revisor: 'Revisor', dev: 'Dev' }
+
+/**
+ * O nome de um `prompts/*.md` (item 19): `01-po.md` → "Prompt 01 · PO"; `02-arquiteta-plano.md` → "Prompt 02 · Arquiteta · plano";
+ * `dev-fase-3-t1.md` → "Pacote do dev · fase 3 · t1"; `revisor-2.md` → "Prompt · Revisor 2"; `qa.md` → "Prompt · QA".
+ * `null` quando não é um prompt.
+ */
+export function nomeDoPrompt(caminho: string): string | null {
+  const m = /^prompts\/([A-Za-z0-9._-]+)\.md$/.exec(caminho)
+  if (!m) return null
+  const nome = m[1]!
+  const dev = /^dev-fase-(\d+)(?:-t(\d+))?$/.exec(nome)
+  if (dev) return `Pacote do dev · fase ${dev[1]}${dev[2] ? ` · t${dev[2]}` : ''}`
+  const numerado = /^(\d+)-([a-z]+)(?:-([a-z-]+))?$/.exec(nome)
+  if (numerado) return `Prompt ${numerado[1]} · ${PAPEL_DO_PROMPT[numerado[2]!] ?? numerado[2]}${numerado[3] ? ` · ${numerado[3]}` : ''}`
+  const papel = /^([a-z]+)(?:-(\d+))?$/.exec(nome)
+  if (papel && PAPEL_DO_PROMPT[papel[1]!]) return `Prompt · ${PAPEL_DO_PROMPT[papel[1]!]}${papel[2] ? ` ${papel[2]}` : ''}`
+  return `Prompt · ${nome}`
+}
+
+/**
+ * Um `prompts/*.md` em seções pelo `## `: o que vem antes do primeiro título é a cabeça (o `# ` do arquivo e a nota da
+ * ponte); cada seção leva o título, o corpo cru e quantas linhas tem (o resumo do `details` recolhido).
+ */
+export function secoesDoPrompt(texto: string): { cabeca: string; secoes: { titulo: string; corpo: string; linhas: number }[] } {
+  const partes = texto.split(/^(?=## )/m)
+  const cabeca = partes[0]?.startsWith('## ') ? '' : (partes.shift() ?? '').trim()
+  const secoes = partes.map((p) => {
+    const fim = p.indexOf('\n')
+    const titulo = (fim === -1 ? p : p.slice(0, fim)).replace(/^##\s*/, '').trim()
+    const corpo = (fim === -1 ? '' : p.slice(fim + 1)).trim()
+    return { titulo, corpo, linhas: corpo ? corpo.split('\n').length : 0 }
+  })
+  return { cabeca, secoes }
+}
+
 /** Nome legível de um documento da pasta da atividade. */
 export function nomeDoDocumento(caminho: string): string {
   const m = /^fases\/(fase|review)-(\d+)\.\w+$/.exec(caminho)
   if (m) return m[1] === 'fase' ? `Fase ${m[2]} · diff` : `Fase ${m[2]} · review`
+  const prompt = nomeDoPrompt(caminho)
+  if (prompt) return prompt
   // G.29 bloco 1b: o snapshot de uma documentação que a Arquiteta fez por `documentar` (d-N), sem fase.
   const doc = /^fases\/doc-(\d+)\.diff$/.exec(caminho)
   if (doc) return `Documentação ${doc[1]} · diff`

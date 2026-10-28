@@ -265,14 +265,24 @@ function encadear(trechos, inicio) {
   return saida
 }
 
-/** A passagem da bola: o evento `agente`, a sessão nova do papel e o `atividade` que a ponte emite ao abrir o estado. */
-function troca(a, papel, modelo, motivo, estado) {
+/**
+ * A passagem da bola: o evento `agente`, a sessão nova do papel e o `atividade` que a ponte emite ao abrir o estado.
+ * `perna` (item 22): `momento` da Arquiteta (plano, triagem, fechamento) e `sessao` — como a sessão do papel nasceu
+ * (`nova`, `retomada`, ou `fork` da Arquiteta, item 8).
+ */
+function troca(a, papel, modelo, motivo, estado, perna = {}) {
   return sint([
-    ['agente', papel, { papel, modelo, motivo }],
+    ['agente', papel, { papel, ...perna, modelo, motivo }],
     ['sessao', papel, { sessionId: `sim-${papel}-${a.apelido}`, modelo }],
     ['atividade', papel, { resumo: { projeto: a.apelido, titulo: a.titulo, estado, slug: a.slug, fases: [], custoTotalUsd: 0 } }]
   ])
 }
+
+/** O começo de toda viva do G.29: a Arquiteta no momento do plano, em sessão nova. */
+const abertura = (apelido) => sint([['sessao', 'arquiteta', { sessionId: `sim-arquiteta-${apelido}`, modelo: OPUS }, 0], ['agente', 'arquiteta', { papel: 'arquiteta', momento: 'plano', sessao: 'nova', modelo: OPUS, motivo: 'inicio' }]])
+
+/** Um `uso` do modelo (item 22: a Frequência soma o custo da perna por papel). A tabela de preço da ponte não entra: o valor já vem estimado. */
+const uso = (ator, modelo, custoEstimadoUsd, folga = 1500) => ['uso', ator, { modelo, entrada: 1800, saida: 420, cacheLeitura: 26000, cacheEscrita: 0, custoEstimadoUsd }, folga]
 
 const FASE_SEM_MEDIDA = ['observacoesNaTentativa', 'sessionId', 'emCursoDesde', 'concluidaEm']
 
@@ -358,18 +368,20 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
   const real = renomearSlug(linhas(join(origem, 'sessao.jsonl')), slugOrigem, slug, 'laboratorio', 'ctrle2')
   const jsonl = encadear(
     [
-      sint([['sessao', 'arquiteta', { sessionId: 'sim-arquiteta-ctrle2', modelo: OPUS }, 0], ['agente', 'arquiteta', { papel: 'arquiteta', modelo: OPUS, motivo: 'inicio' }]]),
+      abertura('ctrle2'),
       marcar(real.slice(1, 15), 'arquiteta'),
-      troca(a, 'techlead', SONNET, 'troca', 'executando'),
+      troca(a, 'techlead', SONNET, 'troca', 'executando', { sessao: 'fork' }),
       marcar(real.slice(15, 152), 'techlead'),
       sint([
+        uso('techlead', SONNET, 0.07),
         ['texto', 'techlead', { texto: 'As três fases passaram. Entrego para a QA provar C1 a C4 pela linha de comando do preview.', tipo: 'marco' }],
         ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-a1', nome: 'mcp__arquiteta__entregar_para_qa', input: {} }],
         ['atividade', 'techlead', { resumo: { projeto: 'ctrle2', titulo: a.titulo, estado: 'qa', slug, fases: [], custoTotalUsd: 0 } }],
         ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-a1', nome: 'mcp__arquiteta__entregar_para_qa', ok: true, ms: 41, resumo: 'estado: qa (rodada 1)' }]
       ]),
-      troca(a, 'qa', SONNET, 'troca', 'qa'),
+      troca(a, 'qa', SONNET, 'troca', 'qa', { sessao: 'nova' }),
       sint([
+        uso('qa', SONNET, 0.04),
         ['texto', 'qa', { texto: 'Provo na ordem da SPEC, C1 a C4, pelo preview. Não leio o código.', tipo: 'narracao' }],
         ['ferramenta-inicio', 'qa', { toolUseId: 'sim-a2', nome: 'mcp__arquiteta__testar_na_tela', input: { roteiro: 'C1: renomear 1 "Pagar o boleto"; C2: renomear numa concluída; C3: título vazio; C4: tarefa inexistente' } }, 3000],
         ['ferramenta-resultado', 'qa', { toolUseId: 'sim-a2', nome: 'mcp__arquiteta__testar_na_tela', ok: true, ms: 41000, resumo: '4 roteiros rodados; provas em provas/qa/' }, 41000],
@@ -378,8 +390,9 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
         ['qa-veredito', 'qa', { veredito: 'reprovado', provados: 3, total: 4, rodada: 1 }],
         ['ferramenta-resultado', 'qa', { toolUseId: 'sim-a3', nome: 'mcp__arquiteta__entregar_veredito_qa', ok: true, ms: 63, resumo: 'reprovado: fase 4 de correção aberta (origem qa)' }]
       ]),
-      troca(a, 'techlead', SONNET, 'troca', 'executando'),
+      troca(a, 'techlead', SONNET, 'retomada', 'executando', { sessao: 'retomada' }),
       sint([
+        uso('techlead', SONNET, 0.05),
         ['texto', 'techlead', { texto: 'A QA reprovou o C2. A correção está dentro da SPEC, então abri a fase 4 sem pedir ok.', tipo: 'marco' }],
         ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-a4', nome: 'mcp__arquiteta__executar_fase', input: { numero: 4 } }, 2000],
         ['ferramenta-inicio', 'executor', { toolUseId: 'sim-a5', nome: 'Edit', input: { file_path: '/home/jean/projetos/laboratorio/src/tarefas.js' }, fase: 4 }, 6000],
@@ -394,8 +407,8 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
         ['atividade', 'techlead', { resumo: { projeto: 'ctrle2', titulo: a.titulo, estado: 'qa', slug, fases: [], custoTotalUsd: 0 } }],
         ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-a7', nome: 'mcp__arquiteta__entregar_para_qa', ok: true, ms: 38, resumo: 'estado: qa (rodada 2)' }]
       ]),
-      troca(a, 'qa', SONNET, 'troca', 'qa'),
-      sint([['texto', 'qa', { texto: 'Rodada 2: provo de novo o C2, depois confiro que C1, C3 e C4 seguem passando.', tipo: 'narracao' }]])
+      troca(a, 'qa', SONNET, 'retomada', 'qa', { sessao: 'retomada' }),
+      sint([uso('qa', SONNET, 0.02), ['texto', 'qa', { texto: 'Rodada 2: provo de novo o C2, depois confiro que C1, C3 e C4 seguem passando.', tipo: 'narracao' }]])
     ],
     a.criadaEm
   )
@@ -467,11 +480,12 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
   const real = renomearSlug(linhas(join(origem, 'sessao.jsonl')), slugOrigem, slug, 'laboratorio', 'vps-teste')
   const jsonl = encadear(
     [
-      sint([['sessao', 'arquiteta', { sessionId: 'sim-arquiteta-vps-teste', modelo: OPUS }, 0], ['agente', 'arquiteta', { papel: 'arquiteta', modelo: OPUS, motivo: 'inicio' }]]),
+      abertura('vps-teste'),
       marcar(real.slice(1, 17), 'arquiteta'),
-      troca(a, 'techlead', SONNET, 'troca', 'executando'),
+      troca(a, 'techlead', SONNET, 'troca', 'executando', { sessao: 'fork' }),
       marcar(real.slice(17, 303), 'techlead'),
       sint([
+        uso('techlead', SONNET, 0.11),
         ['texto', 'techlead', { texto: 'A fase 5 passou no teste, mas o dev relatou que `listar --etiqueta` renumera as tarefas depois do filtro. Não consigo corrigir sem mudar o formato da saída, e isso a SPEC não cobre. Registro o achado e peço triagem.', tipo: 'narracao' }],
         ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-b1', nome: 'mcp__arquiteta__registrar_achado', input: { nivel: 'bloqueia', oQue: 'listar --etiqueta renumera depois do filtro', onde: 'src/formatar.js:41', fase: 5 } }, 4000],
         ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-b1', nome: 'mcp__arquiteta__registrar_achado', ok: true, ms: 18, resumo: 'achado a-3 registrado (bloqueia): peça triagem' }],
@@ -602,18 +616,21 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
   const review = marcar(real.slice(528, 597), 'arquiteta')
   const jsonl = encadear(
     [
-      sint([['sessao', 'arquiteta', { sessionId: 'sim-arquiteta-rein', modelo: OPUS }, 0], ['agente', 'arquiteta', { papel: 'arquiteta', modelo: OPUS, motivo: 'inicio' }]]),
+      abertura('rein'),
+      sint([uso('arquiteta', OPUS, 0.31, 0)]),
       marcar(real.slice(1, 16), 'arquiteta'),
-      troca(a, 'techlead', SONNET, 'troca', 'executando'),
+      troca(a, 'techlead', SONNET, 'troca', 'executando', { sessao: 'fork' }),
       marcar(real.slice(16, 527), 'techlead'),
       sint([
+        uso('techlead', SONNET, 0.18),
         ['texto', 'techlead', { texto: 'As seis fases passaram. Entrego para a QA provar C1 a C6.', tipo: 'marco' }],
         ['ferramenta-inicio', 'techlead', { toolUseId: 'sim-c1', nome: 'mcp__arquiteta__entregar_para_qa', input: {} }],
         ['atividade', 'techlead', { resumo: { projeto: 'rein', titulo: a.titulo, estado: 'qa', slug, fases: [], custoTotalUsd: 0 } }],
         ['ferramenta-resultado', 'techlead', { toolUseId: 'sim-c1', nome: 'mcp__arquiteta__entregar_para_qa', ok: true, ms: 40, resumo: 'estado: qa (rodada 1)' }]
       ]),
-      troca(a, 'qa', SONNET, 'troca', 'qa'),
+      troca(a, 'qa', SONNET, 'troca', 'qa', { sessao: 'nova' }),
       sint([
+        uso('qa', SONNET, 0.05),
         ['texto', 'qa', { texto: 'Provo C1 a C6 pelo preview, na ordem da SPEC.', tipo: 'narracao' }],
         ['ferramenta-inicio', 'qa', { toolUseId: 'sim-c2', nome: 'mcp__arquiteta__testar_na_tela', input: { roteiro: 'C1 a C6' } }, 3000],
         ['ferramenta-resultado', 'qa', { toolUseId: 'sim-c2', nome: 'mcp__arquiteta__testar_na_tela', ok: true, ms: 52000, resumo: '6 roteiros rodados; todos passaram' }, 52000],
@@ -621,8 +638,9 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
         ['qa-veredito', 'qa', { veredito: 'aprovado', provados: a.criterios.length, total: a.criterios.length, rodada: 1 }],
         ['ferramenta-resultado', 'qa', { toolUseId: 'sim-c3', nome: 'mcp__arquiteta__entregar_veredito_qa', ok: true, ms: 55, resumo: 'aprovado: estado revisao' }]
       ]),
-      troca(a, 'arquiteta', OPUS, 'troca', 'revisao'),
-      sint([['texto', 'arquiteta', { texto: 'A QA aprovou os seis critérios. Faço o review final do diff contra a SPEC.', tipo: 'marco' }]]),
+      // Item 8: a Arquiteta do fechamento é a MESMA sessão do plano, retomada.
+      troca(a, 'arquiteta', OPUS, 'retomada', 'revisao', { momento: 'fechamento', sessao: 'retomada' }),
+      sint([uso('arquiteta', OPUS, 0.22), ['texto', 'arquiteta', { texto: 'A QA aprovou os seis critérios. Faço o review final do diff contra a SPEC.', tipo: 'marco' }]]),
       review,
       sint([
         ['texto', 'arquiteta', { texto: 'O único `bloqueia` do review é de documentação (o README afirma que `--vencidas` combina com `--todas`) e não quebra critério da SPEC; os dois `nit` são de texto. Não abro fase: registro as duas pendências em lote, e a do README vira atividade própria.', tipo: 'marco' }, 4000],
@@ -649,6 +667,20 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
     a.criadaEm
   )
   writeFileSync(join(SESSOES, 'arq-rein.jsonl'), jsonl.join('\n') + '\n', 'utf8')
+
+  // Item 19: a ponte grava os prompts de cada perna em `prompts/NN-<papel>[-<momento>].md`. Aqui, os dois primeiros, curtos,
+  // no molde que a gaveta lê (as seções `## System prompt` e `## Prompt de abertura` recolhíveis).
+  mkdirSync(join(destino, 'prompts'), { recursive: true })
+  writeFileSync(
+    join(destino, 'prompts', '01-po.md'),
+    `# Prompt da perna 01 · PO\n\nGravado pela ponte ao abrir a perna (modelo ${OPUS}).\n\n## System prompt\n\nVocê é a PO da Mikoshi. Lê o pedido do Jean e o projeto, escreve a SPEC (objetivo, dentro, fora, critérios com provaPor) e pede o ok dele.\nNão planeja fases, não escreve código. Pergunta só o que trava a SPEC; o que não trava vai junto no cartão do ok.\n\nFerramentas desta perna: estado_da_atividade, observar_projeto (teto 2), escrever_spec, pedir_ok_spec.\n\n## Prompt de abertura\n\nPedido do Jean: "Tarefas vencidas na listagem — quero ver as vencidas e ordenar por prazo."\n\nComece por \`estado_da_atividade\`. Leia o CLAUDE.md e a docs/.IA do projeto antes de escrever.\n`,
+    'utf8'
+  )
+  writeFileSync(
+    join(destino, 'prompts', '02-arquiteta-plano.md'),
+    `# Prompt da perna 02 · Arquiteta · plano\n\nGravado pela ponte ao abrir a perna (modelo ${OPUS}, sessão nova).\n\n## System prompt\n\nVocê é a Arquiteta, no momento do PLANO. A SPEC está aprovada: divida em fases pequenas e independentes, cada uma com instrução, teste, padrões do projeto e como provar.\nDeclare \`paralelizavel\` quando as fases não dividem arquivo. Peça o ok do plano ao Jean.\n\n## Prompt de abertura\n\nSessão nova. Comece por \`estado_da_atividade\` e leia SPEC.md. Depois \`definir_fases\` e \`pedir_ok_plano\`.\n`,
+    'utf8'
+  )
 }
 
 console.log('fixtures vivas montadas')

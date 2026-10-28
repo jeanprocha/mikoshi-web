@@ -15,8 +15,8 @@ import { rotulosDoGate } from '../../compartilhado/gate.ts'
 import { BLOCO_DA_DOCUMENTACAO, type DocumentacaoDoCartao, extrairDocumentacaoDoMerge } from '../../compartilhado/merge.ts'
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
 import { type RespostaAnterior, repeteAResposta } from '../../compartilhado/repeticao.ts'
-import { pedidoDoJean, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
-import { alvoDoGate, ehGate, type ContratoDaSpec, type Pergunta, type ProvaPor, type Qa, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
+import { type EscolhaDaSpec, escolhasIniciais, LIMITE_RESPOSTA_DA_SPEC, pedidoDoJean, respostasDaSpec, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
+import { alvoDoGate, ehGate, type ContratoDaSpec, type Pergunta, type PerguntaDaSpec, type ProvaPor, type Qa, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
 import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
 import { relativo } from './formatos.ts'
 
@@ -58,6 +58,10 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, doc
   const fundida = alvo === 'plano' && spec !== null
   const [texto, setTexto] = useState('')
   const [estado, setEstado] = useState<Estado>({ fase: 'pronto' })
+  // Item 15: as perguntas da PO que vieram junto na SPEC. A recomendada nasce marcada; o campo "outra" vale mais que a opção.
+  const perguntasDaSpec = spec?.perguntas ?? []
+  const [escolhas, setEscolhas] = useState<Record<string, EscolhaDaSpec>>(() => escolhasIniciais(perguntasDaSpec))
+  const escolher = (id: string, e: Partial<EscolhaDaSpec>) => setEscolhas((atual) => ({ ...atual, [id]: { ...(atual[id] ?? { opcao: null, outra: '' }), ...e } }))
   // 21/10: o Jean colou de novo, no ok do plano, o texto da resposta anterior e isso virou uma devolução (uma volta a mais
   // da Arquiteta). Texto igual ou quase igual à última resposta pede confirmação antes de ir.
   const [repete, setRepete] = useState<{ corpo: CorpoResposta; como: 'igual' | 'parecida' } | null>(null)
@@ -73,7 +77,9 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, doc
 
   /** O ok (aprovar ou devolver): se o texto repete a resposta anterior, mostra o aviso em vez de mandar. */
   function decidir(decisao: 'aprovar' | 'reprovar') {
-    const corpo: CorpoResposta = { tipo: 'gate', perguntaId: pergunta.id, decisao, comentario: texto }
+    // As respostas às perguntas da SPEC vão junto, aprovando ou devolvendo: são um clique a menos em série (item 15).
+    const respostas = perguntasDaSpec.length ? respostasDaSpec(escolhas) : {}
+    const corpo: CorpoResposta = { tipo: 'gate', perguntaId: pergunta.id, decisao, comentario: texto, ...(Object.keys(respostas).length ? { respostas } : {}) }
     const como = repeteAResposta(texto, anterior?.texto)
     if (como) return setRepete({ corpo, como })
     void enviar(corpo)
@@ -98,7 +104,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, doc
         {repos.length > 0 ? (
           <PedidoDeMerge slug={slug} texto={pergunta.texto} repos={repos} qa={qa ?? null} documentos={documentos} aoAbrirDocumento={aoAbrirDocumento} />
         ) : alvo === 'spec' && spec ? (
-          <PedidoDeSpec texto={pergunta.texto} spec={spec} />
+          <PedidoDeSpec texto={pergunta.texto} spec={spec} escolhas={escolhas} aoEscolher={escolher} ocupado={ocupado} />
         ) : fundida && spec ? (
           <>
             <SpecJunto spec={spec} />
@@ -503,7 +509,7 @@ function ContratoDaSpecNoCartao({ contrato }: { contrato: ContratoDaSpec }) {
  * o Jean confirma ou troca), o discovery (o "não verificado" à vista, o que leu
  * recolhido) e, no fim, o pedido dele como escreveu.
  */
-function PedidoDeSpec({ texto, spec }: { texto: string; spec: SpecDoGate }) {
+function PedidoDeSpec({ texto, spec, escolhas, aoEscolher, ocupado }: { texto: string; spec: SpecDoGate; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean }) {
   const pedido = pedidoDoJean(texto)
   return (
     <>
@@ -523,6 +529,7 @@ function PedidoDeSpec({ texto, spec }: { texto: string; spec: SpecDoGate }) {
         <div className="quem">Decidiu sem você</div>
         <ListaDaSpec itens={spec.decisoes} vazio="Nada: a SPEC é o que você pediu." />
       </div>
+      {spec.perguntas && spec.perguntas.length > 0 && <PerguntasDaSpec perguntas={spec.perguntas} escolhas={escolhas} aoEscolher={aoEscolher} ocupado={ocupado} />}
       {spec.naoVerificado.length > 0 && (
         <div>
           <div className="quem">Não conseguiu verificar</div>
@@ -537,6 +544,49 @@ function PedidoDeSpec({ texto, spec }: { texto: string; spec: SpecDoGate }) {
       )}
       {pedido && <div className="texto">{md(pedido)}</div>}
     </>
+  )
+}
+
+/**
+ * As perguntas da PO que vieram junto na SPEC (item 15): cada uma com as opções em rádio (a recomendada já marcada) e um
+ * campo "outra resposta". A resposta vai no mesmo clique do ok — aprovar ou devolver —, não num cartão a mais depois.
+ * Sem marcar nada e sem texto, a pergunta segue sem resposta, e a PO decide sozinha.
+ */
+function PerguntasDaSpec({ perguntas, escolhas, aoEscolher, ocupado }: { perguntas: PerguntaDaSpec[]; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean }) {
+  return (
+    <div className="spec-perguntas">
+      <div className="quem">{perguntas.length === 1 ? 'A PO pergunta (responda aqui, no mesmo ok)' : `A PO pergunta (${perguntas.length}; responda aqui, no mesmo ok)`}</div>
+      <ol>
+        {perguntas.map((p) => {
+          const e = escolhas[p.id] ?? { opcao: null, outra: '' }
+          return (
+            <li key={p.id}>
+              <div className="texto">{md(p.texto)}</div>
+              {p.opcoes.length > 0 && (
+                <div className="spec-opcoes" role="radiogroup" aria-label={`Opções: ${p.texto}`}>
+                  {p.opcoes.map((o) => (
+                    <label key={o.rotulo} className="spec-opcao">
+                      <input type="radio" name={`spec-${p.id}`} checked={e.opcao === o.rotulo} disabled={ocupado} onChange={() => aoEscolher(p.id, { opcao: o.rotulo })} />
+                      <span>
+                        <strong>
+                          {o.rotulo}
+                          {o.rotulo === p.recomendacao && <span className="rec">recomendada</span>}
+                        </strong>
+                        {o.porque && <span className="porque">{o.porque}</span>}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <label className="campo-texto">
+                <span>Outra resposta{p.opcoes.length ? ' (vale mais que a opção marcada)' : ''}</span>
+                <textarea className="comentario curta" value={e.outra} disabled={ocupado} maxLength={LIMITE_RESPOSTA_DA_SPEC} placeholder="Opcional." onChange={(ev) => aoEscolher(p.id, { outra: ev.target.value })} />
+              </label>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }
 

@@ -1,8 +1,9 @@
 // Os documentos da pasta da atividade, para a dock lateral.
 //
-// Só arquivos do topo da pasta e de `fases/`, só extensões de texto conhecidas,
-// e o caminho é validado por forma ANTES de tocar o disco: nenhum `..`, nenhuma
-// barra fora do `fases/`, nenhum absoluto. O `sessao.jsonl` fica de fora — é o
+// Só arquivos do topo da pasta, de `fases/` e de `prompts/` (item 19: os prompts
+// de cada perna, um nível só), só extensões de texto conhecidas, e o caminho é
+// validado por forma ANTES de tocar o disco: nenhum `..`, nenhuma barra fora
+// dessas duas subpastas, nenhum absoluto. O `sessao.jsonl` fica de fora — é o
 // histórico, servido paginado pela rota própria.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -12,7 +13,9 @@ import type { Conteudo, Documento, TipoDocumento } from '../compartilhado/tipos.
 export type { Conteudo, Documento, TipoDocumento } from '../compartilhado/tipos.ts'
 
 const TIPOS: Record<string, TipoDocumento> = { '.md': 'markdown', '.diff': 'diff', '.json': 'json', '.jsonl': 'jsonl', '.txt': 'texto' }
-const CAMINHO_RE = /^(?:fases\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/
+const CAMINHO_RE = /^(?:fases\/|prompts\/)?[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/
+/** As subpastas que a gaveta lista, na ordem em que entram depois do topo. */
+const SUBPASTAS = ['fases', 'prompts'] as const
 const FORA = new Set(['sessao.jsonl'])
 export const LIMITE_BYTES = 2 * 1024 * 1024
 
@@ -55,15 +58,19 @@ function descrever(pasta: string, caminho: string): Documento | null {
 
 export function listarDocumentos(pasta: string): Documento[] {
   const topo = readdirSync(pasta).filter((n) => caminhoValido(n))
-  const fases = existsSync(join(pasta, 'fases'))
-    ? readdirSync(join(pasta, 'fases'))
-        .map((n) => `fases/${n}`)
-        .filter((c) => caminhoValido(c))
-    : []
-  const docs = [...topo, ...fases].map((c) => descrever(pasta, c)).filter((d): d is Documento => d !== null)
+  const dasSubpastas = SUBPASTAS.flatMap((sub) =>
+    existsSync(join(pasta, sub))
+      ? readdirSync(join(pasta, sub))
+          .map((n) => `${sub}/${n}`)
+          .filter((c) => caminhoValido(c))
+      : []
+  )
+  const docs = [...topo, ...dasSubpastas].map((c) => descrever(pasta, c)).filter((d): d is Documento => d !== null)
   const peso = (d: Documento) => {
     const i = ORDEM.indexOf(d.caminho)
     if (i !== -1) return i
+    // Os prompts (item 19) fecham a lista: são o bastidor das pernas, lidos depois do que elas produziram.
+    if (d.caminho.startsWith('prompts/')) return 3000
     // As documentações da Arquiteta (doc-N.diff) vêm depois de todas as fases: são o fechamento, não a execução.
     if (d.documentacao !== null) return 2000 + d.documentacao
     return d.caminho.startsWith('fases/') ? 1000 + (d.fase ?? 999) : 100

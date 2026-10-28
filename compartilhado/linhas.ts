@@ -47,8 +47,18 @@ export type Linha =
    */
   | (Base & { tipo: 'mecanica'; ator: Ator; fase: number | null; texto: string; falha: boolean })
   | (Base & { tipo: 'conclusao'; fase: null; texto: string; custo: { fases: number; conducao: number; total: number } | null; /** Quantas pendências o fechamento registrou (campo opcional do aviso); `null` quando a ponte não disse. */ pendencias: number | null })
-  /** G.29: a bola passou para outro agente. `papel` é quem passa a conduzir; `motivo` é `inicio`, `troca` ou `retomada`. */
-  | (Base & { tipo: 'agente'; fase: null; papel: Condutor; modelo: string | null; motivo: string })
+  /**
+   * G.29: a bola passou para outro agente. `papel` é quem passa a conduzir; `motivo` é `inicio`, `troca` ou `retomada`.
+   * Item 22: a linha abre uma PERNA na Frequência (compartilhado/pernas.ts). `momento` é o da Arquiteta (plano, triagem,
+   * fechamento); `sessao` diz como a sessão do papel nasceu (nova, retomada, fork da Arquiteta — item 8), quando a ponte
+   * grava; `custoUsd` é a soma dos `uso` DESTE papel desde esta linha até a próxima troca (`null` até o primeiro uso: um
+   * JSONL sem `uso` não vira "US$ 0,00").
+   */
+  | (Base & { tipo: 'agente'; fase: null; papel: Condutor; modelo: string | null; motivo: string; momento: string | null; sessao: SessaoDaPerna | null; custoUsd: number | null })
+
+/** Como a sessão de uma perna nasceu (campo `sessao` do evento `agente`, item 22 das pendências da v2). */
+export type SessaoDaPerna = 'nova' | 'retomada' | 'fork'
+const sessaoDe = (v: unknown): SessaoDaPerna | null => (v === 'nova' || v === 'retomada' || v === 'fork' ? v : null)
 
 export type MedidaFase = { inicio?: string; fim?: string; ms: number | null; custoUsd: number | null; codigo: number | null; tentativa: number }
 
@@ -154,6 +164,8 @@ export class Normalizador {
   private grupo = -1
   private ultimoFim = -1
   private ultimaConclusao = -1
+  /** A linha `agente` da perna em curso: é nela que o custo dos `uso` do papel se acumula (item 22). */
+  private perna = -1
   /** A ponte grava o custo-final às vezes antes, às vezes depois do aviso de conclusão. */
   private custoPendente: { fases: number; conducao: number; total: number } | null = null
   private nomes: Map<number, string>
@@ -183,8 +195,17 @@ export class Normalizador {
   }
 
   empurrar(e: EventoCru): void {
-    // Uso de modelo e fim de ferramenta são do traço (compartilhado/traco.ts), não da Frequência.
-    if (e.event === 'uso') return
+    // Uso de modelo e fim de ferramenta são do traço (compartilhado/traco.ts), não da Frequência — exceto o custo, que a
+    // perna soma (item 22): o `uso` do papel que conduz entra na linha `agente` dele. O do dev (`fase`, ator executor) não:
+    // ele já aparece no fase-fim, e a perna é o custo de quem decide.
+    if (e.event === 'uso') {
+      const custo = typeof e.custoEstimadoUsd === 'number' && Number.isFinite(e.custoEstimadoUsd) ? e.custoEstimadoUsd : null
+      const p = this.perna >= 0 ? this.ls[this.perna] : undefined
+      if (custo === null || !p || p.tipo !== 'agente') return
+      const quem = e.ator === undefined ? this.condutor : condutorDoEvento(e)
+      if (quem === p.papel) this.trocar(this.perna, { ...p, custoUsd: (p.custoUsd ?? 0) + custo })
+      return
+    }
     const id = String(e.seq)
     const nome = e.event === 'ferramenta-inicio' ? String(e.nome ?? '') : ''
     const daArquiteta = nome.startsWith('mcp__arquiteta__')
@@ -318,7 +339,19 @@ export class Normalizador {
       this.ator = papel
       // Quem recebe a bola não está numa fase: as falas dele não podem cair no filtro da última fase que o techlead rodou.
       this.fase = null
-      this.push({ id, seq: e.seq, em: e.em, tipo: 'agente', fase: null, papel, modelo: typeof e.modelo === 'string' && e.modelo ? e.modelo : null, motivo: typeof e.motivo === 'string' ? e.motivo : 'troca' })
+      this.perna = this.push({
+        id,
+        seq: e.seq,
+        em: e.em,
+        tipo: 'agente',
+        fase: null,
+        papel,
+        modelo: typeof e.modelo === 'string' && e.modelo ? e.modelo : null,
+        motivo: typeof e.motivo === 'string' ? e.motivo : 'troca',
+        momento: typeof e.momento === 'string' && e.momento ? e.momento : null,
+        sessao: sessaoDe(e.sessao),
+        custoUsd: null
+      })
       return
     }
     // G.29 §3: os eventos dos arquivos de passagem viram marcos de quem os produziu (a QA, o techlead, a Arquiteta).

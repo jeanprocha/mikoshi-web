@@ -8,7 +8,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { RespostaAnterior } from '../../compartilhado/repeticao.ts'
 import type { Conteudo, Documento, Pergunta, Qa } from '../../compartilhado/tipos.ts'
-import { lerDiff, nomeDoDocumento, resumoDoDiff } from './diff.ts'
+import { lerDiff, nomeDoDocumento, resumoDoDiff, secoesDoPrompt } from './diff.ts'
 import { Pedido, rotuloDoPedido } from './Pedido.tsx'
 import { Traco } from './Traco.tsx'
 
@@ -175,6 +175,14 @@ function Leitor({ c }: { c: Conteudo }) {
       </>
     )
   }
+  // Item 19: um prompt é texto que o modelo leu, não prosa para o Jean: mono, com as seções recolhíveis.
+  if (c.caminho.startsWith('prompts/'))
+    return (
+      <>
+        {meta}
+        <LeitorDePrompt texto={c.conteudo} />
+      </>
+    )
   if (c.tipo === 'markdown')
     return (
       <>
@@ -189,5 +197,27 @@ function Leitor({ c }: { c: Conteudo }) {
       {meta}
       <pre className="json">{c.conteudo}</pre>
     </>
+  )
+}
+
+/**
+ * O leitor de um `prompts/*.md` (item 19): o que vem antes do primeiro `## ` fica à vista; cada seção (`## System prompt`,
+ * `## Prompt de abertura`…) é um `details` recolhido com o título e o tamanho. Com uma seção só, ela nasce aberta.
+ */
+function LeitorDePrompt({ texto }: { texto: string }) {
+  const { cabeca, secoes } = secoesDoPrompt(texto)
+  return (
+    <div className="prompt">
+      {cabeca && <pre className="json">{cabeca}</pre>}
+      {secoes.map((s, i) => (
+        <details key={i} className="prompt-secao" open={secoes.length === 1}>
+          <summary>
+            {s.titulo}
+            <span className="pm">{s.linhas === 1 ? '1 linha' : `${s.linhas} linhas`}</span>
+          </summary>
+          <pre className="json">{s.corpo}</pre>
+        </details>
+      ))}
+    </div>
   )
 }

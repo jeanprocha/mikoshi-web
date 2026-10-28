@@ -2,20 +2,51 @@
 // pistas finas marcando quem fala (quadrado cheio, vazado, losango). Rola
 // sozinha para o fim quando chega linha nova e o Jean já estava no fim; linha
 // que chegou ao vivo ganha um destaque único.
+//
+// Item 22 (28/10): depois dos agentes a lista plana ficou ilegível. Agora cada
+// perna (evento `agente`) é uma seção com cabeçalho fixo ao rolar — papel,
+// modelo, hora, duração, custo, como a sessão nasceu —, os marcos ficam à
+// vista e o mecânico (ferramentas, verificação, narração do dev) recolhe em
+// "N passos mecânicos · ver". A barra AGORA, acima da rolagem, diz a perna em
+// curso, o último passo e o que espera do Jean.
 
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ehMecanica, emOrdem, type Linha } from '../../compartilhado/linhas.ts'
-import { ATOR, COM_ARTIGO, dur, hora, modeloCurto, plural, usd } from './formatos.ts'
+import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
+import { agoraDe, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
+import { ATOR, dur, hora, modeloCurto, plural, relogio, usd } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
-export function Frequencia(props: { linhas: readonly Linha[]; fase: number | null; desdeVivo: number; perguntaAberta: string | null; estado: string; detalhes: boolean; alertaDeCadeia?: string }) {
+export type PropsFrequencia = {
+  linhas: readonly Linha[]
+  fase: number | null
+  desdeVivo: number
+  perguntaAberta: string | null
+  /** O nome do pedido aberto ("SPEC para aprovar"), para a barra AGORA dizer o que espera do Jean. */
+  pedido: string | null
+  estado: string
+  /** "tudo": o mecânico aparece em linha; sem ele, recolhido por corrida em "N passos mecânicos". */
+  detalhes: boolean
+  alertaDeCadeia?: string
+  agora: number
+  /** A atividade está viva (sessão conduzindo): os relógios da perna e da fase em curso correm, e a barra AGORA aparece. */
+  ativa: boolean
+  /** Os chips do filtro por papel; `null` = todos. */
+  atores: ReadonlySet<Ator> | null
+}
+
+export function Frequencia(props: PropsFrequencia) {
   const caixa = useRef<HTMLDivElement>(null)
   const noFim = useRef(true)
-  // Os marcos sempre; o mecânico (ferramentas, narração do executor) só com "detalhes" ou olhando uma fase.
-  const ls = emOrdem(props.linhas).filter((l) => (props.fase === null || l.fase === props.fase) && (props.detalhes || props.fase !== null || !ehMecanica(l)))
+  const todas = useMemo(() => pernasDe(props.linhas), [props.linhas])
+  const pernas = useMemo(() => filtrarPernas(todas, props.atores, props.fase), [todas, props.atores, props.fase])
+  const emCurso = useMemo(() => (props.ativa ? fasesEmCurso(props.linhas) : new Set<number>()), [props.linhas, props.ativa])
+  // Olhando uma fase, o mecânico dela interessa (é o trabalho daquela fase): vale "tudo".
+  const tudo = props.detalhes || props.fase !== null
+  const total = pernas.reduce((s, p) => s + p.linhas.length, 0)
+  const agora = props.ativa ? agoraDe(todas) : null
 
   useEffect(() => {
     const c = caixa.current
@@ -27,37 +58,140 @@ export function Frequencia(props: { linhas: readonly Linha[]; fase: number | nul
   useLayoutEffect(() => {
     const c = caixa.current
     if (c && props.fase === null && noFim.current) c.scrollTop = c.scrollHeight
-  }, [ls.length, props.fase])
+  }, [total, props.fase])
   useLayoutEffect(() => {
     const c = caixa.current
     if (c && props.fase !== null) c.scrollTop = 0
   }, [props.fase])
 
   return (
-    <div className="freq" ref={caixa}>
-      {ls.length === 0 ? (
-        <>
+    <>
+      {agora && <BarraAgora agora={agora} relogio={props.agora} pedido={props.pedido} />}
+      <div className="freq" ref={caixa}>
+        {props.linhas.length === 0 ? (
+          <>
+            <div className="vazio">
+              <strong>{props.estado === 'registrada' ? 'Registrada, ainda sem rodar.' : 'Nada nesta frequência ainda.'}</strong>
+              {props.estado === 'registrada'
+                ? 'Ela nasceu de um achado de outra atividade e espera a vez.'
+                : 'Quando a Arquiteta começar, cada passo aparece aqui.'}
+            </div>
+            {/* O mesmo aviso do Traço, aqui porque é nesta página que o Jean decide se vale assumir a atividade. */}
+            {props.estado === 'registrada' && props.alertaDeCadeia && (
+              <ul className="traco-alertas alerta-da-mesa" aria-label="Alertas">
+                <li>{props.alertaDeCadeia}</li>
+              </ul>
+            )}
+          </>
+        ) : pernas.length === 0 ? (
           <div className="vazio">
-            <strong>{props.estado === 'registrada' ? 'Registrada, ainda sem rodar.' : 'Nada nesta frequência ainda.'}</strong>
-            {props.estado === 'registrada'
-              ? 'Ela nasceu de um achado de outra atividade e espera a vez.'
-              : 'Quando a Arquiteta começar, cada passo aparece aqui.'}
+            <strong>Nada com este filtro.</strong>
+            Tire o filtro de papel ou de fase para ver o resto.
           </div>
-          {/* O mesmo aviso do Traço, aqui porque é nesta página que o Jean decide se vale assumir a atividade. */}
-          {props.estado === 'registrada' && props.alertaDeCadeia && (
-            <ul className="traco-alertas alerta-da-mesa" aria-label="Alertas">
-              <li>{props.alertaDeCadeia}</li>
-            </ul>
-          )}
-        </>
+        ) : (
+          pernas.map((p, i) => (
+            <Secao key={p.abertura?.id ?? 'legado'} perna={p} emCursoDaPerna={i === pernas.length - 1 && p.fim === null && props.ativa} tudo={tudo} fasesEmCurso={emCurso} agora={props.agora} desdeVivo={props.desdeVivo} perguntaAberta={props.perguntaAberta} />
+          ))
+        )}
+      </div>
+    </>
+  )
+}
+
+/**
+ * A barra AGORA, fixa acima da rolagem: a perna em curso, o que ela está fazendo (último passo ou marco), há quanto
+ * tempo, e o que espera do Jean quando há pedido aberto. `aria-live`: o estado existe em texto, não só na posição.
+ */
+function BarraAgora({ agora, relogio: tique, pedido }: { agora: NonNullable<ReturnType<typeof agoraDe>>; relogio: number; pedido: string | null }) {
+  const p = agora.perna
+  const ha = agora.desde ? Math.max(0, tique - Date.parse(agora.desde)) : null
+  // O último passo pode ser do dev ou do revisor trabalhando para a perna: diz quem, para não parecer que foi quem conduz.
+  const u = agora.ultima
+  const quem = u && 'ator' in u && u.ator !== p.papel ? `${ATOR[u.ator]}: ` : ''
+  return (
+    <div className="agora" aria-live="polite" aria-label="Agora">
+      <span className="agora-rotulo">Agora</span>
+      <span className="agora-perna">
+        <i className={`forma ${p.papel}`} aria-hidden="true" />
+        <strong>{nomeDaPerna(p)}</strong>
+        {p.modelo && <span className="pm">{modeloCurto(p.modelo)}</span>}
+      </span>
+      <span className="agora-fazendo" title={`${quem}${agora.fazendo}`}>
+        {quem}
+        {agora.fazendo}
+      </span>
+      {ha !== null && <span className="agora-ha">há {dur(ha)}</span>}
+      {pedido && <span className="agora-espera">espera você · {pedido}</span>}
+    </div>
+  )
+}
+
+/** Uma perna: o cabeçalho fixo ao rolar e as linhas dela, em blocos. */
+function Secao({ perna: p, emCursoDaPerna, tudo, fasesEmCurso, agora, desdeVivo, perguntaAberta }: { perna: Perna; emCursoDaPerna: boolean; tudo: boolean; fasesEmCurso: Set<number>; agora: number; desdeVivo: number; perguntaAberta: string | null }) {
+  const chegou = p.abertura !== null && p.abertura.seq >= desdeVivo
+  // Em curso, o relógio corre até agora; fechada, a duração é fixa (até a próxima perna ou a conclusão).
+  const duracao = duracaoDaPerna(p, emCursoDaPerna ? agora : null)
+  const blocos: Bloco[] = tudo ? p.linhas.map((linha) => ({ tipo: 'marco', linha })) : blocosDe(p.linhas)
+  const motivo = p.abertura?.motivo
+  return (
+    <section className={`perna${chegou ? ' chegou' : ''}${emCursoDaPerna ? ' em-curso' : ''}`} data-papel={p.papel} aria-label={`Perna: ${nomeDaPerna(p)}`}>
+      <header className="perna-cab">
+        <i className={`forma ${p.papel}`} aria-hidden="true" />
+        <strong>{nomeDaPerna(p)}</strong>
+        {p.modelo && <span className="pm">{modeloCurto(p.modelo)}</span>}
+        {p.inicio && <span className="pm">{hora(p.inicio)}</span>}
+        {duracao !== null && (
+          <span className={`pm${emCursoDaPerna ? ' vivo' : ''}`} title={emCursoDaPerna ? 'Em curso há' : 'Durou'}>
+            {emCursoDaPerna ? relogio(duracao) : dur(duracao)}
+          </span>
+        )}
+        {p.custoUsd !== null && (
+          <span className="pm" title="O custo estimado das chamadas deste papel nesta perna">
+            {usd(p.custoUsd)}
+          </span>
+        )}
+        {/* Como a sessão nasceu, quando a ponte diz; sem o campo, o motivo da troca já conta a retomada. */}
+        {p.sessao ? <span className="pm sessao">{SESSAO_ROTULO[p.sessao]}</span> : motivo === 'retomada' ? <span className="pm sessao">retomada</span> : null}
+      </header>
+      {p.linhas.length === 0 ? (
+        <p className="perna-vazia">{emCursoDaPerna ? 'Acabou de receber a bola.' : 'Nada registrado nesta perna.'}</p>
       ) : (
         <ol>
-          {ls.map((l) => (
-            <LinhaDaFrequencia key={l.id} l={l} nova={l.seq >= props.desdeVivo} perguntaAberta={props.perguntaAberta} />
-          ))}
+          {blocos.map((b) =>
+            b.tipo === 'marco' ? (
+              <LinhaDaFrequencia key={b.linha.id} l={b.linha} nova={b.linha.seq >= desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesEmCurso} agora={agora} />
+            ) : (
+              <BlocoMecanico key={b.linhas[0]!.id} linhas={b.linhas} passos={b.passos} desdeVivo={desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesEmCurso} agora={agora} />
+            )
+          )}
         </ol>
       )}
-    </div>
+    </section>
+  )
+}
+
+/** Uma corrida de linhas mecânicas recolhida: "N passos mecânicos · ver". Abre em linha, com as mesmas linhas de sempre. */
+function BlocoMecanico({ linhas, passos, desdeVivo, perguntaAberta, emCurso, agora }: { linhas: Linha[]; passos: number; desdeVivo: number; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
+  const primeira = linhas[0]!
+  const ultima = linhas.at(-1)!
+  const nova = ultima.seq >= desdeVivo
+  const quem = [...new Set(linhas.map((l) => ('ator' in l ? ATOR[l.ator] : null)).filter(Boolean))].join(', ')
+  return (
+    <li className={`mecanicos${nova ? ' chegou' : ''}`}>
+      <span className="h">{hora(primeira.em)}</span>
+      <span className="pistas" aria-hidden="true" />
+      <details className="ferrs">
+        <summary>
+          {plural(passos, 'passo mecânico', 'passos mecânicos')}
+          {quem && <span className="de"> · {quem}</span>} <span className="ver">ver</span>
+        </summary>
+        <ol>
+          {linhas.map((l) => (
+            <LinhaDaFrequencia key={l.id} l={l} nova={l.seq >= desdeVivo} perguntaAberta={perguntaAberta} emCurso={emCurso} agora={agora} />
+          ))}
+        </ol>
+      </details>
+    </li>
   )
 }
 
@@ -69,17 +203,20 @@ function Pista({ ator }: { ator: string }) {
   )
 }
 
-function LinhaDaFrequencia({ l, nova, perguntaAberta }: { l: Linha; nova: boolean; perguntaAberta: string | null }) {
+function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Linha; nova: boolean; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
   const h = <span className="h">{hora(l.em)}</span>
-  const cls = `linha${nova ? ' chegou' : ''}`
+  const cls = `linha${nova ? ' chegou' : ''}${ehMecanica(l) ? ' mecanica-linha' : ''}`
   switch (l.tipo) {
-    case 'fase-inicio':
+    case 'fase-inicio': {
+      // A fase em curso leva um contador vivo (item 22): é o relógio que o Jean olha enquanto o dev roda.
+      const viva = emCurso.has(l.fase) && l.em
       return (
-        <li className={`separador${nova ? ' chegou' : ''}`}>
+        <li className={`separador${nova ? ' chegou' : ''}${viva ? ' viva' : ''}`}>
           Fase {l.fase} · {l.nome} {l.tentativa > 1 && <small>tentativa {l.tentativa}</small>}
-          <small>{hora(l.em)}</small>
+          {viva ? <small className="vivo">em curso · {relogio(agora - Date.parse(l.em!))}</small> : <small>{hora(l.em)}</small>}
         </li>
       )
+    }
     case 'fala':
       return (
         <li className={cls}>
@@ -115,20 +252,9 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta }: { l: Linha; nova: boolea
         </li>
       )
     }
-    case 'agente': {
-      // G.29: a passagem de bola é marco, como o separador de fase: uma régua com a frase e a hora.
-      const quem = COM_ARTIGO[l.papel]
-      const Quem = quem.charAt(0).toUpperCase() + quem.slice(1)
-      const frase = l.motivo === 'inicio' ? `${Quem} começou` : l.motivo === 'retomada' ? `${Quem} retomou a sessão` : `A bola passou para ${quem}`
-      return (
-        <li className={`separador agente${nova ? ' chegou' : ''}`}>
-          <i className={`forma ${l.papel}`} aria-hidden="true" />
-          {frase}
-          {l.modelo && <small>({modeloCurto(l.modelo)})</small>}
-          <small>{hora(l.em)}</small>
-        </li>
-      )
-    }
+    case 'agente':
+      // A troca de bola é o cabeçalho da seção (Secao); nunca chega aqui como linha.
+      return null
     case 'fase-fim':
       return (
         <li className={cls}>
