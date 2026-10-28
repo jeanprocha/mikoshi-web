@@ -19,7 +19,7 @@ import type { Conexao, DetalheCompleto } from './dados.ts'
 import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
 import { Frequencia } from './Frequencia.tsx'
 import { rotuloDoPedido } from './Pedido.tsx'
-import { aceitaRecado, RecadoDaAtividade } from './RecadoDaAtividade.tsx'
+import { aceitaRecado, BotoesDoRecado, type ModoDoRecado, RecadoDaAtividade } from './RecadoDaAtividade.tsx'
 import { ATOR, ESTADO, modeloCurto, projeto, relogio, sigla, usd } from './formatos.ts'
 import { ROTULO_ATE, ROTULO_DESDE, type TesteDaAtividade } from '../../compartilhado/teste.ts'
 import { LinkDaRegua, SeloTeste } from './Teste.tsx'
@@ -99,15 +99,13 @@ function detalhesGuardados(): boolean {
   }
 }
 
-/** O rótulo curto de cada chip do filtro por papel (item 22). */
-const CHIP: Record<Ator, string> = { po: 'PO', arquiteta: 'Arq', techlead: 'Tech', qa: 'QA', executor: 'Dev', revisor: 'Revisor', jean: 'Jean' }
-
 export function Trabalho(p: Props) {
   const { detalhe, linhas, agora } = p
   const [detalhes, setDetalhes] = useState(detalhesGuardados)
   const mecanicas = linhas.filter(ehMecanica).length
-  // O filtro por papel (item 22): `null` é todos. Só os papéis que falam nesta atividade viram chip — um JSONL antigo
-  // não ganha PO/Tech/QA vazios. O Trabalho sobrevive à troca de aba, então o filtro zera por slug.
+  // O filtro por papel (item 22; em 28/10 virou uma seleção ao lado de "só marcos"): `null` é todos, senão um papel só.
+  // Só os papéis que falam nesta atividade entram — um JSONL antigo não ganha PO/Tech/QA vazios. O Trabalho sobrevive à
+  // troca de aba, então o filtro zera por slug.
   const [atores, setAtores] = useState<ReadonlySet<Ator> | null>(null)
   useEffect(() => setAtores(null), [detalhe.resumo.slug])
   const presentes = useMemo(() => {
@@ -118,15 +116,14 @@ export function Trabalho(p: Props) {
     }
     return ATORES_DO_FILTRO.filter((a) => s.has(a))
   }, [linhas])
-  const alternarAtor = (a: Ator) => {
-    setAtores((atual) => {
-      const s = new Set(atual ?? presentes)
-      if (s.has(a) && s.size > 1) s.delete(a)
-      else s.add(a)
-      // Tudo marcado é o mesmo que sem filtro.
-      return presentes.every((x) => s.has(x)) ? null : s
-    })
-  }
+  const atorEscolhido = atores !== null && atores.size === 1 ? [...atores][0]! : null
+  const escolherAtor = (a: string) => setAtores(a === '' ? null : new Set([a as Ator]))
+  // O recado e o cancelamento (28/10): os botões ficam no cabeçalho, ao lado do Documentos, e o formulário abre abaixo
+  // dele. `abertura` conta os cliques nos botões: cada um remonta o formulário em branco (é a chave dele).
+  const [recado, setRecado] = useState<{ modo: ModoDoRecado; abertura: number }>({ modo: 'fechado', abertura: 0 })
+  useEffect(() => setRecado({ modo: 'fechado', abertura: 0 }), [detalhe.resumo.slug])
+  const abrirRecado = (m: 'recado' | 'cancelar') => setRecado((x) => ({ modo: m, abertura: x.abertura + 1 }))
+  const mudarModoDoRecado = (modo: ModoDoRecado) => setRecado((x) => ({ ...x, modo }))
   const alternarDetalhes = () => {
     const novo = !detalhes
     setDetalhes(novo)
@@ -219,13 +216,19 @@ export function Trabalho(p: Props) {
             </svg>
           </button>
         </div>
-        <button className="chamar-pasta" onClick={() => p.aoChamarPasta()} aria-expanded={p.gavetaAberta} aria-controls="gaveta">
-          <strong>
-            Documentos<kbd>D</kbd>
-          </strong>
-          <span>{detalhe.documentos.length === 1 ? '1 arquivo' : `${detalhe.documentos.length} arquivos`}</span>
-        </button>
+        <div className="cab-acoes">
+          <button className="chamar-pasta" onClick={() => p.aoChamarPasta()} aria-expanded={p.gavetaAberta} aria-controls="gaveta">
+            <strong>
+              Documentos<kbd>D</kbd>
+            </strong>
+            <span>{detalhe.documentos.length === 1 ? '1 arquivo' : `${detalhe.documentos.length} arquivos`}</span>
+          </button>
+          {/* Em andamento: um recado para a Arquiteta, ou o pedido de cancelamento, sem passar por um ok (2026-10-25). */}
+          {aceitaRecado(r.estado, r.local) && <BotoesDoRecado modo={recado.modo} aoAbrir={abrirRecado} />}
+        </div>
       </header>
+
+      {aceitaRecado(r.estado, r.local) && <RecadoDaAtividade key={`${r.slug}-${recado.abertura}`} slug={r.slug} modo={recado.modo} aoMudarModo={mudarModoDoRecado} />}
 
       {/* O pedido mora na gaveta (2026-10-22); aqui fica só o aviso que leva até ele. */}
       {pergunta && (
@@ -247,28 +250,10 @@ export function Trabalho(p: Props) {
       {/* Registrada: a decisão do Jean é assumir já ou cancelar (a Arquiteta só a assume quando ele manda). */}
       {r.estado === 'registrada' && r.local === 'atividades' && <AcoesDaRegistrada key={r.slug} slug={r.slug} apelido={r.apelido} titulo={r.titulo} arquiteta={p.arquiteta} aoAbrir={p.aoAbrirAtividade} aoMudar={p.aoMudar} />}
 
-      {/* Em andamento: um recado para a Arquiteta, ou o pedido de cancelamento, sem passar por um ok (2026-10-25). */}
-      {aceitaRecado(r.estado, r.local) && <RecadoDaAtividade key={r.slug} slug={r.slug} />}
-
       <div className="corpo com-rota">
         <section className="leitura" aria-label="Frequência">
           <div className="freq-cab">
             <h2>Frequência</h2>
-            {/* Os chips por papel (item 22): marcados, filtram; todos marcados é sem filtro. Só aparecem com mais de um papel. */}
-            {presentes.length > 1 && (
-              <span className="chips" role="group" aria-label="Filtrar por papel">
-                {presentes.map((a) => (
-                  <button key={a} className="chip" aria-pressed={atores === null || atores.has(a)} onClick={() => alternarAtor(a)} title={`${atores === null || atores.has(a) ? 'Esconder' : 'Mostrar'} as linhas de ${ATOR[a]}`}>
-                    {CHIP[a]}
-                  </button>
-                ))}
-                {atores !== null && (
-                  <button className="chip limpar" onClick={() => setAtores(null)}>
-                    todos
-                  </button>
-                )}
-              </span>
-            )}
             <span className="filtro">
               {p.fase !== null ? (
                 <>
@@ -284,6 +269,17 @@ export function Trabalho(p: Props) {
                     </button>
                   )}
                 </>
+              )}
+              {/* O filtro por papel (item 22): um papel só, ou todos. Só aparece com mais de um papel na frequência. */}
+              {presentes.length > 1 && (
+                <select className="papel" aria-label="Filtrar por papel" value={atorEscolhido ?? ''} onChange={(e) => escolherAtor(e.target.value)}>
+                  <option value="">todos os papéis</option>
+                  {presentes.map((a) => (
+                    <option key={a} value={a}>
+                      só {ATOR[a]}
+                    </option>
+                  ))}
+                </select>
               )}
               {p.conexao === 'reconectando' && <span className="sem-conexao"> · sem conexão, tentando de novo</span>}
             </span>

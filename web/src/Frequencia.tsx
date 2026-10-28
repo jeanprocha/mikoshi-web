@@ -7,8 +7,9 @@
 // perna (evento `agente`) é uma seção com cabeçalho fixo ao rolar — papel,
 // modelo, hora, duração, custo, como a sessão nasceu —, os marcos ficam à
 // vista e o mecânico (ferramentas, verificação, narração do dev) recolhe em
-// "N passos mecânicos · ver". A barra AGORA, acima da rolagem, diz a perna em
-// curso, o último passo e o que espera do Jean.
+// "N passos mecânicos · ver". A barra AGORA, fixa abaixo da rolagem (desde
+// 28/10: é a linha da vez da frequência), diz a perna em curso, o último passo
+// e o que espera do Jean.
 
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import Markdown from 'react-markdown'
@@ -72,7 +73,6 @@ export function Frequencia(props: PropsFrequencia) {
 
   return (
     <ReferenciaDoTeste.Provider value={props.referenciaDoTeste ?? null}>
-      {agora && <BarraAgora agora={agora} relogio={props.agora} pedido={props.pedido} />}
       <div className="freq" ref={caixa}>
         {props.linhas.length === 0 ? (
           <>
@@ -100,12 +100,13 @@ export function Frequencia(props: PropsFrequencia) {
           ))
         )}
       </div>
+      {agora && <BarraAgora agora={agora} relogio={props.agora} pedido={props.pedido} />}
     </ReferenciaDoTeste.Provider>
   )
 }
 
 /**
- * A barra AGORA, fixa acima da rolagem: a perna em curso, o que ela está fazendo (último passo ou marco), há quanto
+ * A barra AGORA, fixa abaixo da rolagem (a linha da vez): a perna em curso, o que ela está fazendo (último passo ou marco), há quanto
  * tempo, e o que espera do Jean quando há pedido aberto. `aria-live`: o estado existe em texto, não só na posição.
  */
 function BarraAgora({ agora, relogio: tique, pedido }: { agora: NonNullable<ReturnType<typeof agoraDe>>; relogio: number; pedido: string | null }) {
