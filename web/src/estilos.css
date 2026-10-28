@@ -317,7 +317,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .freq-cab .filtro select.papel { margin-left: 12px; font: inherit; color: var(--texto); background: var(--fundo); border: 1px solid var(--linha-forte); padding: 3px 6px; cursor: pointer; }
 .freq-cab .filtro select.papel:hover { border-color: var(--texto); }
 .freq { flex: 1; min-height: 0; overflow-y: auto; margin: 8px 0 0; padding: 0 32px 24px; }
-.freq ol { list-style: none; margin: 0; padding: 0; max-width: 1180px; }
+/* Sem teto de largura (28/10): a frequência usa toda a mesa. */
+.freq ol { list-style: none; margin: 0; padding: 0; }
 .linha { display: grid; grid-template-columns: 68px 46px minmax(0, 1fr); align-items: start; transition: opacity var(--medio) var(--saida), transform var(--medio) var(--saida); @starting-style { opacity: 0; transform: translateY(8px); } }
 .linha > * { padding: 8px 8px; }
 /* "chegou", e não "nova": .nova é o formulário de atividade nova e levava a grade dele junto. */
@@ -364,7 +365,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
    Cada troca de bola (evento `agente`) abre uma seção. O cabeçalho fica preso ao topo enquanto a seção rola — o Jean
    sempre sabe quem está conduzindo o trecho que lê — e traz a forma do papel, o modelo, a hora, a duração, o custo e
    como a sessão nasceu. Tudo em tom e régua: a forma do papel é a mesma das pistas. */
-.perna { max-width: 1180px; margin-top: 10px; }
+.perna { margin-top: 10px; }
 .perna + .perna { margin-top: 26px; }
 .perna-cab { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 8px 9px; background: var(--fundo); border-top: 1px solid var(--linha-forte); border-bottom: 1px solid var(--linha); box-shadow: 0 1px 0 var(--fundo); }
 .perna-cab strong { font: 700 calc(12.5px * var(--tipo))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto); }

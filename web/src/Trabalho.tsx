@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { correcoesDoTechleadDe, documentacoesDe, modeloDaQaDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, TETO_DE_CORRECOES_DO_TECHLEAD, testeDecididoDe, verificacaoDaFase } from '../../compartilhado/agentes.ts'
-import { type DocumentacaoFeita, ESTADOS_ATIVOS, type Fase, type ModeloDaQaNaTela, type Pendencia, type PreviewAtivo, type ResumoProjeto, type TesteDecidido, type Triagem } from '../../compartilhado/tipos.ts'
+import { type DocumentacaoFeita, ESTADOS_ATIVOS, type Fase, type ModeloDaQaNaTela, type PreviewAtivo, type ResumoProjeto, type TesteDecidido, type Triagem } from '../../compartilhado/tipos.ts'
 import { type Ator, ehMecanica, type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import { ATORES_DO_FILTRO, atorDaLinha, pernasDe } from '../../compartilhado/pernas.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
@@ -243,7 +243,6 @@ export function Trabalho(p: Props) {
       <TriagemAberta triagem={detalhe.triagem ?? null} />
       {/* 28/10: o modelo que a Arquiteta decidiu para a QA (e, no Haiku, o porquê) e o preview de pé que ela usa. */}
       <QaDaFicha modelo={modeloDaQaDe(a.qa) ?? detalhe.planoQa ?? null} preview={detalhe.preview ?? null} />
-      {noFechamento && <Pendencias itens={detalhe.pendencias ?? null} aoAbrir={p.aoAbrirAtividade} />}
       {/* G.29 bloco 1b: o que a Arquiteta documentou por `documentar`, sem fase — sem isto não deixaria rastro na mesa. */}
       {noFechamento && <Documentacoes itens={documentacoesDe(a.documentacoes)} diffs={detalhe.documentos.map((d) => d.caminho)} aoVerDiff={(c) => p.aoChamarPasta(c)} />}
 
@@ -596,40 +595,3 @@ function QaDaFicha({ modelo, preview }: { modelo: ModeloDaQaNaTela | null; previ
   )
 }
 
-/**
- * O que o fechamento deixou para depois, com o motivo de cada uma e, quando virou atividade registrada, o caminho até ela.
- * Recolhido por padrão, só com os títulos numa linha: a Frequência é o assunto da mesa e este bloco não pode tomar a altura dela.
- */
-function Pendencias({ itens, aoAbrir }: { itens: Pendencia[] | null; aoAbrir: (slug: string) => void }) {
-  if (!itens || itens.length === 0) return null
-  return (
-    <details className="bloco-agente pendencias" aria-label="Pendências">
-      <summary>
-        <span className="quem">
-          Pendências<b>{itens.length}</b>
-        </span>
-        <span className="titulos">{itens.map((x) => x.titulo).join(' · ')}</span>
-        <em>motivos</em>
-      </summary>
-      <ul>
-        {itens.map((x) => (
-          <li key={x.id}>
-            <strong>{x.titulo}</strong>
-            <span className="tag" title="O nível do achado que originou a pendência">
-              {x.nivel}
-            </span>
-            {x.motivo && <p>{x.motivo}</p>}
-            {x.subAtividade && (
-              <small>
-                registrada como{' '}
-                <button className="link" onClick={() => aoAbrir(x.subAtividade!)}>
-                  {x.subAtividade}
-                </button>
-              </small>
-            )}
-          </li>
-        ))}
-      </ul>
-    </details>
-  )
-}
