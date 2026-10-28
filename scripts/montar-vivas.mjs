@@ -477,6 +477,9 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
   a.custoFasesUsd = 2.14
   a.custoConducaoUsd = 0.61
   delete a.custoAoVivoUsd
+  // G30 (modo teste): esta viva é uma rodada de teste da referência das fixtures (fixtures/referencias, fixtures/regua) — a marca
+  // que a ponte grava ao assumir o pedido com `teste`: rodada 1, até o merge, o dublê a 20 s por cartão.
+  a.teste = { referencia: 'rein-pendencia-na-os', rodada: 1, desde: 'inicio', ate: 'merge', ritmoDoDubleMs: 20000, regua: '~/regua/rein-pendencia-na-os/rodada-1' }
   gravarJson(join(destino, 'atividade.json'), a)
 
   const motivo =
@@ -493,6 +496,30 @@ function baseDaViva({ slugOrigem, apelido, slug, titulo, criadaEm, estado, agent
     [
       abertura('vps-teste'),
       marcar(real.slice(1, 17), 'arquiteta'),
+      // G30 (modo teste): o dublê do Jean responde os cartões, 20 s depois de cada um — uma pergunta com opções (escolhe a
+      // recomendada) e o ok do plano (aprova). A `resposta` leva `respondidoPor: "duble"` e o evento `duble` diz o que ele decidiu.
+      sint([
+        [
+          'pergunta',
+          'arquiteta',
+          {
+            id: 'sim-t1',
+            tipo: 'pergunta',
+            texto: 'A etiqueta pode ter espaço no meio (`#casa nova`)?',
+            opcoes: [
+              { rotulo: 'Sem espaço', porque: 'Etiqueta é uma palavra só; combina com o `#` na linha.' },
+              { rotulo: 'Com espaço', porque: 'Aceita frases, mas o `listar --etiqueta` precisaria de aspas.' }
+            ],
+            recomendacao: 'Sem espaço'
+          },
+          500
+        ],
+        ['resposta', 'jean', { id: 'sim-t1', tipo: 'pergunta', texto: 'Sem espaço', respondidoPor: 'duble' }, 20000],
+        ['duble', 'jean', { tipo: 'pergunta', decisao: 'recomendada', texto: 'Sem espaço' }, 50],
+        ['pergunta', 'arquiteta', { id: 'sim-t2', tipo: 'gate-plano', texto: 'Plano de 6 fases para as etiquetas, em um repositório. Posso começar?' }, 4000],
+        ['resposta', 'jean', { id: 'sim-t2', tipo: 'gate-plano', texto: 'Aprovado (dublê do Jean).', aprovado: true, respondidoPor: 'duble' }, 20000],
+        ['duble', 'jean', { tipo: 'gate-plano', decisao: 'aprovado', texto: 'Aprovado (dublê do Jean).' }, 50]
+      ]),
       troca(a, 'techlead', SONNET, 'troca', 'executando', { sessao: 'fork' }),
       marcar(real.slice(17, 303), 'techlead'),
       sint([

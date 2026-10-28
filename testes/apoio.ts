@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { after } from 'node:test'
 import type { Config } from '../servidor/config.ts'
 import { criarServidor } from '../servidor/http.ts'
@@ -18,6 +18,9 @@ export const EM_QA = 'ctrle2-2026-10-27-renomear-uma-tarefa'
 export const EM_TRIAGEM = 'vps-teste-2026-10-27-etiquetas-nas-tarefas'
 export const EM_FECHAMENTO = 'rein-2026-10-27-tarefas-vencidas-na-listagem'
 export const DA_PENDENCIA = 'rein-2026-10-27-readme-vencidas-e-todas'
+// G30: a viva `vps-teste` (a mesma da triagem) é uma rodada de teste: tem `teste` no atividade.json, o dublê e o evento `duble` no histórico.
+export const EM_TESTE = EM_TRIAGEM
+export const REFERENCIA = 'rein-pendencia-na-os'
 
 /** Cópia descartável das fixtures: cada arquivo de teste pode mexer na sua. */
 export function raizTemporaria(): string {
@@ -27,8 +30,12 @@ export function raizTemporaria(): string {
   return dir
 }
 
-export async function subirServidor(raiz: string): Promise<string> {
-  const cfg: Config = { raiz, porta: 0, host: '127.0.0.1', pastaWeb: null }
+/**
+ * `extra`: o que um teste quer mudar na configuração. Por padrão as referências e a régua são as das fixtures (G30,
+ * `fixtures/referencias` e `fixtures/regua`), só de leitura; o teste que escreve numa delas passa a sua cópia.
+ */
+export async function subirServidor(raiz: string, extra: Partial<Config> = {}): Promise<string> {
+  const cfg: Config = { raiz, porta: 0, host: '127.0.0.1', pastaWeb: null, referencias: resolve('fixtures/referencias'), regua: resolve('fixtures/regua'), ...extra }
   const s = criarServidor(cfg, { intervaloMs: 100, pingMs: 60000 })
   await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
   after(() => {

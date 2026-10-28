@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { caminhos } from './config.ts'
 import { modeloDaQaDe, papelDe, pendenciasDe, previewAtivoDe, qaDe, triagemDe } from '../compartilhado/agentes.ts'
 import { lerPreview } from './preview.ts'
+import { testeDe } from '../compartilhado/teste.ts'
 import { ESTADOS_ATIVOS, type Atividade, type Detalhe, type Local, type Pergunta, type Resumo } from '../compartilhado/tipos.ts'
 
 export type { Atividade, Detalhe, EstadoAtividade, EstadoFase, Fase, Local, Pergunta, Resumo } from '../compartilhado/tipos.ts'
@@ -149,6 +150,8 @@ function donasDasPerguntas(raiz: string, vivas: Atividade[]): Map<string, Pergun
 }
 
 export function resumir(a: Atividade, local: Local, pergunta: Pergunta | null): Resumo {
+  // G30: a marca de teste vai no resumo (e não só no detalhe) porque a baia, a lista do projeto e a ficha a mostram.
+  const teste = testeDe(a.teste, a.merge)
   return {
     slug: a.slug,
     apelido: a.apelido,
@@ -167,7 +170,8 @@ export function resumir(a: Atividade, local: Local, pergunta: Pergunta | null): 
     criterios: Array.isArray(a.criterios) ? a.criterios.length : 0,
     custo: custo(a),
     perguntaAberta: pergunta ? { id: pergunta.id, tipo: pergunta.tipo } : null,
-    agente: papelDe(a.agente)
+    agente: papelDe(a.agente),
+    ...(teste ? { teste } : {})
   }
 }
 

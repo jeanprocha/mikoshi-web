@@ -36,9 +36,21 @@ export type Linha =
   | (Base & { tipo: 'ferramentas'; ator: Ator; fase: number | null; itens: { nome: string; alvo: string }[] })
   | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string })
   | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string })
-  | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean; /** O ok da SPEC, o do plano ou o do merge na base. */ alvo: AlvoDoGate })
-  | (Base & { tipo: 'pergunta'; fase: number | null; ator: Ator; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean })
-  | (Base & { tipo: 'resposta'; fase: number | null; texto: string })
+  /** `respondidoPor` (G30): `duble` quando quem aprovou foi o dublê do Jean de uma rodada de teste; `null` é o Jean de verdade. */
+  | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean; /** O ok da SPEC, o do plano ou o do merge na base. */ alvo: AlvoDoGate; perguntaId: string; respondidoPor: RespondidoPor })
+  /** `dubleEm` (G30): a hora em que o dublê respondeu este cartão (a cópia do cartão no histórico diz "respondido pelo dublê às hh:mm"); `null` se não foi ele. */
+  | (Base & { tipo: 'pergunta'; fase: number | null; ator: Ator; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean; dubleEm: string | null })
+  | (Base & { tipo: 'resposta'; fase: number | null; texto: string; perguntaId: string; respondidoPor: RespondidoPor })
+  /**
+   * G30: o evento `duble` — o que o dublê do Jean decidiu num cartão da rodada de teste (`tipo` do cartão, `decisao`, e o `texto` que
+   * foi como resposta). É um marco da Frequência: "DUBLÊ · gate-plano · aprovado".
+   */
+  | (Base & { tipo: 'duble'; fase: null; cartao: string; decisao: string; texto: string })
+  /**
+   * G30: o `aviso` `rodada-de-teste` que a ponte grava ao fim da rodada — medida feita, sem merge. `placar` é o do gabarito (N de M),
+   * `regua` a pasta da rodada na régua; `referencia` e `rodada` saem dela (a tela leva ao `/regua/<referencia>`).
+   */
+  | (Base & { tipo: 'rodada-de-teste'; fase: null; placar: { ok: number; total: number } | null; regua: string | null; referencia: string | null; rodada: number | null })
   /** `endurece` (G.29 item 23) é `null` quando o evento não trouxe a chave — JSONL de antes de 24/10 não vira "0 endurece". */
   | (Base & { tipo: 'review'; fase: number | null; final: boolean; sintese: boolean; achados: { bloqueia: number; corrige: number; endurece: number | null; nit: number } | null; ms: number | null })
   /**
@@ -55,6 +67,38 @@ export type Linha =
    * JSONL sem `uso` não vira "US$ 0,00").
    */
   | (Base & { tipo: 'agente'; fase: null; papel: Condutor; modelo: string | null; motivo: string; momento: string | null; sessao: SessaoDaPerna | null; /** O `sessao-nova` que a ponte grava ANTES do `agente` quando descartou uma sessão (28/10); `null` sem ele. */ sessaoNova: SessaoNovaDaPerna | null; custoUsd: number | null })
+
+/** Quem respondeu um cartão: o dublê do Jean (rodada de teste) ou, sem a marca, o Jean. */
+export type RespondidoPor = 'duble' | null
+const respondidoPorDe = (v: unknown): RespondidoPor => (v === 'duble' ? 'duble' : null)
+
+/**
+ * O placar do gabarito num evento: `{ ok, total }` (como o medir o imprime), ou o texto "40 de 57" / "40/57". `null` quando não
+ * dá para ler — a linha então só não diz o placar, não some.
+ */
+export function placarDe(v: unknown): { ok: number; total: number } | null {
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null)
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    const ok = n(o.ok)
+    const total = n(o.total)
+    if (ok !== null && total !== null) return { ok, total }
+    return typeof o.texto === 'string' ? placarDe(o.texto) : null
+  }
+  const m = typeof v === 'string' ? /(\d+)\s*(?:de|\/)\s*(\d+)/.exec(v) : null
+  return m ? { ok: Number(m[1]), total: Number(m[2]) } : null
+}
+
+/** A referência e a rodada que o campo `regua` do aviso diz: `~/regua/<ref>/rodada-3`, `<ref>/rodada-3` ou só `<ref>`. */
+export function reguaDoAviso(v: unknown): { referencia: string | null; rodada: number | null } {
+  const t = typeof v === 'string' ? v.trim().replace(/[\\/]+$/, '') : ''
+  if (!t) return { referencia: null, rodada: null }
+  const rodada = /rodada-(\d+)$/.exec(t)?.[1]
+  const partes = t.split(/[\\/]/).filter(Boolean)
+  const semRodada = rodada ? partes.slice(0, -1) : partes
+  const referencia = semRodada.at(-1) ?? null
+  return { referencia: referencia && /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(referencia) && referencia !== 'regua' ? referencia : null, rodada: rodada ? Number(rodada) : null }
+}
 
 /** Como a sessão de uma perna nasceu (campo `sessao` do evento `agente`, item 22 das pendências da v2). */
 export type SessaoDaPerna = 'nova' | 'retomada' | 'fork'
@@ -194,6 +238,8 @@ export class Normalizador {
   private sessaoNova: { dado: SessaoNovaDaPerna; papel: Condutor | null; em?: string } | null = null
   /** A ponte grava o custo-final às vezes antes, às vezes depois do aviso de conclusão. */
   private custoPendente: { fases: number; conducao: number; total: number } | null = null
+  /** Onde cada cartão aberto está nas linhas (id → índice): a resposta do dublê volta à cópia do cartão para marcá-la. */
+  private cartoes = new Map<string, number>()
   private nomes: Map<number, string>
 
   constructor(nomesDasFases: Map<number, string> = new Map()) {
@@ -321,26 +367,43 @@ export class Normalizador {
     }
     if (e.event === 'pergunta') {
       this.grupo = -1
-      this.push({
+      const perguntaId = String(e.id ?? '')
+      const i = this.push({
         id,
         seq: e.seq,
         em: e.em,
         tipo: 'pergunta',
         fase: this.fase,
         ator: condutorDoEvento(e) ?? this.condutor,
-        perguntaId: String(e.id ?? ''),
+        perguntaId,
         texto: String(e.texto ?? ''),
         opcoes: opcoesDe(e.opcoes),
         recomendacao: typeof e.recomendacao === 'string' ? e.recomendacao : null,
-        gate: ehGate(e.tipo as string | undefined)
+        gate: ehGate(e.tipo as string | undefined),
+        dubleEm: null
       })
+      if (perguntaId) this.cartoes.set(perguntaId, i)
       return
     }
     if (e.event === 'resposta') {
       this.grupo = -1
+      const perguntaId = String(e.id ?? '')
+      const respondidoPor = respondidoPorDe(e.respondidoPor)
+      // G30: o dublê respondeu: a cópia do cartão no histórico passa a dizer "respondido pelo dublê às hh:mm".
+      const cartao = respondidoPor === 'duble' && perguntaId ? this.cartoes.get(perguntaId) : undefined
+      const copia = cartao !== undefined ? this.ls[cartao] : undefined
+      if (copia?.tipo === 'pergunta' && e.em) this.trocar(cartao!, { ...copia, dubleEm: e.em })
       if (ehGate(e.tipo as string | undefined))
-        this.push({ id, seq: e.seq, em: e.em, tipo: 'gate', fase: null, aprovado: e.aprovado === true, texto: String(e.texto ?? ''), previa: e.previa === true, alvo: alvoDoGate(e.tipo as string | undefined) })
-      else this.push({ id, seq: e.seq, em: e.em, tipo: 'resposta', fase: this.fase, texto: String(e.texto ?? '') })
+        this.push({ id, seq: e.seq, em: e.em, tipo: 'gate', fase: null, aprovado: e.aprovado === true, texto: String(e.texto ?? ''), previa: e.previa === true, alvo: alvoDoGate(e.tipo as string | undefined), perguntaId, respondidoPor })
+      else this.push({ id, seq: e.seq, em: e.em, tipo: 'resposta', fase: this.fase, texto: String(e.texto ?? ''), perguntaId, respondidoPor })
+      return
+    }
+    // G30: o que o dublê decidiu. Marco; a resposta em si já entrou como `resposta`/`gate` com `respondidoPor: "duble"`.
+    if (e.event === 'duble') {
+      this.grupo = -1
+      const cartao = typeof e.tipo === 'string' ? e.tipo.trim() : ''
+      const decisao = typeof e.decisao === 'string' ? e.decisao.trim() : ''
+      if (cartao || decisao) this.push({ id, seq: e.seq, em: e.em, tipo: 'duble', fase: null, cartao: cartao || 'cartão', decisao: decisao || '—', texto: String(e.texto ?? '').trim() })
       return
     }
     if (e.event === 'review-veredito') {
@@ -384,6 +447,13 @@ export class Normalizador {
       this.grupo = -1
       this.ultimaConclusao = this.push({ id, seq: e.seq, em: e.em, tipo: 'conclusao', fase: null, texto: String(e.texto ?? ''), custo: this.custoPendente, pendencias: contagemDePendencias(e.pendencias) })
       this.custoPendente = null
+      return
+    }
+    // G30: o fim da rodada de teste — a ponte mediu e fechou sem merge. O placar e a pasta da régua levam à página Régua.
+    if (e.event === 'aviso' && e.tipo === 'rodada-de-teste') {
+      this.grupo = -1
+      const { referencia, rodada } = reguaDoAviso(e.regua)
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'rodada-de-teste', fase: null, placar: placarDe(e.placar), regua: typeof e.regua === 'string' && e.regua.trim() ? e.regua.trim() : null, referencia, rodada })
       return
     }
     if (e.event === 'sessao-nova') {

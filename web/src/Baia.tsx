@@ -43,6 +43,9 @@ export function Baia(props: {
   agora: number
   aoProjeto: (apelido: string) => void
   aoInicio: () => void
+  /** G30: a página Régua (as rodadas de teste), no pé da baia. */
+  reguaAberta: boolean
+  aoRegua: () => void
   aoNovaNo: (apelido: string) => void
   aoNovoProjeto: () => void
   conexao: string
@@ -118,6 +121,16 @@ export function Baia(props: {
           )}
         </ul>
       </div>
+      {/* G30: a Régua fica no pé da baia, fora da lista de projetos: não é de projeto nenhum, compara rodadas de teste de referências. */}
+      <button className="ir-inicio ir-regua" aria-current={props.reguaAberta ? 'page' : undefined} onClick={props.aoRegua} title="A Régua: as rodadas de teste de cada referência, lado a lado" aria-label={r ? 'Régua' : undefined}>
+        <span className="mais" aria-hidden="true">
+          R
+        </span>
+        <span>
+          <strong>Régua</strong>
+          <small>rodadas de teste</small>
+        </span>
+      </button>
     </aside>
   )
 }

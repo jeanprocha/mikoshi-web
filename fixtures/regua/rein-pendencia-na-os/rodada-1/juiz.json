@@ -1,0 +1,38 @@
+{
+  "versao": 1,
+  "em": "2026-10-28T14:17:30.000Z",
+  "referencia": "rein-pendencia-na-os",
+  "rodada": 1,
+  "nota": 6.2,
+  "dimensoes": {},
+  "agentes": {
+    "po": {
+      "nota": 7,
+      "motivo": "fixture"
+    },
+    "arquiteta": {
+      "nota": 6.5,
+      "motivo": "fixture"
+    },
+    "techlead": {
+      "nota": 5,
+      "motivo": "fixture"
+    },
+    "qa": {
+      "nota": 6,
+      "motivo": "fixture"
+    },
+    "fechamento": {
+      "nota": 6.5,
+      "motivo": "fixture"
+    }
+  },
+  "mediaAgentes": 6.2,
+  "naoCumpridos": [
+    "TL-2",
+    "TL-6",
+    "QA-2"
+  ],
+  "naoVerificaveis": [],
+  "resumo": "O techlead rodou o filtro largo em vez de decidir o teste; a QA aprovou uma prova que não olhou o banco."
+}

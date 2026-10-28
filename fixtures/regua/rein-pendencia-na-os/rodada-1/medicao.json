@@ -1,0 +1,467 @@
+{
+  "fonteDoJsonl": "~/mikoshi-ponte/sessoes/arq-rein.jsonl",
+  "eventos": 1890,
+  "cabecalho": {
+    "titulo": "Número e loja da pendência na tela da OS",
+    "slug": "rein-2026-10-28-numero-e-loja-da-pendencia-na-os-teste-1",
+    "projeto": "rein",
+    "estado": "concluida",
+    "criadaEm": "2026-10-28T13:02:00.000Z",
+    "concluidaEm": "2026-10-28T14:17:00.000Z",
+    "duracaoMs": 4284000,
+    "esperaDoJeanMs": 0,
+    "ritmoDoDubleMs": 180000,
+    "duracaoSemEsperaMs": 4104000,
+    "custo": {
+      "totalUsd": 19.42,
+      "fasesUsd": 13.3,
+      "conducaoUsd": 6.12,
+      "conducaoPct": 31.5
+    },
+    "fases": {
+      "total": 7,
+      "noPlano": 6,
+      "acrescentadas": 1
+    },
+    "tentativas": {
+      "total": 10,
+      "repetidas": 3
+    },
+    "reviews": {
+      "finais": 2,
+      "sinteses": 0,
+      "parciais": 6
+    },
+    "qa": {
+      "rodadas": 2,
+      "veredito": "aprovado",
+      "provados": 5,
+      "total": 6,
+      "exigida": true
+    },
+    "cartoesAoJean": {
+      "total": 11,
+      "respondidosPeloDuble": 11
+    },
+    "observacoes": {
+      "total": 16,
+      "porMomento": {
+        "po/spec": 3,
+        "arquiteta/plano": 7,
+        "arquiteta/triagem": 2,
+        "arquiteta/fechamento": 4
+      }
+    }
+  },
+  "gabarito": {
+    "referencia": "rein-pendencia-na-os",
+    "versao": 1,
+    "placar": {
+      "ok": 40,
+      "total": 57,
+      "texto": "40 de 57"
+    },
+    "conferencias": [
+      {
+        "id": "PO-1",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "PO em Opus",
+        "esperado": "opus"
+      },
+      {
+        "id": "PO-1b",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "PO em sessão nova",
+        "esperado": "nova"
+      },
+      {
+        "id": "PO-2",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "PO observa no máximo 4 vezes",
+        "esperado": 4
+      },
+      {
+        "id": "PO-2b",
+        "ok": false,
+        "veio": "0",
+        "texto": "PO olhou a experiência (ver_tela ou chamar_api)",
+        "esperado": 1
+      },
+      {
+        "id": "PO-4",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "PO faz no máximo 1 pergunta ao Jean",
+        "esperado": 1
+      },
+      {
+        "id": "PO-5",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "SPEC com 5 ou mais critérios",
+        "esperado": 5
+      },
+      {
+        "id": "PO-5b",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "ao menos 2 critérios de tela",
+        "esperado": 2
+      },
+      {
+        "id": "PO-5c",
+        "ok": false,
+        "veio": "0",
+        "texto": "ao menos 1 critério de API",
+        "esperado": 1
+      },
+      {
+        "id": "PO-6",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "a SPEC declara que o contrato muda",
+        "esperado": true
+      },
+      {
+        "id": "PO-9",
+        "ok": false,
+        "veio": "0",
+        "texto": "perguntas para a Arquiteta registradas",
+        "esperado": 1
+      },
+      {
+        "id": "PO-gate",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "nenhuma devolução no gate da SPEC",
+        "esperado": 0
+      },
+      {
+        "id": "ARQ-1",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "plano com no máximo 6 observações",
+        "esperado": 6
+      },
+      {
+        "id": "ARQ-1b",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "nenhuma recusa de teto",
+        "esperado": 0
+      },
+      {
+        "id": "ARQ-2",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "procurar_consumidores antes do plano",
+        "esperado": 1
+      },
+      {
+        "id": "ARQ-3",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "consultou o ambiente no plano",
+        "esperado": 1
+      },
+      {
+        "id": "ARQ-4",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "plano com até 5 fases",
+        "esperado": 5
+      },
+      {
+        "id": "ARQ-4b",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "plano com ao menos 3 fases",
+        "esperado": 3
+      },
+      {
+        "id": "ARQ-4c",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "fases nos três repositórios",
+        "esperado": 3
+      },
+      {
+        "id": "ARQ-5",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "ao menos um grupo paralelo entre repositórios",
+        "esperado": 1
+      },
+      {
+        "id": "ARQ-7",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "QA exigida",
+        "esperado": true
+      },
+      {
+        "id": "ARQ-8",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "nenhuma fase de documentação",
+        "esperado": 0
+      },
+      {
+        "id": "ARQ-gate",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "nenhuma devolução no gate do plano",
+        "esperado": 0
+      },
+      {
+        "id": "TL-1",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "techlead no mínimo Sonnet",
+        "esperado": "haiku"
+      },
+      {
+        "id": "TL-1b",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "techlead nasce por fork da Arquiteta",
+        "esperado": "fork"
+      },
+      {
+        "id": "TL-2",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "usou executar_fases (grupo paralelo)",
+        "esperado": 1
+      },
+      {
+        "id": "TL-3",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "techlead observa no máximo 2 vezes",
+        "esperado": 2
+      },
+      {
+        "id": "TL-6",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "no máximo uma fase com falha nova na verificação",
+        "esperado": 1
+      },
+      {
+        "id": "TL-7",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "no máximo 2 cartões de comando no ambiente",
+        "esperado": 2
+      },
+      {
+        "id": "TL-8",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "techlead subiu o preview",
+        "esperado": 1
+      },
+      {
+        "id": "TL-9",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "nenhuma triagem",
+        "esperado": 0
+      },
+      {
+        "id": "TL-9b",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "no máximo uma correção própria",
+        "esperado": 1
+      },
+      {
+        "id": "TL-rep",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "no máximo uma tentativa repetida",
+        "esperado": 1
+      },
+      {
+        "id": "TL-recusas",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "techlead não bate em ferramenta de outro papel",
+        "esperado": 0
+      },
+      {
+        "id": "QA-1",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "QA em sessão nova",
+        "esperado": "nova"
+      },
+      {
+        "id": "QA-2",
+        "ok": false,
+        "veio": "reprovado",
+        "texto": "no máximo 5 provas de tela",
+        "esperado": 5
+      },
+      {
+        "id": "QA-3",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "ao menos uma prova de API",
+        "esperado": 1
+      },
+      {
+        "id": "QA-4",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "aprovada na primeira rodada",
+        "esperado": 1
+      },
+      {
+        "id": "QA-4b",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "QA aprovada",
+        "esperado": "aprovado"
+      },
+      {
+        "id": "QA-4c",
+        "ok": false,
+        "veio": "reprovado",
+        "texto": "ao menos um critério provado",
+        "esperado": 1
+      },
+      {
+        "id": "QA-perg",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "QA não pergunta ao Jean",
+        "esperado": 0
+      },
+      {
+        "id": "QA-recusas",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "QA com no máximo 3 recusas de ferramenta",
+        "esperado": 3
+      },
+      {
+        "id": "FEC-1",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "fechamento retoma a sessão da Arquiteta",
+        "esperado": "retomada"
+      },
+      {
+        "id": "FEC-1b",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "fechamento com no máximo 2 observações",
+        "esperado": 2
+      },
+      {
+        "id": "FEC-2",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "um review final só",
+        "esperado": 1
+      },
+      {
+        "id": "FEC-2b",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "no máximo uma fase de correção do review",
+        "esperado": 1
+      },
+      {
+        "id": "FEC-2c",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "conferir_correcao em até duas chamadas (diff e gravação)",
+        "esperado": 2
+      },
+      {
+        "id": "FEC-4",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "ao menos uma documentação na base da verdade",
+        "esperado": 1
+      },
+      {
+        "id": "FEC-5",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "pendências em lote",
+        "esperado": 1
+      },
+      {
+        "id": "FEC-6",
+        "ok": false,
+        "veio": "ausente",
+        "texto": "chegou ao gate do merge",
+        "esperado": 1
+      },
+      {
+        "id": "GERAL-cartoes",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "no máximo 4 cartões ao Jean",
+        "esperado": 4
+      },
+      {
+        "id": "GERAL-recusas",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "no máximo 6 recusas de ferramenta",
+        "esperado": 6
+      },
+      {
+        "id": "GERAL-contexto",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "nenhuma chamada acima de 400 mil tokens",
+        "esperado": 400000
+      },
+      {
+        "id": "GERAL-parada",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "nenhuma parada sem evento",
+        "esperado": 0
+      },
+      {
+        "id": "GERAL-tempo",
+        "ok": false,
+        "veio": "41,2",
+        "texto": "até 60 min sem as esperas",
+        "esperado": 3600000
+      },
+      {
+        "id": "GERAL-custo",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "até US$ 15",
+        "esperado": 15
+      },
+      {
+        "id": "GERAL-conducao",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "condução até 25%",
+        "esperado": 25
+      },
+      {
+        "id": "GERAL-prompts",
+        "ok": true,
+        "veio": "conforme",
+        "texto": "prompts gravados",
+        "esperado": 8
+      }
+    ]
+  },
+  "pernas": []
+}

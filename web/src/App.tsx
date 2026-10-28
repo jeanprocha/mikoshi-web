@@ -13,6 +13,7 @@ import { ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
 import { Gaveta } from './Gaveta.tsx'
 import { Inicio } from './Inicio.tsx'
 import { Liberar } from './Liberar.tsx'
+import { Regua } from './Regua.tsx'
 import { NovoProjeto } from './NovoProjeto.tsx'
 import { modeloDaQaDe } from '../../compartilhado/agentes.ts'
 import { useRota } from './navegacao.ts'
@@ -151,7 +152,7 @@ export function App() {
     // G.29: o título da aba do navegador diz com quem está a bola ("com o techlead"), para ver de outra janela.
     const r = detalhe?.resumo
     const comQuem = slug && r && r.local === 'atividades' && ESTADOS_ATIVOS.includes(r.estado) ? `com ${COM_ARTIGO[r.agente]}` : null
-    document.title = [slug ? r?.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
+    document.title = [slug ? r?.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : rota.tipo === 'regua' ? (rota.referencia ? `Régua ${rota.referencia}` : 'Régua') : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
   }, [detalhe?.resumo.titulo, detalhe?.resumo.agente, detalhe?.resumo.estado, slug, ws, rota.tipo, projetos])
 
   const registrado = !!ws && !!projetos?.some((p) => p.apelido === ws)
@@ -169,12 +170,16 @@ export function App() {
           agora={agora}
           aoProjeto={clicarNoProjeto}
           aoInicio={() => ir({ tipo: 'inicio' })}
+          reguaAberta={rota.tipo === 'regua'}
+          aoRegua={() => ir({ tipo: 'regua' })}
           aoNovaNo={novaNo}
           aoNovoProjeto={() => setCriandoProjeto(true)}
           conexao={slug ? conexao : 'ao-vivo'}
         />
         {rota.tipo === 'inicio' ? (
           <Inicio projetos={projetos} erro={erroProjetos} lista={lista} agora={agora} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoProjeto={abrirWorkstation} aoNovaNo={novaNo} aoMudar={() => (reler(), relerProjetos())} />
+        ) : rota.tipo === 'regua' ? (
+          <Regua referencia={rota.referencia ?? null} aoReferencia={(r) => ir({ tipo: 'regua', referencia: r })} aoTodas={() => ir({ tipo: 'regua' })} />
         ) : (
           <div className="workstation">
             {ws && (
@@ -234,7 +239,7 @@ export function App() {
           ir({ tipo: 'config', apelido })
         }}
       />
-      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
+      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
   )
 }

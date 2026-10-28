@@ -135,10 +135,13 @@ export function atorDaLinha(l: Linha, papelDaPerna: Condutor): Ator {
       return 'executor'
     case 'gate':
     case 'resposta':
+    case 'duble':
+      // O dublê faz o papel do Jean na rodada de teste: o filtro por "Jean" o inclui.
       return 'jean'
     case 'review':
       return 'revisor'
     case 'conclusao':
+    case 'rodada-de-teste':
       return 'arquiteta'
   }
 }
@@ -217,11 +220,15 @@ export function descricaoDaLinha(l: Linha): string {
     case 'fase-fim':
       return `fase ${l.fase} terminou${l.codigo === 0 ? ': teste passou' : l.codigo === null ? '' : ': teste falhou'}`
     case 'gate':
-      return l.aprovado ? `o Jean aprovou (${l.alvo})` : `o Jean devolveu (${l.alvo})`
+      return l.aprovado ? `${l.respondidoPor === 'duble' ? 'o dublê' : 'o Jean'} aprovou (${l.alvo})` : `${l.respondidoPor === 'duble' ? 'o dublê' : 'o Jean'} devolveu (${l.alvo})`
     case 'pergunta':
       return `perguntou: ${curta(l.texto.replace(/[*`_#>]/g, ''), 90)}`
     case 'resposta':
-      return `o Jean respondeu: ${curta(l.texto, 90)}`
+      return `${l.respondidoPor === 'duble' ? 'o dublê' : 'o Jean'} respondeu: ${curta(l.texto, 90)}`
+    case 'duble':
+      return `dublê: ${l.cartao} · ${l.decisao}`
+    case 'rodada-de-teste':
+      return l.placar ? `rodada de teste medida: ${l.placar.ok} de ${l.placar.total}` : 'rodada de teste medida'
     case 'review':
       return l.final ? 'review final entregue' : 'review da fase entregue'
     case 'mecanica':

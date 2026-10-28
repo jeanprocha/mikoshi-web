@@ -1257,3 +1257,111 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .qa-login-cab code { font: 500 calc(12.5px * var(--tipo)) var(--mono); color: var(--texto); }
 .qa-login-cab .link { font-size: calc(12.5px * var(--tipo)); }
 .pagina-config :is(input, select, textarea)[disabled] { opacity: 0.55; cursor: not-allowed; }
+
+/* ------------------------------------------------ modo teste (G30): selo, alternador, dublê e a Régua
+   Tudo em tom, contorno e inversão: nenhuma cor nova, nenhum tracejado (que é da ficha registrada). */
+
+/* O selo TESTE · rodada N · até <etapa>: na ficha da lista, ao lado do título da ficha grande. */
+.selo-teste { display: inline-block; justify-self: start; align-self: start; flex: none; font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; padding: 3px 6px; border: 1px solid currentColor; color: var(--t, var(--texto)); white-space: nowrap; }
+.titulo-linha { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.titulo-linha h1 { min-width: 0; }
+.cab .ficha-grande:not([data-aberta]) .titulo-linha h1 { flex: 0 1 auto; }
+.ficha-teste { margin: 8px 0 0; font: 400 calc(11.5px * var(--tipo))/1.5 var(--mono); color: var(--t2); }
+.ficha-teste b { font: 600 calc(13px * var(--tipo))/1.2 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--t); }
+.ficha-teste .link { color: var(--t); }
+
+/* O alternador "Rodada de teste" e o painel dele na tela de nova atividade. */
+.teste-chave { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.teste-alternador { display: inline-flex; align-items: center; gap: 10px; padding: 6px 0; font: 600 calc(13px * var(--tipo))/1 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-2); transition: color var(--rapido); }
+.teste-alternador .trilho { position: relative; width: 34px; height: 16px; border: 1px solid var(--linha-forte); transition: border-color var(--rapido); }
+.teste-alternador .trilho i { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; background: var(--texto-3); transition: transform var(--rapido) var(--saida), background var(--rapido); }
+.teste-alternador[aria-checked="true"] { color: var(--texto); }
+.teste-alternador[aria-checked="true"] .trilho { border-color: var(--texto); }
+.teste-alternador[aria-checked="true"] .trilho i { transform: translateX(18px); background: var(--texto); }
+.teste-alternador[disabled] { opacity: 0.4; cursor: default; }
+.teste-painel { display: grid; gap: 14px; }
+.teste-nota { margin: 0; max-width: 78ch; font-size: calc(14px * var(--tipo)); color: var(--texto-2); }
+.teste-nota b { color: var(--texto); font-weight: 600; }
+.teste-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; max-width: 760px; }
+.teste-select { width: 100%; font: calc(14px * var(--tipo)) var(--sans); color: var(--texto); background: var(--fundo); border: 1px solid var(--linha-forte); padding: 8px 10px; border-radius: 0; }
+.teste-select[aria-invalid] { border-color: var(--texto); outline: 1px dashed var(--texto-3); }
+.teste-select[disabled] { opacity: 0.5; }
+.teste-aviso { margin: 0; max-width: 78ch; padding: 4px 0 4px 10px; border-left: 2px solid var(--texto-2); font-size: calc(13px * var(--tipo)); color: var(--texto-2); }
+.teste-aviso code { font: calc(12px * var(--tipo)) var(--mono); color: var(--texto); }
+.nova .comentario[readonly] { color: var(--texto-2); cursor: default; min-height: 96px; }
+.opcao-projeto[aria-checked="true"] small { color: var(--fundo); }
+
+/* O aviso do cartão (na gaveta, fundo branco de chamada). */
+.pedido-teste { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--pede-regua); font-size: calc(13px * var(--tipo)); color: var(--pede-tinta-2); }
+.pedido-teste b { color: var(--pede-tinta); font-weight: 600; }
+
+/* O dublê na Frequência: a marca na linha da resposta, na cópia do cartão e o marco do que ele decidiu. */
+.respondido-duble { margin-top: 6px; font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--texto-3); }
+.duble-linha .fala, .rodada-de-teste-linha .fala { font: 600 calc(13px * var(--tipo))/1.3 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; }
+.duble-texto { margin-top: 4px; font: 400 calc(11.5px * var(--tipo))/1.45 var(--mono); color: var(--texto-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rodada-de-teste-linha { border: 1px solid var(--linha-forte); padding: 8px 12px; margin: 4px 0; }
+.rodada-de-teste-linha .duble-texto { display: block; overflow: visible; }
+.duble-texto .link { color: var(--texto); }
+
+/* A Régua no pé da baia (usa o .ir-inicio): recolhida, só a letra. */
+.ir-regua { margin: 0; }
+.baia[data-recolhida] .ir-regua { grid-template-columns: 1fr; min-height: 44px; }
+.baia[data-recolhida] .ir-regua > span:last-child { display: none; }
+.baia[data-recolhida] .ir-regua .mais { border-right: 0; }
+
+/* ------------------------------------------------ a página Régua */
+.pagina-regua .inicio-corpo { max-width: none; }
+.pagina-regua .acoes { margin: 16px 0 6px; }
+.pagina-regua .botao { color: var(--texto); }
+.pagina-regua .botao:hover:not([disabled]) { background: var(--linha); }
+.pagina-regua .botao[aria-pressed="true"] { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
+.pagina-regua .ficha-grande .campo b { font-size: calc(22px * var(--tipo)); }
+.regua-ref .num b { font-weight: 500; }
+.regua-resumo { font: 400 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1.3 var(--mono); color: var(--t2); }
+.regua-tabela { margin-top: 14px; }
+.regua-rolagem { overflow-x: auto; border: 1px solid var(--linha-forte); }
+.regua-tabela table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.regua-tabela :is(th, td) { padding: 9px 10px; text-align: right; vertical-align: top; white-space: nowrap; border-bottom: 1px solid var(--linha); }
+.regua-tabela tbody tr:last-child :is(th, td) { border-bottom: 0; }
+.regua-tabela thead th { font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-3); border-bottom-color: var(--linha-forte); }
+.regua-tabela td { font: 400 calc(13px * var(--tipo))/1.2 var(--mono); }
+.regua-tabela :is(thead th:first-child, tbody th) { text-align: left; position: sticky; left: 0; background: var(--fundo); z-index: 1; }
+.regua-tabela tbody tr[aria-selected="true"] td { background: var(--marca-mais); }
+.regua-tabela tbody tr[aria-selected="true"] th { background: var(--superficie); }
+.regua-rodada { display: grid; gap: 3px; text-align: left; }
+.regua-rodada b { font: 700 calc(17px * var(--tipo))/1 var(--cond); letter-spacing: 0.06em; }
+.regua-rodada small { font: 400 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--mono); color: var(--texto-3); }
+.regua-rodada[aria-pressed="true"] b { text-decoration: underline; text-underline-offset: 4px; }
+.celula { display: grid; gap: 3px; justify-items: end; }
+.celula small { max-width: 16ch; font: 400 max(var(--tipo-min), calc(10px * var(--tipo)))/1.3 var(--mono); color: var(--texto-3); white-space: normal; text-align: right; }
+.mm { display: inline-block; padding: 2px 5px; }
+.mm.melhor { background: var(--texto); color: var(--fundo); }
+.mm.pior { padding: 1px 4px; border: 1px solid var(--texto); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.regua-abrir { display: flex; justify-content: flex-end; gap: 6px; }
+.regua-abrir .botao { padding: 6px 8px; font-size: calc(11px * var(--tipo)); }
+.regua-legenda { margin: 8px 0 0; font-size: calc(12.5px * var(--tipo)); color: var(--texto-3); }
+.regua-legenda .mm { font: 400 calc(11px * var(--tipo)) var(--mono); }
+.regua-detalhe { margin-top: 22px; display: grid; gap: 4px; }
+.regua-detalhe .grupo-titulo { margin: 0 0 4px; }
+.regua-detalhe h3 { margin: 14px 0 8px; font: 600 calc(15px * var(--tipo))/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; }
+.regua-detalhe h3 b { margin-left: 10px; font: 400 calc(14px * var(--tipo)) var(--mono); letter-spacing: 0; }
+.regua-conferencias { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 110ch; }
+.regua-conferencias li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 2px 10px; align-items: baseline; font-size: calc(14px * var(--tipo)); }
+.regua-conferencias code { grid-column: 2; font: calc(12px * var(--tipo)) var(--mono); color: var(--texto-3); overflow-wrap: anywhere; }
+.regua-conferencias .sel { justify-self: start; font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1 var(--mono); padding: 3px 6px; }
+.regua-conferencias .sel.ok { background: var(--texto); color: var(--fundo); }
+.regua-conferencias .sel.falhou { border: 1px solid var(--texto); text-decoration: line-through; }
+.regua-certas { margin-top: 10px; }
+.regua-certas summary { cursor: pointer; font: 400 calc(12px * var(--tipo)) var(--mono); color: var(--texto-2); margin-bottom: 8px; }
+.regua-agentes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 6px; font: 400 calc(12.5px * var(--tipo)) var(--mono); color: var(--texto-2); }
+.regua-agentes b { color: var(--texto); font-weight: 500; }
+.regua-resumo-juiz { margin: 4px 0 0; max-width: 78ch; font-size: calc(14px * var(--tipo)); color: var(--texto-2); }
+.regua-nada { margin: 6px 0; font-size: calc(13px * var(--tipo)); color: var(--texto-3); }
+.regua-instantaneos { margin: 14px 0 0; font-size: calc(13px * var(--tipo)); color: var(--texto-3); }
+.regua-instantaneos code { margin-right: 6px; padding: 2px 5px; border: 1px solid var(--linha-forte); font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--texto-2); }
+.regua-leitor { margin-top: 18px; border: 1px solid var(--linha-forte); background: var(--superficie); }
+.regua-leitor > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--linha); }
+.regua-leitor h2 { margin: 0; font: 400 calc(12.5px * var(--tipo)) var(--mono); color: var(--texto-2); }
+.regua-leitor pre { margin: 0; padding: 14px 16px; max-height: 62vh; overflow: auto; font: calc(12.5px * var(--tipo))/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.regua-leitor .regua-nada { padding: 0 16px 10px; }

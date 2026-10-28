@@ -10,12 +10,16 @@
 // "N passos mecânicos · ver". A barra AGORA, acima da rolagem, diz a perna em
 // curso, o último passo e o que espera do Jean.
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
 import { agoraDe, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
 import { ATOR, dur, hora, modeloCurto, plural, relogio, usd } from './formatos.ts'
+import { LinkDaRegua } from './Teste.tsx'
+
+/** G30: a referência da rodada de teste desta atividade, para o aviso do fim da rodada achar a página da Régua quando o campo `regua` do aviso não a diz. */
+const ReferenciaDoTeste = createContext<string | null>(null)
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -35,6 +39,8 @@ export type PropsFrequencia = {
   ativa: boolean
   /** Os chips do filtro por papel; `null` = todos. */
   atores: ReadonlySet<Ator> | null
+  /** G30: a referência, se a atividade é uma rodada de teste. */
+  referenciaDoTeste?: string | null
 }
 
 export function Frequencia(props: PropsFrequencia) {
@@ -65,7 +71,7 @@ export function Frequencia(props: PropsFrequencia) {
   }, [props.fase])
 
   return (
-    <>
+    <ReferenciaDoTeste.Provider value={props.referenciaDoTeste ?? null}>
       {agora && <BarraAgora agora={agora} relogio={props.agora} pedido={props.pedido} />}
       <div className="freq" ref={caixa}>
         {props.linhas.length === 0 ? (
@@ -94,7 +100,7 @@ export function Frequencia(props: PropsFrequencia) {
           ))
         )}
       </div>
-    </>
+    </ReferenciaDoTeste.Provider>
   )
 }
 
@@ -286,11 +292,12 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Lin
           {h}
           <Pista ator="arquiteta" />
           <div className="c">
-            <div className="quem">Jean</div>
+            <div className="quem">{l.respondidoPor === 'duble' ? 'Dublê do Jean' : 'Jean'}</div>
             <div className="fala marco">
               {l.alvo === 'merge' ? (l.aprovado ? 'Merge autorizado' : 'Merge devolvido') : l.alvo === 'conclusao' ? (l.aprovado ? 'Conclusão autorizada' : 'Conclusão devolvida') : l.alvo === 'spec' ? (l.aprovado ? 'SPEC aprovada' : 'SPEC devolvida') : l.aprovado ? 'Plano aprovado' : 'Plano devolvido'}
               {l.previa ? ' antes de começar (/exec-plan)' : ''}.
             </div>
+            {l.respondidoPor === 'duble' && <div className="respondido-duble">respondido pelo dublê</div>}
           </div>
         </li>
       )
@@ -303,6 +310,8 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Lin
             <div className="quem">{ATOR[l.ator]} perguntou</div>
             <div className="fala">{md(l.texto)}</div>
             {perguntaAberta === l.perguntaId && <div className="aberta">aberta: responda na gaveta (Documentos)</div>}
+            {/* G30: o cartão que o dublê já respondeu diz quando, para não parecer que ficou aberto. */}
+            {l.dubleEm && <div className="respondido-duble">respondido pelo dublê às {hora(l.dubleEm, false)}</div>}
           </div>
         </li>
       )
@@ -312,11 +321,28 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Lin
           {h}
           <Pista ator="arquiteta" />
           <div className="c">
-            <div className="quem">Jean respondeu</div>
+            <div className="quem">{l.respondidoPor === 'duble' ? 'Dublê do Jean respondeu' : 'Jean respondeu'}</div>
             <div className="fala marco">{l.texto}</div>
+            {l.respondidoPor === 'duble' && <div className="respondido-duble">respondido pelo dublê</div>}
           </div>
         </li>
       )
+    case 'duble':
+      // O marco do que o dublê decidiu: "DUBLÊ · gate-plano · aprovado". A resposta em si é a linha de cima.
+      return (
+        <li className={cls}>
+          {h}
+          <Pista ator="arquiteta" />
+          <div className="c duble-linha">
+            <div className="fala marco">
+              DUBLÊ · {l.cartao} · {l.decisao}
+            </div>
+            {l.texto && <div className="duble-texto">{l.texto}</div>}
+          </div>
+        </li>
+      )
+    case 'rodada-de-teste':
+      return <LinhaDaRodadaDeTeste l={l} cls={cls} h={h} />
     case 'review':
       return (
         <li className={cls}>
@@ -380,4 +406,28 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Lin
         </li>
       )
   }
+}
+
+/**
+ * O fim da rodada de teste (G30): a ponte mediu, não pediu o merge e guardou a rodada na régua. O marco diz o placar do gabarito
+ * ("N de M") e leva à página Régua, onde a rodada está ao lado das outras. A referência vem do campo `regua` do aviso; sem ela,
+ * da própria atividade.
+ */
+function LinhaDaRodadaDeTeste({ l, cls, h }: { l: Extract<Linha, { tipo: 'rodada-de-teste' }>; cls: string; h: ReactNode }) {
+  const daAtividade = useContext(ReferenciaDoTeste)
+  const referencia = l.referencia ?? daAtividade
+  return (
+    <li className={cls}>
+      {h}
+      <Pista ator="arquiteta" />
+      <div className="c rodada-de-teste-linha">
+        <div className="fala marco">
+          RODADA DE TESTE{l.rodada !== null ? ` ${l.rodada}` : ''} · {l.placar ? `placar ${l.placar.ok} de ${l.placar.total}` : 'placar indisponível'}
+        </div>
+        <div className="duble-texto">
+          Medida e guardada, sem merge. <LinkDaRegua referencia={referencia}>ver na Régua</LinkDaRegua>
+        </div>
+      </div>
+    </li>
+  )
 }

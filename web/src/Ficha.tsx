@@ -5,6 +5,7 @@
 
 import type { Resumo } from '../../compartilhado/tipos.ts'
 import { data, relativo, usd } from './formatos.ts'
+import { SeloTeste } from './Teste.tsx'
 
 // "Pede você" é a pergunta aberta, não o estado: depois de uma devolução a atividade fica em `aguardando-ok`
 // enquanto a Arquiteta refaz o plano, e aí não há nada para o Jean responder (2026-10-24).
@@ -20,6 +21,8 @@ export function Ficha({ a, agora, aoAbrir }: { a: Resumo; agora: number; aoAbrir
       </span>
       <span className="nome">
         <strong>{a.titulo}</strong>
+        {/* G30: a rodada de teste se reconhece na lista sem abrir a atividade. */}
+        {a.teste && <SeloTeste teste={a.teste} />}
         <span className="fixos" aria-label={`${a.fases.ok} de ${a.fases.total} fases prontas`}>
           {fixos.map((c, i) => (
             <i key={i} className={c} />

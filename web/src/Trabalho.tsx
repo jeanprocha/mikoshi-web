@@ -21,6 +21,8 @@ import { Frequencia } from './Frequencia.tsx'
 import { rotuloDoPedido } from './Pedido.tsx'
 import { aceitaRecado, RecadoDaAtividade } from './RecadoDaAtividade.tsx'
 import { ATOR, ESTADO, modeloCurto, projeto, relogio, sigla, usd } from './formatos.ts'
+import { ROTULO_ATE, ROTULO_DESDE, type TesteDaAtividade } from '../../compartilhado/teste.ts'
+import { LinkDaRegua, SeloTeste } from './Teste.tsx'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -165,12 +167,17 @@ export function Trabalho(p: Props) {
             <small>{projeto(r.apelido)}</small>
           </div>
           <div className="titulo" id="ficha-detalhes">
-            <h1 title={aberta ? undefined : r.titulo}>{r.titulo}</h1>
+            {/* G30: o selo fica ao lado do título, sempre à vista (recolhida ou aberta): rodada de teste não se confunde com trabalho de verdade. */}
+            <div className="titulo-linha">
+              <h1 title={aberta ? undefined : r.titulo}>{r.titulo}</h1>
+              {r.teste && <SeloTeste teste={r.teste} />}
+            </div>
             {aberta && (
               <>
                 <div className="sub">
                   {ESTADO[r.estado]} · {r.slug}
                 </div>
+                {r.teste && <FichaDoTeste teste={r.teste} />}
                 <Branches atividade={a} />
               </>
             )}
@@ -293,12 +300,31 @@ export function Trabalho(p: Props) {
             agora={agora}
             ativa={r.local === 'atividades' && ESTADOS_ATIVOS.includes(r.estado)}
             atores={atores}
+            referenciaDoTeste={r.teste?.referencia ?? null}
           />
         </section>
 
         <Rota sinal={sinalDaAtividade(detalhe, medidas, p.arquiteta, p.falhou)} agora={agora} conexao={p.conexao} fases={a.fases} medidas={medidas} fase={p.fase} aoFiltrar={p.aoFiltrar} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />
       </div>
     </main>
+  )
+}
+
+/**
+ * O que a ficha aberta diz de uma rodada de teste (G30): que ela não faz merge, de que referência é, de onde parte e onde
+ * para, o ritmo do dublê e, fechada, onde parou — com o caminho para a Régua, onde a medição é comparada com as outras.
+ */
+function FichaDoTeste({ teste }: { teste: TesteDaAtividade }) {
+  return (
+    <p className="ficha-teste">
+      <b>Rodada de teste: sem merge.</b>{' '}
+      <span>
+        {teste.referencia} · parte de {ROTULO_DESDE[teste.desde]} · para em {ROTULO_ATE[teste.ate]}
+        {teste.ritmoDoDubleMs !== null ? ` · dublê ${Math.round(teste.ritmoDoDubleMs / 1000)} s por cartão` : ''}
+        {teste.paradoEm ? ` · parou em ${teste.paradoEm}` : ''}
+      </span>{' '}
+      <LinkDaRegua referencia={teste.referencia}>ver na Régua</LinkDaRegua>
+    </p>
   )
 }
 

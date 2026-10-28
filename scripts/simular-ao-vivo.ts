@@ -11,7 +11,7 @@
 
 import { appendFileSync, cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import type { ClienteGitHub } from '../servidor/github.ts'
@@ -129,7 +129,7 @@ function concluirOnboarding(apelido: string, arqAtividade: string) {
 async function arquitetaFalsa(chave: string) {
   const apelido = chave.replace(/^arq-/, '')
   vivas.add(apelido)
-  const abertura = JSON.parse(readFileSync(join(sessoesDir, `${chave}.pedido.json`), 'utf8')) as { pedidoBase64: string }
+  const abertura = JSON.parse(readFileSync(join(sessoesDir, `${chave}.pedido.json`), 'utf8')) as { pedidoBase64: string; teste?: { referencia: string } }
   const pedido = Buffer.from(abertura.pedidoBase64, 'base64').toString('utf8')
   const ehOnboarding = pedido.startsWith('Onboarding do projeto')
   if (ehOnboarding) onboardings.add(apelido)
@@ -145,7 +145,7 @@ async function arquitetaFalsa(chave: string) {
 
   setTimeout(() => {
     mkdirSync(pasta, { recursive: true })
-    const a = { apelido, slug, titulo, objetivo: pedido, estado: 'spec', fases: [] as unknown[], criadaEm: new Date().toISOString(), pasta: `/home/jean/atividades/${slug}` }
+    const a = { apelido, slug, titulo, objetivo: pedido, estado: 'spec', fases: [] as unknown[], criadaEm: new Date().toISOString(), pasta: `/home/jean/atividades/${slug}`, ...(abertura.teste ? { teste: { ...abertura.teste, rodada: 1, regua: `~/regua/${abertura.teste.referencia}/rodada-1` } } : {}) }
     writeFileSync(arq, JSON.stringify(a, null, 2))
     abertas.set(apelido, arq)
     fluxo(apelido, { event: 'atividade', resumo: { projeto: apelido, titulo, estado: 'spec', slug, fases: [], custoTotalUsd: 0 } })
@@ -224,7 +224,8 @@ const bancoFalso = {
   consultar: async (c: { senha: string }) => (await pausa(800), c.senha ? { ok: true as const, versao: '10.6.23-MariaDB', tabelas: 276 } : { ok: false as const, erro: 'Access denied' })
 }
 
-const servidor = criarServidor({ raiz, porta: PORTA, host: '127.0.0.1', pastaWeb: null }, {
+// G30: as referências e a régua das fixtures (só leitura), a menos que MIKOSHI_REFERENCIAS / MIKOSHI_REGUA apontem para outra pasta.
+const servidor = criarServidor({ raiz, porta: PORTA, host: '127.0.0.1', pastaWeb: null, referencias: resolve(process.env.MIKOSHI_REFERENCIAS ?? 'fixtures/referencias'), regua: resolve(process.env.MIKOSHI_REGUA ?? 'fixtures/regua') }, {
   checarSessao: async (a) => vivas.has(a),
   lancar: arquitetaFalsa,
   github: githubFalso,

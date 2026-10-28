@@ -5,6 +5,7 @@
 //   /p/<apelido>/nova  a workstation na aba de atividade nova (o "+")
 //   /p/<apelido>/config[/<seção>] a workstation na aba Configuração, numa seção
 //   /a/<slug>          a workstation da atividade, com a aba dela aberta
+//   /regua[/<referencia>] a Régua (G30): as rodadas de teste de cada referência, lado a lado
 
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -20,9 +21,11 @@ export function transicao(fn: () => void) {
   doc.startViewTransition(() => flushSync(fn))
 }
 
-export type Rota = { tipo: 'inicio' } | { tipo: 'projeto'; apelido: string } | { tipo: 'nova'; apelido: string } | { tipo: 'config'; apelido: string; secao?: string } | { tipo: 'atividade'; slug: string }
+export type Rota = { tipo: 'inicio' } | { tipo: 'projeto'; apelido: string } | { tipo: 'nova'; apelido: string } | { tipo: 'config'; apelido: string; secao?: string } | { tipo: 'atividade'; slug: string } | { tipo: 'regua'; referencia?: string }
 
 function doEndereco(): Rota {
+  const g = /^\/regua(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,79}))?\/?$/.exec(location.pathname)
+  if (g) return g[1] ? { tipo: 'regua', referencia: g[1] } : { tipo: 'regua' }
   const a = /^\/a\/([a-z0-9][a-z0-9-]{0,159})\/?$/.exec(location.pathname)
   if (a) return { tipo: 'atividade', slug: a[1]! }
   const p = /^\/p\/([a-z0-9][a-z0-9._-]{0,40})(?:\/(nova|config)(?:\/([a-z]{1,20}))?)?\/?$/.exec(location.pathname)
@@ -31,7 +34,7 @@ function doEndereco(): Rota {
 }
 
 const caminho = (r: Rota) =>
-  r.tipo === 'atividade' ? `/a/${r.slug}` : r.tipo === 'projeto' ? `/p/${r.apelido}` : r.tipo === 'nova' ? `/p/${r.apelido}/nova` : r.tipo === 'config' ? `/p/${r.apelido}/config${r.secao ? `/${r.secao}` : ''}` : '/'
+  r.tipo === 'regua' ? (r.referencia ? `/regua/${r.referencia}` : '/regua') : r.tipo === 'atividade' ? `/a/${r.slug}` : r.tipo === 'projeto' ? `/p/${r.apelido}` : r.tipo === 'nova' ? `/p/${r.apelido}/nova` : r.tipo === 'config' ? `/p/${r.apelido}/config${r.secao ? `/${r.secao}` : ''}` : '/'
 
 export function useRota(): [Rota, (r: Rota, substituir?: boolean) => void] {
   const [rota, setRota] = useState<Rota>(doEndereco)
@@ -52,4 +55,14 @@ export function useRota(): [Rota, (r: Rota, substituir?: boolean) => void] {
     transicao(() => setRota(nova))
   }
   return [rota, ir]
+}
+
+/**
+ * Vai a um endereço da própria tela sem recarregar, de quem não tem o `ir` do App (um link dentro da Frequência ou da ficha).
+ * Empilha o endereço e avisa o `useRota` pelo mesmo evento que o botão Voltar dispara.
+ */
+export function irPara(caminhoNovo: string) {
+  if (location.pathname === caminhoNovo) return
+  history.pushState(null, '', `${caminhoNovo}${location.search}`)
+  dispatchEvent(new PopStateEvent('popstate'))
 }

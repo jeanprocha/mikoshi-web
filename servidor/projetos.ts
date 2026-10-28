@@ -23,8 +23,10 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Projeto, ResumoProjeto } from '../compartilhado/tipos.ts'
+import { type PedidoDeTeste, pedidoDeTesteDe } from '../compartilhado/teste.ts'
 import { ESTADOS_ATIVOS, lerPergunta, listar } from './atividades.ts'
 import { caminhos } from './config.ts'
+import { lerReferencia } from './teste.ts'
 import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
 import type { ChecarSessao } from './respostas.ts'
@@ -117,7 +119,7 @@ export function homeDe(pasta: string): string {
 }
 
 /** A abertura `iniciar` que a `ponte-arquiteta.mjs` lê do stdin, no formato da v1. */
-export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | null = pedido, repositorios: RepositorioDaArquiteta[] = []): string {
+export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | null = pedido, repositorios: RepositorioDaArquiteta[] = [], teste?: PedidoDeTeste): string {
   const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64')
   // Na v1 o `pedido` é redigido pelo roteador e a mensagem literal vai à parte;
   // aqui quem escreve é o Jean, então os dois são o mesmo texto. Sem mensagem
@@ -129,7 +131,9 @@ export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | nu
       ...(mensagemDoJean ? { mensagemJeanBase64: b64(mensagemDoJean) } : {}),
       // Com dois ou mais, a Arquiteta trabalha em vários repositórios: cada fase no seu.
       projeto: { apelido: p.apelido, pasta: p.pasta, ...(repositorios.length >= 2 ? { repositorios } : {}) },
-      home: homeDe(p.pasta)
+      home: homeDe(p.pasta),
+      // G30: a rodada de teste. A ponte lê este campo, marca `atividade.json.teste` (com a rodada e a pasta da régua) e liga o dublê.
+      ...(teste ? { teste } : {})
     }) + '\n'
   )
 }
@@ -205,10 +209,22 @@ export type ResultadoAbrir =
   | { ok: true; chave: string; em: string; onboarding?: boolean; slug?: string }
   | { ok: false; status: 400 | 404 | 409 | 500; codigo: string; mensagem: string }
 
-export async function abrirAtividade(raiz: string, apelido: string, corpo: unknown, checar: ChecarSessao, lancar: Lancar): Promise<ResultadoAbrir> {
+export async function abrirAtividade(raiz: string, apelido: string, corpo: unknown, checar: ChecarSessao, lancar: Lancar, opcoes: { /** A pasta das referências do modo teste (servidor/config.ts#pastaDasReferencias). */ referencias?: string } = {}): Promise<ResultadoAbrir> {
   const projeto = lerProjetos(raiz).find((p) => p.apelido === apelido)
   if (!projeto) return { ok: false, status: 404, codigo: 'projeto-inexistente', mensagem: 'Projeto não encontrado.' }
-  const cru = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).pedido : undefined
+  const dados = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>) : {}
+  // G30: a rodada de teste. O pedido é o `pedido.md` da referência, lido aqui no servidor: o texto que a tela mostra é só
+  // para ler, e uma rodada comparável com as anteriores não pode depender do que o navegador mandou.
+  let teste: PedidoDeTeste | undefined
+  let cru: unknown = dados.pedido
+  if (dados.teste !== undefined && dados.teste !== null) {
+    const t = pedidoDeTesteDe(dados.teste)
+    if (!t.ok) return { ok: false, status: 400, codigo: 'teste-invalido', mensagem: t.mensagem }
+    const ref = lerReferencia(opcoes.referencias ?? join(raiz, 'mikoshi-ponte', 'referencias'), t.teste.referencia)
+    if (!ref) return { ok: false, status: 404, codigo: 'referencia-inexistente', mensagem: `Não achei a referência ${t.teste.referencia} (precisa de um pedido.md na pasta das referências).` }
+    teste = t.teste
+    cru = ref.pedido
+  }
   if (typeof cru !== 'string' || !cru.trim()) return { ok: false, status: 400, codigo: 'pedido-invalido', mensagem: 'Escreva o que a Arquiteta deve fazer.' }
   if (cru.length > LIMITE_PEDIDO) return { ok: false, status: 400, codigo: 'pedido-invalido', mensagem: `O pedido vai até ${LIMITE_PEDIDO} caracteres.` }
   const pedido = cru.trim()
@@ -223,6 +239,9 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
 
   // Projeto novo sem .IA: o pedido espera na fila e o onboarding vai na frente.
   const precisa = estadoOnboarding(raiz, apelido).falta
+  // A fila do onboarding guarda só o texto do pedido: a marca de teste se perderia no caminho, e a rodada subiria como
+  // atividade comum, com o Jean de verdade respondendo e o merge pedido. Melhor recusar do que rodar errado.
+  if (teste && precisa) return { ok: false, status: 409, codigo: 'teste-sem-onboarding', mensagem: 'Este projeto ainda não tem a documentação (.IA): faça o onboarding antes de abrir uma rodada de teste.' }
   // A atividade do pedido nasce antes de a Arquiteta subir (ela a encontra ao começar). No onboarding, não:
   // o pedido espera na fila e quem roda primeiro é a atividade do onboarding.
   const recebida = precisa ? null : criarRecebida(raiz, apelido, pedido)
@@ -230,7 +249,7 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
     if (precisa) {
       enfileirar(raiz, apelido, pedido)
       await lancarOnboarding(raiz, projeto, lancar)
-    } else await lancarArquiteta(raiz, projeto, pedido, pedido, lancar, { comRepositorios: true })
+    } else await lancarArquiteta(raiz, projeto, pedido, pedido, lancar, { comRepositorios: true, ...(teste ? { teste } : {}) })
   } catch (err) {
     if (recebida) rmSync(recebida.pasta, { recursive: true, force: true })
     const msg = String(err instanceof Error ? err.message : err).slice(0, 300)
@@ -248,11 +267,11 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
  * O onboarding não leva — a .IA do projeto mora acima dos repositórios, fora
  * de qualquer um, e no modo de vários repositórios toda fase tem o seu.
  */
-export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: string, mensagemDoJean: string | null, lancar: Lancar, opcoes: { comRepositorios?: boolean } = {}) {
+export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: string, mensagemDoJean: string | null, lancar: Lancar, opcoes: { comRepositorios?: boolean; /** G30: abre como rodada de teste (o campo `teste` do `pedido.json`). */ teste?: PedidoDeTeste } = {}) {
   const chave = chaveDe(projeto.apelido)
   const arq = (sufixo: string) => join(caminhos(raiz).sessoes, `${chave}${sufixo}`)
   const temporario = `${arq('.pedido.json')}.web-${process.pid}-${Date.now()}`
-  writeFileSync(temporario, abertura(projeto, pedido, mensagemDoJean, opcoes.comRepositorios ? repositoriosDaArquiteta(raiz, projeto.apelido) : []), 'utf8')
+  writeFileSync(temporario, abertura(projeto, pedido, mensagemDoJean, opcoes.comRepositorios ? repositoriosDaArquiteta(raiz, projeto.apelido) : [], opcoes.teste), 'utf8')
   renameSync(temporario, arq('.pedido.json'))
   for (const s of ['.interromper', '.jsonl.visto', '.pergunta.json', '.resposta.json', '.recado.json']) rmSync(arq(s), { force: true })
   writeFileSync(arq('.jsonl'), '')

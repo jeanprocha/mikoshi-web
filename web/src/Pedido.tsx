@@ -17,6 +17,7 @@ import { opcoesDe } from '../../compartilhado/opcoes.ts'
 import { type RespostaAnterior, repeteAResposta } from '../../compartilhado/repeticao.ts'
 import { type EscolhaDaSpec, escolhasIniciais, LIMITE_RESPOSTA_DA_SPEC, pedidoDoJean, respostasDaSpec, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
 import { alvoDoGate, ehGate, type ContratoDaSpec, type ModeloDaQaNaTela, type Pergunta, type PerguntaDaSpec, type ProvaPor, type Qa, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
+import type { TesteDaAtividade } from '../../compartilhado/teste.ts'
 import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
 import { modeloCurto, relativo } from './formatos.ts'
 
@@ -45,11 +46,14 @@ export function rotuloDoPedido(p: Pergunta): string {
  * com a resposta dada não há mais nada a ler ali; o cartão seguinte, se vier, abre a gaveta de novo sozinho.
  * `anterior`: a última resposta do Jean nesta atividade (do histórico), para avisar quando ele manda o mesmo texto de novo.
  */
-export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento }: { slug: string; pergunta: Pergunta; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
+export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento, teste }: { slug: string; pergunta: Pergunta; /** G30: a marca de teste da atividade. Numa rodada de teste o dublê responde o cartão, e o do merge não tem o botão de aprovar. */ teste?: TesteDaAtividade | null; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
   const gate = ehGate(pergunta.tipo)
   // O ok do merge na base (docs/PLANO-MERGE-MULTI-REPO.md da v1): a lista do que entra em cada base vem estruturada.
   const merge = pergunta.tipo === 'gate-merge'
   const repos = merge && Array.isArray(pergunta.repositorios) ? pergunta.repositorios : []
+  // G30: teste nunca faz merge. A guarda de verdade é da plataforma (ela devolve o cartão mesmo que alguém aprove); aqui a tela
+  // só não oferece o botão que não pode funcionar.
+  const semMerge = merge && !!teste
   // O ok da SPEC (docs/PLANO-GATE-SPEC.md da v1): a SPEC vem estruturada. No ok do
   // plano, ela vem junto quando é trivial, e aprovar marca as duas.
   const alvo = alvoDoGate(pergunta.tipo)
@@ -96,9 +100,24 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
   return (
     <section className={`pedido pedido-${pergunta.tipo}`} aria-live="polite">
       <div className="rotulo">
-        {merge ? 'Pede o seu ok para o merge' : conclusao ? 'Pede o seu ok para concluir' : alvo === 'spec' && gate ? 'Pede o seu ok na SPEC' : fundida ? 'Pede o seu ok na SPEC e no plano' : gate ? 'Pede o seu ok' : 'Pergunta'}
+        {semMerge ? 'Cartão do merge · rodada de teste' : merge ? 'Pede o seu ok para o merge' : conclusao ? 'Pede o seu ok para concluir' : alvo === 'spec' && gate ? 'Pede o seu ok na SPEC' : fundida ? 'Pede o seu ok na SPEC e no plano' : gate ? 'Pede o seu ok' : 'Pergunta'}
       </div>
       <div className="corpo">
+        {/* G30: numa rodada de teste o cartão avisa quem vai responder. O do merge diz que não há merge; os outros, quando o dublê responde. */}
+        {teste && (
+          <p className="pedido-teste" role="status">
+            {semMerge ? (
+              <>
+                <b>Rodada de teste: sem merge.</b> O dublê devolve este cartão e a plataforma mede a rodada. Você pode devolver com um comentário, mas não há como aprovar.
+              </>
+            ) : (
+              <>
+                <b>Rodada de teste.</b> O dublê responde este cartão sozinho
+                {teste.ritmoDoDubleMs !== null ? `, ${Math.round(teste.ritmoDoDubleMs / 1000)} s depois que ele abre` : ''}.
+              </>
+            )}
+          </p>
+        )}
         {/* O texto do cartão numa caixa só: na gaveta é ela que rola, e o pé (campo e botões) fica fixo embaixo, à vista. */}
         <div className="pedido-conteudo">
         {repos.length > 0 ? (
@@ -164,7 +183,9 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
             disabled={ocupado}
             onChange={(e) => (setTexto(e.target.value), setRepete(null))}
             placeholder={
-              merge
+              semMerge
+                ? 'Rodada de teste: sem merge. Para devolver, diga o que falta.'
+                : merge
                 ? 'Opcional para fazer o merge. Para devolver, diga o que falta.'
                 : conclusao
                   ? 'Opcional para concluir. Para não concluir agora, diga o que falta.'
@@ -182,9 +203,11 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
           {gate ? (
             <>
               {/* Com texto no campo, o principal aprova E leva o texto; o outro devolve para refazer (2026-10-24). */}
-              <button className="botao principal" disabled={ocupado || repete !== null} title={rotulos.dicaAprovar} onClick={() => decidir('aprovar')}>
-                {rotulos.aprovar}
-              </button>
+              {!semMerge && (
+                <button className="botao principal" disabled={ocupado || repete !== null} title={rotulos.dicaAprovar} onClick={() => decidir('aprovar')}>
+                  {rotulos.aprovar}
+                </button>
+              )}
               <button className="botao" disabled={ocupado || repete !== null || !comTexto} onClick={() => decidir('reprovar')} title={rotulos.dicaDevolver}>
                 {rotulos.devolver}
               </button>

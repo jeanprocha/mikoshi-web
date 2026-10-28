@@ -6,8 +6,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
-import { abrirAtividade, type Lista } from './dados.ts'
+import { abrirAtividade, type Lista, useReferencias } from './dados.ts'
 import { projeto, sigla } from './formatos.ts'
+import { ESCOLHA_INICIAL, type EscolhaDeTeste, pedidoDeTesteDaEscolha, TesteNoPedido } from './TesteNoPedido.tsx'
 
 const LIMITE = 20_000
 const CHAVE_ULTIMO = 'mikoshi-web:ultimo-projeto'
@@ -51,6 +52,12 @@ export function NovaAtividade(p: {
   const [pedido, setPedido] = useState('')
   const [envio, setEnvio] = useState<Envio>({ fase: 'pronto' })
   const campo = useRef<HTMLTextAreaElement>(null)
+  // G30: "Rodada de teste" troca o pedido escrito pelo da referência (somente leitura) e liga o dublê. Começa desligado, sempre.
+  const [modoTeste, setModoTeste] = useState(false)
+  const [escolhaTeste, setEscolhaTeste] = useState<EscolhaDeTeste>(ESCOLHA_INICIAL)
+  const { referencias, erro: erroReferencias } = useReferencias(modoTeste)
+  const pedidoDeTeste = modoTeste ? pedidoDeTesteDaEscolha(escolhaTeste) : null
+  const referencia = modoTeste ? (referencias?.find((r) => r.id === escolhaTeste.referencia) ?? null) : null
 
   useEffect(() => {
     if (p.fixo) setEscolhido(p.fixo)
@@ -88,11 +95,14 @@ export function NovaAtividade(p: {
   const ocupado = envio.fase === 'enviando' || envio.fase === 'entregue'
   const perguntaAberta = atual?.arquiteta === 'espera-voce' ? lista?.emCurso.find((a) => a.apelido === atual.apelido && a.perguntaAberta) : undefined
 
+  // Em teste o pedido é o da referência; o servidor o relê do pedido.md, então o que vai daqui é só o que a tela mostrou.
+  const podeEntregar = !!atual && !ocupada && !ocupado && (modoTeste ? pedidoDeTeste !== null && referencia !== null : pedido.trim() !== '')
+
   async function entregar() {
-    if (!atual || !pedido.trim() || ocupada || ocupado) return
+    if (!atual || !podeEntregar) return
     const conhecidas = new Set([...(lista?.emCurso ?? []), ...(lista?.backlog ?? [])].map((a) => a.slug))
     setEnvio({ fase: 'enviando' })
-    const r = await abrirAtividade(atual.apelido, pedido)
+    const r = await abrirAtividade(atual.apelido, modoTeste ? referencia!.pedido : pedido, modoTeste ? pedidoDeTeste! : undefined)
     if (!r.ok) return setEnvio({ fase: 'erro', mensagem: r.mensagem })
     lembrar(atual.apelido)
     setEnvio({ fase: 'entregue', apelido: atual.apelido, em: Date.parse(r.em), conhecidas, onboarding: r.onboarding })
@@ -136,27 +146,52 @@ export function NovaAtividade(p: {
               </div>
             )}
 
-            <label className="campo-texto">
-              <span>{p.fixo ? `O que a Arquiteta deve fazer em ${projeto(p.fixo)}` : 'O que a Arquiteta deve fazer'}</span>
-              <textarea
-                ref={campo}
-                className="comentario pedido-novo"
-                value={pedido}
+            {/* G30: o modo teste. Um alternador, não uma aba: é o mesmo pedido, só que respondido por um dublê e medido no fim. */}
+            <div className="teste-chave">
+              <button
+                role="switch"
+                aria-checked={modoTeste}
+                className="teste-alternador"
                 disabled={ocupado}
-                maxLength={LIMITE}
-                onChange={(e) => {
-                  setPedido(e.target.value)
+                onClick={() => {
+                  setModoTeste((v) => !v)
                   if (envio.fase === 'erro') setEnvio({ fase: 'pronto' })
                 }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                    e.preventDefault()
-                    void entregar()
-                  }
-                }}
-                placeholder="Escreva como escreveria para a Mikoshi: o que quer, por que, e o que deixa para ela decidir. Ela responde com a SPEC e o plano para o seu ok."
-              />
-            </label>
+                title="Roda uma referência sem você: um dublê responde os cartões e, no fim, mede em vez de pedir o merge"
+              >
+                <span className="trilho" aria-hidden="true">
+                  <i />
+                </span>
+                Rodada de teste
+              </button>
+              {modoTeste && <span className="situacao">a atividade nasce marcada TESTE e nunca faz merge</span>}
+            </div>
+
+            {modoTeste ? (
+              <TesteNoPedido referencias={referencias} erro={erroReferencias} escolha={escolhaTeste} ocupado={ocupado} aoMudar={setEscolhaTeste} />
+            ) : (
+              <label className="campo-texto">
+                <span>{p.fixo ? `O que a Arquiteta deve fazer em ${projeto(p.fixo)}` : 'O que a Arquiteta deve fazer'}</span>
+                <textarea
+                  ref={campo}
+                  className="comentario pedido-novo"
+                  value={pedido}
+                  disabled={ocupado}
+                  maxLength={LIMITE}
+                  onChange={(e) => {
+                    setPedido(e.target.value)
+                    if (envio.fase === 'erro') setEnvio({ fase: 'pronto' })
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault()
+                      void entregar()
+                    }
+                  }}
+                  placeholder="Escreva como escreveria para a Mikoshi: o que quer, por que, e o que deixa para ela decidir. Ela responde com a SPEC e o plano para o seu ok."
+                />
+              </label>
+            )}
 
             {ocupada && atual && envio.fase !== 'entregue' && (
               <p className="nova-aviso" role="status">
@@ -180,10 +215,11 @@ export function NovaAtividade(p: {
             )}
 
             <div className="acoes">
-              <button className="botao principal" disabled={!atual || !pedido.trim() || ocupada || ocupado} onClick={() => void entregar()}>
-                Entregar à Arquiteta
+              <button className="botao principal" disabled={!podeEntregar} onClick={() => void entregar()}>
+                {modoTeste ? 'Abrir como teste' : 'Entregar à Arquiteta'}
               </button>
-              {envio.fase === 'pronto' && pedido.trim() && !ocupada && <span className="situacao">Ctrl+Enter também entrega</span>}
+              {envio.fase === 'pronto' && !modoTeste && pedido.trim() && !ocupada && <span className="situacao">Ctrl+Enter também entrega</span>}
+              {envio.fase === 'pronto' && modoTeste && !referencia && !ocupada && <span className="situacao">Escolha uma referência para abrir a rodada</span>}
               {envio.fase === 'enviando' && <span className="situacao">Entregando…</span>}
               {envio.fase === 'entregue' && !caiu && (
                 <span className="situacao" role="status">

@@ -7,6 +7,7 @@ import type { Detalhe, Resumo, ResumoProjeto } from '../../compartilhado/tipos.t
 import type { Documento } from '../../compartilhado/tipos.ts'
 import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
 import { registrarNomes } from './formatos.ts'
+import type { PedidoDeTeste, Referencia, ReguaDaReferencia, ResumoDaRegua } from '../../compartilhado/teste.ts'
 
 export type Lista = { emCurso: Resumo[]; backlog: Resumo[] }
 /** `alertaDeCadeia`: o servidor só o manda para atividade registrada de uma cadeia longa de achados de review. */
@@ -207,9 +208,10 @@ export function useProjetos() {
 }
 
 /** Entrega um pedido novo à Arquiteta do projeto. A recusa vem com a mensagem do servidor. */
-export async function abrirAtividade(apelido: string, pedido: string): Promise<{ ok: true; em: string; onboarding: boolean; slug: string | null } | { ok: false; erro: string; mensagem: string }> {
+export async function abrirAtividade(apelido: string, pedido: string, teste?: PedidoDeTeste): Promise<{ ok: true; em: string; onboarding: boolean; slug: string | null } | { ok: false; erro: string; mensagem: string }> {
   try {
-    const r = await fetch(`/api/projetos/${apelido}/atividades`, { method: 'POST', headers: cabecalhosDeEscrita(), body: JSON.stringify({ pedido }) })
+    // G30: com `teste` o servidor usa o pedido.md da referência (o `pedido` daqui é só o que a tela mostrou).
+    const r = await fetch(`/api/projetos/${apelido}/atividades`, { method: 'POST', headers: cabecalhosDeEscrita(), body: JSON.stringify({ pedido, ...(teste ? { teste } : {}) }) })
     const j = (await r.json().catch(() => ({}))) as { em?: string; erro?: string; mensagem?: string; onboarding?: boolean; slug?: string }
     if (r.ok) return { ok: true, em: j.em ?? new Date().toISOString(), onboarding: j.onboarding === true, slug: typeof j.slug === 'string' ? j.slug : null }
     return { ok: false, erro: j.erro ?? String(r.status), mensagem: j.mensagem ?? 'O servidor recusou o pedido.' }
@@ -303,5 +305,63 @@ export async function lerComChave<T>(caminho: string): Promise<{ ok: true; dados
     return r.ok ? { ok: true, dados: j as T } : { ok: false, mensagem: String((j as { mensagem?: string }).mensagem ?? r.status) }
   } catch {
     return { ok: false, mensagem: 'Não consegui falar com o servidor.' }
+  }
+}
+
+// ------------------------------------------------------------------ modo teste (G30)
+
+/**
+ * As referências que a tela oferece em "Rodada de teste". Lidas só quando o modo é ligado (`ligado`): quem nunca usa o
+ * modo teste não paga a leitura da pasta. `erro` quando o servidor não respondeu; lista vazia quando a pasta não tem nenhuma.
+ */
+export function useReferencias(ligado: boolean) {
+  const [referencias, setReferencias] = useState<Referencia[] | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  useEffect(() => {
+    if (!ligado || referencias) return
+    let vivo = true
+    json<Referencia[]>('/api/referencias')
+      .then((r) => vivo && (setReferencias(r), setErro(null)))
+      .catch((e: unknown) => vivo && setErro(String(e)))
+    return () => {
+      vivo = false
+    }
+  }, [ligado, referencias])
+  return { referencias, erro }
+}
+
+/** A página Régua: as referências com rodada (`referencia` ausente) ou a régua de uma delas. Relida a cada 10 s: uma rodada pode estar medindo. */
+export function useRegua(referencia: string | null) {
+  const [lista, setLista] = useState<ResumoDaRegua[] | null>(null)
+  const [regua, setRegua] = useState<ReguaDaReferencia | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  useEffect(() => {
+    let vivo = true
+    setErro(null)
+    const ler = () =>
+      referencia
+        ? json<ReguaDaReferencia>(`/api/regua/${encodeURIComponent(referencia)}`)
+            .then((r) => vivo && (setRegua(r), setErro(null)))
+            .catch((e: unknown) => vivo && (setRegua(null), setErro(String(e))))
+        : json<ResumoDaRegua[]>('/api/regua')
+            .then((l) => vivo && (setLista(l), setErro(null)))
+            .catch((e: unknown) => vivo && setErro(String(e)))
+    if (referencia) setRegua(null)
+    ler()
+    const t = setInterval(ler, 10_000)
+    return () => {
+      vivo = false
+      clearInterval(t)
+    }
+  }, [referencia])
+  return { lista, regua, erro }
+}
+
+/** O `MEDICAO.md` ou o `JUIZ.md` de uma rodada, para o leitor mono da página Régua. */
+export async function lerDocumentoDaRodada(referencia: string, rodada: number, nome: string): Promise<{ nome: string; conteudo: string; cortado: boolean } | null> {
+  try {
+    return await json<{ nome: string; conteudo: string; cortado: boolean }>(`/api/regua/${encodeURIComponent(referencia)}/rodada-${rodada}/${nome}`)
+  } catch {
+    return null
   }
 }

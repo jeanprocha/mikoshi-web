@@ -221,5 +221,13 @@
   "custoConducaoUsd": 0.61,
   "agente": "techlead",
   "correcoesDoTechlead": 1,
-  "triagens": 0
+  "triagens": 0,
+  "teste": {
+    "referencia": "rein-pendencia-na-os",
+    "rodada": 1,
+    "desde": "inicio",
+    "ate": "merge",
+    "ritmoDoDubleMs": 20000,
+    "regua": "~/regua/rein-pendencia-na-os/rodada-1"
+  }
 }

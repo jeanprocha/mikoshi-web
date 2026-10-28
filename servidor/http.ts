@@ -11,7 +11,8 @@ import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, relative, resolve } from 'node:path'
 import { detalhe, lerAtividade, listar, localizar, marcaDosAgentes, perguntasAbertas, profundidadeDaCadeia } from './atividades.ts'
-import type { Config } from './config.ts'
+import { type Config, pastaDaRegua, pastaDasReferencias } from './config.ts'
+import { lerDocumentoDaRodada, lerRegua, listarReferencias, listarRegua } from './teste.ts'
 import { listarDocumentos, lerDocumento } from './documentos.ts'
 import { eventosDaAtividade, fonteDoHistorico, lerHistorico, parsearLinha, Segmentador } from './historico.ts'
 import { alertaDeCadeia, montarTraco } from '../compartilhado/traco.ts'
@@ -192,7 +193,9 @@ function estatico(cfg: Config, caminho: string, res: ServerResponse): boolean {
 
 const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(documentos|historico|eventos|traco)(?:\/(.+))?)?$/
 const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
-const ROTA_CANCELAR = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/cancelar$/
+/** A régua de uma referência, e um documento de uma rodada dela (MEDICAO.md, JUIZ.md): `/api/regua/<ref>[/rodada-N/<doc>]`. */
+const ROTA_REGUA = /^\/api\/regua\/([A-Za-z0-9][A-Za-z0-9._-]{0,79})(?:\/rodada-(\d{1,4})\/([A-Za-z.]{1,20}))?$/
+const ROTA_CANCELAR =/^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/cancelar$/
 /** O recado a uma atividade em andamento e o pedido de cancelamento dela (servidor/recado.ts). */
 const ROTA_RECADO = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/(recado|pedir-cancelamento)$/
 const ROTA_DERRUBAR_PREVIEW = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/preview\/derrubar$/
@@ -266,9 +269,10 @@ async function corpoDeEscrita(req: IncomingMessage, res: ServerResponse, autoriz
 async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse, apelido: string, checar: ChecarSessao, lancar: Lancar, autorizar: Autorizar) {
   const c = await corpoDeEscrita(req, res, autorizar, LIMITE_CORPO_PEDIDO)
   if (!c) return
-  const r = await abrirAtividade(cfg.raiz, apelido, c.corpo, checar, lancar)
+  const r = await abrirAtividade(cfg.raiz, apelido, c.corpo, checar, lancar, { referencias: pastaDasReferencias(cfg) })
   if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
-  console.log(`[mikoshi-web] ${apelido}: ${r.onboarding ? "pedido na fila; onboarding entregue à Arquiteta" : "atividade nova entregue à Arquiteta"}`)
+  const teste = c.corpo && typeof c.corpo === 'object' && (c.corpo as Record<string, unknown>).teste ? ' (rodada de teste)' : ''
+  console.log(`[mikoshi-web] ${apelido}: ${r.onboarding ? "pedido na fila; onboarding entregue à Arquiteta" : `atividade nova entregue à Arquiteta${teste}`}`)
   return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true, ...(r.slug ? { slug: r.slug } : {}) })
 }
 
@@ -404,6 +408,20 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       }
       if (p === '/api/atividades') return json(res, 200, listar(cfg.raiz))
       if (p === '/api/perguntas') return json(res, 200, perguntasAbertas(cfg.raiz))
+      // G30: as referências do modo teste (o que a tela oferece em "Rodada de teste") e a régua das rodadas que já rodaram.
+      // Não têm segredo (pedido de teste, números da medição), então qualquer navegador desta origem lê, como as decisões.
+      if (p === '/api/referencias') return json(res, 200, listarReferencias(pastaDasReferencias(cfg)))
+      if (p === '/api/regua') return json(res, 200, listarRegua(pastaDaRegua(cfg)))
+      const rg = ROTA_REGUA.exec(p)
+      if (rg) {
+        const referencia = rg[1] as string
+        if (!rg[2]) {
+          const regua = lerRegua(pastaDaRegua(cfg), referencia)
+          return regua ? json(res, 200, regua) : naoEncontrado(res)
+        }
+        const doc = lerDocumentoDaRodada(pastaDaRegua(cfg), referencia, Number(rg[2]), decodeURIComponent(rg[3] ?? ''))
+        return doc ? json(res, 200, doc) : naoEncontrado(res, 'documento não encontrado')
+      }
       if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar).then((l) => json(res, 200, l), falhou)
       const v = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/variaveis$/.exec(p)
       if (v) {

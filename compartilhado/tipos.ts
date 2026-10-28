@@ -2,6 +2,7 @@
 // navegador importa daqui sem puxar nada de Node.
 
 import type { Opcao } from './opcoes.ts'
+import type { TesteDaAtividade } from './teste.ts'
 
 // G.29: `plano`, `qa`, `revisao` e `aguardando-merge` nascem da divisão da Arquiteta em agentes (docs/PLANO-G29.md §2).
 // Atividade antiga, sem esses estados, lê como sempre.
@@ -227,6 +228,8 @@ export type Resumo = {
   perguntaAberta: { id: string; tipo: string } | null
   /** G.29: o papel com a bola, já validado (`papelDe`); sempre presente, `arquiteta` quando a atividade não diz. */
   agente: Papel
+  /** G30: a atividade é uma rodada de teste (a marca `teste` do atividade.json, lida com `testeDe`). Ausente nas atividades comuns. */
+  teste?: TesteDaAtividade
 }
 
 // ---- Os arquivos de passagem do G.29 (docs/PLANO-G29.md §3), já lidos e validados por compartilhado/agentes.ts.
