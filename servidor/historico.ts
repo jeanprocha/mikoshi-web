@@ -174,12 +174,15 @@ export function fonteDoHistorico(raiz: string, slug: string): FonteHistorico | n
 export function eventosDe(conteudo: string, slug: string): Evento[] {
   const seg = new Segmentador()
   const r: Evento[] = []
+  // Rodada de teste (AE, 28/10): a PO abre a atividade com o slug comum e `marcarTeste` o renomeia para `-teste-N` logo
+  // depois — os eventos com o slug sem sufixo são da mesma atividade (mesma regra de `eventosDoSlug` no `medir`).
+  const mesmo = (s: string | null): boolean => s === slug || (typeof s === 'string' && slug.startsWith(s) && /^-teste-\d+$/.test(slug.slice(s.length)))
   conteudo.split('\n').forEach((linha, seq) => {
     const ev = parsearLinha(linha, seq)
     if (!ev) return
-    for (const x of seg.empurrar(ev)) if (x.slug === slug) r.push(x.ev)
+    for (const x of seg.empurrar(ev)) if (mesmo(x.slug)) r.push(x.ev)
   })
-  for (const x of seg.fim()) if (x.slug === slug) r.push(x.ev)
+  for (const x of seg.fim()) if (mesmo(x.slug)) r.push(x.ev)
   // Arquivo de UMA atividade sem nenhum evento `atividade` (sessão que morreu
   // no começo): no backlog ele é dela de qualquer jeito.
   return r
