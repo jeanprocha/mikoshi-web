@@ -66,7 +66,7 @@ function sinalDaAtividade(d: DetalheCompleto, medidas: ReturnType<typeof medidas
   const r = d.resumo
   const emCurso = d.atividade.fases.find((f) => f.estado === 'em-curso') ?? null
   // A cor e o texto vêm de compartilhado/sinal.ts, o mesmo que pinta a bolinha da aba.
-  const x = decidirSinal({ estado: r.estado, respondida: r.respondida, pergunta: d.pergunta, falhou: falhou ?? null, arquiteta, temFase: emCurso !== null, rotuloDoEstado: ESTADO[r.estado] })
+  const x = decidirSinal({ estado: r.estado, respondida: r.respondida, pergunta: d.pergunta, falhou: falhou ?? null, arquiteta, temFase: emCurso !== null, rotuloDoEstado: ESTADO[r.estado], agente: r.agente })
   return {
     cor: x.cor,
     rotulo: x.rotulo,

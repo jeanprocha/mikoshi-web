@@ -68,3 +68,18 @@ test('G.29: "A Arquiteta parou" vale para os estados novos; a pergunta aberta ai
     assert.equal(decidirSinal({ ...base, estado, arquiteta: undefined }).cor, 'verde', estado)
   }
 })
+
+test('28/10: o rótulo diz quem está com a bola — a Arquiteta no discovery de uma atividade de um ok só não é "Escrevendo a SPEC"', () => {
+  const po = decidirSinal({ ...base, estado: 'spec', agente: 'po' })
+  assert.deepEqual([po.cor, po.rotulo, po.motivo], ['verde', 'PO escrevendo a SPEC', null])
+  const arq = decidirSinal({ ...base, estado: 'spec', agente: 'arquiteta' })
+  assert.deepEqual([arq.cor, arq.rotulo], ['verde', 'Arquiteta no discovery'])
+  assert.match(arq.motivo ?? '', /um ok só/)
+  assert.equal(decidirSinal({ ...base, estado: 'spec' }).rotulo, 'Escrevendo a SPEC')
+  assert.equal(decidirSinal({ ...base, estado: 'executando', temFase: true, agente: 'techlead' }).rotulo, 'Techlead executando')
+  const triagem = decidirSinal({ ...base, estado: 'executando', temFase: true, agente: 'arquiteta' })
+  assert.deepEqual([triagem.rotulo, triagem.comFase], ['Arquiteta decidindo', true])
+  // A pergunta aberta e a sessão caída continuam vencendo o papel.
+  assert.equal(decidirSinal({ ...base, estado: 'spec', agente: 'arquiteta', pergunta: { tipo: 'gate-spec' } }).cor, 'amarelo')
+  assert.equal(decidirSinal({ ...base, estado: 'spec', agente: 'arquiteta', arquiteta: 'livre' }).cor, 'vermelho')
+})

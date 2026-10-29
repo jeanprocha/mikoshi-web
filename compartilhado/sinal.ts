@@ -6,7 +6,7 @@
 // da atividade. Depois de uma devolução a atividade segue em `aguardando-ok` enquanto a
 // Arquiteta refaz o plano, e não há nada para o Jean responder: ali ela está trabalhando.
 
-import type { EstadoAtividade } from './tipos.ts'
+import type { EstadoAtividade, Papel } from './tipos.ts'
 
 /** Os estados em que "a sessão não está de pé e nada foi perguntado" é erro (todos os ativos menos `recebida`, que ainda pode estar subindo). */
 const ESTADOS_COM_SESSAO: readonly EstadoAtividade[] = ['spec', 'plano', 'aguardando-ok', 'executando', 'qa', 'revisao', 'aguardando-merge']
@@ -24,6 +24,12 @@ export type EntradaDoSinal = {
   arquiteta?: 'livre' | 'trabalhando' | 'espera-voce'
   /** Há uma fase em curso (só muda o texto de "Executando"). */
   temFase: boolean
+  /**
+   * G.29, 28/10: o papel com a bola (`resumo.agente`). O rótulo diz QUEM está trabalhando, não só o estado: em `spec` a
+   * Arquiteta pode estar no discovery de uma atividade de um ok só (o Jean viu "Escrevendo a SPEC" com a Arquiteta medindo o
+   * banco e achou o status errado), e em `executando` a bola pode estar com ela (triagem, fechamento) e não com o techlead.
+   */
+  agente?: Papel
   /** O rótulo do estado, para o caso sem cor (registrada). */
   rotuloDoEstado: string
 }
@@ -51,8 +57,15 @@ export function decidirSinal(e: EntradaDoSinal): DecisaoDoSinal {
     return { cor: 'vermelho', rotulo: 'A Arquiteta parou', motivo: 'A sessão dela não está rodando, e nada foi perguntado.', comFase: true }
   }
   if (e.estado === 'aguardando-ok') return { cor: 'verde', rotulo: 'Arquiteta trabalhando', motivo: 'Não há nada para você responder agora: ela está preparando o próximo passo.', comFase: true }
-  if (e.estado === 'executando') return { cor: 'verde', rotulo: 'Executando', motivo: e.temFase ? null : 'Entre uma fase e outra', comFase: true }
-  if (e.estado === 'spec') return { cor: 'verde', rotulo: 'Escrevendo a SPEC', motivo: null, ...fim }
+  if (e.estado === 'executando') {
+    if (e.agente === 'arquiteta') return { cor: 'verde', rotulo: 'Arquiteta decidindo', motivo: 'O techlead passou a bola a ela: uma triagem ou o fechamento.', comFase: true }
+    return { cor: 'verde', rotulo: e.agente === 'techlead' ? 'Techlead executando' : 'Executando', motivo: e.temFase ? null : 'Entre uma fase e outra', comFase: true }
+  }
+  if (e.estado === 'spec') {
+    if (e.agente === 'po') return { cor: 'verde', rotulo: 'PO escrevendo a SPEC', motivo: null, ...fim }
+    if (e.agente === 'arquiteta') return { cor: 'verde', rotulo: 'Arquiteta no discovery', motivo: 'Ela mede o projeto e escreve a SPEC; numa atividade de um ok só, o plano vem junto.', ...fim }
+    return { cor: 'verde', rotulo: 'Escrevendo a SPEC', motivo: null, ...fim }
+  }
   if (e.estado === 'plano') return { cor: 'verde', rotulo: 'Arquiteta planejando', motivo: 'Ela escreve o plano a partir da SPEC aprovada.', ...fim }
   // A QA não é um gate (G.29 §0): é trabalho andando, e o veredito dela chega anexado ao ok do merge.
   if (e.estado === 'qa') return { cor: 'verde', rotulo: 'QA provando', motivo: 'A QA prova os critérios da SPEC pela interface, sem ler o código.', comFase: true }

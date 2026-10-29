@@ -19,7 +19,7 @@ import { COM_ARTIGO, ESTADO, projeto, sigla } from './formatos.ts'
 function sinalDaAba(a: Resumo, p: Pick<ResumoProjeto, 'arquiteta' | 'falhou'> | null) {
   // O backlog já fechou: o estado do arquivo pode ter ficado em `executando` numa atividade antiga.
   if (a.local === 'backlog') return decidirSinal({ estado: a.estado === 'cancelada' ? 'cancelada' : 'concluida', respondida: a.respondida, pergunta: null, falhou: null, temFase: false, rotuloDoEstado: ESTADO[a.estado] })
-  return decidirSinal({ estado: a.estado, respondida: a.respondida, pergunta: a.perguntaAberta, falhou: p?.falhou ?? null, arquiteta: p?.arquiteta, temFase: a.fases.emCurso > 0, rotuloDoEstado: ESTADO[a.estado] })
+  return decidirSinal({ estado: a.estado, respondida: a.respondida, pergunta: a.perguntaAberta, falhou: p?.falhou ?? null, arquiteta: p?.arquiteta, temFase: a.fases.emCurso > 0, rotuloDoEstado: ESTADO[a.estado], agente: a.agente })
 }
 
 export function Abas(p: {
