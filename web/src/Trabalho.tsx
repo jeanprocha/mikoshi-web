@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { correcoesDoTechleadDe, documentacoesDe, modeloDaQaDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, TETO_DE_CORRECOES_DO_TECHLEAD, testeDecididoDe, verificacaoDaFase } from '../../compartilhado/agentes.ts'
+import { documentacoesDe, modeloDaQaDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, testeDecididoDe, verificacaoDaFase } from '../../compartilhado/agentes.ts'
 import { type DocumentacaoFeita, ESTADOS_ATIVOS, type Fase, type ModeloDaQaNaTela, type PreviewAtivo, type ResumoProjeto, type TesteDecidido, type Triagem } from '../../compartilhado/tipos.ts'
 import { type Ator, ehMecanica, type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import { ATORES_DO_FILTRO, atorDaLinha, pernasDe } from '../../compartilhado/pernas.ts'
@@ -20,7 +20,7 @@ import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
 import { Frequencia } from './Frequencia.tsx'
 import { rotuloDoPedido } from './Pedido.tsx'
 import { aceitaRecado, BotoesDoRecado, type ModoDoRecado, RecadoDaAtividade } from './RecadoDaAtividade.tsx'
-import { ATOR, ESTADO, modeloCurto, projeto, relogio, sigla, usd } from './formatos.ts'
+import { ATOR, ESTADO, modeloCurto, projeto, relogio, usd } from './formatos.ts'
 import { ROTULO_ATE, ROTULO_DESDE, type TesteDaAtividade } from '../../compartilhado/teste.ts'
 import { LinkDaRegua, SeloTeste } from './Teste.tsx'
 
@@ -141,10 +141,6 @@ export function Trabalho(p: Props) {
   const fim = a.concluidaEm ? Date.parse(a.concluidaEm) : r.local === 'atividades' && r.estado !== 'registrada' ? agora : null
   const duracao = fim ? fim - Date.parse(inicio) : null
   const espera = pergunta !== null
-  // O campo vem do atividade.json (chega pelo SSE). Ausente, inválido ou atividade que já acabou: sem ninguém com a bola.
-  const comQuem = a.agente !== undefined && ESTADOS_ATIVOS.includes(r.estado) ? ATOR[papelDe(a.agente)] : null
-  // G.29 bloco 1b: quantas correções o techlead abriu sozinho. Só existe quando a ponte gravou o campo (ele abriu ao menos uma).
-  const correcoes = correcoesDoTechleadDe(a.correcoesDoTechlead)
   const noFechamento = r.estado === 'revisao' || r.estado === 'aguardando-merge' || r.estado === 'concluida'
   const [aberta, setAberta] = useState(fichaAbertaGuardada)
   useEffect(() => {
@@ -159,10 +155,8 @@ export function Trabalho(p: Props) {
     <main className="trabalho">
       <header className="cab">
         <div className={`ficha-grande${espera ? ' espera' : ''}`} data-estado={r.estado} data-aberta={aberta || undefined} style={{ viewTransitionName: `f-${r.slug}` }}>
-          <div className="ind">
-            {sigla(r.apelido)}
-            <small>{projeto(r.apelido)}</small>
-          </div>
+          {/* 28/10: só o nome do projeto — a sigla ao lado do nome era redundante (pedido do Jean). */}
+          <div className="ind">{projeto(r.apelido)}</div>
           <div className="titulo" id="ficha-detalhes">
             {/* G30: o selo fica ao lado do título, sempre à vista (recolhida ou aberta): rodada de teste não se confunde com trabalho de verdade. */}
             <div className="titulo-linha">
@@ -189,24 +183,8 @@ export function Trabalho(p: Props) {
                 <span>Custo</span>
                 <b title={r.custo.aoVivo ? 'Estimativa enquanto a atividade roda; o valor exato entra ao concluir.' : undefined}>{r.custo.aoVivo ? '≈ ' : ''}{usd(r.custo.totalUsd)}</b>
               </div>
-              <div className="campo">
-                <span>Critérios</span>
-                <b>{r.criterios || '—'}</b>
-              </div>
-              {/* G.29: quem está com a bola. Só atividade andando tem; a ponte antiga não grava o campo, e aí fica o traço. */}
-              <div className="campo">
-                <span>Com quem</span>
-                <b title={comQuem ? 'O agente que conduz a atividade agora' : undefined}>{comQuem ?? '—'}</b>
-              </div>
-              {/* G.29 bloco 1b: as correções que o techlead abriu por conta própria, contra o teto acima do qual é triagem. */}
-              {correcoes !== null && (
-                <div className="campo">
-                  <span>Correções do techlead</span>
-                  <b title={`Fases de correção que o techlead abriu sozinho; acima de ${TETO_DE_CORRECOES_DO_TECHLEAD} é triagem`}>
-                    {correcoes} de {TETO_DE_CORRECOES_DO_TECHLEAD}
-                  </b>
-                </div>
-              )}
+              {/* 28/10: critérios, "com quem" e correções do techlead saíram da ficha (pedido do Jean): o selo da rota já diz quem
+                  está com a bola, e os critérios e as correções vivem na frequência e no plano. */}
             </>
           )}
           <button className="expandir" onClick={() => setAberta((v) => !v)} aria-expanded={aberta} aria-controls="ficha-detalhes" aria-label={aberta ? 'Recolher os detalhes da atividade' : 'Ver os detalhes da atividade'} title={aberta ? 'Recolher os detalhes' : 'Estado, branches, tempo, custo e critérios'}>
