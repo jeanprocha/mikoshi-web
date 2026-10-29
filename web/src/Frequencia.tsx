@@ -96,7 +96,7 @@ export function Frequencia(props: PropsFrequencia) {
           </div>
         ) : (
           pernas.map((p, i) => (
-            <Secao key={p.abertura?.id ?? 'legado'} perna={p} emCursoDaPerna={i === pernas.length - 1 && p.fim === null && props.ativa} tudo={tudo} fasesEmCurso={emCurso} agora={props.agora} desdeVivo={props.desdeVivo} perguntaAberta={props.perguntaAberta} />
+            <Secao key={p.abertura?.id ?? 'legado'} perna={p} primeira={i === 0} emCursoDaPerna={i === pernas.length - 1 && p.fim === null && props.ativa} tudo={tudo} fasesEmCurso={emCurso} agora={props.agora} desdeVivo={props.desdeVivo} perguntaAberta={props.perguntaAberta} />
           ))
         )}
       </div>
@@ -133,8 +133,12 @@ function BarraAgora({ agora, relogio: tique, pedido }: { agora: NonNullable<Retu
   )
 }
 
-/** Uma perna: o cabeçalho fixo ao rolar e as linhas dela, em blocos. */
-function Secao({ perna: p, emCursoDaPerna, tudo, fasesEmCurso, agora, desdeVivo, perguntaAberta }: { perna: Perna; emCursoDaPerna: boolean; tudo: boolean; fasesEmCurso: Set<number>; agora: number; desdeVivo: number; perguntaAberta: string | null }) {
+/**
+ * Uma perna: o cabeçalho fixo ao rolar e as linhas dela, em blocos. A seção não forma caixa (`display: contents` no CSS):
+ * os cabeçalhos de todas as pernas colam no topo da rolagem e o seguinte cobre o anterior — sem o empurrão que deixava
+ * meia linha à mostra. O respiro entre pernas é o espaçador, não a margem da seção.
+ */
+function Secao({ perna: p, primeira, emCursoDaPerna, tudo, fasesEmCurso, agora, desdeVivo, perguntaAberta }: { perna: Perna; primeira: boolean; emCursoDaPerna: boolean; tudo: boolean; fasesEmCurso: Set<number>; agora: number; desdeVivo: number; perguntaAberta: string | null }) {
   const chegou = p.abertura !== null && p.abertura.seq >= desdeVivo
   // Em curso, o relógio corre até agora; fechada, a duração é fixa (até a próxima perna ou a conclusão).
   const duracao = duracaoDaPerna(p, emCursoDaPerna ? agora : null)
@@ -142,6 +146,7 @@ function Secao({ perna: p, emCursoDaPerna, tudo, fasesEmCurso, agora, desdeVivo,
   const motivo = p.abertura?.motivo
   return (
     <section className={`perna${chegou ? ' chegou' : ''}${emCursoDaPerna ? ' em-curso' : ''}`} data-papel={p.papel} aria-label={`Perna: ${nomeDaPerna(p)}`}>
+      <div className={`perna-vao${primeira ? ' primeira' : ''}`} aria-hidden="true" />
       <header className="perna-cab">
         <i className={`forma ${p.papel}`} aria-hidden="true" />
         <strong>{nomeDaPerna(p)}</strong>

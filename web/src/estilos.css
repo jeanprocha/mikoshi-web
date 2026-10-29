@@ -316,6 +316,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* O filtro por papel (28/10): uma seleção ao lado de "só marcos", no mesmo mono do resto da linha. */
 .freq-cab .filtro select.papel { margin-left: 12px; font: inherit; color: var(--texto); background: var(--fundo); border: 1px solid var(--linha-forte); padding: 3px 6px; cursor: pointer; }
 .freq-cab .filtro select.papel:hover { border-color: var(--texto); }
+/* Sem padding em cima (28/10): o cabeçalho preso cola na borda do conteúdo, e um padding viraria uma faixa acima dele por onde as linhas passam. O respiro acima da primeira perna é o espaçador dela. */
 .freq { flex: 1; min-height: 0; overflow-y: auto; margin: 8px 0 0; padding: 0 32px 24px; }
 /* Sem teto de largura (28/10): a frequência usa toda a mesa. */
 .freq ol { list-style: none; margin: 0; padding: 0; }
@@ -364,9 +365,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* ------------------------------------------------ a Frequência por perna (item 22, 28/10)
    Cada troca de bola (evento `agente`) abre uma seção. O cabeçalho fica preso ao topo enquanto a seção rola — o Jean
    sempre sabe quem está conduzindo o trecho que lê — e traz a forma do papel, o modelo, a hora, a duração, o custo e
-   como a sessão nasceu. Tudo em tom e régua: a forma do papel é a mesma das pistas. */
-.perna { margin-top: 10px; }
-.perna + .perna { margin-top: 26px; }
+   como a sessão nasceu. Tudo em tom e régua: a forma do papel é a mesma das pistas.
+   28/10: a seção não forma caixa (display: contents) para TODOS os cabeçalhos colarem no mesmo topo, o da rolagem, e o
+   seguinte cobrir o anterior ao chegar. Com a seção como caixa, o cabeçalho era empurrado pelo fim dela e, no meio do
+   empurrão, cobria metade da última linha da perna — o Jean viu "uma linha por cima das outras". O respiro entre pernas
+   é um espaçador (.perna-vao), já que a seção sem caixa não tem margem. */
+.perna { display: contents; }
+.perna-vao { height: 26px; }
+.perna-vao.primeira { height: 10px; }
 .perna-cab { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 8px 9px; background: var(--fundo); border-top: 1px solid var(--linha-forte); border-bottom: 1px solid var(--linha); box-shadow: 0 1px 0 var(--fundo); }
 .perna-cab strong { font: 700 calc(12.5px * var(--tipo))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto); }
 .perna-cab .pm { font: 400 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--mono); color: var(--texto-3); font-variant-numeric: tabular-nums; }
