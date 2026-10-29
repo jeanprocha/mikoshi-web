@@ -76,10 +76,30 @@ export function secoesDoPrompt(texto: string): { cabeca: string; secoes: { titul
   return { cabeca, secoes }
 }
 
+/**
+ * 29/10: a lista de abas da gaveta crescia com cada fase, prompt e pacote do dev (uma atividade com 20 fases chegou a 70 abas) e
+ * empurrava a pergunta para fora da vista. Os documentos que o Jean lê ficam à vista ("principal": SPEC, PLAN, QA, pendências,
+ * triagem, histórico, juízo, achados, preview ativo); o resto entra em grupos recolhidos, com a contagem.
+ */
+export type GrupoDoIndice = 'principal' | 'fases' | 'prompts' | 'pacotes' | 'dados'
+export const ROTULO_DO_GRUPO: Record<Exclude<GrupoDoIndice, 'principal'>, string> = { fases: 'Fases', prompts: 'Prompts', pacotes: 'Pacotes do dev', dados: 'Dados' }
+export const ORDEM_DOS_GRUPOS: Exclude<GrupoDoIndice, 'principal'>[] = ['fases', 'dados', 'prompts', 'pacotes']
+const DADOS_PRINCIPAIS = new Set(['pendencias.json', 'triagem.json', 'preview-ativo.json', 'fases/achados.jsonl'])
+export function grupoDoDocumento(caminho: string): GrupoDoIndice {
+  if (DADOS_PRINCIPAIS.has(caminho)) return 'principal'
+  if (caminho.startsWith('prompts/')) return nomeDoDocumento(caminho).startsWith('Pacote do dev') ? 'pacotes' : 'prompts'
+  if (caminho.startsWith('fases/')) return 'fases'
+  if (/\.jsonl?$/.test(caminho)) return 'dados'
+  return 'principal'
+}
+
 /** Nome legível de um documento da pasta da atividade. */
 export function nomeDoDocumento(caminho: string): string {
   const m = /^fases\/(fase|review)-(\d+)\.\w+$/.exec(caminho)
   if (m) return m[1] === 'fase' ? `Fase ${m[2]} · diff` : `Fase ${m[2]} · review`
+  // 29/10: o resumo da fase que o historiador grava (`fases/fase-N.resumo.md`) aparecia com o caminho cru.
+  const resumo = /^fases\/fase-(\d+)\.resumo\.md$/.exec(caminho)
+  if (resumo) return `Fase ${resumo[1]} · resumo`
   const prompt = nomeDoPrompt(caminho)
   if (prompt) return prompt
   // G.29 bloco 1b: o snapshot de uma documentação que a Arquiteta fez por `documentar` (d-N), sem fase.

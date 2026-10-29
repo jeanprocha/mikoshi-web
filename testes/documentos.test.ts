@@ -114,3 +114,16 @@ test('item 19: prompts/*.md entram no fim da lista (um nível só), com nome por
   assert.deepEqual(secoesDoPrompt('## Só uma\n\nx'), { cabeca: '', secoes: [{ titulo: 'Só uma', corpo: 'x', linhas: 1 }] })
   assert.deepEqual(secoesDoPrompt('sem seção'), { cabeca: 'sem seção', secoes: [] })
 })
+
+test('29/10: o índice da gaveta agrupa fases, dados, prompts e pacotes do dev; o que o Jean lê fica à vista', async () => {
+  const { grupoDoDocumento } = await import('../web/src/diff.ts')
+  assert.deepEqual(['SPEC.md', 'PLAN.md', 'QA.md', 'historico.md', 'JUIZ.md', 'pendencias.json', 'triagem.json', 'preview-ativo.json', 'fases/achados.jsonl'].map(grupoDoDocumento), Array(9).fill('principal'))
+  assert.deepEqual(['fases/fase-1.diff', 'fases/fase-1.resumo.md', 'fases/review-2.diff', 'fases/doc-1.diff', 'fases/verificacao-fase-1.antes.json'].map(grupoDoDocumento), Array(5).fill('fases'))
+  assert.deepEqual(['atividade.json', 'spec.json', 'plano.json', 'qa.json', 'preview.json', 'qa.rodada-1.json'].map(grupoDoDocumento), Array(6).fill('dados'))
+  assert.equal(grupoDoDocumento('prompts/02-arquiteta-plano.md'), 'prompts')
+  assert.equal(grupoDoDocumento('prompts/dev-fase-3-t1.md'), 'pacotes')
+})
+
+test('29/10: o resumo da fase tem nome legível', () => {
+  assert.equal(nomeDoDocumento('fases/fase-12.resumo.md'), 'Fase 12 · resumo')
+})

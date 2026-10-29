@@ -3,13 +3,13 @@
 // Fecha por Esc, pelo botão ou clicando no véu, e devolve o foco para quem a
 // abriu. Enquanto aberta, a mesa fica inerte para o teclado e o leitor de tela.
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { RespostaAnterior } from '../../compartilhado/repeticao.ts'
 import type { TesteDaAtividade } from '../../compartilhado/teste.ts'
 import type { Conteudo, Documento, ModeloDaQaNaTela, Pergunta, Qa } from '../../compartilhado/tipos.ts'
-import { lerDiff, nomeDoDocumento, resumoDoDiff, secoesDoPrompt } from './diff.ts'
+import { grupoDoDocumento, lerDiff, nomeDoDocumento, ORDEM_DOS_GRUPOS, resumoDoDiff, ROTULO_DO_GRUPO, secoesDoPrompt } from './diff.ts'
 import { Pedido, rotuloDoPedido } from './Pedido.tsx'
 import { Traco } from './Traco.tsx'
 
@@ -54,6 +54,15 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
   }, [props.aberta, props.slug])
 
   const atual = props.doc ?? (props.pergunta ? ABA_PEDIDO : (docs?.[0]?.caminho ?? null))
+  // 29/10: os grupos do índice que o Jean abriu nesta gaveta (o grupo do documento aberto nasce aberto, sem precisar disto).
+  const [gruposAbertos, setGruposAbertos] = useState<Set<string>>(() => new Set())
+  const alternarGrupo = (g: string) =>
+    setGruposAbertos((s) => {
+      const n = new Set(s)
+      if (n.has(g)) n.delete(g)
+      else n.add(g)
+      return n
+    })
   useEffect(() => {
     if (!props.aberta || !atual || ehVirtual(atual)) return
     let vivo = true
@@ -86,11 +95,39 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
               {rotuloDoPedido(props.pergunta)}
             </button>
           )}
-          {docs?.map((d) => (
-            <button key={d.caminho} aria-pressed={d.caminho === atual} onClick={() => props.aoEscolher(d.caminho)}>
-              {nomeDoDocumento(d.caminho)}
-            </button>
-          ))}
+          {docs
+            ?.filter((d) => grupoDoDocumento(d.caminho) === 'principal')
+            .map((d) => (
+              <button key={d.caminho} aria-pressed={d.caminho === atual} onClick={() => props.aoEscolher(d.caminho)}>
+                {nomeDoDocumento(d.caminho)}
+              </button>
+            ))}
+          {docs &&
+            ORDEM_DOS_GRUPOS.map((g) => {
+              const doGrupo = docs.filter((d) => grupoDoDocumento(d.caminho) === g)
+              if (doGrupo.length === 0) return null
+              const temOAtual = doGrupo.some((d) => d.caminho === atual)
+              const aberto = temOAtual || gruposAbertos.has(g)
+              // Botão + estado, e não <details>: com `display: contents` o conteúdo do details não vira item do flex no Chrome
+              // (cai na mesma linha do rótulo). As abas do grupo aberto são filhas diretas do índice e tomam a linha inteira.
+              return (
+                <Fragment key={g}>
+                  <button className="grupo-indice" aria-expanded={aberto} aria-current={temOAtual || undefined} onClick={() => alternarGrupo(g)}>
+                    {ROTULO_DO_GRUPO[g]}
+                    <span className="n">{doGrupo.length}</span>
+                  </button>
+                  {aberto && (
+                    <div className="grupo-abas">
+                      {doGrupo.map((d) => (
+                        <button key={d.caminho} aria-pressed={d.caminho === atual} onClick={() => props.aoEscolher(d.caminho)}>
+                          {nomeDoDocumento(d.caminho)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </Fragment>
+              )
+            })}
           {docs && docs.length === 0 && <span className="vazio-indice">Ainda não há documentos nesta atividade.</span>}
           <button className="aba-traco" aria-pressed={atual === ABA_TRACO} onClick={() => props.aoEscolher(ABA_TRACO)}>
             Traço
