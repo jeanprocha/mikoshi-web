@@ -152,6 +152,8 @@ export type Pergunta = {
   tipo: 'gate-plano' | 'pergunta' | string
   texto: string
   frase?: string
+  /** Quem pediu (30/10): o papel da perna que chamou `perguntar` (`po`, `arquiteta`, `techlead`, `qa`). Ponte anterior não grava; a tela cai na linha da Frequência. */
+  ator?: string
   /** Na ponte da v1, `{ rotulo, porque }`; texto puro de um bundle antigo também vale. Ler com `opcoesDe`. */
   opcoes?: (string | { rotulo: string; porque?: string })[]
   recomendacao?: string

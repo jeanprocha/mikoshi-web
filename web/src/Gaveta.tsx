@@ -10,6 +10,7 @@ import type { RespostaAnterior } from '../../compartilhado/repeticao.ts'
 import type { TesteDaAtividade } from '../../compartilhado/teste.ts'
 import type { Conteudo, Documento, ModeloDaQaNaTela, Pergunta, Qa } from '../../compartilhado/tipos.ts'
 import { grupoDoDocumento, lerDiff, nomeDoDocumento, ORDEM_DOS_GRUPOS, resumoDoDiff, ROTULO_DO_GRUPO, secoesDoPrompt } from './diff.ts'
+import type { Quem } from '../../compartilhado/pedido.ts'
 import { Pedido, rotuloDoPedido } from './Pedido.tsx'
 import { Traco } from './Traco.tsx'
 
@@ -19,7 +20,7 @@ export const ABA_PEDIDO = '@pedido'
 export const ABA_TRACO = '@traco'
 const ehVirtual = (c: string | null) => c === ABA_PEDIDO || c === ABA_TRACO
 
-export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; /** G30: a marca de teste da atividade, que o cartão usa (dublê, merge sem aprovar). */ teste?: TesteDaAtividade | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
+export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** 30/10: quem pediu (a tela lê da Frequência). */ quem?: Quem; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; /** G30: a marca de teste da atividade, que o cartão usa (dublê, merge sem aprovar). */ teste?: TesteDaAtividade | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
   const [docs, setDocs] = useState<Documento[] | null>(null)
   const [conteudo, setConteudo] = useState<Conteudo | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -92,7 +93,7 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
         <nav className="indice">
           {props.pergunta && (
             <button className="aba-pedido" aria-pressed={atual === ABA_PEDIDO} onClick={() => props.aoEscolher(ABA_PEDIDO)}>
-              {rotuloDoPedido(props.pergunta)}
+              {rotuloDoPedido(props.pergunta, props.quem)}
             </button>
           )}
           {docs
@@ -137,7 +138,7 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
         <div className={`leitor${atual === ABA_PEDIDO && props.pergunta ? ' leitor-pedido' : ''}`}>
           {atual === ABA_PEDIDO ? (
             props.pergunta ? (
-              <Pedido key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} anterior={props.anterior} qa={props.qa} modeloDaQa={props.modeloDaQa} teste={props.teste ?? null} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
+              <Pedido key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} quem={props.quem} anterior={props.anterior} qa={props.qa} modeloDaQa={props.modeloDaQa} teste={props.teste ?? null} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
             ) : (
               <p className="vazio-indice">Nada esperando você agora.</p>
             )

@@ -3,6 +3,7 @@
 // e o "+") e o conteúdo da aba ativa. Uma workstation por vez.
 
 import { useEffect, useRef, useState } from 'react'
+import { quemDoPedido } from '../../compartilhado/pedido.ts'
 import { ultimaRespostaDoJean } from '../../compartilhado/repeticao.ts'
 import { Abas } from './Abas.tsx'
 import { type Ativa, rotaDaWorkstation, useAbas } from './abas.ts'
@@ -239,7 +240,7 @@ export function App() {
           ir({ tipo: 'config', apelido })
         }}
       />
-      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
+      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} quem={detalhe.pergunta ? quemDoPedido(detalhe.pergunta, linhas) : undefined} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
   )
 }

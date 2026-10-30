@@ -18,6 +18,7 @@ import { decidirSinal } from '../../compartilhado/sinal.ts'
 import type { Conexao, DetalheCompleto } from './dados.ts'
 import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
 import { Frequencia } from './Frequencia.tsx'
+import { quemDoPedido } from '../../compartilhado/pedido.ts'
 import { rotuloDoPedido } from './Pedido.tsx'
 import { aceitaRecado, BotoesDoRecado, type ModoDoRecado, RecadoDaAtividade } from './RecadoDaAtividade.tsx'
 import { ATOR, ESTADO, projeto, relogio, usd } from './formatos.ts'
@@ -212,7 +213,7 @@ export function Trabalho(p: Props) {
       {pergunta && (
         <button className="pedido-aviso" onClick={() => p.aoChamarPasta('@pedido')}>
           <strong>Esperando você</strong>
-          <span>{rotuloDoPedido(pergunta)}</span>
+          <span>{rotuloDoPedido(pergunta, quemDoPedido(pergunta, linhas))}</span>
           <em>abrir</em>
         </button>
       )}
@@ -264,7 +265,7 @@ export function Trabalho(p: Props) {
             fase={p.fase}
             desdeVivo={p.desdeVivo}
             perguntaAberta={pergunta?.id ?? null}
-            pedido={pergunta ? rotuloDoPedido(pergunta) : null}
+            pedido={pergunta ? rotuloDoPedido(pergunta, quemDoPedido(pergunta, linhas)) : null}
             estado={r.estado}
             detalhes={detalhes}
             alertaDeCadeia={detalhe.alertaDeCadeia}

@@ -14,12 +14,13 @@ import remarkGfm from 'remark-gfm'
 import { rotulosDoGate } from '../../compartilhado/gate.ts'
 import { BLOCO_DA_DOCUMENTACAO, type DocumentacaoDoCartao, extrairDocumentacaoDoMerge } from '../../compartilhado/merge.ts'
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
+import { type Bloco, type Quem, quemDoPedido, type Refino, refinarPedido, rotuloCompletoDoPedido } from '../../compartilhado/pedido.ts'
 import { type RespostaAnterior, repeteAResposta } from '../../compartilhado/repeticao.ts'
-import { type EscolhaDaSpec, escolhasIniciais, LIMITE_RESPOSTA_DA_SPEC, pedidoDoJean, respostasDaSpec, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
+import { type EscolhaDaSpec, escolhasIniciais, LIMITE_RESPOSTA_DA_SPEC, respostasDaSpec, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
 import { alvoDoGate, ehGate, type ContratoDaSpec, type ModeloDaQaNaTela, type Pergunta, type PerguntaDaSpec, type ProvaPor, type Qa, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
 import type { TesteDaAtividade } from '../../compartilhado/teste.ts'
 import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
-import { modeloCurto, relativo } from './formatos.ts'
+import { ATOR, modeloCurto, relativo } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -30,24 +31,24 @@ type Estado = { fase: 'pronto' } | { fase: 'enviando' } | { fase: 'entregue' } |
  * O nome do pedido na aba da gaveta e no aviso da mesa (docs/INTERACOES.md): o
  * tipo de interação, para o Jean saber o que o espera antes de abrir.
  */
-export function rotuloDoPedido(p: Pergunta): string {
-  if (p.tipo === 'gate-spec') return 'SPEC para aprovar'
-  if (p.tipo === 'gate-plano') return specDe(p.spec) ? 'SPEC e plano para aprovar' : 'Plano para aprovar'
-  if (p.tipo === 'gate-merge') return 'Merge na base'
-  if (p.tipo === 'gate-conclusao') return 'Concluir a atividade'
-  // O plano de publicação (publicar_no_ambiente, 26/10) é um ok só para vários passos: nome próprio, para não parecer pergunta comum.
-  if (opcoesDe(p.opcoes).some((o) => o.rotulo === 'Executar o plano')) return 'Plano de publicação'
-  if (opcoesDe(p.opcoes).some((o) => o.rotulo === 'Executar')) return 'Comando no servidor'
-  return opcoesDe(p.opcoes).length ? 'Pergunta com opções' : 'Pergunta'
+// 30/10 (pedido do Jean): quem pediu e a natureza do pedido, juntos — "Techlead · Permissão · comando no servidor".
+export function rotuloDoPedido(p: Pergunta, quem: Quem = 'plataforma'): string {
+  return rotuloCompletoDoPedido(p, quem, ATOR)
 }
+
+/** O markdown do destaque quando o refino é um texto só (gates, perguntas); senão o texto inteiro. */
+const textoDoDestaque = (r: Refino, inteiro: string): string => (r.blocos[0]?.tipo === 'texto' ? r.blocos[0].markdown : inteiro)
 
 /**
  * `aoResponder`: chamado quando a resposta foi ENTREGUE (o servidor aceitou). A gaveta se fecha por ele (2026-10-24):
  * com a resposta dada não há mais nada a ler ali; o cartão seguinte, se vier, abre a gaveta de novo sozinho.
  * `anterior`: a última resposta do Jean nesta atividade (do histórico), para avisar quando ele manda o mesmo texto de novo.
  */
-export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento, teste }: { slug: string; pergunta: Pergunta; /** G30: a marca de teste da atividade. Numa rodada de teste o dublê responde o cartão, e o do merge não tem o botão de aprovar. */ teste?: TesteDaAtividade | null; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
+export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento, teste, quem: quemDito }: { slug: string; pergunta: Pergunta; /** 30/10: quem pediu, quando a tela já sabe (a linha da Frequência); sem ele, o cartão deduz. */ quem?: Quem; /** G30: a marca de teste da atividade. Numa rodada de teste o dublê responde o cartão, e o do merge não tem o botão de aprovar. */ teste?: TesteDaAtividade | null; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
   const gate = ehGate(pergunta.tipo)
+  // 30/10: o refino do cartão — quem pediu, a natureza, o que o Jean precisa ver e o registro inteiro recolhido.
+  const refino = refinarPedido(pergunta)
+  const quem = quemDito ?? quemDoPedido(pergunta)
   // O ok do merge na base (docs/PLANO-MERGE-MULTI-REPO.md da v1): a lista do que entra em cada base vem estruturada.
   const merge = pergunta.tipo === 'gate-merge'
   const repos = merge && Array.isArray(pergunta.repositorios) ? pergunta.repositorios : []
@@ -99,8 +100,15 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
 
   return (
     <section className={`pedido pedido-${pergunta.tipo}`} aria-live="polite">
-      <div className="rotulo">
-        {semMerge ? 'Cartão do merge · rodada de teste' : merge ? 'Pede o seu ok para o merge' : conclusao ? 'Pede o seu ok para concluir' : alvo === 'spec' && gate ? 'Pede o seu ok na SPEC' : fundida ? 'Pede o seu ok na SPEC e no plano' : gate ? 'Pede o seu ok' : 'Pergunta'}
+      {/* 30/10: o cabeçalho diz QUEM pede e O QUE é (aprovação, permissão, confirmação, pergunta, replanejamento), antes de qualquer texto. */}
+      <div className="rotulo pedido-cab">
+        <span className="pedido-quem">
+          <i className={`forma ${quem}`} aria-hidden="true" />
+          {quem === 'plataforma' ? 'Plataforma' : ATOR[quem]}
+        </span>
+        <span className="pedido-natureza">{semMerge ? 'Cartão do merge · rodada de teste' : refino.rotulo}</span>
+        {refino.ambiente && <span className="pedido-ambiente">{refino.ambiente}</span>}
+        {pergunta.em && <span className="pedido-quando">{relativo(pergunta.em, Date.now())}</span>}
       </div>
       <div className="corpo">
         {/* G30: numa rodada de teste o cartão avisa quem vai responder. O do merge diz que não há merge; os outros, quando o dublê responde. */}
@@ -120,20 +128,21 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
         )}
         {/* O texto do cartão numa caixa só: na gaveta é ela que rola, e o pé (campo e botões) fica fixo embaixo, à vista. */}
         <div className="pedido-conteudo">
+        {refino.titulo && <h3 className="pedido-titulo">{refino.titulo}</h3>}
         {repos.length > 0 ? (
           <PedidoDeMerge slug={slug} texto={pergunta.texto} repos={repos} qa={qa ?? null} documentos={documentos} aoAbrirDocumento={aoAbrirDocumento} />
         ) : alvo === 'spec' && spec ? (
-          <PedidoDeSpec texto={pergunta.texto} spec={spec} escolhas={escolhas} aoEscolher={escolher} ocupado={ocupado} />
+          <PedidoDeSpec spec={spec} escolhas={escolhas} aoEscolher={escolher} ocupado={ocupado} />
         ) : fundida && spec ? (
           <>
             <SpecJunto spec={spec} />
-            <div className="texto">{md(semSpecJunto(pergunta.texto))}</div>
+            <div className="texto">{md(semSpecJunto(textoDoDestaque(refino, pergunta.texto)))}</div>
           </>
         ) : (
           <>
             {/* O ok do merge sem a lista de repositórios (ponte antiga) também mostra a QA: o veredito não depende da lista. */}
             {merge && qa && <QaDoMerge qa={qa} documentos={documentos} aoAbrirDocumento={aoAbrirDocumento} />}
-            <div className="texto">{md(pergunta.texto)}</div>
+            <Destaque blocos={refino.blocos} />
           </>
         )}
 
@@ -169,6 +178,13 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
           </div>
         )}
 
+        {/* O registro inteiro, recolhido: o que a ponte mandou, palavra por palavra. Só existe quando o destaque deixou algo de fora. */}
+        {refino.registro && (
+          <details className="registro">
+            <summary>Registro completo</summary>
+            <div className="texto">{md(refino.registro)}</div>
+          </details>
+        )}
         </div>
 
         {/* O pé (comentário e botões) fica preso embaixo do cartão: com um plano longo, o
@@ -550,8 +566,8 @@ function ContratoDaSpecNoCartao({ contrato }: { contrato: ContratoDaSpec }) {
  * o Jean confirma ou troca), o discovery (o "não verificado" à vista, o que leu
  * recolhido) e, no fim, o pedido dele como escreveu.
  */
-function PedidoDeSpec({ texto, spec, escolhas, aoEscolher, ocupado }: { texto: string; spec: SpecDoGate; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean }) {
-  const pedido = pedidoDoJean(texto)
+function PedidoDeSpec({ spec, escolhas, aoEscolher, ocupado }: { spec: SpecDoGate; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean }) {
+  // 30/10: o pedido original do Jean saiu daqui — ele o escreveu; fica no "Registro completo" do cartão.
   return (
     <>
       <ObjetivoECriterios spec={spec} />
@@ -583,7 +599,6 @@ function PedidoDeSpec({ texto, spec, escolhas, aoEscolher, ocupado }: { texto: s
           <ListaDaSpec itens={spec.lido} vazio="" />
         </details>
       )}
-      {pedido && <div className="texto">{md(pedido)}</div>}
     </>
   )
 }
@@ -640,6 +655,77 @@ function SpecJunto({ spec }: { spec: SpecDoGate }) {
       </div>
       <ObjetivoECriterios spec={spec} />
       {spec.contrato && <ContratoDaSpecNoCartao contrato={spec.contrato} />}
+    </div>
+  )
+}
+
+/**
+ * O destaque do cartão (30/10): os blocos que o refino tirou do molde — comando, envio, passos do plano, porquê — ou o texto
+ * como veio. É o que o Jean lê para decidir; o resto está no registro.
+ */
+function Destaque({ blocos }: { blocos: Bloco[] }) {
+  if (!blocos.length) return null
+  return (
+    <div className="pedido-destaque">
+      {blocos.map((b, i) => {
+        switch (b.tipo) {
+          case 'comando':
+            return (
+              <div key={i} className="bloco-comando">
+                <pre>
+                  <code>{b.comando}</code>
+                </pre>
+                {b.pasta && <div className="meta">em {b.pasta}</div>}
+              </div>
+            )
+          case 'envio':
+            return (
+              <div key={i} className="bloco-envio">
+                <div>
+                  <span className="meta">de</span> <code>{b.de}</code>
+                  {b.tamanho && <span className="meta"> · {b.tamanho}</span>}
+                </div>
+                <div>
+                  <span className="meta">para</span> <code>{b.para}</code>
+                </div>
+              </div>
+            )
+          case 'passos':
+            return (
+              <div key={i} className="bloco-passos">
+                {b.pasta && <div className="meta">em {b.pasta}</div>}
+                <ol className="passos">
+                  {b.itens.map((it, k) => (
+                    <li key={k}>{md(it)}</li>
+                  ))}
+                </ol>
+                {b.conferencias.length > 0 && (
+                  <>
+                    <div className="quem">Conferências depois</div>
+                    <ol className="passos conferencias">
+                      {b.conferencias.map((c, k) => (
+                        <li key={k}>{md(c)}</li>
+                      ))}
+                    </ol>
+                  </>
+                )}
+              </div>
+            )
+          case 'porque':
+            return (
+              <div key={i} className="bloco-porque">
+                <div className="quem">Por quê</div>
+                <div className="texto">{md(b.texto)}</div>
+              </div>
+            )
+          case 'texto':
+            return (
+              <div key={i} className="texto">
+                {md(b.markdown)}
+              </div>
+            )
+        }
+      })}
     </div>
   )
 }
