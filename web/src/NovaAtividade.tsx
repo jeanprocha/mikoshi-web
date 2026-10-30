@@ -117,17 +117,49 @@ export function NovaAtividade(p: {
     if (envio.fase === 'erro') setEnvio({ fase: 'pronto' })
   }
 
-  // 30/10 (pedido do Jean): o cartão virou um compositor — título e projetos na mesma linha de cabeçalho, a caixa do pedido
-  // cresce com o texto, e o rodapé tem a rodada de teste à esquerda e o botão à direita. A coluna de rótulo à esquerda e a
-  // caixa fixa de 132px deixavam o cartão oco e alto.
+  // 30/10 (pedido do Jean, duas rodadas): o cartão é um compositor de duas linhas, na largura da página. Linha 1: o rótulo, os
+  // projetos (ou "em <projeto>", na página dele) e a rodada de teste à direita. Linha 2: a caixa do pedido, que cresce com o
+  // texto, com o botão de entregar ao lado. O que o envio disse fica numa linha curta embaixo. Antes era um formulário em
+  // caixa: rótulo numa coluna à esquerda, campo fixo de 132px, tudo empilhado, e com teto de 1180px que não alinhava com
+  // o cabeçalho nem com os projetos.
   const pronto = !!projetos && projetos.length > 0 && !(p.fixo && !atual)
+  const botao = (
+    <button className="botao principal" disabled={!podeEntregar} onClick={() => void entregar()}>
+      {modoTeste ? 'Abrir como teste' : 'Entregar à Arquiteta'}
+    </button>
+  )
+  const situacao = (
+    <>
+      {envio.fase === 'pronto' && !modoTeste && pedido.trim() && !ocupada && <span className="situacao">Ctrl+Enter também entrega</span>}
+      {envio.fase === 'pronto' && modoTeste && !referencia && !ocupada && <span className="situacao">Escolha uma referência para abrir a rodada</span>}
+      {envio.fase === 'enviando' && <span className="situacao">Entregando…</span>}
+      {envio.fase === 'entregue' && !caiu && (
+        <span className="situacao" role="status">
+          {envio.onboarding
+            ? 'Entregue. Este projeto ainda não tem a documentação (.IA): a Arquiteta começa pelo onboarding, numa aba própria, e a tela abre nela. O seu pedido espera na fila e começa sozinho quando o onboarding terminar.'
+            : 'Entregue. A Arquiteta está lendo o pedido; quando ela registrar a atividade, a tela abre nela.'}
+        </span>
+      )}
+      {envio.fase === 'entregue' && (
+        <button
+          className="botao"
+          onClick={() => {
+            setPedido('')
+            setEnvio({ fase: 'pronto' })
+          }}
+        >
+          Escrever outro
+        </button>
+      )}
+    </>
+  )
+  const temSituacao = (envio.fase === 'pronto' && ((!modoTeste && pedido.trim() !== '' && !ocupada) || (modoTeste && !referencia && !ocupada))) || envio.fase === 'enviando' || envio.fase === 'entregue'
   return (
     <section className="nova" aria-labelledby="nova-titulo">
-      <header className="nova-cab">
-        <div className="rotulo" id="nova-titulo">
+      <div className="nova-linha">
+        <span className="rotulo" id="nova-titulo">
           Nova atividade
-          <small>{p.fixo ? `o pedido vai para ${projeto(p.fixo)}; a Arquiteta responde com a SPEC e o plano para o seu ok` : 'a Arquiteta responde com a SPEC e o plano para o seu ok'}</small>
-        </div>
+        </span>
         {pronto && !p.fixo && (
           <div className="escolha" role="radiogroup" aria-label="Projeto">
             {projetos!.map((x) => (
@@ -139,7 +171,30 @@ export function NovaAtividade(p: {
             ))}
           </div>
         )}
-      </header>
+        {pronto && p.fixo && <span className="nova-em">em {projeto(p.fixo)}</span>}
+        {pronto && (
+          /* G30: o modo teste. Um alternador, não uma aba: é o mesmo pedido, só que respondido por um dublê e medido no fim. */
+          <div className="teste-chave">
+            {modoTeste && <span className="situacao">nasce marcada TESTE e nunca faz merge</span>}
+            <button
+              role="switch"
+              aria-checked={modoTeste}
+              className="teste-alternador"
+              disabled={ocupado}
+              onClick={() => {
+                setModoTeste((v) => !v)
+                if (envio.fase === 'erro') setEnvio({ fase: 'pronto' })
+              }}
+              title="Roda uma referência sem você: um dublê responde os cartões e, no fim, mede em vez de pedir o merge"
+            >
+              <span className="trilho" aria-hidden="true">
+                <i />
+              </span>
+              Rodada de teste
+            </button>
+          </div>
+        )}
+      </div>
       <div className="corpo">
         {!projetos ? (
           <p className="nova-aviso">{p.erro ? 'Não consegui ler os projetos no servidor. Tento de novo em alguns segundos.' : 'Carregando os projetos…'}</p>
@@ -150,31 +205,41 @@ export function NovaAtividade(p: {
         ) : (
           <>
             {modoTeste ? (
-              <TesteNoPedido referencias={referencias} erro={erroReferencias} escolha={escolhaTeste} ocupado={ocupado} aoMudar={setEscolhaTeste} />
+              <>
+                <TesteNoPedido referencias={referencias} erro={erroReferencias} escolha={escolhaTeste} ocupado={ocupado} aoMudar={setEscolhaTeste} />
+                <div className="nova-pe">
+                  <span className="nova-pe-texto">{situacao}</span>
+                  {botao}
+                </div>
+              </>
             ) : (
-              <label className="campo-texto">
-                <span className="so-leitor">O que a Arquiteta deve fazer</span>
-                <textarea
-                  ref={campo}
-                  className="comentario pedido-novo"
-                  value={pedido}
-                  disabled={ocupado}
-                  maxLength={LIMITE}
-                  rows={3}
-                  onChange={(e) => {
-                    setPedido(e.target.value)
-                    if (envio.fase === 'erro') setEnvio({ fase: 'pronto' })
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                      e.preventDefault()
-                      void entregar()
-                    }
-                  }}
-                  placeholder={atual ? `O que a Arquiteta deve fazer em ${projeto(atual.apelido)}: o que você quer, por quê, e o que deixa para ela decidir.` : 'O que a Arquiteta deve fazer: o que você quer, por quê, e o que deixa para ela decidir.'}
-                />
-              </label>
+              <div className="nova-caixa">
+                <label className="campo-texto">
+                  <span className="so-leitor">O que a Arquiteta deve fazer</span>
+                  <textarea
+                    ref={campo}
+                    className="comentario pedido-novo"
+                    value={pedido}
+                    disabled={ocupado}
+                    maxLength={LIMITE}
+                    rows={3}
+                    onChange={(e) => {
+                      setPedido(e.target.value)
+                      if (envio.fase === 'erro') setEnvio({ fase: 'pronto' })
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                        e.preventDefault()
+                        void entregar()
+                      }
+                    }}
+                    placeholder={atual ? `O que a Arquiteta deve fazer em ${projeto(atual.apelido)}: o que você quer, por quê, e o que deixa para ela decidir. Ela responde com a SPEC e o plano para o seu ok.` : 'O que a Arquiteta deve fazer: o que você quer, por quê, e o que deixa para ela decidir.'}
+                  />
+                </label>
+                {botao}
+              </div>
             )}
+            {!modoTeste && temSituacao && <div className="nova-pe">{situacao}</div>}
 
             {ocupada && atual && envio.fase !== 'entregue' && (
               <p className="nova-aviso" role="status">
@@ -197,54 +262,6 @@ export function NovaAtividade(p: {
               </p>
             )}
 
-            <div className="acoes">
-              {/* G30: o modo teste. Um alternador, não uma aba: é o mesmo pedido, só que respondido por um dublê e medido no fim. */}
-              <div className="teste-chave">
-                <button
-                  role="switch"
-                  aria-checked={modoTeste}
-                  className="teste-alternador"
-                  disabled={ocupado}
-                  onClick={() => {
-                    setModoTeste((v) => !v)
-                    if (envio.fase === 'erro') setEnvio({ fase: 'pronto' })
-                  }}
-                  title="Roda uma referência sem você: um dublê responde os cartões e, no fim, mede em vez de pedir o merge"
-                >
-                  <span className="trilho" aria-hidden="true">
-                    <i />
-                  </span>
-                  Rodada de teste
-                </button>
-                {modoTeste && <span className="situacao">a atividade nasce marcada TESTE e nunca faz merge</span>}
-              </div>
-              <div className="entrega">
-                {envio.fase === 'pronto' && !modoTeste && pedido.trim() && !ocupada && <span className="situacao">Ctrl+Enter também entrega</span>}
-                {envio.fase === 'pronto' && modoTeste && !referencia && !ocupada && <span className="situacao">Escolha uma referência para abrir a rodada</span>}
-                {envio.fase === 'enviando' && <span className="situacao">Entregando…</span>}
-                {envio.fase === 'entregue' && !caiu && (
-                  <span className="situacao" role="status">
-                    {envio.onboarding
-                      ? 'Entregue. Este projeto ainda não tem a documentação (.IA): a Arquiteta começa pelo onboarding, numa aba própria, e a tela abre nela. O seu pedido espera na fila e começa sozinho quando o onboarding terminar.'
-                      : 'Entregue. A Arquiteta está lendo o pedido; quando ela registrar a atividade, a tela abre nela.'}
-                  </span>
-                )}
-                {envio.fase === 'entregue' && (
-                  <button
-                    className="botao"
-                    onClick={() => {
-                      setPedido('')
-                      setEnvio({ fase: 'pronto' })
-                    }}
-                  >
-                    Escrever outro
-                  </button>
-                )}
-                <button className="botao principal" disabled={!podeEntregar} onClick={() => void entregar()}>
-                  {modoTeste ? 'Abrir como teste' : atual && !p.fixo ? `Entregar à Arquiteta · ${sigla(atual.apelido)}` : 'Entregar à Arquiteta'}
-                </button>
-              </div>
-            </div>
             {envio.fase === 'erro' && (
               <p className="recusa" role="alert">
                 {envio.mensagem}

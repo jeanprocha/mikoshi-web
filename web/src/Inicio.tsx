@@ -93,8 +93,9 @@ export function Inicio(p: {
                           <b>{x.concluidas}</b>
                         </div>
                         <div className="kpi ultima">
-                          <span>Última</span>
-                          <b>{x.ultimaEm ? relativo(x.ultimaEm, agora) : '—'}</b>
+                          <span>Última há</span>
+                          {/* "há 47 dias" cortava em "há 47 di…" na célula: o "há" vai para o rótulo. */}
+                          <b>{x.ultimaEm ? relativo(x.ultimaEm, agora).replace(/^há /, '') : '—'}</b>
                         </div>
                       </div>
                       {x.notas && <p className="notas">{x.notas}</p>}

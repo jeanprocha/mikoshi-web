@@ -655,14 +655,22 @@ button.marca:hover { opacity: 0.75; }
    na mesma linha, a caixa do pedido que cresce com o texto, e o rodapé com a rodada de teste à esquerda e o botão à direita.
    Antes: coluna de rótulo de 104px à esquerda, caixa fixa de 132px e tudo empilhado, um cartão oco e alto. */
 .nova { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--superficie); border: 1px solid var(--linha-forte); }
-.nova-cab { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 24px; padding: 12px 18px; border-bottom: 1px solid var(--linha); }
-.nova .rotulo { display: grid; gap: 5px; font: 700 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--texto-2); }
-.nova .rotulo small { font: 400 max(var(--tipo-min), calc(11.5px * var(--tipo)))/1.3 var(--mono); letter-spacing: 0; text-transform: none; color: var(--texto-3); }
-.nova-cab .escolha { justify-content: flex-end; }
-.nova .corpo { display: grid; gap: 12px; min-width: 0; padding: 14px 18px 14px; }
+/* Linha 1: rótulo, projetos (ou "em <projeto>") e, encostada à direita, a rodada de teste. */
+.nova-linha { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; padding: 8px 18px; border-bottom: 1px solid var(--linha); }
+.nova .rotulo { font: 700 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--texto-2); white-space: nowrap; }
+.nova-em { font: 400 calc(12.5px * var(--tipo)) var(--mono); color: var(--texto-2); }
+.nova-linha .escolha { gap: 4px; }
+.nova-linha .opcao-projeto { padding: 7px 10px; }
+.nova-linha .teste-chave { margin-left: auto; flex-wrap: nowrap; }
+/* Linha 2: a caixa do pedido com o botão ao lado, alinhado embaixo; o que o envio disse fica numa linha curta abaixo. */
+.nova .corpo { display: grid; gap: 10px; min-width: 0; padding: 12px 18px 12px; }
+.nova-caixa { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.nova-caixa .campo-texto { min-width: 0; }
+.nova-caixa .botao.principal { min-height: 44px; padding-left: 18px; padding-right: 18px; white-space: nowrap; }
+.nova-pe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.nova-pe-texto { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 /* Só para o leitor de tela: o rótulo da caixa já está no cabeçalho e no placeholder. */
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.nova .entrega { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 14px; margin-left: auto; }
 .nova .campo-texto span { color: var(--texto-3); }
 .nova .comentario { color: var(--texto); border-color: var(--linha-forte); background: var(--fundo); }
 .nova .comentario::placeholder { color: var(--texto-3); }
@@ -724,7 +732,6 @@ button.marca:hover { opacity: 0.75; }
    no lugar da frase "1 em curso · 3 concluídas · última há 47 dias"; as notas caem para duas linhas; a lista ocupa a largura
    toda da home (a .nova, o pedido, fica com o teto, porque uma caixa de texto de 1400px não ajuda). */
 .pagina-inicio .inicio-corpo { max-width: none; }
-.pagina-inicio .nova { max-width: 1180px; }
 .projetos > ul { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
 .projeto { gap: 8px; }
 .projeto > .kpis { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--ficha-regua); }
@@ -743,7 +750,9 @@ button.marca:hover { opacity: 0.75; }
 
 @media (max-width: 1100px) {
   .inicio-corpo { padding: 0 24px 32px; }
-  .nova-cab .escolha { justify-content: flex-start; }
+  .nova-linha .teste-chave { margin-left: 0; }
+  .nova-caixa { grid-template-columns: minmax(0, 1fr); }
+  .nova-caixa .botao.principal { justify-self: end; }
 }
 @media (max-width: 860px) {
   .inicio { overflow: visible; }
