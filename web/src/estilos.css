@@ -775,6 +775,27 @@ button.marca:hover { opacity: 0.75; }
 .grupo-projeto .grupo-titulo { margin: 26px 0 10px; }
 .fichas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
 .fichas > li { min-width: 0; }
+/* 30/10 (pedido do Jean): a Visão geral ocupa a largura toda — na REIN, com 30 registradas e 89 concluídas, o teto de 1180px
+   deixava um terço da tela vazio à direita. O cabeçalho (.cab) já era largo; só o corpo tinha o teto. */
+.pagina-projeto .inicio-corpo { max-width: none; }
+/* Registradas e concluídas em LINHAS: as mesmas cores por estado da .ficha, um terço da altura, título numa linha só.
+   Várias colunas quando a tela deixa (cada uma com no mínimo 380px), uma em tela estreita (a regra do .fichas no @media). */
+.fichas-linhas { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 4px 12px; }
+.ficha-linha { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 34px; }
+.ficha-linha > * { padding: 5px 10px; }
+.ficha-linha .ind { gap: 0; font-size: max(var(--tipo-min), calc(11px * var(--tipo))); letter-spacing: 0.04em; }
+.ficha-linha .nome { grid-auto-flow: column; justify-content: start; align-items: center; gap: 8px; }
+.ficha-linha .nome strong { display: block; font-size: calc(13.5px * var(--tipo)); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+.ficha-linha .num { grid-auto-flow: column; align-items: baseline; gap: 10px; min-width: 0; font-size: max(var(--tipo-min), calc(11px * var(--tipo))); }
+.ficha-linha .num b { white-space: nowrap; }
+/* O botão que abre o resto do grupo (e o que fecha de volta), na voz dos títulos de grupo. */
+.mostrar-mais {
+  margin-top: 8px; padding: 6px 12px; border: 1px solid var(--linha-forte); color: var(--texto-2);
+  font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.12em; text-transform: uppercase;
+  transition: background var(--rapido), color var(--rapido), border-color var(--rapido);
+}
+.mostrar-mais:hover { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
+.mostrar-mais + .mostrar-mais { margin-left: 8px; }
 .proj-vazio { margin: 22px 0 0 !important; }
 .aba-nova .inicio-corpo { padding-top: 10px; }
 .projeto header .nome { text-align: left; }

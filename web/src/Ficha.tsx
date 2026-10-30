@@ -36,3 +36,26 @@ export function Ficha({ a, agora, aoAbrir }: { a: Resumo; agora: number; aoAbrir
     </button>
   )
 }
+
+/**
+ * A mesma atividade numa LINHA (30/10, pedido do Jean): as listas de registradas e concluídas da Visão geral da REIN
+ * passaram de 30 e 89 cartões — o cartão é para o que anda ou pede; o que só está na fila ou já fechou cabe numa linha,
+ * com as mesmas cores por estado e o mesmo clique.
+ */
+export function FichaCompacta({ a, agora, aoAbrir }: { a: Resumo; agora: number; aoAbrir: (slug: string) => void }) {
+  return (
+    <button className="ficha ficha-linha" data-estado={a.estado} onClick={() => aoAbrir(a.slug)} style={{ viewTransitionName: `f-${a.slug}` }}>
+      <span className="ind" title={`${a.fases.ok} de ${a.fases.total} fases prontas`}>
+        {a.fases.ok}/{a.fases.total}
+      </span>
+      <span className="nome">
+        <strong>{a.titulo}</strong>
+        {a.teste && <SeloTeste teste={a.teste} />}
+      </span>
+      <span className="num">
+        <b>{a.local === 'backlog' ? data(a.concluidaEm) : relativo(a.criadaEm, agora)}</b>
+        <span>{a.custo.aoVivo ? '≈ ' : ''}{usd(a.custo.totalUsd)}</span>
+      </span>
+    </button>
+  )
+}

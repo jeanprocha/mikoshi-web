@@ -4,24 +4,61 @@
 // agrupadas pelo que pedem do Jean; clicar numa atividade abre a aba dela.
 // Nova atividade (o "+"): o pedido já neste projeto.
 
+import { useState } from 'react'
 import type { Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Lista } from './dados.ts'
-import { Ficha, pede } from './Ficha.tsx'
+import { Ficha, FichaCompacta, pede } from './Ficha.tsx'
 import { projeto as nomeDoProjeto, sigla } from './formatos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
 import { Pedido } from './Pedido.tsx'
 import { ARQUITETA, NovaAtividade } from './NovaAtividade.tsx'
 
-type Grupo = [string, (a: Resumo) => boolean]
+// 30/10 (pedido do Jean): "Esperam você" e "Em execução" são cartões; "Registradas" e "Concluídas" são linhas compactas,
+// e só as primeiras aparecem — na REIN eram 30 e 89 cartões, e a Visão geral virou uma parede. `compacto` é a linha;
+// `mostrar` é quantas saem antes do botão "mostrar as outras N".
+type Grupo = { titulo: string; filtro: (a: Resumo) => boolean; compacto?: boolean; mostrar?: number }
+export const MOSTRAR_POR_PADRAO = 12
 // G.29: plano, QA, revisão e o merge já dado são trabalho andando, como executando e spec. `aguardando-ok` sem pergunta
 // (a Arquiteta refazendo o plano) e `recebida` seguem em "Registradas", como antes.
 const EM_EXECUCAO: readonly string[] = ['executando', 'spec', 'plano', 'qa', 'revisao', 'aguardando-merge']
 const GRUPOS: Grupo[] = [
-  ['Esperam você', pede],
-  ['Em execução', (a) => a.local === 'atividades' && !pede(a) && EM_EXECUCAO.includes(a.estado)],
-  ['Registradas', (a) => a.local === 'atividades' && !pede(a) && !EM_EXECUCAO.includes(a.estado)],
-  ['Concluídas', (a) => a.local === 'backlog']
+  { titulo: 'Esperam você', filtro: pede },
+  { titulo: 'Em execução', filtro: (a) => a.local === 'atividades' && !pede(a) && EM_EXECUCAO.includes(a.estado) },
+  { titulo: 'Registradas', filtro: (a) => a.local === 'atividades' && !pede(a) && !EM_EXECUCAO.includes(a.estado), compacto: true, mostrar: MOSTRAR_POR_PADRAO },
+  { titulo: 'Concluídas', filtro: (a) => a.local === 'backlog', compacto: true, mostrar: MOSTRAR_POR_PADRAO }
 ]
+
+/** Um grupo da Visão geral: cartões ou linhas, com o corte e o botão que abre o resto (o estado é por grupo e por projeto). */
+function GrupoDeAtividades(p: { grupo: Grupo; itens: Resumo[]; agora: number; aoAbrir: (slug: string) => void }) {
+  const { grupo, itens } = p
+  const [todas, setTodas] = useState(false)
+  const limite = grupo.mostrar ?? Infinity
+  const visiveis = todas || itens.length <= limite ? itens : itens.slice(0, limite)
+  const escondidas = itens.length - visiveis.length
+  return (
+    <section className={`grupo-projeto${grupo.compacto ? ' grupo-compacto' : ''}`} aria-label={grupo.titulo}>
+      <h2 className="grupo-titulo">
+        {grupo.titulo}
+        <b>{itens.length}</b>
+      </h2>
+      <ul className={grupo.compacto ? 'fichas fichas-linhas' : 'fichas'}>
+        {visiveis.map((a) => (
+          <li key={a.slug}>{grupo.compacto ? <FichaCompacta a={a} agora={p.agora} aoAbrir={p.aoAbrir} /> : <Ficha a={a} agora={p.agora} aoAbrir={p.aoAbrir} />}</li>
+        ))}
+      </ul>
+      {escondidas > 0 && (
+        <button className="mostrar-mais" onClick={() => setTodas(true)}>
+          mostrar as outras {escondidas}
+        </button>
+      )}
+      {todas && itens.length > limite && (
+        <button className="mostrar-mais" onClick={() => setTodas(false)}>
+          mostrar só as {limite} primeiras
+        </button>
+      )}
+    </section>
+  )
+}
 
 export function Projeto(p: {
   apelido: string
@@ -127,24 +164,11 @@ export function Projeto(p: {
         ) : todas.length === 0 ? (
           <p className="vazio-baia proj-vazio">Nenhuma atividade neste projeto ainda. A primeira começa pelo botão acima.</p>
         ) : (
-          GRUPOS.map(([titulo, filtro]) => {
-            const itens = todas.filter(filtro)
+          GRUPOS.map((grupo) => {
+            const itens = todas.filter(grupo.filtro)
             if (!itens.length) return null
-            return (
-              <section className="grupo-projeto" key={titulo} aria-label={titulo}>
-                <h2 className="grupo-titulo">
-                  {titulo}
-                  <b>{itens.length}</b>
-                </h2>
-                <ul className="fichas">
-                  {itens.map((a) => (
-                    <li key={a.slug}>
-                      <Ficha a={a} agora={agora} aoAbrir={p.aoAbrir} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )
+            // A chave leva o projeto: trocar de projeto recomeça o "mostrar as outras" fechado.
+            return <GrupoDeAtividades key={`${apelido}:${grupo.titulo}`} grupo={grupo} itens={itens} agora={agora} aoAbrir={p.aoAbrir} />
           })
         )}
       </div>
