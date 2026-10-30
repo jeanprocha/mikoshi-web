@@ -140,7 +140,20 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
       const total = inteiro(e.total)
       const veredito = e.veredito === 'aprovado' ? 'aprovado' : e.veredito === 'reprovado' ? 'reprovado' : ''
       if (!veredito) return ''
-      return `Veredito da QA: ${veredito}${provados !== null && total !== null ? ` — ${provados} de ${total} critérios provados` : ''}.`
+      // 30/10 (avaliação dos agentes, B1): a conta é só dos critérios de tela/API; os de código ficam com o review.
+      const deCodigo = inteiro(e.deCodigo)
+      const conta = provados !== null && total !== null ? ` — ${provados} de ${total} critérios${deCodigo ? ' de tela/API' : ''} provados${deCodigo ? ` (${deCodigo} de código com o review)` : ''}` : ''
+      return `Veredito da QA: ${veredito}${conta}.`
+    }
+  },
+  // 30/10 (B3): a QA gravou na ficha do projeto os roteiros de tela que ANDARAM nesta rodada — a próxima QA começa por eles.
+  'qa-roteiros': {
+    ator: 'qa',
+    texto: (e) => {
+      const nomes = Array.isArray(e.nomes) ? (e.nomes as unknown[]).filter((n): n is string => typeof n === 'string') : []
+      if (!nomes.length) return ''
+      const lista = nomes.slice(0, 4).join(', ') + (nomes.length > 4 ? ` e mais ${nomes.length - 4}` : '')
+      return e.naFicha === false ? `QA aprendeu ${nomes.length} roteiro(s) de tela (${lista}), mas a ficha do projeto não foi atualizada.` : `QA gravou ${nomes.length} roteiro(s) de tela na ficha do projeto: ${lista}.`
     }
   },
   'triagem-pedida': { ator: 'techlead', texto: (e) => `Pediu triagem à Arquiteta${typeof e.motivo === 'string' && e.motivo.trim() ? `: ${curta(e.motivo, 220)}` : '.'}` },

@@ -200,7 +200,12 @@ test('G.29: veredito da QA, triagem e pendências viram marcos de quem os produz
     ev('triagem-respondida', { decisao: 'fase' }),
     ev('pendencias-registradas', { quantas: 2 }),
     ev('pendencias-registradas', { quantas: 0 }),
-    ev('qa-veredito', { veredito: 'talvez' })
+    ev('qa-veredito', { veredito: 'talvez' }),
+    // 30/10 (avaliação dos agentes): a conta é só de tela/API quando a SPEC tem critérios de código; e os roteiros aprendidos viram marco.
+    ev('qa-veredito', { veredito: 'aprovado', provados: 2, total: 2, deCodigo: 3, rodada: 1 }),
+    ev('qa-roteiros', { rodada: 1, nomes: ['Nova OS', 'Editar itens'], naFicha: true, novos: ['Nova OS'], atualizados: ['Editar itens'] }),
+    ev('qa-roteiros', { rodada: 1, nomes: ['Abrir OS por id'], naFicha: false }),
+    ev('qa-roteiros', { rodada: 1, nomes: [] })
   ])
   const m = ls.map((l) => l.tipo === 'fala' && [l.ator, l.marco, l.texto])
   assert.deepEqual(m, [
@@ -208,7 +213,10 @@ test('G.29: veredito da QA, triagem e pendências viram marcos de quem os produz
     ['techlead', true, 'Pediu triagem à Arquiteta: O achado a-3 bloqueia o C5.'],
     ['arquiteta', true, 'Respondeu a triagem: fase.'],
     ['arquiteta', true, 'Registrou 2 pendências para depois.'],
-    ['arquiteta', true, 'Não ficou pendência para depois.']
+    ['arquiteta', true, 'Não ficou pendência para depois.'],
+    ['qa', true, 'Veredito da QA: aprovado — 2 de 2 critérios de tela/API provados (3 de código com o review).'],
+    ['qa', true, 'QA gravou 2 roteiro(s) de tela na ficha do projeto: Nova OS, Editar itens.'],
+    ['qa', true, 'QA aprendeu 1 roteiro(s) de tela (Abrir OS por id), mas a ficha do projeto não foi atualizada.']
   ])
 })
 
