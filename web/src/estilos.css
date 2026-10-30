@@ -382,7 +382,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* 28/10: a sessão que a ponte descartou e abriu de novo (contexto grande, retomada que falhou): tracejado, como a espera de um agente. */
 .perna-cab .pm.sessao-nova { border: 1px dashed var(--tracejado); padding: 2px 5px; color: var(--texto-2); }
 .perna.em-curso .perna-cab { border-top-color: var(--texto); }
-.perna.chegou .perna-cab { animation: chega 1.6s var(--saida) both; }
+/* 29/10: o cabeçalho tem a própria chegada, terminando no fundo da página e não em transparente — `chega` acaba transparente e
+   deixava os cabeçalhos presos no topo (todos colam no mesmo lugar) à mostra uns por cima dos outros, "várias linhas na mesma posição". */
+.perna.chegou .perna-cab { animation: chega-cab 1.6s var(--saida) both; }
+@keyframes chega-cab { from { background: var(--marca-mais); } to { background: var(--fundo); } }
 .perna-vazia { margin: 0; padding: 10px 8px 0 122px; font: 400 calc(13px * var(--tipo)) var(--sans); color: var(--texto-3); }
 /* O bloco mecânico recolhido: ocupa a grade da linha e abre as linhas de sempre por dentro. */
 .mecanicos { display: grid; grid-template-columns: 68px 46px minmax(0, 1fr); align-items: start; }
@@ -1154,7 +1157,6 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 /* ------------------------------------------------ a triagem e as pendências (G.29) */
 /* Sob a ficha. Sem cor: a triagem é espera de um agente e vai tracejada (estado dito por contorno); a lista de pendências é fria, de leitura. */
 .bloco-agente { margin: 14px 32px 0; padding: 12px 18px; border: 1px solid var(--linha-forte); color: var(--texto-2); }
-.bloco-agente.triagem { border-style: dashed; }
 .bloco-agente .quem { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; color: var(--texto); }
 .bloco-agente .quem b { font: 400 max(var(--tipo-min), calc(11px * var(--tipo))) var(--mono); letter-spacing: 0; color: var(--texto-3); }
 .bloco-agente p { margin: 0; font-size: calc(14px * var(--tipo)); color: var(--texto); }
@@ -1166,14 +1168,6 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .bloco-agente li strong { font: 600 calc(15px * var(--tipo))/1.2 var(--cond); color: var(--texto); margin-right: 8px; }
 .bloco-agente .link { color: var(--texto); }
 /* Pendências recolhidas: uma linha com os títulos; abrir mostra o motivo de cada uma. */
-/* 28/10: a QA numa linha — o modelo decidido (e o motivo, no Haiku) e o preview em que ela prova. */
-.bloco-agente.qa-ficha { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; padding: 9px 18px; }
-.bloco-agente.qa-ficha p { margin: 0; font-size: calc(13.5px * var(--tipo)); color: var(--texto-2); }
-.bloco-agente.qa-ficha strong { font: 700 calc(12.5px * var(--tipo))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto); }
-.bloco-agente.qa-ficha .qa-modelo[data-haiku] strong { border-bottom: 2px solid currentColor; padding-bottom: 1px; }
-.bloco-agente.qa-ficha .qa-preview code { font: 400 calc(12px * var(--tipo)) var(--mono); color: var(--texto); overflow-wrap: anywhere; }
-.bloco-agente.qa-ficha .qa-preview[data-de-pe="nao"] { color: var(--texto-3); }
-.bloco-agente.qa-ficha .qa-preview[data-de-pe="nao"] code { color: var(--texto-3); }
 .bloco-agente.pendencias { padding: 0; }
 .bloco-agente.pendencias summary { display: flex; align-items: baseline; gap: 14px; padding: 10px 18px; cursor: pointer; list-style: none; }
 .bloco-agente.pendencias summary::-webkit-details-marker { display: none; }

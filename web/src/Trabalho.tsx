@@ -10,8 +10,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { documentacoesDe, modeloDaQaDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, testeDecididoDe, verificacaoDaFase } from '../../compartilhado/agentes.ts'
-import { type DocumentacaoFeita, ESTADOS_ATIVOS, type Fase, type ModeloDaQaNaTela, type PreviewAtivo, type ResumoProjeto, type TesteDecidido, type Triagem } from '../../compartilhado/tipos.ts'
+import { documentacoesDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, testeDecididoDe, verificacaoDaFase } from '../../compartilhado/agentes.ts'
+import { type DocumentacaoFeita, ESTADOS_ATIVOS, type Fase, type ResumoProjeto, type TesteDecidido } from '../../compartilhado/tipos.ts'
 import { type Ator, ehMecanica, type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import { ATORES_DO_FILTRO, atorDaLinha, pernasDe } from '../../compartilhado/pernas.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
@@ -20,7 +20,7 @@ import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
 import { Frequencia } from './Frequencia.tsx'
 import { rotuloDoPedido } from './Pedido.tsx'
 import { aceitaRecado, BotoesDoRecado, type ModoDoRecado, RecadoDaAtividade } from './RecadoDaAtividade.tsx'
-import { ATOR, ESTADO, modeloCurto, projeto, relogio, usd } from './formatos.ts'
+import { ATOR, ESTADO, projeto, relogio, usd } from './formatos.ts'
 import { ROTULO_ATE, ROTULO_DESDE, type TesteDaAtividade } from '../../compartilhado/teste.ts'
 import { LinkDaRegua, SeloTeste } from './Teste.tsx'
 
@@ -217,10 +217,8 @@ export function Trabalho(p: Props) {
         </button>
       )}
 
-      {/* G.29: a triagem aberta (o techlead pediu, a Arquiteta decide) e o que o fechamento deixou para depois. */}
-      <TriagemAberta triagem={detalhe.triagem ?? null} />
-      {/* 28/10: o modelo que a Arquiteta decidiu para a QA (e, no Haiku, o porquê) e o preview de pé que ela usa. */}
-      <QaDaFicha modelo={modeloDaQaDe(a.qa) ?? detalhe.planoQa ?? null} preview={detalhe.preview ?? null} />
+      {/* 29/10: os cartões "Triagem aberta" e "QA em <modelo>" saíram daqui a pedido do Jean — a triagem em curso já aparece na
+          Frequência e na gaveta (Triagem), e o modelo da QA está no cartão do plano, onde ele decide. */}
       {/* G.29 bloco 1b: o que a Arquiteta documentou por `documentar`, sem fase — sem isto não deixaria rastro na mesa. */}
       {noFechamento && <Documentacoes itens={documentacoesDe(a.documentacoes)} diffs={detalhe.documentos.map((d) => d.caminho)} aoVerDiff={(c) => p.aoChamarPasta(c)} />}
 
@@ -527,49 +525,6 @@ function Documentacoes({ itens, diffs, aoVerDiff }: { itens: DocumentacaoFeita[]
         })}
       </ul>
     </details>
-  )
-}
-
-/**
- * A triagem sem resposta: o techlead achou algo que não é dele decidir e a Arquiteta está resolvendo (G.29 §1). Com
- * resposta, nada aqui — a decisão fica na gaveta (Triagem). Contorno tracejado: é espera de um agente, não do Jean.
- */
-function TriagemAberta({ triagem }: { triagem: Triagem | null }) {
-  if (!triagem || triagem.resposta) return null
-  return (
-    <section className="bloco-agente triagem" aria-label="Triagem aberta">
-      <div className="quem">Triagem aberta</div>
-      <p>
-        {triagem.motivo}
-        {triagem.fase !== null && <small> · fase {triagem.fase}</small>}
-      </p>
-      <small>{triagem.bloqueia ? 'Bloqueia um critério: o techlead espera a Arquiteta decidir.' : 'A Arquiteta está decidindo o que fazer com isto.'}</small>
-    </section>
-  )
-}
-
-/**
- * A QA da atividade numa linha (28/10): o modelo que a Arquiteta decidiu — Sonnet por padrão; Haiku só com o motivo escrito, porque
- * na rodada 0 da REIN a QA em Haiku errou em série — e o preview de pé em que ela prova. Some sem uma coisa nem outra.
- * `dePe` `false`: o registro existe, mas o processo do preview morreu; a tela diz isso em vez de oferecer o que não abre.
- */
-function QaDaFicha({ modelo, preview }: { modelo: ModeloDaQaNaTela | null; preview: PreviewAtivo | null }) {
-  if (!modelo && !preview) return null
-  return (
-    <section className="bloco-agente qa-ficha" aria-label="QA">
-      {modelo && (
-        <p className="qa-modelo" data-haiku={/haiku/i.test(modelo.modelo) || undefined}>
-          <strong>QA em {modeloCurto(modelo.modelo)}</strong>
-          {modelo.motivo && <span> — {modelo.motivo}</span>}
-        </p>
-      )}
-      {preview && (
-        <p className="qa-preview" data-de-pe={preview.dePe === false ? 'nao' : 'sim'} title={preview.subidoEm ? `Subido em ${preview.subidoEm}` : undefined}>
-          {preview.dePe === false ? 'preview caiu (última entrada): ' : 'preview de pé: '}
-          <code>{preview.entrada}</code>
-        </p>
-      )}
-    </section>
   )
 }
 
