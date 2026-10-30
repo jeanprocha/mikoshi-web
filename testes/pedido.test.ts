@@ -125,11 +125,27 @@ test('pergunta livre: o texto como veio, sem registro (nada ficou de fora)', () 
   assert.equal(r.ambiente, null)
 })
 
-test('gate do plano: o pedido original do Jean sai do destaque e vai para o registro', () => {
-  const r = refinarPedido(GATE_PLANO)
-  assert.deepEqual(r.blocos, [{ tipo: 'texto', markdown: 'Oito fases: três na Api, quatro no Web e uma de ambiente.\n\n**1. Gateway `listarProdutos` (Ctrle7Api).** …' }])
+test('gate do plano com as fases estruturadas: a lista de fases (nome e teste) e o que a Arquiteta decidiu; a prosa inteira no registro', () => {
+  const r = refinarPedido({ ...GATE_PLANO, fases: [{ numero: 1, nome: 'Gateway', teste: 'o teste de feature passa' }, { numero: 2, nome: 'Tela da OS' }], decisoes: 'juntei as camadas da Api numa fase' })
+  assert.deepEqual(r.blocos, [
+    { tipo: 'fases', itens: [{ numero: 1, nome: 'Gateway', teste: 'o teste de feature passa' }, { numero: 2, nome: 'Tela da OS', teste: null }] },
+    { tipo: 'porque', texto: 'juntei as camadas da Api numa fase' }
+  ])
   assert.equal(r.registro, GATE_PLANO.texto)
   assert.equal(r.titulo, GATE_PLANO.frase)
+  const semDecisao = refinarPedido({ ...GATE_PLANO, decisoes: 'nada' })
+  assert.equal(semDecisao.blocos.length, 1)
+})
+
+test('gate do plano sem fases estruturadas (ponte antiga): o pedido original do Jean sai do destaque e vai para o registro', () => {
+  const r = refinarPedido({ ...GATE_PLANO, fases: undefined })
+  assert.deepEqual(r.blocos, [{ tipo: 'texto', markdown: 'Oito fases: três na Api, quatro no Web e uma de ambiente.\n\n**1. Gateway `listarProdutos` (Ctrle7Api).** …' }])
+  assert.equal(r.registro, GATE_PLANO.texto)
+})
+
+test('natureza declarada pela ponte (30/10) vale sobre a forma do cartão', () => {
+  assert.deepEqual(naturezaDoPedido({ ...PERGUNTA, natureza: 'confirmacao', rotulo: 'Confirmação · reload feito' }), { natureza: 'confirmacao', rotulo: 'Confirmação · reload feito' })
+  assert.deepEqual(naturezaDoPedido({ ...PERGUNTA, natureza: 'invalida', rotulo: 'x' }), { natureza: 'pergunta', rotulo: 'Pergunta · com opções' })
 })
 
 test('cartão de ambiente sem molde conhecido: o texto limpo do boilerplate, registro só se algo saiu', () => {

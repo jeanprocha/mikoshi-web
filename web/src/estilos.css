@@ -1405,6 +1405,9 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .pedido-destaque ol.passos li::marker { font: 400 calc(12px * var(--tipo)) var(--mono); color: var(--pede-tinta-2); }
 .pedido-destaque ol.passos p { display: inline; margin: 0; }
 .pedido-destaque ol.passos code { border-bottom: 0; overflow-wrap: anywhere; }
+/* 30/10: o plano de fases no cartão do gate — o nome da fase em negrito, o teste dela ao lado, em meta. */
+.pedido-destaque .bloco-fases li b { font-weight: 600; }
+.pedido-destaque .bloco-fases li .meta { color: var(--pede-tinta-2); }
 .pedido-destaque ol.conferencias { color: var(--pede-tinta-2); }
 .pedido-destaque .bloco-porque { border-left: 3px solid var(--pede-tinta); padding-left: 12px; }
 .pedido-destaque .bloco-porque .texto p:last-child { margin-bottom: 0; }

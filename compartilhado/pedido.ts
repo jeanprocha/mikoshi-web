@@ -16,6 +16,8 @@ export type Natureza = 'aprovacao' | 'permissao' | 'confirmacao' | 'pergunta' | 
 
 export type Bloco =
   | { tipo: 'comando'; comando: string; pasta: string | null }
+  /** O plano de fases, estruturado (`pergunta.fases`): número, nome e o teste de cada uma; a prosa inteira fica no registro. */
+  | { tipo: 'fases'; itens: { numero: number; nome: string; teste: string | null }[] }
   | { tipo: 'envio'; de: string; para: string; tamanho: string | null }
   | { tipo: 'passos'; itens: string[]; conferencias: string[]; pasta: string | null }
   | { tipo: 'porque'; texto: string }
@@ -42,8 +44,12 @@ const ROTULO_DO_GATE: Record<string, string> = { spec: 'Aprovação · SPEC', pl
 
 const temOpcao = (opcoes: Opcao[], rotulo: string) => opcoes.some((o) => o.rotulo === rotulo)
 
-/** A natureza e o rótulo do pedido, pela forma do cartão. */
+const NATUREZAS: readonly Natureza[] = ['aprovacao', 'permissao', 'confirmacao', 'pergunta', 'replanejamento']
+
+/** A natureza e o rótulo do pedido: o que a ferramenta declarou (a partir de 30/10) e, sem isso, a forma do cartão. */
 export function naturezaDoPedido(p: Pergunta): { natureza: Natureza; rotulo: string } {
+  // Declarada por quem perguntou: vale para cartão novo que a tela ainda não conhece pela forma.
+  if (p.natureza && (NATUREZAS as readonly string[]).includes(p.natureza) && p.rotulo?.trim()) return { natureza: p.natureza as Natureza, rotulo: p.rotulo.trim() }
   const opcoes = opcoesDe(p.opcoes)
   if (ehGate(p.tipo)) {
     const alvo = alvoDoGate(p.tipo)
@@ -178,6 +184,20 @@ export function refinarPedido(p: Pergunta): Refino {
     return { natureza, rotulo, ambiente, titulo, blocos: [{ tipo: 'texto', markdown: limpo }], registro: limpo !== texto.trim() ? texto : null }
   }
 
+  // O gate do plano com as fases estruturadas (30/10, pedido do Jean): o que decide é a lista de fases (nome e teste) e o que a
+  // Arquiteta decidiu por conta própria; a instrução inteira de cada fase fica no registro, para quem quiser ler antes de aprovar.
+  if (p.tipo === 'gate-plano' && Array.isArray(p.fases) && p.fases.length) {
+    const itens = p.fases
+      .map((f) => (f && typeof f === 'object' ? (f as { numero?: unknown; nome?: unknown; teste?: unknown }) : null))
+      .filter((f): f is { numero?: unknown; nome?: unknown; teste?: unknown } => !!f && typeof f.nome === 'string')
+      .map((f, i) => ({ numero: typeof f.numero === 'number' ? f.numero : i + 1, nome: String(f.nome), teste: typeof f.teste === 'string' && f.teste.trim() ? f.teste.trim() : null }))
+    if (itens.length) {
+      const blocos: Bloco[] = [{ tipo: 'fases', itens }]
+      const decisoes = typeof p.decisoes === 'string' ? p.decisoes.trim() : Array.isArray(p.decisoes) ? p.decisoes.map(String).join('\n').trim() : ''
+      if (decisoes && !/^nada\.?$/i.test(decisoes)) blocos.push({ tipo: 'porque', texto: decisoes })
+      return { natureza, rotulo, ambiente, titulo, blocos, registro: texto }
+    }
+  }
   // Gates, perguntas e replanejamento: o texto como veio, menos o pedido original do Jean (vai ao registro).
   const { destaque, cortou } = semPedidoOriginal(texto)
   return { natureza, rotulo, ambiente, titulo, blocos: destaque ? [{ tipo: 'texto', markdown: destaque }] : [], registro: cortou ? texto : null }

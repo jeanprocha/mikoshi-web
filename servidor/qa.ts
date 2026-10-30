@@ -21,7 +21,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { EstadoQa, FichaQa, LoginQa, PassoDeTelaQa } from '../compartilhado/tipos.ts'
+import type { EstadoQa, FichaQa, LoginQa, PassoDeTelaQa, RoteiroDeTelaQa } from '../compartilhado/tipos.ts'
 import { nomesDoEnv } from './configuracao.ts'
 import { lerProjetos } from './projetos.ts'
 
@@ -38,6 +38,8 @@ const RE_TECLA = /^[A-Za-z0-9+_ -]{1,40}$/
 const RE_NOME_FOTO = /^[a-z0-9][a-z0-9_-]{0,60}$/i
 const ACOES = ['abrir', 'clicar', 'digitar', 'teclar', 'esperar', 'ler', 'foto', 'conferir']
 export const MAX_PASSOS_DE_LOGIN = 15
+/** O teto da ponte (navegador.ts `MAX_ROTEIROS_DA_FICHA`): a ficha da QA lista os roteiros inteiros no estado da atividade. */
+export const MAX_ROTEIROS = 30
 const MAX_ESPERA_MS = 30_000
 
 const RE_AMBIENTE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$/
@@ -120,12 +122,23 @@ function montarFicha(bruto: Record<string, unknown>): FichaQa {
     }
   }
   const d = bruto.dadosDeTeste && typeof bruto.dadosDeTeste === 'object' ? (bruto.dadosDeTeste as Record<string, unknown>) : null
+  // Roteiros (FLUXO-V3 F7): a ponte os lê do mesmo arquivo para a QA. Aqui, leitura tolerante — o que não tem forma de roteiro some da
+  // lista mostrada, mas continua no arquivo (a escrita só troca `roteiros` quando o corpo os traz).
+  const roteiros: RoteiroDeTelaQa[] = Array.isArray(bruto.roteiros)
+    ? (bruto.roteiros as unknown[]).flatMap((r): RoteiroDeTelaQa[] => {
+        if (!r || typeof r !== 'object' || Array.isArray(r)) return []
+        const o = r as Record<string, unknown>
+        if (typeof o.nome !== 'string' || typeof o.para !== 'string' || !Array.isArray(o.passos)) return []
+        return [{ nome: o.nome, para: o.para, passos: o.passos.filter((p) => p && typeof p === 'object') as PassoDeTelaQa[], ...(typeof o.nota === 'string' && o.nota ? { nota: o.nota } : {}) }]
+      })
+    : []
   return {
     hosts: listaDeTextos(bruto.hosts),
     logins,
     ...(typeof bruto.ambienteDeTeste === 'string' ? { ambienteDeTeste: bruto.ambienteDeTeste } : {}),
     ...(typeof bruto.podeCriarDados === 'boolean' ? { podeCriarDados: bruto.podeCriarDados } : {}),
     ...(d ? { dadosDeTeste: { criar: listaDeTextos(d.criar), limpar: listaDeTextos(d.limpar) } } : {}),
+    ...(roteiros.length ? { roteiros } : {}),
     ...(typeof bruto.observacoes === 'string' ? { observacoes: bruto.observacoes } : {})
   }
 }
@@ -323,6 +336,27 @@ function validarLogin(bruto: unknown, i: number): Validado<{ nome: string; login
   return { ok: true, valor: { nome, login } }
 }
 
+/** Os roteiros como a ponte os quer (`validarConfigNavegador`): nome único até 80, "para" até 300, passos válidos, nota até 600. */
+function validarRoteiros(v: unknown): Validado<RoteiroDeTelaQa[]> {
+  if (!Array.isArray(v)) return invalido('roteiros-invalidos', 'Os roteiros precisam ser uma lista de { nome, para, passos, nota? }.')
+  if (v.length > MAX_ROTEIROS) return invalido('roteiros-demais', `São no máximo ${MAX_ROTEIROS} roteiros.`)
+  const saida: RoteiroDeTelaQa[] = []
+  for (const [i, bruto] of v.entries()) {
+    if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return invalido('roteiro-invalido', `Roteiro ${i + 1}: precisa ser um objeto { nome, para, passos }.`)
+    const r = bruto as Record<string, unknown>
+    const nome = typeof r.nome === 'string' ? r.nome.trim() : ''
+    if (!nome || nome.length > 80) return invalido('roteiro-invalido', `Roteiro ${i + 1}: falta "nome" (até 80 caracteres).`)
+    if (saida.some((x) => x.nome.toLowerCase() === nome.toLowerCase())) return invalido('roteiro-repetido', `Roteiro "${nome}": o nome está repetido.`)
+    const para = typeof r.para === 'string' ? r.para.trim() : ''
+    if (!para || para.length > 300) return invalido('roteiro-invalido', `Roteiro "${nome}": falta "para" (o que ele faz, em uma frase de até 300 caracteres).`)
+    const passos = validarPassos(r.passos, `Roteiro "${nome}"`)
+    if (!passos.ok) return passos
+    const nota = typeof r.nota === 'string' && r.nota.trim() ? r.nota.trim().slice(0, 600) : undefined
+    saida.push({ nome, para, passos: passos.valor, ...(nota ? { nota } : {}) })
+  }
+  return { ok: true, valor: saida }
+}
+
 function validarLinhas(v: unknown, onde: string): Validado<string[]> {
   if (v === undefined) return { ok: true, valor: [] }
   if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) return invalido('dados-invalidos', `${onde}: precisa ser uma lista de linhas.`)
@@ -367,6 +401,12 @@ function validarFicha(corpo: unknown): Validado<Record<string, unknown>> {
     const limpar = validarLinhas(d.limpar, 'Limpar dados')
     if (!limpar.ok) return limpar
     if (criar.valor.length || limpar.valor.length) ficha.dadosDeTeste = { criar: criar.valor, limpar: limpar.valor }
+  }
+  // Roteiros: passthrough tipado. Corpo SEM `roteiros` = a tela não os conhece, e eles ficam como estão no arquivo; COM (inclusive `[]`) troca.
+  if (c.roteiros !== undefined) {
+    const r = validarRoteiros(c.roteiros)
+    if (!r.ok) return r
+    ficha.roteiros = r.valor
   }
   if (c.observacoes !== undefined && c.observacoes !== '') {
     if (typeof c.observacoes !== 'string' || c.observacoes.length > LIMITE_OBSERVACOES) return invalido('observacoes-longas', `As observações vão até ${LIMITE_OBSERVACOES} caracteres: o que a QA precisa saber, não um manual.`)
@@ -414,6 +454,10 @@ export function salvarQa(raiz: string, apelido: string, corpo: unknown): ({ ok: 
     const resto = anterior && typeof anterior === 'object' && !Array.isArray(anterior) ? semOsCampos(anterior as Record<string, unknown>, CAMPOS_DO_LOGIN) : {}
     logins[nome] = { ...login, ...resto }
   }
-  gravar(arquivo, { ...v.valor, logins, ...semOsCampos(antes, CAMPOS_DA_FICHA) })
+  // `roteiros` só é "da tela" quando o corpo os trouxe; `[]` os apaga do arquivo.
+  const trouxeRoteiros = Array.isArray(v.valor.roteiros)
+  const { roteiros: _roteiros, ...resto } = v.valor
+  const roteirosNovos = trouxeRoteiros && (v.valor.roteiros as unknown[]).length ? { roteiros: v.valor.roteiros } : {}
+  gravar(arquivo, { ...resto, logins, ...roteirosNovos, ...semOsCampos(antes, trouxeRoteiros ? [...CAMPOS_DA_FICHA, 'roteiros'] : CAMPOS_DA_FICHA) })
   return { ok: true, ...lerQa(raiz, apelido) }
 }

@@ -210,3 +210,44 @@ test('QA: a leitura é livre (é o que vai no prompt) e a escrita passa pela tra
   const e = (await (await fetch(`${liberado}/api/projetos/rein/qa`)).json()) as { ficha: { ambienteDeTeste?: string } }
   assert.equal(e.ficha.ambienteDeTeste, 'teste05')
 })
+
+test('QA: os roteiros de tela (FLUXO-V3 F7) sobrevivem à gravação, aparecem na leitura e se trocam só quando o corpo os traz', () => {
+  const raiz = raizTemporaria()
+  criarProjeto(raiz, { nome: 'Rein' })
+  const arq = arquivoDe(raiz, 'rein')
+  mkdirSync(join(arq, '..'), { recursive: true })
+  const roteiro = { nome: 'criar OS pela tela', para: 'abrir a tela de nova OS e salvar', passos: [{ acao: 'abrir', url: 'https://cdn.exemplo.com/ctrle7/os/nova' }, { acao: 'clicar', alvo: 'papel=button:Salvar' }], nota: 'o menu "Nova OS" não existe' }
+  writeFileSync(arq, JSON.stringify({ hosts: ['cdn.exemplo.com'], logins: { suporte: { ...login, nome: undefined } }, roteiros: [roteiro] }))
+
+  // Leitura: a ficha traz os roteiros (a ponte os lê do mesmo arquivo).
+  assert.deepEqual(lerQa(raiz, 'rein').ficha?.roteiros, [roteiro])
+
+  // A tela salva sem falar de roteiros (ela não os edita): continuam no arquivo, intactos.
+  const r = salvarQa(raiz, 'rein', { hosts: ['novo.exemplo.com'], logins: [login] })
+  assert.ok(r.ok, JSON.stringify(r))
+  assert.deepEqual(JSON.parse(readFileSync(arq, 'utf8')).roteiros, [roteiro], 'roteiros preservados quando o corpo não os traz')
+
+  // Quem os traz troca: validados com as regras da ponte (passos, nome único), gravados limpos.
+  const novo = { nome: ' abrir a OS ', para: 'abrir a OS pelo número', passos: [{ acao: 'abrir', url: 'https://cdn.exemplo.com/ctrle7/os/17' }], nota: '  ' }
+  const r2 = salvarQa(raiz, 'rein', { hosts: ['novo.exemplo.com'], logins: [login], roteiros: [novo] })
+  assert.ok(r2.ok, JSON.stringify(r2))
+  assert.deepEqual(JSON.parse(readFileSync(arq, 'utf8')).roteiros, [{ nome: 'abrir a OS', para: 'abrir a OS pelo número', passos: novo.passos }])
+  assert.equal(r2.ok && r2.ficha?.roteiros?.[0]?.nome, 'abrir a OS')
+
+  // Recusas: nome repetido, passo inventado, sem "para", lista que não é lista.
+  const repetido = salvarQa(raiz, 'rein', { hosts: [], roteiros: [novo, { ...novo, nome: 'ABRIR A OS' }] })
+  assert.equal(!repetido.ok && repetido.codigo, 'roteiro-repetido')
+  const passoInventado = salvarQa(raiz, 'rein', { hosts: [], roteiros: [{ ...novo, passos: [{ acao: 'voar' }] }] })
+  assert.equal(!passoInventado.ok && passoInventado.codigo, 'passo-invalido')
+  const semPara = salvarQa(raiz, 'rein', { hosts: [], roteiros: [{ nome: 'x', passos: novo.passos }] })
+  assert.equal(!semPara.ok && semPara.codigo, 'roteiro-invalido')
+  const naoLista = salvarQa(raiz, 'rein', { hosts: [], roteiros: 'nada' })
+  assert.equal(!naoLista.ok && naoLista.codigo, 'roteiros-invalidos')
+  assert.deepEqual(JSON.parse(readFileSync(arq, 'utf8')).roteiros.map((x: { nome: string }) => x.nome), ['abrir a OS'], 'recusa não grava nada')
+
+  // `roteiros: []` é pedir para apagar.
+  const r3 = salvarQa(raiz, 'rein', { hosts: ['novo.exemplo.com'], logins: [login], roteiros: [] })
+  assert.ok(r3.ok, JSON.stringify(r3))
+  assert.equal('roteiros' in JSON.parse(readFileSync(arq, 'utf8')), false)
+  assert.equal(lerQa(raiz, 'rein').ficha?.roteiros, undefined)
+})

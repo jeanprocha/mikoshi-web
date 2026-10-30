@@ -136,7 +136,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
         ) : fundida && spec ? (
           <>
             <SpecJunto spec={spec} />
-            <div className="texto">{md(semSpecJunto(textoDoDestaque(refino, pergunta.texto)))}</div>
+            {refino.blocos[0]?.tipo === 'texto' ? <div className="texto">{md(semSpecJunto(textoDoDestaque(refino, pergunta.texto)))}</div> : <Destaque blocos={refino.blocos} />}
           </>
         ) : (
           <>
@@ -688,6 +688,19 @@ function Destaque({ blocos }: { blocos: Bloco[] }) {
                 <div>
                   <span className="meta">para</span> <code>{b.para}</code>
                 </div>
+              </div>
+            )
+          case 'fases':
+            return (
+              <div key={i} className="bloco-passos bloco-fases">
+                <ol className="passos">
+                  {b.itens.map((f) => (
+                    <li key={f.numero} value={f.numero}>
+                      <b>{f.nome}</b>
+                      {f.teste && <span className="meta"> — teste: {f.teste}</span>}
+                    </li>
+                  ))}
+                </ol>
               </div>
             )
           case 'passos':

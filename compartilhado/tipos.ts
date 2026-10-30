@@ -154,6 +154,9 @@ export type Pergunta = {
   frase?: string
   /** Quem pediu (30/10): o papel da perna que chamou `perguntar` (`po`, `arquiteta`, `techlead`, `qa`). Ponte anterior não grava; a tela cai na linha da Frequência. */
   ator?: string
+  /** 30/10: a natureza e o rótulo declarados pela ferramenta que perguntou (aprovação, permissão…). Sem eles, `naturezaDoPedido` deduz pela forma. */
+  natureza?: string
+  rotulo?: string
   /** Na ponte da v1, `{ rotulo, porque }`; texto puro de um bundle antigo também vale. Ler com `opcoesDe`. */
   opcoes?: (string | { rotulo: string; porque?: string })[]
   recomendacao?: string
@@ -445,10 +448,17 @@ export type LoginQa = {
   entrouQuando: { texto?: string; urlContem?: string }
   hosts?: string[]
 }
+/**
+ * Um roteiro de tela do projeto (mikoshi, navegador.ts `RoteiroDeTela`; FLUXO-V3 F7/PENDENCIAS-V3 1.21): os passos de `testar_na_tela` que já se sabe
+ * que andam ("criar OS pela tela"). A ponte os entrega à QA; a tela de Configuração ainda não os edita — o servidor os lê e os guarda.
+ */
+export type RoteiroDeTelaQa = { nome: string; para: string; passos: PassoDeTelaQa[]; nota?: string }
 export type FichaQa = {
   /** Hosts de tela e de API (uma lista só: a ponte usa a mesma para as duas provas). */
   hosts: string[]
   logins: LoginQa[]
+  /** Roteiros de tela (passthrough: sem UI própria). Ausente na ficha sem roteiros. */
+  roteiros?: RoteiroDeTelaQa[]
   /** O nome de um ambiente do ambientes.json (ex.: teste05). */
   ambienteDeTeste?: string
   podeCriarDados?: boolean

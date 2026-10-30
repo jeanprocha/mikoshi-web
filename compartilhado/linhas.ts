@@ -167,6 +167,20 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
   // G.29 (28/10, regra do Jean na rodada 0): o teste da fase é o que o techlead decidiu, não o filtro largo do plano.
   // O techlead decide o teste ANTES de executar a fase, quando a fase em curso da leitura ainda é a anterior: a fase vem do evento.
   'teste-decidido': { ator: 'techlead', texto: testeDecididoMarco, fase: (e) => inteiro(e.numero) },
+  // FLUXO-V3 F5 (30/10): o documentador de fundo escreveu a .IA de um repositório depois do merge (`ponte/documentador.mjs`).
+  documentacao: {
+    ator: 'arquiteta',
+    texto: (e) => {
+      const arquivos = (Array.isArray(e.arquivos) ? e.arquivos : []).filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+      const repo = typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''
+      const commit = typeof e.commit === 'string' && e.commit ? ` (commit ${e.commit.slice(0, 7)}${e.push === true ? ', publicado' : ''})` : ''
+      if (!arquivos.length) return ''
+      return `Documentação de fundo${repo}: ${arquivos.length} arquivo${arquivos.length === 1 ? '' : 's'} — ${arquivos.map((a) => `\`${a}\``).join(', ')}${commit}.`
+    }
+  },
+  'documentador-pulou': { ator: 'arquiteta', texto: (e) => `Documentação de fundo pulada${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''}${typeof e.motivo === 'string' && e.motivo ? `: ${curta(e.motivo, 200)}` : '.'}` },
+  'documentador-pendente': { ator: 'arquiteta', texto: (e) => `Documentação de fundo${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''} ficou pendente (projeto sem commit autônomo): ver observacoes/documentacao-pendente.md.` },
+  'documentador-erro': { ator: 'arquiteta', texto: (e) => `Documentação de fundo falhou${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''}${typeof e.mensagem === 'string' && e.mensagem ? `: ${curta(e.mensagem, 200)}` : '.'}` },
   // G.29 bloco 1b (decisão 9): a Arquiteta documentou por `documentar`, sem fase; o custo entra na frase porque não há fase-fim que o mostre.
   'documentacao-feita': {
     ator: 'arquiteta',
