@@ -1905,3 +1905,28 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .banco-escrita-acoes { display: flex; gap: 8px; margin-top: 6px; }
 .banco-escrita .botao.perigo { border-color: var(--sinal-vermelho); color: var(--sinal-vermelho); }
 .banco-escrita .botao.perigo:hover:not(:disabled) { background: var(--sinal-vermelho); color: oklch(0.12 0 0); }
+
+/* 31/10: o botão VPN (ao lado do Banco), com a bolinha do estado, e o seletor que liga e desliga. */
+.vpn { position: relative; display: flex; }
+.chamar-vpn { min-width: 112px; }
+.chamar-vpn strong { display: inline-flex; align-items: center; gap: 7px; }
+.vpn-bola { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--sinal-neutro); }
+.vpn-bola[data-sinal="ligada"] { background: var(--sinal-verde); box-shadow: 0 0 0 3px color-mix(in oklch, var(--sinal-verde) 25%, transparent); }
+.vpn-bola[data-sinal="erro"] { background: var(--sinal-vermelho); box-shadow: 0 0 0 3px color-mix(in oklch, var(--sinal-vermelho) 25%, transparent); }
+.vpn-bola[data-sinal="mudando"] { background: var(--sinal-amarelo); animation: vpn-pulso 1s ease-in-out infinite; }
+@keyframes vpn-pulso { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .vpn-bola[data-sinal="mudando"] { animation: none; } }
+.vpn-seletor { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: 300px; padding: 14px; display: grid; gap: 10px; background: var(--gaveta); border: 1px solid var(--linha-forte); box-shadow: 0 18px 40px -16px oklch(0 0 0 / 0.85); font: 400 calc(13px * var(--tipo))/1.45 var(--sans); color: var(--texto-2); text-align: left; }
+.vpn-linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.vpn-linha strong { display: block; color: var(--texto); font: 600 calc(14px * var(--tipo))/1.25 var(--sans); }
+.vpn-linha small { font: 400 max(var(--tipo-min), calc(11px * var(--tipo))) var(--mono); color: var(--texto-3); }
+.vpn-chave { position: relative; width: 42px; height: 24px; flex: none; border: 1px solid var(--linha-forte); border-radius: 12px; background: var(--superficie); transition: background var(--rapido), border-color var(--rapido); }
+.vpn-chave span { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--texto-2); transition: transform var(--rapido) var(--saida), background var(--rapido); }
+.vpn-chave[aria-checked="true"] { background: color-mix(in oklch, var(--sinal-verde) 35%, transparent); border-color: var(--sinal-verde); }
+.vpn-chave[aria-checked="true"] span { transform: translateX(18px); background: var(--texto); }
+.vpn-chave:disabled { opacity: 0.5; cursor: progress; }
+.vpn-chave:focus-visible, .vpn-renovar:focus-visible { outline: 2px solid var(--texto); outline-offset: 2px; }
+.vpn-info { margin: 0; }
+.vpn-erro { margin: 0; color: var(--sinal-vermelho); font: 400 calc(12px * var(--tipo))/1.45 var(--mono); overflow-wrap: anywhere; }
+.vpn-renovar { justify-self: start; padding: 0; border: 0; background: none; color: var(--texto-2); font: 400 max(var(--tipo-min), calc(12px * var(--tipo))) var(--mono); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.vpn-renovar:hover { color: var(--texto); }

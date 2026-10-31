@@ -462,6 +462,11 @@ export type EstadoDaConversa = {
 export type TipoVpn = 'nenhuma' | 'openvpn3' | 'snx-rs'
 export type ConfigRede = { tipo: TipoVpn; perfil: string | null; alvos: string[] }
 export type EstadoRede = ConfigRede & { perfis: string[]; snxDisponivel: boolean; atualizadaEm: string | null }
+/**
+ * O botão VPN da atividade (31/10): `ligada` é o túnel de pé agora; `nossa`, que foi a web que subiu (e então ela cai sozinha
+ * em `caiEm`, se ninguém usar); `erro`, a última subida que falhou (a bolinha fica vermelha até dar certo ou desligar).
+ */
+export type EstadoDaVpn = { tipo: TipoVpn; nome: string | null; ligada: boolean; nossa: boolean; caiEm: string | null; erro: string | null }
 /** Uma linha do que aconteceu no teste: `ok` null é só informação. */
 export type EtapaTeste = { texto: string; ok: boolean | null }
 export type ResultadoRede = { ok: boolean; etapas: EtapaTeste[]; ms: number }

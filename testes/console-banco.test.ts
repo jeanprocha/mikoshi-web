@@ -339,3 +339,53 @@ test('VPN segurada pelo console: a consulta rearma o desligamento automático do
   await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
   assert.deepEqual(rede.log, ['subir ReinVPN', 'subir ReinVPN'], 'passado o intervalo, a consulta rearma')
 })
+
+test('botão VPN: estado, ligar (sobe ou adota e rearma), desligar; erro de subida fica vermelho até dar certo; sem a chave nada', async () => {
+  const raiz = await projetoComBanco()
+  const rede = redeFalsa()
+  const cfgRede = { tipo: 'openvpn3' as const, perfil: 'ReinVPN', alvos: [] }
+  const falsa = consultaFalsa(() => ({ ok: true, colunas: ['a'], linhas: [['1']], cortado: false }))
+  const base = await servidor(raiz, { consulta: falsa.exec, rede: rede.exec })
+  const estado = async () => (await (await fetch(`${base}/api/projetos/rein/vpn`)).json()) as { tipo: string; nome: string | null; ligada: boolean; nossa: boolean; caiEm: string | null; erro: string | null }
+  const acao = (a: string) => fetch(`${base}/api/projetos/rein/vpn/${a}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+
+  // Sem VPN configurada: o botão não aparece (tipo "nenhuma") e ligar é recusado.
+  assert.equal((await estado()).tipo, 'nenhuma')
+  assert.equal((await acao('ligar')).status, 409)
+
+  await salvarRede(raiz, 'rein', cfgRede, rede.exec)
+  rede.log.length = 0
+  assert.deepEqual(await estado(), { tipo: 'openvpn3', nome: 'ReinVPN', ligada: false, nossa: false, caiEm: null, erro: null })
+  const ligou = (await (await acao('ligar')).json()) as Awaited<ReturnType<typeof estado>>
+  assert.deepEqual([ligou.ligada, ligou.nossa, ligou.erro], [true, true, null])
+  assert.ok(ligou.caiEm && Date.parse(ligou.caiEm) > Date.now(), 'diz quando cai sozinha')
+  assert.deepEqual(rede.log, ['subir ReinVPN'])
+  // Ligar de novo com ela de pé só rearma o homem-morto (um subir a mais, sem cair).
+  await acao('ligar')
+  assert.deepEqual(rede.log, ['subir ReinVPN', 'subir ReinVPN'])
+  const desligou = (await (await acao('desligar')).json()) as Awaited<ReturnType<typeof estado>>
+  assert.deepEqual([desligou.ligada, desligou.nossa, desligou.caiEm], [false, false, null])
+  assert.equal(rede.log.at(-1), 'descer')
+
+  // De pé por outro: aparece ligada, mas não é da web; ligar adota.
+  await rede.exec.subir(cfgRede)
+  assert.deepEqual([(await estado()).ligada, (await estado()).nossa], [true, false])
+  assert.equal(((await (await acao('ligar')).json()) as { nossa: boolean }).nossa, true)
+  await acao('desligar')
+
+  // A subida que falha deixa o erro até a próxima subida boa.
+  const subirBom = rede.exec.subir
+  rede.exec.subir = async () => ({ ok: false, linhas: ['VPN ReinVPN: não conectou em 60 s.'] })
+  const falhou = await acao('ligar')
+  assert.equal(falhou.status, 503)
+  assert.deepEqual([(await estado()).ligada, (await estado()).erro], [false, 'VPN ReinVPN: não conectou em 60 s.'])
+  rede.exec.subir = subirBom
+  await acao('ligar')
+  assert.equal((await estado()).erro, null)
+  await acao('desligar')
+
+  // Sem a chave: nem o estado, nem ligar.
+  const sem = await servidor(raiz, { autorizar: false, consulta: falsa.exec, rede: rede.exec })
+  assert.equal((await fetch(`${sem}/api/projetos/rein/vpn`)).status, 401)
+  assert.equal((await fetch(`${sem}/api/projetos/rein/vpn/ligar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401)
+})

@@ -28,7 +28,7 @@ import { execFile } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AmbienteDoConsole, ColunaDoEsquema, ResultadoDoConsole, TabelaDoEsquema, TipoBanco } from '../compartilhado/tipos.ts'
+import type { AmbienteDoConsole, ColunaDoEsquema, EstadoDaVpn, ResultadoDoConsole, TabelaDoEsquema, TipoBanco } from '../compartilhado/tipos.ts'
 import { BASE_RE, conjuntosDoProjeto, type Credenciais, type ExecutorBanco, HOST_RE, NOME_TIPO, opcaoMariadb, PORTA_PADRAO } from './banco.ts'
 import { lerProjetos } from './projetos.ts'
 import { type ExecutorRede, lerConfigRede } from './rede.ts'
@@ -263,6 +263,8 @@ function emFila<T>(apelido: string, fn: () => Promise<T>): Promise<T> {
 const subidasAqui = new Map<string, ReturnType<typeof setTimeout> | null>()
 /** Quando o console rearmou por último o homem-morto da VPN de cada projeto. */
 const renovadas = new Map<string, number>()
+/** A última subida que falhou, por projeto (o botão VPN fica vermelho até uma subida dar certo ou alguém desligar). */
+const errosDaVpn = new Map<string, string>()
 
 /** Garante a VPN do projeto (se ele tem uma). Se foi o console que a subiu, ela cai depois de `ociosaMs` sem consulta. */
 async function garantirRede(raiz: string, apelido: string, o: OpcoesDoConsole): Promise<{ ok: boolean; linhas: string[] }> {
@@ -276,8 +278,10 @@ async function garantirRede(raiz: string, apelido: string, o: OpcoesDoConsole): 
     linhas.push(...s.linhas)
     if (!s.ok) {
       await rede.descer(cfg).catch(() => undefined)
+      errosDaVpn.set(apelido, s.linhas.at(-1) ?? 'A VPN não subiu.')
       return { ok: false, linhas: [...linhas, 'A VPN não subiu.'] }
     }
+    errosDaVpn.delete(apelido)
     linhas.push(`VPN de pé (cai ${Math.round(ociosaMs / 60_000)} min depois da última consulta).`)
     subidasAqui.set(apelido, null)
     renovadas.set(apelido, Date.now())
@@ -298,6 +302,66 @@ async function garantirRede(raiz: string, apelido: string, o: OpcoesDoConsole): 
     subidasAqui.set(apelido, novo)
   }
   return { ok: true, linhas }
+}
+
+// ------------------------------------------------------------------ o botão VPN da atividade
+
+const nomeDaVpn = (raiz: string, apelido: string) => {
+  const cfg = lerConfigRede(raiz, apelido)
+  return cfg.tipo === 'openvpn3' ? cfg.perfil : cfg.tipo === 'snx-rs' ? 'VPN da DKT' : null
+}
+
+/** `GET …/vpn`: a VPN do projeto está de pé? Se foi a web que subiu e ela já caiu (o homem-morto), larga a posse. */
+export async function estadoDaVpn(raiz: string, apelido: string, o: OpcoesDoConsole): Promise<EstadoDaVpn | Recusa> {
+  if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
+  const cfg = lerConfigRede(raiz, apelido)
+  if (cfg.tipo === 'nenhuma') return { tipo: 'nenhuma', nome: null, ligada: false, nossa: false, caiEm: null, erro: null }
+  const ligada = await o.rede.dePe(cfg).catch(() => false)
+  if (!ligada && subidasAqui.has(apelido)) {
+    const t = subidasAqui.get(apelido)
+    if (t) clearTimeout(t)
+    subidasAqui.delete(apelido)
+    renovadas.delete(apelido)
+  }
+  const nossa = ligada && subidasAqui.has(apelido)
+  const armada = renovadas.get(apelido)
+  return { tipo: cfg.tipo, nome: nomeDaVpn(raiz, apelido), ligada, nossa, caiEm: nossa && armada !== undefined ? new Date(armada + (o.ociosaMs ?? VPN_OCIOSA_MS)).toISOString() : null, erro: ligada ? null : (errosDaVpn.get(apelido) ?? null) }
+}
+
+/**
+ * `POST …/vpn/ligar`: sobe a VPN (ou, se já estava de pé, adota e rearma) e a deixa com a web: ela cai sozinha 5 min depois
+ * da última consulta ou do último "ligar" — o homem-morto do script continua valendo, a VPN nunca fica esquecida de pé.
+ */
+export async function ligarVpn(raiz: string, apelido: string, o: OpcoesDoConsole): Promise<EstadoDaVpn | Recusa> {
+  if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
+  const cfg = lerConfigRede(raiz, apelido)
+  if (cfg.tipo === 'nenhuma') return recusa(409, 'sem-vpn', 'Este projeto não tem VPN (Configuração → Rede).')
+  const r = await emFila(apelido, async () => {
+    if (await o.rede.dePe(cfg).catch(() => false)) {
+      // De pé por outro (um agente, um teste): passa a ser da web e o `subir` rearma o homem-morto.
+      if (!subidasAqui.has(apelido)) subidasAqui.set(apelido, null)
+      renovadas.delete(apelido)
+    }
+    return garantirRede(raiz, apelido, { ...o, renovarMs: 0 })
+  })
+  if (!r.ok) return recusa(503, 'vpn', `A VPN não subiu: ${r.linhas.slice(-3).join(' · ')}`)
+  return estadoDaVpn(raiz, apelido, o)
+}
+
+/** `POST …/vpn/desligar`: derruba a VPN do projeto (seja de quem for) e limpa a posse e o erro. */
+export async function desligarVpn(raiz: string, apelido: string, o: OpcoesDoConsole): Promise<EstadoDaVpn | Recusa> {
+  if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
+  const cfg = lerConfigRede(raiz, apelido)
+  if (cfg.tipo === 'nenhuma') return recusa(409, 'sem-vpn', 'Este projeto não tem VPN (Configuração → Rede).')
+  await emFila(apelido, async () => {
+    const t = subidasAqui.get(apelido)
+    if (t) clearTimeout(t)
+    subidasAqui.delete(apelido)
+    renovadas.delete(apelido)
+    errosDaVpn.delete(apelido)
+    await o.rede.descer(cfg).catch(() => undefined)
+  })
+  return estadoDaVpn(raiz, apelido, o)
 }
 
 // ------------------------------------------------------------------ o que as rotas chamam

@@ -3,7 +3,7 @@
 // que chegar depois). Os tipos são os do próprio servidor, só como tipo.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { AmbienteDoConsole, ChatPrincipal, ContextoDaConversa, Detalhe, ResultadoDoConsole, TabelaDoEsquema, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
+import type { AmbienteDoConsole, ChatPrincipal, ContextoDaConversa, Detalhe, EstadoDaVpn, ResultadoDoConsole, TabelaDoEsquema, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Documento } from '../../compartilhado/tipos.ts'
 import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
 import { registrarNomes } from './formatos.ts'
@@ -251,6 +251,24 @@ export const chatsApi = {
 
 // ------------------------------------------------------------------ a gaveta Banco (31/10)
 /** O console SQL de leitura (servidor/console-banco.ts): tudo com a chave do navegador, inclusive a lista dos ambientes. */
+/** Avisa o botão VPN que vale reler o estado (a gaveta Banco pode ter subido a VPN). */
+export const EVENTO_VPN = 'mikoshi:vpn-mudou'
+
+/** O botão VPN da atividade: o estado da VPN do projeto, ligar e desligar (tudo com a chave). */
+export const vpnApi = {
+  estado: async (apelido: string): Promise<{ ok: true; estado: EstadoDaVpn } | { ok: false; mensagem: string }> => {
+    const r = await lerComChave<EstadoDaVpn>(`/api/projetos/${apelido}/vpn`)
+    return r.ok ? { ok: true, estado: r.dados } : r
+  },
+  ligar: async (apelido: string) => comEstado(await escrever<EstadoDaVpn>(`/api/projetos/${apelido}/vpn/ligar`, {})),
+  desligar: async (apelido: string) => comEstado(await escrever<EstadoDaVpn>(`/api/projetos/${apelido}/vpn/desligar`, {}))
+}
+function comEstado(r: Escrita<EstadoDaVpn>): { ok: true; estado: EstadoDaVpn } | { ok: false; mensagem: string } {
+  if (!r.ok) return { ok: false, mensagem: r.mensagem }
+  const { ok: _ok, ...estado } = r
+  return { ok: true, estado }
+}
+
 export const bancoApi = {
   ambientes: async (apelido: string): Promise<{ ok: true; ambientes: AmbienteDoConsole[]; vpn: string } | { ok: false; erro: string; mensagem: string }> => {
     try {

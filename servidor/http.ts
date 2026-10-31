@@ -23,7 +23,7 @@ import { lerDecisoes, salvarDecisao } from './decisoes.ts'
 import { lerQa, salvarQa } from './qa.ts'
 import { azureDeVerdade, type ClienteAzure } from './azure.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
-import { ambientesDoConsole, consultaDeVerdade, consultarNoConsole, esquemaDoConsole, type ExecutorConsulta } from './console-banco.ts'
+import { ambientesDoConsole, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn } from './console-banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
 import { estadoRede, type ExecutorRede, executorDeVerdade, salvarRede, testarRede } from './rede.ts'
 import { type Clientes, clientesDeVerdade, estadoIntegracoes, projetosDoServico, salvarIntegracao } from './integracoes.ts'
@@ -278,6 +278,8 @@ const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repo
  */
 /** 31/10: a gaveta Banco (servidor/console-banco.ts). Tudo com a chave do navegador: o dado do banco é do cliente. */
 const ROTA_CONSOLE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/console-banco(?:\/(esquema|consulta))?$/
+/** 31/10: o botão VPN da atividade (estado, ligar, desligar), com a chave do navegador. */
+const ROTA_VPN = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/vpn(?:\/(ligar|desligar))?$/
 const ROTA_TERMINAIS = /^\/api\/terminais(?:\/(t[0-9a-f]{8})(?:\/(saida|entrada|tamanho|fechar))?)?$/
 const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo|anexos|fechar|reabrir|renomear|excluir)(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,139}))?)?$/
 /** A mensagem da Conversa vai até 20 mil caracteres, em UTF-8 e escapados. */
@@ -487,6 +489,18 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
               const e = r.resultado.escrita
               console.log(`[mikoshi-web] ${apelido}: ${e ? `escrita ${e.modo === 'gravada' ? 'GRAVADA' : 'em prévia'} no banco (${r.resultado.alvo}): ${e.afetadas ?? '?'} linha(s)` : `consulta no banco (${r.resultado.alvo}): ${r.resultado.linhas.length} linha(s)`} em ${r.resultado.ms} ms`)
             }
+            return json(res, 200, r)
+          })().catch(falhou)
+        }
+        const vp = ROTA_VPN.exec(p)
+        if (vp && vp[2]) {
+          const apelido = vp[1] as string
+          return void (async () => {
+            const c = await corpoDeEscrita(req, res, autorizar)
+            if (!c) return
+            const r = vp[2] === 'ligar' ? await ligarVpn(cfg.raiz, apelido, opConsole) : await desligarVpn(cfg.raiz, apelido, opConsole)
+            if ('status' in r) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
+            console.log(`[mikoshi-web] ${apelido}: VPN ${vp[2] === 'ligar' ? 'ligada' : 'desligada'} pelo botão (${r.ligada ? 'de pé' : 'fora'})`)
             return json(res, 200, r)
           })().catch(falhou)
         }
@@ -727,6 +741,11 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         // navegador desta origem lê; só a escrita exige a chave. Sem a chave a tela mostra a ficha só para ler.
         if (!lerProjetos(cfg.raiz).some((x) => x.apelido === qa[1])) return naoEncontrado(res)
         return json(res, 200, lerQa(cfg.raiz, qa[1] as string))
+      }
+      const vpe = ROTA_VPN.exec(p)
+      if (vpe && !vpe[2]) {
+        if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
+        return void estadoDaVpn(cfg.raiz, vpe[1]!, opConsole).then((r) => ('status' in r ? json(res, r.status, { erro: r.codigo, mensagem: r.mensagem }) : json(res, 200, r)), falhou)
       }
       const rb = ROTA_REDE_BANCO.exec(p)
       if (rb) {

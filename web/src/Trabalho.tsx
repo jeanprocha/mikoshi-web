@@ -14,6 +14,7 @@ import { passosDe } from '../../compartilhado/passos.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
 import type { Conexao, DadosDaConversa, DetalheCompleto } from './dados.ts'
 import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
+import { BotaoVpn } from './BotaoVpn.tsx'
 import { Conversa } from './Conversa.tsx'
 import { Dividido } from './Dividido.tsx'
 import { LinhaDePassos } from './LinhaDePassos.tsx'
@@ -179,6 +180,7 @@ export function Trabalho(p: Props) {
             <strong>Banco</strong>
             <span>SQL</span>
           </button>
+          <BotaoVpn apelido={r.apelido} />
           {/* Em andamento: um recado para a Arquiteta, ou o pedido de cancelamento, sem passar por um ok (2026-10-25). */}
           {aceitaRecado(r.estado, r.local) && <BotoesDoRecado modo={recado.modo} aoAbrir={abrirRecado} />}
         </div>

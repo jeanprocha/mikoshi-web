@@ -18,7 +18,7 @@ import { oneDark } from '@codemirror/theme-one-dark'
 import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AmbienteDoConsole, EscritaDoConsole, ResultadoDoConsole, TabelaDoEsquema } from '../../compartilhado/tipos.ts'
-import { bancoApi } from './dados.ts'
+import { bancoApi, EVENTO_VPN } from './dados.ts'
 import { projeto as nomeDoProjeto } from './formatos.ts'
 
 const NOME_AMBIENTE: Record<string, string> = { dev: 'DEV', hml: 'Homologação', prod: 'Produção', geral: 'Geral' }
@@ -140,6 +140,7 @@ export function GavetaBanco(p: { aberta: boolean; apelido: string | null; aoFech
     setEsquema(null)
     gravarLocal(`mikoshi-web:banco-ambiente:${apelido}`, ambiente.prefixo)
     void bancoApi.esquema(apelido, ambiente.prefixo).then((r) => {
+      window.dispatchEvent(new Event(EVENTO_VPN))
       if (!vivo) return
       setLendoEsquema(false)
       if (!r.ok) return setErroEsquema(r.mensagem)
@@ -201,6 +202,7 @@ export function GavetaBanco(p: { aberta: boolean; apelido: string | null; aoFech
     setErroConsulta(null)
     const r = await bancoApi.consulta(apelido, ambiente.prefixo, texto, gravar)
     setRodando(false)
+    window.dispatchEvent(new Event(EVENTO_VPN))
     if (!r.ok) {
       setResultado(null)
       return setErroConsulta(r.mensagem)

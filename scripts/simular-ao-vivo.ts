@@ -18,6 +18,7 @@ import type { ClienteGitHub } from '../servidor/github.ts'
 import { criarServidor } from '../servidor/http.ts'
 import { criadorDePtyDeSimulacao } from '../servidor/terminal.ts'
 import type { ExecutorConsulta } from '../servidor/console-banco.ts'
+import { salvarRede } from '../servidor/rede.ts'
 import { salvarVariavel } from '../servidor/variaveis.ts'
 import { estadoOnboarding } from '../servidor/onboarding.ts'
 
@@ -222,6 +223,8 @@ const redeFalsa = {
   descer: async () => ((vpnDePe = false), { linhas: ['VPN ReinVPN: derrubada.'] }),
   tcp: async (h: string, p: number) => (await pausa(300), vpnDePe && h === '192.168.2.89' && p === 22)
 }
+// 31/10: o laboratório com VPN, para o botão VPN da atividade aparecer na simulação.
+await salvarRede(raiz, 'laboratorio', { tipo: 'openvpn3', perfil: 'ReinVPN', alvos: ['192.168.2.89:22'] }, redeFalsa)
 const bancoFalso = {
   disponiveis: async () => ['mariadb', 'sqlserver'] as ('mariadb' | 'sqlserver')[],
   consultar: async (c: { senha: string }) => (await pausa(800), c.senha ? { ok: true as const, versao: '10.6.23-MariaDB', tabelas: 276 } : { ok: false as const, erro: 'Access denied' })
