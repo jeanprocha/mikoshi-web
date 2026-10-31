@@ -137,11 +137,15 @@ async function responderPergunta(raiz: string, apelido: string, pergunta: Pergun
     return { ok: true, arquivo: '', gravado, relancada: true }
   }
 
-  // Escrita atômica: a ponte reage ao arquivo aparecer e não pode ler pela metade.
+  gravarResposta(arquivo, gravado)
+  return { ok: true, arquivo, gravado }
+}
+
+/** Escrita atômica do `.resposta.json`: a ponte reage ao arquivo aparecer e não pode ler pela metade. A Conversa (E2) grava igual, com o prefixo `cp-`. */
+export function gravarResposta(arquivo: string, gravado: Gravado): void {
   const temporario = `${arquivo}.web-${process.pid}-${Date.now()}`
   writeFileSync(temporario, JSON.stringify(gravado) + '\n', 'utf8')
   renameSync(temporario, arquivo)
-  return { ok: true, arquivo, gravado }
 }
 
 /**

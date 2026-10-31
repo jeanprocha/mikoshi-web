@@ -19,6 +19,7 @@ import { NovoProjeto } from './NovoProjeto.tsx'
 import { modeloDaQaDe } from '../../compartilhado/agentes.ts'
 import { useRota } from './navegacao.ts'
 import { Configuracao } from './Configuracao.tsx'
+import { Conversa } from './Conversa.tsx'
 import { AbaNova, Projeto } from './Projeto.tsx'
 import { Trabalho } from './Trabalho.tsx'
 
@@ -56,9 +57,11 @@ export function App() {
 
   // A workstation aberta: a do endereço, ou a dona da atividade aberta.
   const dona = slug ? ([...(lista?.emCurso ?? []), ...(lista?.backlog ?? [])].find((a) => a.slug === slug)?.apelido ?? detalhe?.resumo.apelido ?? null) : null
-  const ws = rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config' ? rota.apelido : dona
-  const ativa: Ativa = rota.tipo === 'nova' ? 'nova' : rota.tipo === 'config' ? 'config' : slug ?? 'geral'
+  const ws = rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config' || rota.tipo === 'conversa' ? rota.apelido : dona
+  const ativa: Ativa = rota.tipo === 'nova' ? 'nova' : rota.tipo === 'config' ? 'config' : rota.tipo === 'conversa' ? 'conversa' : slug ?? 'geral'
   const abas = useAbas(ws, lista)
+  // 30/10: a Conversa do projeto (docs/CONVERSA-NA-WEB.md) — só lê o estado quando a aba está aberta; a bolinha da aba usa a lista de projetos.
+  const conversaAberta = rota.tipo === 'conversa' ? rota.apelido : null
 
   // Abrir uma atividade (por clique ou pelo endereço) abre a aba dela; a
   // workstation lembra a última aba vista.
@@ -153,7 +156,7 @@ export function App() {
     // G.29: o título da aba do navegador diz com quem está a bola ("com o techlead"), para ver de outra janela.
     const r = detalhe?.resumo
     const comQuem = slug && r && r.local === 'atividades' && ESTADOS_ATIVOS.includes(r.estado) ? `com ${COM_ARTIGO[r.agente]}` : null
-    document.title = [slug ? r?.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : rota.tipo === 'regua' ? (rota.referencia ? `Régua ${rota.referencia}` : 'Régua') : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
+    document.title = [slug ? r?.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : rota.tipo === 'conversa' ? 'Conversa' : rota.tipo === 'regua' ? (rota.referencia ? `Régua ${rota.referencia}` : 'Régua') : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
   }, [detalhe?.resumo.titulo, detalhe?.resumo.agente, detalhe?.resumo.estado, slug, ws, rota.tipo, projetos])
 
   const registrado = !!ws && !!projetos?.some((p) => p.apelido === ws)
@@ -191,6 +194,8 @@ export function App() {
                 registrado={registrado}
                 projeto={projetos?.find((x) => x.apelido === ws) ?? null}
                 aoGeral={() => ir({ tipo: 'projeto', apelido: ws })}
+                aoConversa={() => ir({ tipo: 'conversa', apelido: ws })}
+                conversa={projetos?.find((x) => x.apelido === ws)?.conversa ?? null}
                 config={abas.config}
                 aoConfig={() => ir({ tipo: 'config', apelido: ws })}
                 aoFecharConfig={fecharConfig}
@@ -211,6 +216,8 @@ export function App() {
               />
             ) : rota.tipo === 'nova' ? (
               <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
+            ) : conversaAberta ? (
+              <Conversa apelido={conversaAberta} agora={agora} aoMudar={() => relerProjetos()} />
             ) : detalhe ? (
               <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} fase={fase} aoFiltrar={setFase} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (

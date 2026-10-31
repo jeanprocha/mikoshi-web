@@ -6,7 +6,7 @@
 // Sem Node e sem DOM: a tela agrupa, os testes conferem. O que é texto de apresentação (o nome da perna, a frase do
 // "agora") também mora aqui, para ser testado sem React.
 
-import { type Ator, type Condutor, ehMecanica, emOrdem, type Linha, type SessaoDaPerna, type SessaoNovaDaPerna } from './linhas.ts'
+import { type Ator, type Condutor, ehCondutor, ehMecanica, emOrdem, type Linha, type SessaoDaPerna, type SessaoNovaDaPerna } from './linhas.ts'
 
 export type LinhaAgente = Extract<Linha, { tipo: 'agente' }>
 
@@ -42,10 +42,15 @@ const nova = (abertura: LinhaAgente | null, primeira?: Linha): Perna => ({
   linhas: []
 })
 
+/** O ator da linha quando é um dos que conduzem (o Claude da Conversa, a Arquiteta, a PO…); `null` nas outras. */
+const condutorDaLinha = (l: Linha): Condutor | null => ('ator' in l && ehCondutor(l.ator) ? l.ator : null)
+
 /** As pernas, em ordem de hora. Vazio para zero linhas. */
 export function pernasDe(linhas: readonly Linha[]): Perna[] {
   const pernas: Perna[] = []
   let atual: Perna | null = null
+  /** A perna única (sem `agente`) ainda sem dono: o papel é o do primeiro condutor que falar nela. */
+  let semDono: Perna | null = null
   for (const l of emOrdem(linhas)) {
     if (l.tipo === 'agente') {
       atual = nova(l)
@@ -53,9 +58,18 @@ export function pernasDe(linhas: readonly Linha[]): Perna[] {
       continue
     }
     if (!atual) {
-      // Linhas antes da primeira troca (ou JSONL sem troca nenhuma): a Arquiteta, como sempre foi.
+      // Linhas antes da primeira troca (ou JSONL sem troca nenhuma): a perna é de quem conduz — o Claude da Conversa (E2),
+      // ou a Arquiteta de antes do G.29, como sempre foi.
       atual = nova(null, l)
+      semDono = atual
       pernas.push(atual)
+    }
+    if (semDono === atual) {
+      const c = condutorDaLinha(l)
+      if (c) {
+        atual.papel = c
+        semDono = null
+      }
     }
     atual.linhas.push(l)
     // A conclusão fecha a última perna: o relógio dela não pode seguir correndo depois que a atividade acabou.
@@ -78,7 +92,7 @@ export function duracaoDaPerna(p: Perna, agora: number | null): number | null {
   return Math.max(0, fim - Date.parse(p.inicio))
 }
 
-const NOME_DO_PAPEL: Record<Condutor, string> = { po: 'PO', arquiteta: 'Arquiteta', techlead: 'Techlead', qa: 'QA' }
+const NOME_DO_PAPEL: Record<Condutor, string> = { po: 'PO', arquiteta: 'Arquiteta', techlead: 'Techlead', qa: 'QA', claude: 'Claude' }
 
 /** "Arquiteta · fechamento", "Techlead", "QA": o nome da perna no cabeçalho da seção. */
 export function nomeDaPerna(p: Pick<Perna, 'papel' | 'momento'>): string {
@@ -126,6 +140,8 @@ export function atorDaLinha(l: Linha, papelDaPerna: Condutor): Ator {
     case 'ferramentas':
     case 'pergunta':
     case 'mecanica':
+    case 'permissao':
+    case 'turno-fim':
       return l.ator
     case 'agente':
       return l.papel
@@ -237,6 +253,10 @@ export function descricaoDaLinha(l: Linha): string {
       return 'concluiu a atividade'
     case 'agente':
       return 'acabou de receber a bola'
+    case 'permissao':
+      return `permissão ${l.toolName}: ${l.estado === 'pedida' ? 'espera você' : l.estado}${l.resumo ? ` · ${curta(l.resumo, 70)}` : ''}`
+    case 'turno-fim':
+      return l.erro ? `turno terminou com erro: ${curta(l.erro, 80)}` : l.interrompido ? 'turno interrompido' : `turno terminou${l.custoUsd !== null ? ` · US$ ${l.custoUsd.toFixed(2).replace('.', ',')}` : ''}${l.duracaoMs !== null ? ` · ${Math.round(l.duracaoMs / 1000)} s` : ''}`
   }
 }
 

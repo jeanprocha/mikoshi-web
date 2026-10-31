@@ -3,7 +3,7 @@
 // que chegar depois). Os tipos são os do próprio servidor, só como tipo.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { Detalhe, Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
+import type { Detalhe, EstadoDaConversa, Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Documento } from '../../compartilhado/tipos.ts'
 import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
 import { registrarNomes } from './formatos.ts'
@@ -134,6 +134,91 @@ export function useAtividade(slug: string | null) {
   }, [slug])
 
   return { detalhe, linhas, conexao, erro, desdeVivo }
+}
+
+// ------------------------------------------------------------------ a Conversa (30/10, docs/CONVERSA-NA-WEB.md)
+/** O estado da Conversa de um projeto (`GET /api/projetos/<a>/conversa`), o mesmo que o SSE manda como `estado` — o tipo é do servidor (compartilhado/tipos.ts). */
+export type { EstadoDaConversa } from '../../compartilhado/tipos.ts'
+
+/**
+ * A Conversa de um projeto: o estado e as linhas do jsonl `cp-<apelido>`, pelo mesmo SSE da atividade (`estado` em vez de
+ * `atividade`). Mesmo molde de `useAtividade`: junta as linhas a cada 50 ms e marca "ao vivo" depois de 400 ms de calma.
+ */
+export function useConversa(apelido: string | null) {
+  const [estado, setEstado] = useState<EstadoDaConversa | null>(null)
+  const [linhas, setLinhas] = useState<readonly Linha[]>([])
+  const [conexao, setConexao] = useState<Conexao>('conectando')
+  const [erro, setErro] = useState<string | null>(null)
+  const [desdeVivo, setDesdeVivo] = useState<number>(Infinity)
+  const norm = useRef(new Normalizador())
+
+  useEffect(() => {
+    if (!apelido) {
+      setEstado(null)
+      setLinhas([])
+      setErro(null)
+      return
+    }
+    let vivo = true
+    norm.current = new Normalizador()
+    setEstado(null)
+    setLinhas([])
+    setErro(null)
+    setConexao('conectando')
+    setDesdeVivo(Infinity)
+    json<EstadoDaConversa>(`/api/projetos/${apelido}/conversa`)
+      .then((e) => vivo && setEstado(e))
+      .catch((e: unknown) => vivo && setErro(String(e)))
+    let quadro: ReturnType<typeof setTimeout> | 0 = 0
+    let ultimoSeq = -1
+    const publicar = () => {
+      quadro = 0
+      if (vivo) setLinhas(norm.current.linhas)
+    }
+    const es = new EventSource(`/api/projetos/${apelido}/conversa/eventos`)
+    let calma: ReturnType<typeof setTimeout> | undefined
+    const marcarCarga = () => {
+      clearTimeout(calma)
+      calma = setTimeout(() => vivo && setDesdeVivo((d) => (d === Infinity ? ultimoSeq + 1 : d)), 400)
+    }
+    es.addEventListener('open', () => vivo && setConexao('ao-vivo'))
+    es.addEventListener('error', () => vivo && setConexao('reconectando'))
+    es.addEventListener('estado', (m) => {
+      if (!vivo) return
+      setEstado(JSON.parse((m as MessageEvent).data) as EstadoDaConversa)
+      setConexao('ao-vivo')
+    })
+    es.addEventListener('evento', (m) => {
+      if (!vivo) return
+      const ev = JSON.parse((m as MessageEvent).data) as EventoCru
+      ultimoSeq = Math.max(ultimoSeq, ev.seq)
+      norm.current.empurrar(ev)
+      marcarCarga()
+      if (!quadro) quadro = setTimeout(publicar, 50)
+    })
+    es.addEventListener('reiniciar', () => {
+      if (!vivo) return
+      norm.current = new Normalizador()
+      setLinhas([])
+      setDesdeVivo(Infinity)
+    })
+    return () => {
+      vivo = false
+      clearTimeout(calma)
+      if (quadro) clearTimeout(quadro)
+      es.close()
+    }
+  }, [apelido])
+
+  return { estado, linhas, conexao, erro, desdeVivo }
+}
+
+/** As escritas da Conversa: mensagem, parar, nova e modelo (a resposta ao cartão vai por `responder` com o `caminho` da conversa). */
+export const conversaApi = {
+  mensagem: (apelido: string, texto: string) => escrever<{ entrega: string; subiu: boolean }>(`/api/projetos/${apelido}/conversa/mensagem`, { texto }),
+  parar: (apelido: string) => escrever(`/api/projetos/${apelido}/conversa/parar`, {}),
+  nova: (apelido: string) => escrever<{ sessionIdAnterior: string | null }>(`/api/projetos/${apelido}/conversa/nova`, {}),
+  modelo: (apelido: string, modelo: 'opus' | 'sonnet') => escrever(`/api/projetos/${apelido}/conversa/modelo`, { modelo })
 }
 
 // ------------------------------------------------------------------ relógio

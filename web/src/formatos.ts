@@ -18,7 +18,8 @@ export const ESTADO: Record<EstadoAtividade, string> = {
   cancelada: 'Cancelada'
 }
 // G.29: PO, Techlead e QA são os agentes novos; o dev continua "Executor" na tela (o JSONL novo o chama de `dev`).
-export const ATOR: Record<Ator, string> = { arquiteta: 'Arquiteta', executor: 'Executor', revisor: 'Revisor', jean: 'Jean', po: 'PO', techlead: 'Techlead', qa: 'QA' }
+// 30/10: `claude` é a Conversa do projeto (docs/CONVERSA-NA-WEB.md) — Claude Code puro, não um papel da Mikoshi.
+export const ATOR: Record<Ator, string> = { arquiteta: 'Arquiteta', executor: 'Executor', revisor: 'Revisor', jean: 'Jean', po: 'PO', techlead: 'Techlead', qa: 'QA', claude: 'Claude' }
 /** O papel com a bola em frase ("a bola passou para o techlead"): com o artigo, que muda por agente. */
 export const COM_ARTIGO: Record<Papel, string> = { po: 'a PO', arquiteta: 'a Arquiteta', techlead: 'o techlead', qa: 'a QA' }
 /** "claude-sonnet-5" → "Sonnet". Modelo que não é da família conhecida aparece sem o prefixo. */

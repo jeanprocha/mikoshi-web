@@ -15,25 +15,52 @@
 //   - G.29: o evento `agente` ({ papel, modelo, motivo }) marca a troca de quem
 //     conduz a atividade e vira uma linha de marco na Frequência. Quem conduz
 //     (`condutor`) é quem recebe a vez de volta quando o dev ou o revisor termina.
+//   - E2 (a Conversa de projeto, docs/CONVERSA-NA-WEB.md §8): o jsonl `cp-<apelido>` tem
+//     `ator: 'claude'` (o Claude Code puro) e `ator: 'jean'` (a mensagem dele, quando a
+//     fila a consome). O `claude` conduz: as falas dele ficam à vista, nunca mecânicas;
+//     `ferramenta-fim` fecha o item da ferramenta, `permissao-pedida`/`decidida` viram
+//     a linha `permissao`, `turno-fim` a linha curta do custo do turno.
 
 import { type Opcao, opcoesDe } from './opcoes.ts'
 import { type AlvoDoGate, alvoDoGate, ehGate, type Papel } from './tipos.ts'
 import { contagemDePendencias, TETO_DE_OBSERVACOES_POR_PERNA } from './agentes.ts'
+import { estimarCustoUsd } from './custo.ts'
 
 /**
  * Quem fala numa linha. G.29: `po`, `techlead` e `qa` são os agentes novos; `executor` é o dev (o JSONL novo pode
- * dizer `dev`, lido como `executor`).
+ * dizer `dev`, lido como `executor`). E2: `claude` é o Claude Code da Conversa de projeto.
  */
-export type Ator = 'arquiteta' | 'executor' | 'revisor' | 'jean' | 'po' | 'techlead' | 'qa'
-/** Os atores que CONDUZEM a atividade (sessões próprias); os outros trabalham para eles. */
-export type Condutor = Papel
+export type Ator = 'arquiteta' | 'executor' | 'revisor' | 'jean' | 'po' | 'techlead' | 'qa' | 'claude'
+/** Os atores que CONDUZEM (sessões próprias); os outros trabalham para eles. E2: o `claude` conduz a Conversa. */
+export type Condutor = Papel | 'claude'
+export const ehCondutor = (a: unknown): a is Condutor => a === 'arquiteta' || a === 'po' || a === 'techlead' || a === 'qa' || a === 'claude'
 
 export type EventoCru = { seq: number; event: string; em?: string; [campo: string]: unknown }
+
+/**
+ * Um item do agrupamento `ferramentas`. E2: `toolUseId` liga o `ferramenta-fim` ao início, e o fim preenche `ok` (deu certo),
+ * `ms` (quanto demorou) e `resumo` (o começo da saída). Ausentes enquanto a ferramenta roda, ou quando a ponte não os grava.
+ */
+export type ItemDeFerramenta = { nome: string; alvo: string; toolUseId?: string; ok?: boolean; ms?: number | null; resumo?: string }
+
+/** A linha `permissao` (E2, §5 do desenho): pedida (cartão aberto), liberada ou negada. */
+export type EstadoDaPermissao = 'pedida' | 'liberada' | 'negada'
+export type AcaoDaPermissao = 'liberar' | 'liberar-com-copia' | 'estacionar'
+/** Quem decidiu: o piso do envelope, a regra de leitura, o "lembrar nesta conversa" ou o cartão do Jean. */
+export type PorDaPermissao = 'piso' | 'regra' | 'lembrado' | 'cartao'
 
 type Base = { id: string; seq: number; em?: string }
 export type Linha =
   | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean })
-  | (Base & { tipo: 'ferramentas'; ator: Ator; fase: number | null; itens: { nome: string; alvo: string }[] })
+  | (Base & { tipo: 'ferramentas'; ator: Ator; fase: number | null; itens: ItemDeFerramenta[] })
+  /**
+   * E2: uma permissão da Conversa. Nasce `pedida` no `permissao-pedida` (o cartão está aberto) e vira `liberada`/`negada` no
+   * `permissao-decidida` do mesmo `toolName`; sem pedida antes (piso, regra, lembrado) já nasce decidida. `motivo` é o da
+   * decisão quando ela chegou; `guardados` é quantas cópias o `liberar-com-copia` guardou.
+   */
+  | (Base & { tipo: 'permissao'; ator: Ator; fase: number | null; toolName: string; classe: string | null; motivo: string; resumo: string; estado: EstadoDaPermissao; acao: AcaoDaPermissao | null; por: PorDaPermissao | null; guardados: number | null })
+  /** E2: o fim de um turno da Conversa: o custo que o SDK contou, a duração, se foi interrompido e o erro, se houve. */
+  | (Base & { tipo: 'turno-fim'; ator: Ator; fase: null; custoUsd: number | null; duracaoMs: number | null; turnos: number | null; interrompido: boolean; erro: string | null })
   | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string })
   | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string })
   /** `respondidoPor` (G30): `duble` quando quem aprovou foi o dublê do Jean de uma rodada de teste; `null` é o Jean de verdade. */
@@ -118,13 +145,16 @@ const curta = (s: unknown, n = 140) => {
   return t.length > n ? t.slice(0, n - 1) + '…' : t
 }
 
-function alvoDe(nome: string, input: Record<string, unknown> | undefined): string {
-  if (!input) return ''
+function alvoDe(nome: string, input: Record<string, unknown> | undefined, resumo?: unknown): string {
+  if (!input) return typeof resumo === 'string' ? curta(resumo, 90) : ''
   if (nome === 'Bash') return curta(input.command, 90)
   if (nome === 'Read' || nome === 'Edit' || nome === 'Write') return String(input.file_path ?? '').replace(/^\/home\/[^/]+\/projetos\/[^/]+\//, '')
   if (typeof input.numero === 'number') return `fase ${input.numero}`
-  return ''
+  // E2: a ponte da Conversa resume cada chamada (`resumoDaChamada`); vale para as ferramentas que a tela não conhece (Grep, Agent…).
+  return typeof resumo === 'string' ? curta(resumo, 90) : ''
 }
+
+const str = (v: unknown, padrao = ''): string => (typeof v === 'string' ? v : padrao)
 
 const inteiro = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
@@ -267,6 +297,10 @@ export class Normalizador {
   private custoPendente: { fases: number; conducao: number; total: number } | null = null
   /** Onde cada cartão aberto está nas linhas (id → índice): a resposta do dublê volta à cópia do cartão para marcá-la. */
   private cartoes = new Map<string, number>()
+  /** E2: onde cada ferramenta em curso está (toolUseId → linha e item), para o `ferramenta-fim` fechar o item certo. */
+  private ferramentas = new Map<string, { linha: number; item: number }>()
+  /** E2: a linha `permissao` ainda pedida de cada toolName, para o `permissao-decidida` decidi-la. */
+  private permissoesPedidas = new Map<string, number>()
   private nomes: Map<number, string>
 
   constructor(nomesDasFases: Map<number, string> = new Map()) {
@@ -328,7 +362,7 @@ export class Normalizador {
     // perna soma (item 22): o `uso` do papel que conduz entra na linha `agente` dele. O do dev (`fase`, ator executor) não:
     // ele já aparece no fase-fim, e a perna é o custo de quem decide.
     if (e.event === 'uso') {
-      const custo = typeof e.custoEstimadoUsd === 'number' && Number.isFinite(e.custoEstimadoUsd) ? e.custoEstimadoUsd : null
+      const custo = custoDoUso(e)
       const p = this.perna >= 0 ? this.ls[this.perna] : undefined
       if (custo === null || !p || p.tipo !== 'agente') return
       const quem = e.ator === undefined ? this.condutor : condutorDoEvento(e)
@@ -362,10 +396,79 @@ export class Normalizador {
     if (e.event === 'ferramenta-inicio') {
       // A ponte diz quem agiu desde 2026-10-22 (`ator`); sem isso, vale a inferência de antes.
       const quem: Ator = atorDoEvento(e) ?? (this.ator === 'arquiteta' ? 'revisor' : this.ator)
-      const item = { nome, alvo: alvoDe(nome, e.input as Record<string, unknown>) }
+      const toolUseId = typeof e.toolUseId === 'string' && e.toolUseId ? e.toolUseId : null
+      const item: ItemDeFerramenta = { nome, alvo: alvoDe(nome, e.input as Record<string, unknown>, e.resumo), ...(toolUseId ? { toolUseId } : {}) }
       const g = this.grupo >= 0 ? this.ls[this.grupo] : undefined
-      if (g && g.tipo === 'ferramentas' && g.ator === quem && g.fase === this.fase) this.trocar(this.grupo, { ...g, itens: [...g.itens, item] })
-      else this.grupo = this.push({ id, seq: e.seq, em: e.em, tipo: 'ferramentas', ator: quem, fase: this.fase, itens: [item] })
+      if (g && g.tipo === 'ferramentas' && g.ator === quem && g.fase === this.fase) {
+        this.trocar(this.grupo, { ...g, itens: [...g.itens, item] })
+        if (toolUseId) this.ferramentas.set(toolUseId, { linha: this.grupo, item: g.itens.length })
+      } else {
+        this.grupo = this.push({ id, seq: e.seq, em: e.em, tipo: 'ferramentas', ator: quem, fase: this.fase, itens: [item] })
+        if (toolUseId) this.ferramentas.set(toolUseId, { linha: this.grupo, item: 0 })
+      }
+      return
+    }
+    // E2: o fim da ferramenta fecha o item que a abriu (mesmo `toolUseId`); sem o início conhecido, não há onde pôr.
+    if (e.event === 'ferramenta-fim') {
+      const onde = typeof e.toolUseId === 'string' ? this.ferramentas.get(e.toolUseId) : undefined
+      if (!onde) return
+      this.ferramentas.delete(e.toolUseId as string)
+      const g = this.ls[onde.linha]
+      if (!g || g.tipo !== 'ferramentas' || !g.itens[onde.item]) return
+      const resumo = curta(e.resumo, 600)
+      const fim: Partial<ItemDeFerramenta> = { ok: e.ok !== false, ms: inteiro(e.ms), ...(resumo ? { resumo } : {}) }
+      const itens = g.itens.map((it, i) => (i === onde.item ? { ...it, ...fim } : it))
+      this.trocar(onde.linha, { ...g, itens })
+      return
+    }
+    // E2: a permissão da Conversa (§5): pedida abre a linha; decidida a fecha, ou nasce já decidida (piso, regra, lembrado).
+    if (e.event === 'permissao-pedida') {
+      this.grupo = -1
+      const toolName = str(e.toolName, '?')
+      const i = this.push({ id, seq: e.seq, em: e.em, tipo: 'permissao', ator: atorDoEvento(e) ?? 'claude', fase: this.fase, toolName, classe: typeof e.classe === 'string' && e.classe ? e.classe : null, motivo: str(e.motivo), resumo: str(e.resumo), estado: 'pedida', acao: null, por: null, guardados: null })
+      this.permissoesPedidas.set(toolName, i)
+      return
+    }
+    if (e.event === 'permissao-decidida') {
+      const acao = acaoDaPermissao(e.acao)
+      const por = porDaPermissao(e.por)
+      // A liberação por regra de leitura não é decisão de ninguém: a ponte nem a emite; se emitir, não vira linha.
+      if (por === 'regra' && acao === 'liberar') return
+      this.grupo = -1
+      const toolName = str(e.toolName, '?')
+      const estado: EstadoDaPermissao = acao === 'estacionar' ? 'negada' : 'liberada'
+      const guardados = inteiro(e.guardados)
+      const i = this.permissoesPedidas.get(toolName)
+      const pedida = i !== undefined ? this.ls[i] : undefined
+      if (i !== undefined && pedida?.tipo === 'permissao' && pedida.estado === 'pedida') {
+        this.permissoesPedidas.delete(toolName)
+        this.trocar(i, { ...pedida, estado, acao, por, motivo: str(e.motivo) || pedida.motivo, guardados })
+        return
+      }
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'permissao', ator: atorDoEvento(e) ?? 'claude', fase: this.fase, toolName, classe: null, motivo: str(e.motivo), resumo: str(e.resumo), estado, acao, por, guardados })
+      return
+    }
+    // E2: o turno da Conversa terminou: a linha curta do custo e da duração (mecânica: fica nos detalhes).
+    if (e.event === 'turno-fim' && atorDoEvento(e) === 'claude') {
+      this.grupo = -1
+      const custo = typeof e.custoUsd === 'number' && Number.isFinite(e.custoUsd) ? e.custoUsd : null
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'turno-fim', ator: 'claude', fase: null, custoUsd: custo, duracaoMs: inteiro(e.duracaoMs), turnos: inteiro(e.turnos), interrompido: e.interrompido === true, erro: typeof e.erro === 'string' && e.erro ? e.erro : null })
+      return
+    }
+    // E2: a Conversa abriu (processo novo): o marco diz a pasta, o modelo e se retomou a sessão.
+    if (e.event === 'conversa-aberta') {
+      this.grupo = -1
+      const lembradas = inteiro(e.lembradas)
+      const partes = [`Conversa aberta em \`${str(e.pasta, '?')}\``, str(e.modelo, '?'), e.retomada === true ? 'sessão retomada' : 'sessão nova']
+      if (lembradas) partes.push(`${lembradas} ${lembradas === 1 ? 'permissão lembrada' : 'permissões lembradas'}`)
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: 'claude', fase: null, texto: partes.join(' · '), marco: true })
+      return
+    }
+    // E2: o erro do processo da Conversa (o envelope que não carregou, a query que caiu): uma linha mecânica com a marca.
+    if (e.event === 'erro' && atorDoEvento(e) === 'claude') {
+      this.grupo = -1
+      const mensagem = str(e.mensagem).trim()
+      if (mensagem) this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: 'claude', fase: null, texto: `erro: ${curta(mensagem, 400)}`, falha: true })
       return
     }
     if (e.event === 'texto') {
@@ -558,17 +661,30 @@ export function emOrdem(linhas: readonly Linha[]): Linha[] {
  */
 function atorDoEvento(e: EventoCru): Ator | null {
   const a = e.ator
-  if (a === 'arquiteta' || a === 'executor' || a === 'revisor' || a === 'jean' || a === 'po' || a === 'techlead' || a === 'qa') return a
+  if (a === 'arquiteta' || a === 'executor' || a === 'revisor' || a === 'jean' || a === 'po' || a === 'techlead' || a === 'qa' || a === 'claude') return a
   if (a === 'dev') return 'executor'
   if (a === 'observador') return 'revisor'
   return null
 }
 
-/** O ator do evento quando é um dos que conduzem a atividade; `null` para o dev, o revisor e o Jean. */
+/** O ator do evento quando é um dos que conduzem (E2: o `claude` da Conversa também); `null` para o dev, o revisor e o Jean. */
 function condutorDoEvento(e: EventoCru): Condutor | null {
   const a = atorDoEvento(e)
-  return a === 'arquiteta' || a === 'po' || a === 'techlead' || a === 'qa' ? a : null
+  return ehCondutor(a) ? a : null
 }
+
+/**
+ * O custo de um `uso`: o que a ponte da Arquiteta já calculou (`custoEstimadoUsd`) ou, na Conversa (E2), a estimativa pelos
+ * tokens e pelo modelo do evento. `null` sem nenhum dos dois.
+ */
+export function custoDoUso(e: EventoCru): number | null {
+  if (typeof e.custoEstimadoUsd === 'number' && Number.isFinite(e.custoEstimadoUsd)) return e.custoEstimadoUsd
+  if (typeof e.entrada !== 'number' && typeof e.saida !== 'number') return null
+  return estimarCustoUsd(typeof e.modelo === 'string' ? e.modelo : null, { entrada: inteiro(e.entrada), saida: inteiro(e.saida), cacheEscrita: inteiro(e.cacheEscrita), cacheLeitura: inteiro(e.cacheLeitura) })
+}
+
+const acaoDaPermissao = (v: unknown): AcaoDaPermissao | null => (v === 'liberar' || v === 'liberar-com-copia' || v === 'estacionar' ? v : null)
+const porDaPermissao = (v: unknown): PorDaPermissao | null => (v === 'piso' || v === 'regra' || v === 'lembrado' || v === 'cartao' ? v : null)
 
 /**
  * Marco ou mecânico (2026-10-22). A Frequência mostra os MARCOS — o que a
@@ -579,7 +695,8 @@ function condutorDoEvento(e: EventoCru): Condutor | null {
  * precisa ser confiável.
  */
 export function ehMecanica(l: Linha): boolean {
-  if (l.tipo === 'ferramentas' || l.tipo === 'mecanica') return true
+  // E2: o fim do turno é a conta (custo, duração), não uma decisão: fica nos detalhes. A permissão fica à vista: foi o Jean quem decidiu.
+  if (l.tipo === 'ferramentas' || l.tipo === 'mecanica' || l.tipo === 'turno-fim') return true
   // G.29: a fala solta de quem conduz (Arquiteta, PO, techlead, QA) é decisão e fica à vista; a do dev e a do revisor é o trabalho acontecendo.
   return l.tipo === 'fala' && (l.ator === 'executor' || l.ator === 'revisor') && !l.marco
 }

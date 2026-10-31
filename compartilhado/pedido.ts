@@ -37,8 +37,8 @@ export type Refino = {
   registro: string | null
 }
 
-/** Os papéis que pedem; `plataforma` quando o cartão nasce da ponte sem perna (raro). */
-export type Quem = 'po' | 'arquiteta' | 'techlead' | 'qa' | 'plataforma'
+/** Os papéis que pedem (E2: `claude`, o Claude Code da Conversa de projeto); `plataforma` quando o cartão nasce da ponte sem perna (raro). */
+export type Quem = 'po' | 'arquiteta' | 'techlead' | 'qa' | 'claude' | 'plataforma'
 
 const ROTULO_DO_GATE: Record<string, string> = { spec: 'Aprovação · SPEC', plano: 'Aprovação · plano', merge: 'Aprovação · merge na base', conclusao: 'Aprovação · concluir a atividade' }
 
@@ -83,7 +83,7 @@ export function quemDoPedido(p: Pergunta, linhas?: readonly { tipo: string; perg
 }
 
 function papelOuNulo(x: unknown): Quem | null {
-  return x === 'po' || x === 'arquiteta' || x === 'techlead' || x === 'qa' ? x : null
+  return x === 'po' || x === 'arquiteta' || x === 'techlead' || x === 'qa' || x === 'claude' ? x : null
 }
 
 // ------------------------------------------------------------------ os moldes dos cartões de ambiente (arquiteta.ts)

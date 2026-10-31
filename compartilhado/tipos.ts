@@ -393,6 +393,11 @@ export type EstadoOnboarding = {
 export type ResumoProjeto = Projeto & {
   /** `espera-voce`: há pergunta aberta; `trabalhando`: a sessão tmux está de pé. */
   arquiteta: 'livre' | 'trabalhando' | 'espera-voce'
+  /**
+   * E2: a Conversa do projeto, para a bolinha da aba sem abri-la. `viva` = `systemctl --user is-active mikoshi-conversa@<apelido>`
+   * (`null` quando o servidor não tem o executor: fora da VPS); `esperaVoce` = há `cp-<apelido>.pergunta.json` aberto.
+   */
+  conversa?: { viva: boolean | null; esperaVoce: boolean }
   emCurso: number
   concluidas: number
   ultimaEm: string | null
@@ -403,6 +408,44 @@ export type ResumoProjeto = Projeto & {
   falhou: { mensagem: string; em: string | null; login: boolean } | null
   /** Pergunta da Arquiteta feita antes de existir atividade em curso (no onboarding, por exemplo). */
   perguntaSolta: Pergunta | null
+}
+
+// ---- A Conversa de projeto (E2, docs/CONVERSA-NA-WEB.md §8): Claude Code puro por projeto, dentro da web.
+
+/** O modelo que a Conversa roda: o seletor da caixa grava `conversas/<apelido>/modelo.json`. */
+export type ModeloDaConversa = 'opus' | 'sonnet'
+
+/**
+ * O que `GET /api/projetos/<a>/conversa` devolve e o SSE manda como `estado` (ao conectar e a cada mudança): o `sessao.json`,
+ * o `systemd`, o cartão aberto e o que o jsonl da conversa diz (turno em curso, custo somado dos `uso`).
+ */
+export type EstadoDaConversa = {
+  apelido: string
+  /** A unidade `mikoshi-conversa@<apelido>` está de pé (`is-active`); `null` quando o servidor não tem o executor de systemctl. */
+  viva: boolean | null
+  /** O id da sessão do SDK (`sessao.json`); `null` antes do primeiro `init`, ou depois de "Nova conversa". */
+  sessionId: string | null
+  /** O modelo ESCOLHIDO (`modelo.json`, senão o da sessão, senão `opus`): é o valor do seletor. */
+  modelo: ModeloDaConversa
+  /** O id completo do modelo da sessão em curso (`sessao.json.model`, ex.: `claude-opus-5`); `null` sem sessão. */
+  modeloEmUso: string | null
+  criadaEm: string | null
+  retomadaEm: string | null
+  /** Entre um `turno-inicio` e o `turno-fim` (ou a queda do processo): o Claude está pensando ou rodando ferramenta. */
+  turnoEmCurso: boolean
+  /** A soma dos `uso` do jsonl, estimada pela tabela de preços (compartilhado/custo.ts): de hoje (dia local do servidor) e desta conversa inteira. */
+  custoHojeUsd: number
+  custoTotalUsd: number
+  /** O `cp-<apelido>.pergunta.json`: o cartão aberto (natureza `permissao` ou `pergunta`), ou `null`. */
+  perguntaAberta: Pergunta | null
+  /** O `em` da última mensagem do Jean que a fila consumiu (`texto` com `ator: 'jean'`). */
+  ultimaMensagemEm: string | null
+  /** O `em` do último evento do jsonl. */
+  ultimoEventoEm: string | null
+  /** Quantas permissões o Jean mandou lembrar nesta conversa (`permissoes.json`). */
+  lembradas: number
+  /** Quantos eventos o jsonl tem (o `seq` seguinte): a tela sabe se o histórico que leu está inteiro. */
+  eventos: number
 }
 
 /** A VPN do projeto (servidor/rede.ts). `snx-rs` é a da DKT, pelo vpn.sh da ponte. */

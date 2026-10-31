@@ -122,9 +122,10 @@ export function custo(a: Atividade): Resumo['custo'] {
   return { fasesUsd, conducaoUsd, totalUsd: fasesUsd + conducaoUsd }
 }
 
-export function lerPergunta(raiz: string, apelido: string): Pergunta | null {
+/** O cartão aberto do projeto. `prefixo` (E2): `arq-` é a Arquiteta; `cp-` é a Conversa de projeto (servidor/conversa.ts). */
+export function lerPergunta(raiz: string, apelido: string, prefixo: 'arq-' | 'cp-' = 'arq-'): Pergunta | null {
   if (!apelidoValido(apelido)) return null
-  const p = lerJson<Pergunta>(join(caminhos(raiz).sessoes, `arq-${apelido}.pergunta.json`))
+  const p = lerJson<Pergunta>(join(caminhos(raiz).sessoes, `${prefixo}${apelido}.pergunta.json`))
   if (!p || typeof p.id !== 'string' || typeof p.texto !== 'string') return null
   return p
 }

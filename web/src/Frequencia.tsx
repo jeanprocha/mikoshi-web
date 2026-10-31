@@ -42,6 +42,8 @@ export type PropsFrequencia = {
   atores: ReadonlySet<Ator> | null
   /** G30: a referência, se a atividade é uma rodada de teste. */
   referenciaDoTeste?: string | null
+  /** 30/10 (Conversa): o que dizer quando não há linha nenhuma — a frequência vazia da Conversa não fala da Arquiteta. */
+  vazio?: { titulo: string; texto: string }
 }
 
 export function Frequencia(props: PropsFrequencia) {
@@ -77,10 +79,8 @@ export function Frequencia(props: PropsFrequencia) {
         {props.linhas.length === 0 ? (
           <>
             <div className="vazio">
-              <strong>{props.estado === 'registrada' ? 'Registrada, ainda sem rodar.' : 'Nada nesta frequência ainda.'}</strong>
-              {props.estado === 'registrada'
-                ? 'Ela nasceu de um achado de outra atividade e espera a vez.'
-                : 'Quando a Arquiteta começar, cada passo aparece aqui.'}
+              <strong>{props.vazio ? props.vazio.titulo : props.estado === 'registrada' ? 'Registrada, ainda sem rodar.' : 'Nada nesta frequência ainda.'}</strong>
+              {props.vazio ? props.vazio.texto : props.estado === 'registrada' ? 'Ela nasceu de um achado de outra atividade e espera a vez.' : 'Quando a Arquiteta começar, cada passo aparece aqui.'}
             </div>
             {/* O mesmo aviso do Traço, aqui porque é nesta página que o Jean decide se vale assumir a atividade. */}
             {props.estado === 'registrada' && props.alertaDeCadeia && (
@@ -239,8 +239,9 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Lin
       )
     }
     case 'fala':
+      // 30/10 (Conversa): a fala do Jean lê como chat — à direita, sem pista.
       return (
-        <li className={cls}>
+        <li className={`${cls}${l.ator === 'jean' ? ' do-jean' : ''}`}>
           {h}
           <Pista ator={l.ator} />
           <div className="c">
@@ -251,6 +252,8 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Lin
       )
     case 'ferramentas': {
       const ultimo = l.itens.at(-1)
+      // 30/10 (Conversa): o resultado de cada ferramenta (`ferramenta-fim`) entra no item — ok, tempo e o começo da saída.
+      const falhas = l.itens.filter((i) => i.ok === false).length
       return (
         <li className={cls}>
           {h}
@@ -259,12 +262,20 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Lin
             <details className="ferrs">
               <summary>
                 {ATOR[l.ator]} · {plural(l.itens.length, 'passo', 'passos')}: <code className="alvo">{ultimo?.alvo || ultimo?.nome}</code>
+                {falhas > 0 && <span className="ferr-falhas"> · {plural(falhas, 'falhou', 'falharam')}</span>}
               </summary>
               <ul>
                 {l.itens.map((i, k) => (
-                  <li key={k}>
+                  <li key={k} data-ok={i.ok === undefined ? undefined : i.ok}>
                     <b>{i.nome}</b>
                     <span>{i.alvo}</span>
+                    {(i.ok !== undefined || i.ms != null) && (
+                      <small className="ferr-fim">
+                        {i.ok === false ? 'falhou' : i.ok === true ? 'ok' : ''}
+                        {i.ms != null ? ` · ${dur(i.ms)}` : ''}
+                      </small>
+                    )}
+                    {i.resumo && <code className="ferr-resumo">{i.resumo}</code>}
                   </li>
                 ))}
               </ul>
@@ -273,6 +284,39 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Lin
         </li>
       )
     }
+    case 'permissao':
+      // 30/10 (Conversa): o segundo e o terceiro degrau da permissão — o que pediu cartão, o que passou por regra ou lembrança, o que o piso negou.
+      return (
+        <li className={cls}>
+          {h}
+          <Pista ator="claude" />
+          <div className={`c permissao-linha`} data-estado={l.estado}>
+            <div className="quem">
+              {l.estado === 'pedida' ? 'Pede permissão' : l.estado === 'negada' ? 'Negado' : 'Permitido'} · <b>{l.toolName}</b>
+              <span className="pm">{l.classe}</span>
+              {l.por && <span className="pm">{l.por === 'piso' ? 'piso do envelope' : l.por === 'regra' ? 'por regra' : l.por === 'lembrado' ? 'lembrado' : 'pelo cartão'}</span>}
+            </div>
+            <code className="ferr-resumo">{l.resumo}</code>
+            {l.motivo && <div className="permissao-motivo">{l.motivo}</div>}
+          </div>
+        </li>
+      )
+    case 'turno-fim':
+      return (
+        <li className={cls}>
+          {h}
+          <Pista ator="claude" />
+          <div className="c mecanica">
+            <div className="quem">Fim do turno</div>
+            <code>
+              {l.interrompido ? 'interrompido · ' : ''}
+              {l.erro ? `erro: ${l.erro} · ` : ''}
+              {l.duracaoMs != null ? `${dur(l.duracaoMs)} · ` : ''}
+              {l.custoUsd != null ? usd(l.custoUsd) : ''}
+            </code>
+          </div>
+        </li>
+      )
     case 'agente':
       // A troca de bola é o cabeçalho da seção (Secao); nunca chega aqui como linha.
       return null

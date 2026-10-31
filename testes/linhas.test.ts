@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ehMecanica, emOrdem, linhasDe, medidasDasFases, Normalizador, type EventoCru } from '../compartilhado/linhas.ts'
+import { custoDoUso, ehMecanica, emOrdem, linhasDe, medidasDasFases, Normalizador, type EventoCru } from '../compartilhado/linhas.ts'
+import { eventosDaConversa } from '../servidor/conversa.ts'
 import { lerHistorico } from '../servidor/historico.ts'
 import { LAB, raizTemporaria, VENCIDAS } from './apoio.ts'
 
@@ -331,4 +332,88 @@ test('G.29 (28/10): a viva do techlead mostra o teste decidido da fase 7, e a do
   const fecha = linhasDe(lerHistorico(raiz, 'rein-2026-10-27-tarefas-vencidas-na-listagem', 0, 100000)!.eventos)
   const ultima = fecha.filter((l) => l.tipo === 'agente').at(-1)
   assert.ok(ultima?.tipo === 'agente' && ultima.papel === 'arquiteta' && ultima.sessaoNova?.tokens === 159400)
+})
+
+// ------------------------------------------------------------------ E2: a Conversa de projeto (docs/CONVERSA-NA-WEB.md §8)
+
+test('E2: o turno real da fixture cp-laboratorio vira as linhas da Conversa: claude e jean falam, ferramentas fecham, permissão decide, turno-fim conta', () => {
+  const ls = linhasDe(eventosDaConversa(raiz, 'laboratorio'))
+  assert.deepEqual(
+    ls.map((l) => l.tipo),
+    ['fala', 'fala', 'fala', 'ferramentas', 'fala', 'ferramentas', 'pergunta', 'resposta', 'ferramentas', 'permissao', 'pergunta', 'resposta', 'fala', 'turno-fim']
+  )
+  // O marco da abertura, a fala do Jean (não é marco nem mecânica) e as do Claude (nunca mecânicas).
+  const [abertura, jean, claude] = ls
+  assert.ok(abertura?.tipo === 'fala' && abertura.ator === 'claude' && abertura.marco)
+  assert.equal(abertura.texto, 'Conversa aberta em `/home/jean/projetos/laboratorio` · claude-opus-5 · sessão nova')
+  assert.ok(jean?.tipo === 'fala' && jean.ator === 'jean' && !jean.marco && !ehMecanica(jean))
+  assert.ok(claude?.tipo === 'fala' && claude.ator === 'claude' && !claude.marco && !ehMecanica(claude))
+  // O ferramenta-fim fecha o item que o toolUseId abriu: ok, ms e o começo da saída.
+  const bash = ls[3]
+  assert.ok(bash?.tipo === 'ferramentas' && bash.ator === 'claude')
+  assert.deepEqual(bash.itens.map((i) => [i.nome, i.alvo, i.toolUseId, i.ok, i.ms]), [['Bash', 'ls -la && cat README.md', 'toolu_01', true, 412]])
+  assert.ok(bash.itens[0]!.resumo!.startsWith('total 48'))
+  const ask = ls[5]
+  assert.ok(ask?.tipo === 'ferramentas' && ask.itens[0]?.nome === 'AskUserQuestion' && ask.itens[0].alvo === 'AskUserQuestion: Onde gravo o resumo?', 'ferramenta que a tela não conhece: o resumo da ponte é o alvo')
+  assert.equal(ask.itens[0]?.ms, 25900)
+  const write = ls[8]
+  assert.ok(write?.tipo === 'ferramentas' && write.itens[0]?.alvo === '/home/jean/claude/laboratorio/resumo.md' && write.itens[0].ok === true)
+  // Antes do fim, o item não tem ok/ms/resumo (a tela mostra "rodando"); o da Arquiteta (sem toolUseId) fica como sempre foi.
+  const aberto = linhasDe([ev('ferramenta-inicio', { ator: 'claude', toolUseId: 't9', nome: 'Bash', input: { command: 'sleep 9' } }), ev('ferramenta-inicio', { nome: 'Read', input: { file_path: 'x' } })])
+  assert.deepEqual(aberto.map((l) => l.tipo === 'ferramentas' && l.itens), [[{ nome: 'Bash', alvo: 'sleep 9', toolUseId: 't9' }], [{ nome: 'Read', alvo: 'x' }]])
+  // Os cartões: a pergunta do AskUserQuestion e a permissão do Write, com o ator claude.
+  const p1 = ls[6]
+  assert.ok(p1?.tipo === 'pergunta' && p1.ator === 'claude' && p1.perguntaId === '1761858014300' && p1.opcoes.length === 3 && !p1.gate)
+  assert.ok(ls[7]?.tipo === 'resposta' && ls[7].texto === 'Na minha pasta (~/claude/laboratorio)')
+  // A permissão: pedida e depois decidida na MESMA linha (liberada pelo cartão), com o motivo da decisão.
+  const perm = ls[9]
+  assert.ok(perm?.tipo === 'permissao')
+  assert.deepEqual([perm.ator, perm.toolName, perm.classe, perm.estado, perm.acao, perm.por, perm.motivo, perm.guardados], ['claude', 'Write', 'escrita', 'liberada', 'liberar', 'cartao', 'o Jean permitiu', null])
+  assert.equal(perm.resumo, 'Write /home/jean/claude/laboratorio/resumo.md')
+  assert.equal(ehMecanica(perm), false, 'a permissão fica à vista: foi o Jean quem decidiu')
+  assert.ok(ls[10]?.tipo === 'pergunta' && ls[10].perguntaId === '1761858044300')
+  assert.ok(ls[11]?.tipo === 'resposta' && ls[11].texto === 'Permitir')
+  const fim = ls[13]
+  assert.ok(fim?.tipo === 'turno-fim')
+  assert.deepEqual([fim.ator, fim.custoUsd, fim.duracaoMs, fim.turnos, fim.interrompido, fim.erro], ['claude', 0.43, 70213, 4, false, null])
+  assert.equal(ehMecanica(fim), true, 'o fim do turno é a conta: fica nos detalhes')
+})
+
+test('E2: permissão sem pedida nasce decidida; a de regra que libera não vira linha; a pedida só fecha com o mesmo toolName; o fim sem início não entra', () => {
+  const n = new Normalizador()
+  for (const e of [
+    ev('permissao-decidida', { ator: 'claude', toolName: 'Bash', acao: 'estacionar', motivo: 'o piso do envelope nega', por: 'piso', resumo: 'rm -rf /' }),
+    ev('permissao-decidida', { ator: 'claude', toolName: 'Read', acao: 'liberar', motivo: 'leitura', por: 'regra', resumo: 'Read x' }),
+    ev('permissao-decidida', { ator: 'claude', toolName: 'Write', acao: 'liberar-com-copia', motivo: 'lembrada', por: 'lembrado', resumo: 'Write y', guardados: 2 }),
+    ev('permissao-pedida', { ator: 'claude', toolName: 'Edit', classe: 'escrita', motivo: 'muda o repositório', resumo: 'Edit a.ts' }),
+    ev('permissao-pedida', { ator: 'claude', toolName: 'Bash', classe: 'comando', motivo: 'roda comando', resumo: 'npm install' }),
+    ev('permissao-decidida', { ator: 'claude', toolName: 'Bash', acao: 'estacionar', motivo: 'o Jean negou', por: 'cartao', resumo: 'npm install' }),
+    ev('ferramenta-fim', { ator: 'claude', toolUseId: 'desconhecido', nome: 'Bash', ok: false, ms: 1, resumo: 'x' }),
+    ev('ferramenta-inicio', { ator: 'claude', toolUseId: 't1', nome: 'Grep', input: { pattern: 'x' }, resumo: 'Grep x' }),
+    ev('ferramenta-fim', { ator: 'claude', toolUseId: 't1', nome: 'Grep', ok: false, ms: 9, resumo: 'erro' })
+  ])
+    n.empurrar(e)
+  const perms = n.linhas.filter((l) => l.tipo === 'permissao').map((l) => l.tipo === 'permissao' && [l.toolName, l.estado, l.acao, l.por, l.guardados])
+  assert.deepEqual(perms, [
+    ['Bash', 'negada', 'estacionar', 'piso', null],
+    ['Write', 'liberada', 'liberar-com-copia', 'lembrado', 2],
+    ['Edit', 'pedida', null, null, null],
+    ['Bash', 'negada', 'estacionar', 'cartao', null]
+  ])
+  const grep = n.linhas.find((l) => l.tipo === 'ferramentas')
+  assert.ok(grep?.tipo === 'ferramentas' && grep.itens[0]?.alvo === 'Grep x' && grep.itens[0].ok === false && grep.itens[0].ms === 9 && grep.itens[0].resumo === 'erro')
+  assert.equal(n.linhas.length, 5)
+})
+
+test('E2: o erro do processo da Conversa é uma linha mecânica com a marca; na Arquiteta o evento segue ignorado; o uso sem custoEstimadoUsd é estimado pelos tokens', () => {
+  const conversa = linhasDe([ev('erro', { ator: 'claude', mensagem: 'o envelope compilado não serve à conversa' }), ev('erro', { ator: 'claude', mensagem: '  ' })])
+  assert.deepEqual(conversa.map((l) => l.tipo === 'mecanica' && [l.ator, l.falha, l.texto]), [['claude', true, 'erro: o envelope compilado não serve à conversa']])
+  assert.equal(linhasDe([ev('erro', { mensagem: 'da Arquiteta' })]).length, 0)
+  assert.equal(custoDoUso(ev('uso', { modelo: 'claude-opus-5', entrada: 1_000_000, saida: 0, cacheEscrita: 0, cacheLeitura: 0 })), 5)
+  assert.equal(custoDoUso(ev('uso', { modelo: 'claude-sonnet-5', entrada: 0, saida: 100_000, cacheEscrita: 1_000_000, cacheLeitura: 2_000_000 })), 1 + 2.5 + 0.4)
+  assert.equal(custoDoUso(ev('uso', { modelo: 'claude-opus-5', custoEstimadoUsd: 0.7, entrada: 1_000_000 })), 0.7, 'o que a ponte calculou vale sobre a estimativa')
+  assert.equal(custoDoUso(ev('uso', { modelo: 'claude-opus-5' })), null)
+  // Na perna de um agente, o uso da Conversa soma como o da Arquiteta.
+  const [perna] = linhasDe([ev('agente', { papel: 'arquiteta', motivo: 'inicio' }), ev('uso', { ator: 'arquiteta', modelo: 'claude-opus-5', entrada: 200_000, saida: 0 })])
+  assert.ok(perna?.tipo === 'agente' && perna.custoUsd === 1)
 })

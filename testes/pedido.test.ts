@@ -160,3 +160,31 @@ test('cartão de ambiente sem molde conhecido: o texto limpo do boilerplate, reg
 test('a frase igual ao texto não vira manchete', () => {
   assert.equal(refinarPedido({ id: 'f', tipo: 'pergunta', texto: 'Qual?', frase: 'Qual?' }).titulo, null)
 })
+
+// E2: o cartão da Conversa de projeto (natureza declarada pela ponte `conversa-projeto.mjs`, ator `claude`).
+test('E2: quem pediu é o Claude; a permissão declarada vale como está e o refino não quebra com o bloco do comando', () => {
+  const permissao: Pergunta = {
+    id: '1761858044300',
+    tipo: 'pergunta',
+    ator: 'claude',
+    natureza: 'permissao',
+    rotulo: 'Permitir Write',
+    texto: '**Write** (escrita: escreve fora do repositório do projeto)\n\n```\nWrite /home/jean/claude/laboratorio/resumo.md\n```',
+    opcoes: [{ rotulo: 'Permitir', porque: 'só esta chamada' }, { rotulo: 'Permitir e lembrar nesta conversa', porque: 'as próximas iguais passam sem cartão' }, { rotulo: 'Negar', porque: 'o Claude segue sem rodar' }],
+    recomendacao: 'Permitir'
+  }
+  assert.equal(quemDoPedido(permissao), 'claude')
+  assert.equal(quemDoPedido({ ...PERGUNTA, ator: 'claude' }), 'claude')
+  assert.equal(quemDoPedido(PERGUNTA, [{ tipo: 'pergunta', perguntaId: '5', ator: 'claude' }]), 'claude', 'pela linha da Frequência também')
+  assert.deepEqual(naturezaDoPedido(permissao), { natureza: 'permissao', rotulo: 'Permitir Write' })
+  const r = refinarPedido(permissao)
+  assert.equal(r.natureza, 'permissao')
+  assert.deepEqual(r.blocos, [{ tipo: 'comando', comando: 'Write /home/jean/claude/laboratorio/resumo.md', pasta: null }])
+  assert.equal(r.registro, permissao.texto)
+  assert.equal(r.ambiente, null)
+  assert.equal(rotuloCompletoDoPedido(permissao, 'claude', { claude: 'Claude' }), 'Claude · Permitir Write')
+  // A pergunta do AskUserQuestion: natureza declarada `pergunta`, o texto como está.
+  const pergunta: Pergunta = { id: '1', tipo: 'pergunta', ator: 'claude', natureza: 'pergunta', rotulo: 'Pergunta', texto: 'Onde gravo o resumo?', opcoes: [{ rotulo: 'Na minha pasta' }, { rotulo: 'Em docs/' }] }
+  assert.deepEqual(naturezaDoPedido(pergunta), { natureza: 'pergunta', rotulo: 'Pergunta' })
+  assert.deepEqual(refinarPedido(pergunta).blocos, [{ tipo: 'texto', markdown: 'Onde gravo o resumo?' }])
+})

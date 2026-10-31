@@ -195,3 +195,28 @@ test('abrir: pedido grande (um SPEC colado) passa; falha do tmux vira 500 com a 
   assert.equal(vivas.length, 0, JSON.stringify(vivas))
   assert.equal(readdirSync(join(raiz, 'backlog')).filter((s) => s.startsWith('sandbox-')).length, 1)
 })
+
+// E2: a bolinha da aba Conversa sem abri-la: a unidade de pé (systemd injetável) e o cartão `cp-<apelido>.pergunta.json`.
+test('GET /api/projetos: o campo conversa diz se a unidade está de pé e se o cartão da Conversa espera o Jean', async () => {
+  const raiz = raizTemporaria()
+  const chamadas: string[] = []
+  const s = criarServidor(
+    { raiz, porta: 0, host: '127.0.0.1', pastaWeb: null },
+    { intervaloMs: 100, pingMs: 60000, despachoMs: 0, checarSessao: async () => false, autorizar: () => true, systemd: async (acao, unidade) => (chamadas.push(`${acao} ${unidade}`), unidade === 'mikoshi-conversa@laboratorio') }
+  )
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
+  after(() => {
+    s.closeAllConnections()
+    s.close()
+  })
+  const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`
+  writeFileSync(join(raiz, 'mikoshi-ponte/sessoes/cp-demo.pergunta.json'), JSON.stringify({ id: '1', tipo: 'pergunta', natureza: 'permissao', texto: 'Permitir Bash?' }))
+  const lista = (await (await fetch(`${base}/api/projetos`)).json()) as any[]
+  const por = Object.fromEntries(lista.map((p) => [p.apelido, p.conversa]))
+  assert.deepEqual(por, { laboratorio: { viva: true, esperaVoce: false }, demo: { viva: false, esperaVoce: true }, sandbox: { viva: false, esperaVoce: false } })
+  assert.deepEqual(chamadas.sort(), ['is-active mikoshi-conversa@demo', 'is-active mikoshi-conversa@laboratorio', 'is-active mikoshi-conversa@sandbox'])
+  // Sem o executor (fora da VPS): `viva` fica null; o cartão continua sendo lido.
+  const semSystemd = await servidor(raiz, new Set(), [])
+  const semExec = (await (await fetch(`${semSystemd}/api/projetos`)).json()) as any[]
+  assert.deepEqual(semExec.find((p) => p.apelido === 'demo').conversa, { viva: null, esperaVoce: true })
+})

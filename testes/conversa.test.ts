@@ -1,0 +1,420 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, appendFileSync } from 'node:fs'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import { criarServidor } from '../servidor/http.ts'
+import { arquivosDaConversa, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, unidadeDaConversa } from '../servidor/conversa.ts'
+import { parsearLinha } from '../servidor/historico.ts'
+import { abrirSse, esperar, raizTemporaria } from './apoio.ts'
+
+// A Conversa de projeto na web (E2, docs/CONVERSA-NA-WEB.md §8). O servidor lê o que a ponte `conversa-projeto.mjs` grava
+// (`cp-laboratorio.jsonl` da fixture: um turno real — leitura, AskUserQuestion, Write com cartão de permissão) e escreve o que
+// ela lê (a fila `entrada.jsonl`, o `.resposta.json`, o `.interromper`, `modelo.json`). O `systemctl --user` é um dublê.
+
+const LAB = 'laboratorio'
+const UNIDADE = unidadeDaConversa(LAB)
+const SESSAO_DA_FIXTURE = '3f2a9c1e-7b41-4d2e-9a0c-5e8f1b2c3d4e'
+/** A soma dos quatro `uso` da fixture pela tabela de preços (Opus: 5/25 por milhão, cache 6,25 e 0,5). */
+const CUSTO_DA_FIXTURE = 0.06425 + 0.012725 + 0.014025 + 0.0085
+
+/** O dublê do systemd: lembra as unidades de pé e cada chamada. */
+function systemdFalso(ativas: string[] = []) {
+  const dePe = new Set(ativas)
+  const chamadas: [string, string][] = []
+  const exec: ExecutorSystemd = async (acao, unidade) => {
+    chamadas.push([acao, unidade])
+    if (acao === 'is-active') return dePe.has(unidade)
+    if (acao === 'stop') return dePe.delete(unidade), true
+    dePe.add(unidade)
+    return true
+  }
+  return { exec, chamadas, dePe }
+}
+
+async function servidor(raiz: string, { autorizar = true, systemd = null as ExecutorSystemd | null } = {}) {
+  const s = criarServidor({ raiz, porta: 0, host: '127.0.0.1', pastaWeb: null }, { intervaloMs: 100, pingMs: 60000, vivaMs: 150, despachoMs: 0, checarSessao: async () => false, autorizar: () => autorizar, systemd })
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
+  after(() => {
+    s.closeAllConnections()
+    s.close()
+  })
+  return `http://127.0.0.1:${(s.address() as AddressInfo).port}`
+}
+
+const postar = (base: string, apelido: string, acao: string, corpo: unknown = {}) =>
+  fetch(`${base}/api/projetos/${apelido}/conversa/${acao}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
+const erro = async (r: Response) => ({ status: r.status, erro: ((await r.json()) as { erro: string }).erro })
+const perto = (a: number, b: number) => Math.abs(a - b) < 1e-9
+
+const CARTAO_DE_PERMISSAO = {
+  id: '1761858100000',
+  tipo: 'pergunta',
+  ator: 'claude',
+  natureza: 'permissao',
+  rotulo: 'Permitir Bash',
+  texto: '**Bash** (escrita: muda arquivos do repositório)\n\n```\nnpm install\n```',
+  opcoes: [
+    { rotulo: 'Permitir', porque: 'só esta chamada' },
+    { rotulo: 'Permitir e lembrar nesta conversa', porque: 'as próximas iguais (Bash:npm install) passam sem cartão' },
+    { rotulo: 'Negar', porque: 'o Claude segue sem rodar e diz o que faria' }
+  ],
+  recomendacao: 'Permitir',
+  em: '2026-10-30T21:05:00.000Z'
+}
+const CARTAO_DE_PERGUNTA = {
+  id: '1761858200000',
+  tipo: 'pergunta',
+  ator: 'claude',
+  natureza: 'pergunta',
+  rotulo: 'Pergunta',
+  texto: 'Onde gravo?',
+  opcoes: [{ rotulo: 'Na minha pasta', porque: 'não toca o repositório.' }, { rotulo: 'Em docs/' }],
+  em: '2026-10-30T21:06:00.000Z'
+}
+const abrirCartao = (raiz: string, cartao: object) => writeFileSync(arquivosDaConversa(raiz, LAB).pergunta, JSON.stringify(cartao, null, 2))
+
+// ------------------------------------------------------------------ o estado
+
+test('estado: sessao.json, a vida da unidade, o custo somado dos uso, o cartão aberto e as permissões lembradas', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso([UNIDADE])
+  const base = await servidor(raiz, { systemd: sd.exec })
+  const e = (await (await fetch(`${base}/api/projetos/${LAB}/conversa`)).json()) as any
+  assert.equal(e.apelido, LAB)
+  assert.equal(e.viva, true)
+  assert.equal(e.sessionId, SESSAO_DA_FIXTURE)
+  assert.equal(e.modelo, 'opus')
+  assert.equal(e.modeloEmUso, 'claude-opus-5')
+  assert.equal(e.criadaEm, '2026-10-30T21:00:06.000Z')
+  assert.equal(e.turnoEmCurso, false, 'o turno da fixture terminou (turno-fim)')
+  assert.ok(perto(e.custoTotalUsd, CUSTO_DA_FIXTURE), `custo ${e.custoTotalUsd}`)
+  assert.ok(e.custoHojeUsd <= e.custoTotalUsd)
+  assert.equal(e.perguntaAberta, null)
+  assert.equal(e.ultimaMensagemEm, '2026-10-30T21:00:05.000Z', 'o texto do Jean que a fila consumiu')
+  assert.equal(e.ultimoEventoEm, '2026-10-30T21:01:15.000Z')
+  assert.equal(e.lembradas, 0)
+  assert.equal(e.eventos, 24)
+  assert.deepEqual(sd.chamadas, [['is-active', UNIDADE]])
+
+  // O cartão aberto e as lembradas entram; a unidade caiu.
+  abrirCartao(raiz, CARTAO_DE_PERMISSAO)
+  writeFileSync(arquivosDaConversa(raiz, LAB).permissoes, JSON.stringify({ lembradas: ['Write:/home/jean/claude/laboratorio', 'Bash:npm test'] }))
+  sd.dePe.clear()
+  const e2 = (await (await fetch(`${base}/api/projetos/${LAB}/conversa`)).json()) as any
+  assert.equal(e2.viva, false)
+  assert.equal(e2.perguntaAberta?.id, CARTAO_DE_PERMISSAO.id)
+  assert.equal(e2.perguntaAberta?.natureza, 'permissao')
+  assert.equal(e2.lembradas, 2)
+
+  // Sem executor: `viva` é null (fora da VPS ninguém sabe). Sem projeto: 404.
+  const semSystemd = await servidor(raiz)
+  assert.equal(((await (await fetch(`${semSystemd}/api/projetos/${LAB}/conversa`)).json()) as any).viva, null)
+  assert.equal((await fetch(`${semSystemd}/api/projetos/nao-existe/conversa`)).status, 404)
+})
+
+test('estado puro: o custo de hoje é o do dia local; turno em curso pela fila de eventos; sessao.json ausente', async () => {
+  const raiz = raizTemporaria()
+  const noDiaDaFixture = Date.parse('2026-10-30T21:30:00.000Z')
+  const e = (await estadoDaConversa(raiz, LAB, null, noDiaDaFixture))!
+  assert.ok(perto(e.custoHojeUsd, CUSTO_DA_FIXTURE))
+  const outroDia = (await estadoDaConversa(raiz, LAB, null, noDiaDaFixture + 3 * 86_400_000))!
+  assert.equal(outroDia.custoHojeUsd, 0)
+  assert.ok(perto(outroDia.custoTotalUsd, CUSTO_DA_FIXTURE), 'o total é da conversa inteira')
+
+  const arq = arquivosDaConversa(raiz, LAB)
+  appendFileSync(arq.jsonl, JSON.stringify({ em: '2026-10-31T09:00:00.000Z', ator: 'jean', event: 'texto', texto: 'e agora?' }) + '\n' + JSON.stringify({ em: '2026-10-31T09:00:00.100Z', ator: 'claude', event: 'turno-inicio' }) + '\n')
+  const emCurso = (await estadoDaConversa(raiz, LAB, null))!
+  assert.equal(emCurso.turnoEmCurso, true)
+  assert.equal(emCurso.ultimaMensagemEm, '2026-10-31T09:00:00.000Z')
+  assert.equal(emCurso.eventos, 26)
+
+  rmSync(arq.sessao)
+  writeFileSync(arq.modelo, JSON.stringify({ modelo: 'sonnet' }))
+  const semSessao = (await estadoDaConversa(raiz, LAB, null))!
+  assert.equal(semSessao.sessionId, null)
+  assert.equal(semSessao.modelo, 'sonnet', 'o modelo.json vale quando não há sessão')
+  assert.equal(semSessao.modeloEmUso, null)
+
+  // O resumo incremental: o pulso diz se o turno está em curso; a queda do processo o encerra.
+  const r = new ResumoDaConversa()
+  const ev = (o: object, seq: number) => parsearLinha(JSON.stringify(o), seq)!
+  r.empurrar(ev({ event: 'turno-inicio', em: '2026-10-30T10:00:00Z' }, 0))
+  assert.equal(r.turnoEmCurso, true)
+  r.empurrar(ev({ event: 'pulso', turnoEmCurso: false }, 1))
+  assert.equal(r.turnoEmCurso, false)
+  r.empurrar(ev({ event: 'turno-inicio' }, 2))
+  r.empurrar(ev({ event: 'processo-fim', code: 1 }, 3))
+  assert.equal(r.turnoEmCurso, false, 'o processo caiu no meio do turno')
+  assert.equal(r.eventos, 4)
+})
+
+// ------------------------------------------------------------------ o histórico
+
+test('histórico: pagina por seq, sem Segmentador (não há evento atividade), com total e fim', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const p1 = (await (await fetch(`${base}/api/projetos/${LAB}/conversa/historico?limite=10`)).json()) as any
+  assert.equal(p1.eventos.length, 10)
+  assert.equal(p1.eventos[0].event, 'conversa-aberta')
+  assert.equal(p1.eventos[0].seq, 0)
+  assert.equal(p1.total, 24)
+  assert.equal(p1.fim, false)
+  assert.equal(p1.proximo, 10)
+  const p2 = (await (await fetch(`${base}/api/projetos/${LAB}/conversa/historico?desde=${p1.proximo}&limite=10`)).json()) as any
+  assert.equal(p2.eventos[0].seq, 10)
+  const fim = (await (await fetch(`${base}/api/projetos/${LAB}/conversa/historico?desde=20`)).json()) as any
+  assert.equal(fim.eventos.length, 4)
+  assert.equal(fim.eventos.at(-1).event, 'turno-fim')
+  assert.equal(fim.fim, true)
+  assert.equal(fim.proximo, null)
+  assert.equal((await fetch(`${base}/api/projetos/nao-existe/conversa/historico`)).status, 404)
+  // Projeto sem jsonl ainda: vazio, não erro.
+  const vazio = (await (await fetch(`${base}/api/projetos/sandbox/conversa/historico`)).json()) as any
+  assert.deepEqual(vazio, { eventos: [], proximo: null, total: 0, fim: true })
+})
+
+// ------------------------------------------------------------------ as escritas
+
+test('mensagem: grava a linha na fila e sobe a unidade se ela não está de pé; de pé, só grava', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso()
+  const base = await servidor(raiz, { systemd: sd.exec })
+  const r = await postar(base, LAB, 'mensagem', { texto: '  Leia o README e me diga o que o projeto faz.  ' })
+  assert.equal(r.status, 202)
+  assert.deepEqual(await r.json(), { ok: true, entrega: 'gravado', subiu: true })
+  assert.deepEqual(sd.chamadas, [['is-active', UNIDADE], ['start', UNIDADE]])
+  const fila = readFileSync(arquivosDaConversa(raiz, LAB).entrada, 'utf8')
+  assert.ok(fila.endsWith('\n'), 'uma linha por mensagem, como a ponte lê (lerEntrada)')
+  const linhas = fila.trim().split('\n').map((l) => JSON.parse(l))
+  assert.equal(linhas.length, 1)
+  assert.deepEqual(Object.keys(linhas[0]), ['em', 'texto'])
+  assert.equal(linhas[0].texto, 'Leia o README e me diga o que o projeto faz.')
+  assert.ok(Number.isFinite(Date.parse(linhas[0].em)))
+
+  // A unidade já está de pé (o start do dublê a pôs de pé): só a linha. Com cartão aberto, a mensagem é permitida (vai para a fila e espera).
+  abrirCartao(raiz, CARTAO_DE_PERGUNTA)
+  const r2 = await postar(base, LAB, 'mensagem', { texto: 'segunda' })
+  assert.deepEqual(await r2.json(), { ok: true, entrega: 'gravado', subiu: false })
+  assert.equal(sd.chamadas.filter(([a]) => a === 'start').length, 1)
+  assert.equal(readFileSync(arquivosDaConversa(raiz, LAB).entrada, 'utf8').trim().split('\n').length, 2)
+
+  // Projeto que nunca conversou: a pasta nasce aqui.
+  assert.equal((await postar(base, 'sandbox', 'mensagem', { texto: 'oi' })).status, 202)
+  assert.ok(existsSync(arquivosDaConversa(raiz, 'sandbox').entrada))
+})
+
+test('mensagem: recusas (vazia, grande, projeto, chave) e o 503 sem systemd — nada vai para a fila', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso()
+  const base = await servidor(raiz, { systemd: sd.exec })
+  assert.deepEqual(await erro(await postar(base, LAB, 'mensagem', { texto: '   ' })), { status: 400, erro: 'mensagem-invalida' })
+  assert.deepEqual(await erro(await postar(base, LAB, 'mensagem', {})), { status: 400, erro: 'mensagem-invalida' })
+  assert.deepEqual(await erro(await postar(base, LAB, 'mensagem', { texto: 'x'.repeat(20_001) })), { status: 400, erro: 'mensagem-invalida' })
+  assert.equal((await postar(base, LAB, 'mensagem', { texto: 'ç'.repeat(20_000) })).status, 202, '20 mil caracteres cabem (o corpo em UTF-8 passa de 16 KB)')
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'mensagem', { texto: 'oi' })), { status: 404, erro: 'projeto-inexistente' })
+
+  const semChave = await servidor(raiz, { autorizar: false, systemd: sd.exec })
+  assert.equal((await postar(semChave, LAB, 'mensagem', { texto: 'oi' })).status, 401, 'escrita sem a chave do navegador')
+
+  const semSystemd = await servidor(raiz)
+  const r = await postar(semSystemd, 'sandbox', 'mensagem', { texto: 'oi' })
+  assert.equal(r.status, 503)
+  const j = (await r.json()) as { erro: string; mensagem: string }
+  assert.equal(j.erro, 'sem-systemd')
+  assert.match(j.mensagem, /não há systemd/)
+  assert.equal(existsSync(arquivosDaConversa(raiz, 'sandbox').entrada), false, 'sem quem suba a unidade, a mensagem não fica órfã na fila')
+
+  // O start que falha: a mensagem fica, e o erro diz.
+  const quebrado: ExecutorSystemd = async (acao) => acao !== 'start' && acao !== 'is-active'
+  const falha = await servidor(raiz, { systemd: quebrado })
+  assert.deepEqual(await erro(await postar(falha, 'sandbox', 'mensagem', { texto: 'oi' })), { status: 503, erro: 'nao-subiu' })
+  assert.ok(existsSync(arquivosDaConversa(raiz, 'sandbox').entrada))
+})
+
+test('responder: grava {id, texto, aprovado} com o prefixo cp-; permissão vai com o rótulo puro; 409 quando o id não bate ou já há resposta', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const arq = arquivosDaConversa(raiz, LAB)
+  assert.deepEqual(await erro(await postar(base, LAB, 'responder', { perguntaId: 'x', opcao: 'Permitir' })), { status: 409, erro: 'sem-pergunta' })
+
+  abrirCartao(raiz, CARTAO_DE_PERMISSAO)
+  assert.deepEqual(await erro(await postar(base, LAB, 'responder', { perguntaId: 'outra', opcao: 'Permitir' })), { status: 409, erro: 'pergunta-mudou' })
+  assert.deepEqual(await erro(await postar(base, LAB, 'responder', { perguntaId: CARTAO_DE_PERMISSAO.id, opcao: 'Talvez' })), { status: 400, erro: 'resposta-invalida' })
+  assert.deepEqual(await erro(await postar(base, LAB, 'responder', { perguntaId: CARTAO_DE_PERMISSAO.id })), { status: 400, erro: 'resposta-invalida' })
+  assert.equal(existsSync(arq.resposta), false, 'nada gravado nas recusas')
+
+  const r = await postar(base, LAB, 'responder', { perguntaId: CARTAO_DE_PERMISSAO.id, opcao: 'Permitir e lembrar nesta conversa' })
+  assert.equal(r.status, 202)
+  const bruto = readFileSync(arq.resposta, 'utf8')
+  assert.ok(bruto.endsWith('\n'))
+  // O que a ponte lê (`lerRespostaDoCartao`): o texto pelo prefixo, sem o porquê emendado.
+  assert.deepEqual(JSON.parse(bruto), { id: CARTAO_DE_PERMISSAO.id, texto: 'Permitir e lembrar nesta conversa', aprovado: true })
+  assert.equal(existsSync(join(raiz, 'mikoshi-ponte/sessoes/arq-laboratorio.resposta.json')), false, 'não é o arquivo da Arquiteta')
+
+  assert.deepEqual(await erro(await postar(base, LAB, 'responder', { perguntaId: CARTAO_DE_PERMISSAO.id, opcao: 'Permitir' })), { status: 409, erro: 'resposta-pendente' })
+  rmSync(arq.resposta)
+  await postar(base, LAB, 'responder', { perguntaId: CARTAO_DE_PERMISSAO.id, opcao: 'Negar' })
+  assert.deepEqual(JSON.parse(readFileSync(arq.resposta, 'utf8')), { id: CARTAO_DE_PERMISSAO.id, texto: 'Negar', aprovado: false })
+  rmSync(arq.resposta)
+
+  // Pergunta (AskUserQuestion): o rótulo com o porquê, como na Arquiteta; texto livre vale; aprovado só com "Permitir".
+  abrirCartao(raiz, CARTAO_DE_PERGUNTA)
+  await postar(base, LAB, 'responder', { perguntaId: CARTAO_DE_PERGUNTA.id, opcao: 'Na minha pasta', texto: 'e avise quando gravar' })
+  assert.deepEqual(JSON.parse(readFileSync(arq.resposta, 'utf8')), { id: CARTAO_DE_PERGUNTA.id, texto: 'Na minha pasta — não toca o repositório. e avise quando gravar', aprovado: false })
+  rmSync(arq.resposta)
+  await postar(base, LAB, 'responder', { perguntaId: CARTAO_DE_PERGUNTA.id, texto: 'Em outro lugar: /tmp' })
+  assert.equal(JSON.parse(readFileSync(arq.resposta, 'utf8')).texto, 'Em outro lugar: /tmp')
+
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'responder', { perguntaId: '1' })), { status: 404, erro: 'projeto-inexistente' })
+  const semChave = await servidor(raiz, { autorizar: false })
+  assert.equal((await postar(semChave, LAB, 'responder', { perguntaId: CARTAO_DE_PERGUNTA.id, texto: 'x' })).status, 401)
+})
+
+test('parar: cria o sentinela .interromper vazio', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz)
+  const r = await postar(base, LAB, 'parar')
+  assert.equal(r.status, 202)
+  const sentinela = arquivosDaConversa(raiz, LAB).interromper
+  assert.ok(existsSync(sentinela))
+  assert.equal(readFileSync(sentinela, 'utf8'), '')
+  assert.equal((await postar(base, LAB, 'parar')).status, 202, 'repetir não faz mal')
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'parar')), { status: 404, erro: 'projeto-inexistente' })
+  assert.equal((await postar(await servidor(raiz, { autorizar: false }), LAB, 'parar')).status, 401)
+})
+
+test('nova: para a unidade, move o jsonl para historico/, apaga sessao.json e o cartão, e sobe de novo', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso([UNIDADE])
+  const base = await servidor(raiz, { systemd: sd.exec })
+  const arq = arquivosDaConversa(raiz, LAB)
+  abrirCartao(raiz, CARTAO_DE_PERGUNTA)
+  writeFileSync(arq.interromper, '')
+  appendFileSync(arq.entrada, JSON.stringify({ em: '2026-10-30T22:00:00.000Z', texto: 'ainda não lida' }) + '\n')
+  const antes = readFileSync(arq.jsonl, 'utf8')
+
+  const r = await postar(base, LAB, 'nova')
+  assert.equal(r.status, 202)
+  const j = (await r.json()) as { sessionIdAnterior: string; arquivado: string; subiu: boolean }
+  assert.equal(j.sessionIdAnterior, SESSAO_DA_FIXTURE)
+  assert.equal(j.subiu, true)
+  assert.deepEqual(sd.chamadas, [['stop', UNIDADE], ['start', UNIDADE]])
+  assert.equal(existsSync(arq.jsonl), false)
+  assert.equal(existsSync(arq.sessao), false, 'sem sessao.json a ponte não retoma: é a conversa nova')
+  assert.equal(existsSync(arq.pergunta), false)
+  assert.equal(existsSync(arq.interromper), false)
+  const arquivados = readdirSync(arq.historico)
+  assert.equal(arquivados.length, 1)
+  assert.match(arquivados[0]!, /^\d{4}-\d{2}-\d{2}T[\d-]+Z\.jsonl$/)
+  assert.equal(j.arquivado, join(arq.historico, arquivados[0]!))
+  assert.equal(readFileSync(j.arquivado, 'utf8'), antes, 'o jsonl inteiro, sem perda')
+  assert.ok(existsSync(arq.entrada), 'a fila fica: o que o Jean mandou e ainda não foi lido vai para a conversa nova')
+
+  // Sem jsonl (projeto que nunca conversou): só sobe. Repetir também não falha.
+  const r2 = (await (await postar(base, 'sandbox', 'nova')).json()) as { sessionIdAnterior: string | null; arquivado: string | null }
+  assert.deepEqual([r2.sessionIdAnterior, r2.arquivado], [null, null])
+
+  const semSystemd = await servidor(raizTemporaria())
+  assert.deepEqual(await erro(await postar(semSystemd, LAB, 'nova')), { status: 503, erro: 'sem-systemd' })
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'nova')), { status: 404, erro: 'projeto-inexistente' })
+  assert.equal((await postar(await servidor(raiz, { autorizar: false, systemd: sd.exec }), LAB, 'nova')).status, 401)
+})
+
+test('modelo: grava modelo.json e reinicia a unidade se ela está de pé; parada, só grava; sem systemd, só grava', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso([UNIDADE])
+  const base = await servidor(raiz, { systemd: sd.exec })
+  const arq = arquivosDaConversa(raiz, LAB)
+  const r = await postar(base, LAB, 'modelo', { modelo: 'sonnet' })
+  assert.equal(r.status, 202)
+  assert.deepEqual(await r.json(), { ok: true, modelo: 'sonnet', reiniciada: true })
+  assert.deepEqual(JSON.parse(readFileSync(arq.modelo, 'utf8')), { modelo: 'sonnet' })
+  assert.deepEqual(sd.chamadas, [['is-active', UNIDADE], ['restart', UNIDADE]])
+  const e = (await (await fetch(`${base}/api/projetos/${LAB}/conversa`)).json()) as any
+  assert.equal(e.modelo, 'sonnet', 'o seletor mostra o escolhido')
+  assert.equal(e.modeloEmUso, 'claude-opus-5', 'a sessão de agora ainda é a de antes do restart (a ponte regrava o sessao.json ao subir)')
+
+  sd.dePe.clear()
+  sd.chamadas.length = 0
+  assert.deepEqual(await (await postar(base, LAB, 'modelo', { modelo: 'opus' })).json(), { ok: true, modelo: 'opus', reiniciada: false })
+  assert.deepEqual(sd.chamadas, [['is-active', UNIDADE]], 'parada: nada a reiniciar; vale no próximo início')
+
+  assert.deepEqual(await erro(await postar(base, LAB, 'modelo', { modelo: 'haiku' })), { status: 400, erro: 'modelo-invalido' })
+  assert.deepEqual(await erro(await postar(base, LAB, 'modelo', {})), { status: 400, erro: 'modelo-invalido' })
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'modelo', { modelo: 'opus' })), { status: 404, erro: 'projeto-inexistente' })
+
+  const semSystemd = await servidor(raiz)
+  assert.deepEqual(await (await postar(semSystemd, 'sandbox', 'modelo', { modelo: 'sonnet' })).json(), { ok: true, modelo: 'sonnet', reiniciada: false })
+  assert.ok(existsSync(arquivosDaConversa(raiz, 'sandbox').modelo))
+  assert.equal((await postar(await servidor(raiz, { autorizar: false }), LAB, 'modelo', { modelo: 'opus' })).status, 401)
+})
+
+// ------------------------------------------------------------------ o SSE
+
+test('SSE: estado primeiro, depois os eventos com id = seq; evento novo e estado que mudou chegam; reiniciar ao recriar o jsonl', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso([UNIDADE])
+  const base = await servidor(raiz, { systemd: sd.exec })
+  const arq = arquivosDaConversa(raiz, LAB)
+  const sse = await abrirSse(`${base}/api/projetos/${LAB}/conversa/eventos`)
+  assert.equal(sse.status, 200)
+  await sse.esperar((m) => m.evento === 'evento' && m.id === '23')
+  assert.equal(sse.mensagens[0]?.evento, 'estado', 'o estado vem antes dos eventos')
+  assert.equal(sse.mensagens[0]?.dados.sessionId, SESSAO_DA_FIXTURE)
+  assert.equal(sse.mensagens[0]?.dados.viva, true)
+  const eventos = sse.mensagens.filter((m) => m.evento === 'evento')
+  assert.equal(eventos.length, 24)
+  assert.equal(eventos[0]?.id, '0')
+  assert.equal(eventos[0]?.dados.event, 'conversa-aberta')
+  assert.equal(eventos.at(-1)?.dados.event, 'turno-fim')
+  assert.equal(sse.mensagens.filter((m) => m.evento === 'estado').length, 1, 'nada mudou: um estado só')
+
+  // A ponte grava mais um turno: o evento chega e o estado muda (turno em curso, última mensagem).
+  appendFileSync(arq.jsonl, JSON.stringify({ em: '2026-10-30T21:10:00.000Z', ator: 'jean', event: 'texto', texto: 'e os testes?' }) + '\n' + JSON.stringify({ em: '2026-10-30T21:10:00.100Z', ator: 'claude', event: 'turno-inicio' }) + '\n')
+  await sse.esperar((m) => m.evento === 'evento' && m.id === '25')
+  const estado = await sse.esperar((m) => m.evento === 'estado' && m.dados.turnoEmCurso === true)
+  assert.equal(estado.dados.ultimaMensagemEm, '2026-10-30T21:10:00.000Z')
+  assert.equal(estado.dados.eventos, 26)
+
+  // O cartão abre: o estado diz; a unidade cai: o estado diz (perguntado ao systemd a cada vivaMs).
+  abrirCartao(raiz, CARTAO_DE_PERMISSAO)
+  await sse.esperar((m) => m.evento === 'estado' && m.dados.perguntaAberta?.id === CARTAO_DE_PERMISSAO.id)
+  sd.dePe.clear()
+  await sse.esperar((m) => m.evento === 'estado' && m.dados.viva === false)
+
+  // "Nova conversa": o jsonl some e outro nasce do zero: `reiniciar`, e os eventos voltam do seq 0.
+  rmSync(arq.jsonl)
+  await sse.esperar((m) => m.evento === 'reiniciar' && m.dados.motivo === 'arquivo-recomecou')
+  writeFileSync(arq.jsonl, JSON.stringify({ em: '2026-10-30T21:20:00.000Z', ator: 'claude', event: 'conversa-aberta', apelido: LAB, pasta: '/x', modelo: 'claude-sonnet-5', autonomia: 'perguntar', retomada: false, lembradas: 0 }) + '\n')
+  const depois = await sse.esperar((m) => m.evento === 'evento' && m.dados.event === 'conversa-aberta' && m.dados.modelo === 'claude-sonnet-5')
+  assert.equal(depois.id, '0')
+  sse.fechar()
+})
+
+test('SSE: ?desde e Last-Event-ID retomam sem repetir; sem chave a leitura passa; projeto desconhecido é 404', async () => {
+  const raiz = raizTemporaria()
+  const base = await servidor(raiz, { autorizar: false })
+  const desde = await abrirSse(`${base}/api/projetos/${LAB}/conversa/eventos?desde=22`)
+  assert.equal(desde.status, 200, 'leitura sem a chave do navegador')
+  await desde.esperar((m) => m.evento === 'evento' && m.id === '23')
+  assert.deepEqual(desde.mensagens.filter((m) => m.evento === 'evento').map((m) => m.id), ['22', '23'])
+  desde.fechar()
+  const retomada = await abrirSse(`${base}/api/projetos/${LAB}/conversa/eventos`, { 'last-event-id': '20' })
+  await retomada.esperar((m) => m.evento === 'evento' && m.id === '23')
+  assert.deepEqual(retomada.mensagens.filter((m) => m.evento === 'evento').map((m) => m.id), ['21', '22', '23'])
+  retomada.fechar()
+  assert.equal((await fetch(`${base}/api/projetos/nao-existe/conversa/eventos`)).status, 404)
+  assert.equal((await fetch(`${base}/api/projetos/${LAB}/conversa`)).status, 200, 'o estado também lê sem chave')
+  assert.equal((await fetch(`${base}/api/projetos/${LAB}/conversa/historico`)).status, 200)
+  // Um projeto sem jsonl ainda: o estado chega e o fluxo fica esperando o arquivo nascer.
+  const vazio = await abrirSse(`${base}/api/projetos/sandbox/conversa/eventos`)
+  const e = await vazio.esperar((m) => m.evento === 'estado')
+  assert.deepEqual([e.dados.sessionId, e.dados.eventos, e.dados.turnoEmCurso], [null, 0, false])
+  mkdirSync(join(raiz, 'mikoshi-ponte/sessoes'), { recursive: true })
+  writeFileSync(arquivosDaConversa(raiz, 'sandbox').jsonl, JSON.stringify({ em: '2026-10-30T21:00:00.000Z', ator: 'claude', event: 'turno-inicio' }) + '\n')
+  await vazio.esperar((m) => m.evento === 'evento' && m.id === '0')
+  await vazio.esperar((m) => m.evento === 'estado' && m.dados.turnoEmCurso === true)
+  vazio.fechar()
+  await esperar(50)
+})

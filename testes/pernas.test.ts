@@ -191,3 +191,29 @@ test('o chip da sessão nova diz o porquê: contexto com os números, ou o motiv
   assert.equal(s('papel-diferente'), 'sessão nova (a sessão era de outro papel)')
   assert.equal(s('motivo-que-a-tela-nao-conhece'), 'sessão nova (motivo que a tela nao conhece)', 'motivo novo da ponte não derruba a tela')
 })
+
+// E2: a Conversa de projeto não tem evento `agente`: a perna única é do Claude, não da Arquiteta.
+test('E2: sem agente, a perna única é de quem conduz — o Claude da Conversa; o filtro e a descrição conhecem permissão e turno-fim', () => {
+  const ls = linhasDe([
+    ev(200, 'texto', { ator: 'jean', texto: 'oi' }),
+    ev(201, 'texto', { ator: 'claude', texto: 'olá' }),
+    ev(202, 'ferramenta-inicio', { ator: 'claude', toolUseId: 'a', nome: 'Bash', input: { command: 'ls' } }),
+    ev(203, 'permissao-pedida', { ator: 'claude', toolName: 'Write', classe: 'escrita', motivo: 'fora do repo', resumo: 'Write x.md' }),
+    ev(204, 'turno-fim', { ator: 'claude', subtype: 'success', custoUsd: 0.43, duracaoMs: 70213, turnos: 4, interrompido: false, erro: null })
+  ])
+  const pernas = pernasDe(ls)
+  assert.equal(pernas.length, 1)
+  const p = pernas[0]!
+  assert.deepEqual([p.abertura, p.papel, nomeDaPerna(p)], [null, 'claude', 'Claude'], 'o papel é o do primeiro condutor que fala (o Jean não conduz)')
+  assert.equal(p.linhas.length, 5)
+  assert.deepEqual(p.linhas.map((l) => atorDaLinha(l, p.papel)), ['jean', 'claude', 'claude', 'claude', 'claude'])
+  assert.equal(descricaoDaLinha(p.linhas[3]!), 'permissão Write: espera você · Write x.md')
+  assert.equal(descricaoDaLinha(p.linhas[4]!), 'turno terminou · US$ 0,43 · 70 s')
+  assert.equal(descricaoDaLinha(linhasDe([ev(205, 'turno-fim', { ator: 'claude', interrompido: true })])[0]!), 'turno interrompido')
+  assert.equal(descricaoDaLinha(linhasDe([ev(206, 'turno-fim', { ator: 'claude', erro: 'a query caiu' })])[0]!), 'turno terminou com erro: a query caiu')
+  // Só o Jean no filtro: a perna do Claude fica (é a em curso) com a linha dele.
+  const soJean = filtrarPernas(pernas, new Set(['jean']), null)
+  assert.equal(soJean[0]?.linhas.length, 1)
+  // Os blocos: a fala à vista, as ferramentas e o turno-fim recolhidos.
+  assert.deepEqual(blocosDe(p.linhas).map((b) => b.tipo), ['marco', 'marco', 'mecanicos', 'marco', 'mecanicos'])
+})

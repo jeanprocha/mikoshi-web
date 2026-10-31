@@ -36,6 +36,7 @@ import { seguir } from './seguidor.ts'
 import { cancelarRegistrada } from './cancelamento.ts'
 import { mandarRecado, pedirCancelamento } from './recado.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
+import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, historicoDaConversa, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo } from './conversa.ts'
 
 const VERSAO = '0.1.0'
 
@@ -71,6 +72,54 @@ export type OpcoesSse = {
   banco?: ExecutorBanco
   /** A cada quanto o despacho da fila do onboarding roda; 0 desliga (testes). */
   despachoMs?: number
+  /**
+   * E2: o `systemctl --user` da Conversa de projeto. Ausente: o de verdade onde há systemd (a VPS), nenhum fora dela;
+   * `null` explícito = nenhum (o que precisa subir a unidade responde 503).
+   */
+  systemd?: ExecutorSystemd | null
+  /** A cada quanto o SSE da conversa pergunta `is-active` ao systemd. */
+  vivaMs?: number
+}
+
+/**
+ * E2: o fluxo da Conversa de projeto. Manda, nesta ordem: o `estado` (o mesmo JSON do GET), os eventos do `cp-<a>.jsonl` a
+ * partir de `desde`, e depois cada evento novo e cada `estado` que mudou; `reiniciar` quando o jsonl recomeça ("nova
+ * conversa" o move, e o processo novo começa outro do zero). Sem Segmentador: não há evento `atividade` aqui.
+ */
+async function fluxoDaConversa(cfg: Config, req: IncomingMessage, res: ServerResponse, apelido: string, desde: number, op: OpcoesSse, systemd: ExecutorSystemd | null) {
+  const inicial = await estadoDaConversa(cfg.raiz, apelido, systemd)
+  if (!inicial) return naoEncontrado(res, 'projeto não encontrado')
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-store',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no'
+  })
+  res.write('retry: 2000\n\n')
+  const enviar = (evento: string, dados: unknown, id?: number) => {
+    if (res.writableEnded) return
+    res.write(`${id !== undefined ? `id: ${id}\n` : ''}event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`)
+  }
+  enviar('estado', inicial)
+  const parar = seguirConversa({
+    raiz: cfg.raiz,
+    apelido,
+    desde,
+    executor: systemd,
+    estadoInicial: inicial,
+    intervaloMs: op.intervaloMs,
+    vivaMs: op.vivaMs,
+    aoEstado: (estado) => enviar('estado', estado),
+    aoEvento: (ev) => enviar('evento', ev, ev.seq),
+    aoReiniciar: () => enviar('reiniciar', { motivo: 'arquivo-recomecou' })
+  })
+  const ping = setInterval(() => !res.writableEnded && res.write(': ping\n\n'), op.pingMs ?? 15000)
+  const fechar = () => {
+    clearInterval(ping)
+    parar()
+  }
+  req.on('close', fechar)
+  res.on('close', fechar)
 }
 
 /**
@@ -206,6 +255,10 @@ const ROTA_REDE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(rede|banc
 const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
 const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
 const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repositorios$/
+/** E2: a Conversa de projeto (servidor/conversa.ts). GET: o estado, o histórico e o SSE; POST: mensagem, responder, parar, nova, modelo. */
+const ROTA_CONVERSA = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/conversa(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo))?$/
+/** A mensagem da Conversa vai até 20 mil caracteres, em UTF-8 e escapados. */
+const LIMITE_CORPO_MENSAGEM = 128 * 1024
 const LIMITE_CORPO = 16 * 1024
 /** O pedido de uma atividade nova pode ser um SPEC colado: 20 mil caracteres, em UTF-8 e escapados. */
 const LIMITE_CORPO_PEDIDO = 128 * 1024
@@ -339,6 +392,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const servicos = op.servicos ?? clientesDeVerdade
   const rede = op.rede ?? executorDeVerdade(cfg.raiz)
   const banco = op.banco ?? bancoDeVerdade
+  const systemd = op.systemd === undefined ? systemctlPadrao() : op.systemd
   const servidor = createServer((req, res) => {
     const falhou = (err: unknown) => {
       if (!res.headersSent) json(res, 500, { erro: 'erro interno' })
@@ -371,6 +425,36 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         if (r) return void rotaResponder(cfg, req, res, r[1] as string, checar, autorizar, lancar).catch(falhou)
         const a = ROTA_ABRIR.exec(p)
         if (a) return void rotaAbrir(cfg, req, res, a[1] as string, checar, lancar, autorizar).catch(falhou)
+        const cv = ROTA_CONVERSA.exec(p)
+        if (cv) {
+          // E2: as escritas da Conversa, todas pela porta das escritas (chave, mesma origem, JSON).
+          const apelido = cv[1] as string
+          const acao = cv[2]
+          if (acao === 'mensagem')
+            return void (async () => {
+              const c = await corpoDeEscrita(req, res, autorizar, LIMITE_CORPO_MENSAGEM)
+              if (!c) return
+              const r = await enviarMensagem(cfg.raiz, apelido, c.corpo, systemd)
+              if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
+              console.log(`[mikoshi-web] ${apelido}: mensagem para a Conversa gravada na fila${r.subiu ? ' (unidade subida agora)' : ''}`)
+              return json(res, 202, r)
+            })().catch(falhou)
+          if (acao === 'responder')
+            return void rotaConfig(req, res, autorizar, (corpo) => {
+              const r = responderNaConversa(cfg.raiz, apelido, corpo)
+              if (r.ok) console.log(`[mikoshi-web] ${apelido}: resposta ao cartão da Conversa gravada${r.gravado.aprovado ? ' (permitiu)' : ''}`)
+              return r
+            }, 202).catch(falhou)
+          if (acao === 'parar') return void rotaConfig(req, res, autorizar, () => pararConversa(cfg.raiz, apelido), 202).catch(falhou)
+          if (acao === 'nova')
+            return void rotaConfig(req, res, autorizar, async () => {
+              const r = await novaConversa(cfg.raiz, apelido, systemd)
+              if (r.ok) console.log(`[mikoshi-web] ${apelido}: nova Conversa (anterior ${r.sessionIdAnterior ?? '-'}${r.arquivado ? `, arquivada em ${r.arquivado}` : ''}${r.subiu ? '' : '; a unidade NÃO subiu'})`)
+              return r
+            }, 202).catch(falhou)
+          if (acao === 'modelo') return void rotaConfig(req, res, autorizar, (corpo) => trocarModelo(cfg.raiz, apelido, corpo, systemd), 202).catch(falhou)
+          return json(res, 405, { erro: 'método não permitido' })
+        }
         if (p === '/api/projetos') return void rotaConfig(req, res, autorizar, (corpo) => criarProjeto(cfg.raiz, corpo), 201).catch(falhou)
         const g = ROTA_GIT.exec(p)
         if (g) {
@@ -422,7 +506,24 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         const doc = lerDocumentoDaRodada(pastaDaRegua(cfg), referencia, Number(rg[2]), decodeURIComponent(rg[3] ?? ''))
         return doc ? json(res, 200, doc) : naoEncontrado(res, 'documento não encontrado')
       }
-      if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar).then((l) => json(res, 200, l), falhou)
+      if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar, systemd).then((l) => json(res, 200, l), falhou)
+      const cv = ROTA_CONVERSA.exec(p)
+      if (cv) {
+        // E2: as leituras da Conversa seguem a regra das outras leituras (a web só roda atrás do túnel SSH; o EventSource não manda cabeçalho).
+        const apelido = cv[1] as string
+        const acao = cv[2]
+        if (!acao) return void estadoDaConversa(cfg.raiz, apelido, systemd).then((e) => (e ? json(res, 200, e) : naoEncontrado(res, 'projeto não encontrado')), falhou)
+        if (acao === 'historico') {
+          const h = historicoDaConversa(cfg.raiz, apelido, inteiro(url.searchParams.get('desde'), 0), inteiro(url.searchParams.get('limite'), 500))
+          return h ? json(res, 200, h) : naoEncontrado(res, 'projeto não encontrado')
+        }
+        if (acao === 'eventos') {
+          const ultimo = req.headers['last-event-id']
+          const desde = typeof ultimo === 'string' && ultimo !== '' ? inteiro(ultimo, -1) + 1 : inteiro(url.searchParams.get('desde'), 0)
+          return void fluxoDaConversa(cfg, req, res, apelido, desde, op, systemd).catch(falhou)
+        }
+        return json(res, 405, { erro: 'método não permitido' })
+      }
       const v = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/variaveis$/.exec(p)
       if (v) {
         // Traz valores que não são segredo (host, usuário): só para o navegador liberado.
