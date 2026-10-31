@@ -1537,23 +1537,7 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .pedido .registro[open] summary { margin-bottom: 8px; }
 .pedido .registro .texto { color: var(--pede-tinta-2); border-left: 1px solid var(--pede-regua); padding-left: 12px; }
 
-/* ------------------------------------------------ §11 (31/10): o painel da conversa principal e a Conversa em coluna */
-.mesa.com-painel { grid-template-columns: 312px minmax(0, 1fr) auto; }
-.mesa.com-painel.baia-recolhida { grid-template-columns: 64px minmax(0, 1fr) auto; }
-.painel { width: var(--painel-l, 440px); max-width: 58vw; border-left: 1px solid var(--linha); background: var(--fundo); display: flex; flex-direction: column; min-height: 0; position: relative; }
-.painel[data-recolhido] { width: 44px; }
-.painel-alca { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }
-.painel-alca:hover, .painel[data-arrastando] .painel-alca { background: linear-gradient(90deg, transparent 3px, var(--linha-forte) 3px 5px, transparent 5px); }
-.painel[data-arrastando] { user-select: none; }
-.painel-trilho { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 0; color: var(--texto-2); transition: background var(--rapido), color var(--rapido); }
-.painel-trilho:hover { background: var(--superficie); color: var(--texto); }
-.painel-trilho .bolinha { width: 8px; height: 8px; border-radius: 50%; background: var(--texto-3); }
-.painel-trilho .bolinha[data-cor="verde"] { background: var(--vivo-ind, var(--texto)); animation: pulso 2.4s ease-in-out infinite; }
-.painel-trilho .bolinha[data-cor="amarela"] { background: var(--pede); }
-.painel-trilho-rotulo { writing-mode: vertical-rl; font: 600 calc(11px * var(--tipo))/1 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; }
-.painel-aviso { writing-mode: vertical-rl; font: 400 max(var(--tipo-min), calc(10.5px * var(--tipo))) var(--mono); color: var(--pede); }
-.painel-aviso.trabalhando { color: var(--texto-3); }
-
+/* ------------------------------------------------ §11 (31/10): a Conversa em coluna (a metade esquerda de toda tela) */
 .conversa { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; }
 .conversa-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; padding: 12px 14px 10px; border-bottom: 1px solid var(--linha); }
 .conversa-titulo { min-width: 0; }
@@ -1589,30 +1573,13 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .conversa .agora { margin-left: 12px; margin-right: 12px; }
 .conversa .vazio { padding: 24px 8px; }
 .quem .etiqueta { margin-left: 8px; font: 400 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--texto-3); border: 1px solid var(--linha); padding: 2px 5px; }
-/* Com o painel aberto a coluna do meio fica estreita: a ficha do projeto e a da home vão ao molde de tela estreita (os números
-   embaixo do título), para o título não virar "La…". */
-.mesa.com-painel:not(.painel-recolhido) .cab .ficha-grande.ficha-projeto { grid-template-columns: 64px minmax(0, 1fr); }
-.mesa.com-painel:not(.painel-recolhido) .ficha-projeto .kpis { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--r); }
-.mesa.com-painel:not(.painel-recolhido) .ficha-projeto .kpis .campo { flex: 1 1 0; min-width: 0; padding: 10px 14px; }
-.mesa.com-painel:not(.painel-recolhido) .ficha-projeto .kpis .campo:first-child { border-left: 0; }
-@media (max-width: 1180px) {
-  .mesa.com-painel { grid-template-columns: 276px minmax(0, 1fr) auto; }
-  .painel { max-width: 50vw; }
-}
-@media (max-width: 860px) {
-  .mesa.com-painel, .mesa.com-painel.baia-recolhida { grid-template-columns: 1fr; }
-  .painel, .painel[data-recolhido] { width: auto; max-width: none; border-left: 0; border-top: 1px solid var(--linha); max-height: 70vh; }
-  .painel-alca { display: none; }
-  .painel-trilho { flex-direction: row; justify-content: flex-start; padding: 10px 16px; gap: 12px; }
-  .painel-trilho-rotulo, .painel-aviso { writing-mode: horizontal-tb; }
-}
 
 /* ------------------------------------------------ §11 R5 (31/10): a tela da atividade dividida e a Linha de passos */
 .corpo.dividido { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 14px; }
-.corpo.dividido > .conversa { border-right: 1px solid var(--linha); }
-.corpo.dividido > .conversa .conversa-cab { padding-left: 32px; }
-.corpo.dividido > .conversa .freq { padding-left: 24px; }
-.corpo.dividido > .conversa .conversa-caixa, .corpo.dividido > .conversa .conversa-pedido { margin-left: 24px; }
+.dividido > .conversa { border-right: 1px solid var(--linha); }
+.dividido > .conversa .conversa-cab { padding-left: 32px; }
+.dividido > .conversa .freq { padding-left: 24px; }
+.dividido > .conversa .conversa-caixa, .dividido > .conversa .conversa-pedido { margin-left: 24px; }
 .passos { min-width: 0; min-height: 0; display: flex; flex-direction: column; margin: 0 32px 0 0; padding-left: 0; }
 .passos .estado-atual { margin: 0 0 12px; padding-left: 20px; }
 .passos .pedido-aviso { margin: 0 0 12px; }
@@ -1646,14 +1613,34 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .passo-conteudo .separador { margin-left: 0; }
 @media (max-width: 1100px) {
   .corpo.dividido { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-  .corpo.dividido > .conversa { border-right: 0; border-bottom: 1px solid var(--linha); }
-  .corpo.dividido > .conversa .conversa-cab { padding-left: 24px; }
+  .dividido > .conversa { border-right: 0; border-bottom: 1px solid var(--linha); }
+  .dividido > .conversa .conversa-cab { padding-left: 24px; }
   .passos { margin: 12px 24px 0; }
 }
 @media (max-width: 860px) {
   .corpo.dividido { grid-template-rows: auto auto; }
-  .corpo.dividido > .conversa { min-height: 60vh; }
-  .corpo.dividido > .conversa .conversa-cab { padding-left: 16px; }
+  .dividido > .conversa { min-height: 60vh; }
+  .dividido > .conversa .conversa-cab { padding-left: 16px; }
   .passos { margin: 12px 16px 0; }
   .lista-passos { max-height: 70vh; }
+}
+
+/* ------------------------------------------------ 31/10 à tarde: o chat é a metade esquerda de TODA tela (pedido do Jean) —
+   home, projeto e atividade; a direita é o conteúdo da tela. Nada de painel lateral. A coluna da direita é estreita: a ficha
+   do projeto e a da home vão ao molde de tela estreita (os números embaixo do título). */
+.tela.dividido { flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tela.dividido > main.trabalho { min-width: 0; min-height: 0; overflow-y: auto; }
+.tela.dividido .cab .ficha-grande.ficha-projeto { grid-template-columns: 64px minmax(0, 1fr); }
+.tela.dividido .ficha-projeto .kpis { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--r); }
+.tela.dividido .ficha-projeto .kpis .campo { flex: 1 1 0; min-width: 0; padding: 10px 14px; }
+.tela.dividido .ficha-projeto .kpis .campo:first-child { border-left: 0; }
+.tela.dividido .cab, .tela.dividido .freq { padding-left: 24px; padding-right: 24px; }
+.tela.dividido .pedido, .tela.dividido .freq-cab, .tela.dividido .agora { margin-left: 24px; margin-right: 24px; }
+@media (max-width: 1100px) {
+  .tela.dividido { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .tela.dividido > .conversa { border-right: 0; border-bottom: 1px solid var(--linha); }
+}
+@media (max-width: 860px) {
+  .tela.dividido { grid-template-rows: auto auto; }
+  .tela.dividido > .conversa { min-height: 60vh; }
 }

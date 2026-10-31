@@ -19,12 +19,11 @@ import { NovoProjeto } from './NovoProjeto.tsx'
 import { modeloDaQaDe } from '../../compartilhado/agentes.ts'
 import { useRota } from './navegacao.ts'
 import { Configuracao } from './Configuracao.tsx'
-import { PainelPrincipal } from './PainelPrincipal.tsx'
+import { Conversa } from './Conversa.tsx'
 import { AbaNova, Projeto } from './Projeto.tsx'
 import { Trabalho } from './Trabalho.tsx'
 
 const CHAVE_RECOLHIDA = 'mikoshi-web:baia-recolhida'
-const CHAVE_PAINEL_RECOLHIDO = 'mikoshi-web:painel-recolhido'
 
 export function App() {
   const { lista, erro, reler } = useLista()
@@ -53,23 +52,6 @@ export function App() {
       }
       return !r
     })
-  // §11 R6: o painel da conversa principal, à direita, recolhível (tecla ]); a escolha fica no navegador.
-  const [painelRecolhido, setPainelRecolhido] = useState(() => {
-    try {
-      return localStorage.getItem(CHAVE_PAINEL_RECOLHIDO) === '1'
-    } catch {
-      return false
-    }
-  })
-  const alternarPainel = () =>
-    setPainelRecolhido((r) => {
-      try {
-        localStorage.setItem(CHAVE_PAINEL_RECOLHIDO, r ? '0' : '1')
-      } catch {
-        /* sem armazenamento: vale só nesta página */
-      }
-      return !r
-    })
   const [criandoProjeto, setCriandoProjeto] = useState(false)
   /** O "+": põe o cursor no pedido da aba nova. `vez` muda a cada clique. */
   const [pedirNo, setPedirNo] = useState<{ apelido: string; vez: number } | null>(null)
@@ -79,9 +61,13 @@ export function App() {
   const ws = rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config' ? rota.apelido : dona
   const ativa: Ativa = rota.tipo === 'nova' ? 'nova' : rota.tipo === 'config' ? 'config' : slug ?? 'geral'
   const abas = useAbas(ws, lista)
-  // §11 (docs/CONVERSA-NA-WEB.md): a conversa principal fica à vista na home e nas telas do projeto, com a etiqueta de onde o
-  // Jean está; na atividade e na Régua o painel some (na atividade o chat é o dela).
+  // §11 (docs/CONVERSA-NA-WEB.md, revisão de 31/10 à tarde): a conversa principal é a METADE ESQUERDA da home e das telas do
+  // projeto — a direita é o conteúdo da tela —, com a etiqueta de onde o Jean está; na atividade o chat da esquerda é o dela.
   const contextoDaPrincipal: ContextoDaConversa | null = rota.tipo === 'inicio' ? { tela: 'home' } : (rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config') && ws ? { tela: 'projeto', apelido: ws } : null
+  const principal = useConversa(contextoDaPrincipal ? 'principal' : null)
+  const chatPrincipal = contextoDaPrincipal && (
+    <Conversa chave="principal" dados={principal} contexto={contextoDaPrincipal} titulo="Conversa principal" descricao="Claude Code na VPS: a mesma conversa na home e em todos os projetos." agora={agora} vazio={{ titulo: 'Nada nesta conversa ainda.', texto: 'Escreva embaixo: a primeira mensagem abre a sessão principal do Claude Code na VPS. Ela sabe em que tela você está.' }} />
+  )
 
   // Abrir uma atividade (por clique ou pelo endereço) abre a aba dela; a
   // workstation lembra a última aba vista.
@@ -135,10 +121,6 @@ export function App() {
         e.preventDefault()
         return alternarBaia()
       }
-      if (e.key === ']' && !gaveta.aberta && contextoDaPrincipal) {
-        e.preventDefault()
-        return alternarPainel()
-      }
       if (e.key.toLowerCase() === 'd' && detalhe) {
         e.preventDefault()
         gaveta.aberta ? fecharGaveta() : abrirGaveta()
@@ -184,7 +166,7 @@ export function App() {
 
   return (
     <>
-      <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${recolhida ? ' baia-recolhida' : ''}${contextoDaPrincipal ? ' com-painel' : ''}${contextoDaPrincipal && painelRecolhido ? ' painel-recolhido' : ''}`} inert={gaveta.aberta}>
+      <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${recolhida ? ' baia-recolhida' : ''}`} inert={gaveta.aberta}>
         <Baia
           lista={lista}
           projetos={projetos}
@@ -202,7 +184,10 @@ export function App() {
           conexao={slug ? conexao : 'ao-vivo'}
         />
         {rota.tipo === 'inicio' ? (
-          <Inicio projetos={projetos} erro={erroProjetos} lista={lista} agora={agora} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoProjeto={abrirWorkstation} aoNovaNo={novaNo} aoMudar={() => (reler(), relerProjetos())} />
+          <div className="tela dividido">
+            {chatPrincipal}
+            <Inicio projetos={projetos} erro={erroProjetos} lista={lista} agora={agora} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoProjeto={abrirWorkstation} aoNovaNo={novaNo} aoMudar={() => (reler(), relerProjetos())} />
+          </div>
         ) : rota.tipo === 'regua' ? (
           <Regua referencia={rota.referencia ?? null} aoReferencia={(r) => ir({ tipo: 'regua', referencia: r })} aoTodas={() => ir({ tipo: 'regua' })} />
         ) : (
@@ -223,18 +208,23 @@ export function App() {
                 aoNova={() => novaNo(ws)}
               />
             )}
-            {rota.tipo === 'projeto' ? (
-              <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoNova={() => novaNo(rota.apelido)} aoConfig={() => ir({ tipo: 'config', apelido: rota.apelido })} />
-            ) : rota.tipo === 'config' ? (
-              <Configuracao
-                apelido={rota.apelido}
-                secao={rota.secao}
-                aoSecao={(secao) => ir({ tipo: 'config', apelido: rota.apelido, secao })}
-                agora={agora}
-                falhou={projetos?.find((p) => p.apelido === rota.apelido)?.falhou ?? null}
-              />
-            ) : rota.tipo === 'nova' ? (
-              <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
+            {rota.tipo === 'projeto' || rota.tipo === 'config' || rota.tipo === 'nova' ? (
+              <div className="tela dividido">
+                {chatPrincipal}
+                {rota.tipo === 'projeto' ? (
+                  <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoNova={() => novaNo(rota.apelido)} aoConfig={() => ir({ tipo: 'config', apelido: rota.apelido })} />
+                ) : rota.tipo === 'config' ? (
+                  <Configuracao
+                    apelido={rota.apelido}
+                    secao={rota.secao}
+                    aoSecao={(secao) => ir({ tipo: 'config', apelido: rota.apelido, secao })}
+                    agora={agora}
+                    falhou={projetos?.find((p) => p.apelido === rota.apelido)?.falhou ?? null}
+                  />
+                ) : (
+                  <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
+                )}
+              </div>
             ) : detalhe ? (
               <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (
@@ -252,7 +242,6 @@ export function App() {
             )}
           </div>
         )}
-        {contextoDaPrincipal && <PainelPrincipal contexto={contextoDaPrincipal} agora={agora} recolhido={painelRecolhido} aoAlternar={alternarPainel} />}
       </div>
       <Liberar />
       <NovoProjeto
