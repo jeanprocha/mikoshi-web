@@ -33,6 +33,9 @@ export type Props = {
   /** §11 R4: a conversa desta atividade (`ca-<slug>`), que nasceu com ela. */
   conversa: DadosDaConversa
   gavetaAberta: boolean
+  /** 31/10: o botão Terminal, ao lado de Documentos: abre a gaveta com os shells da VPS. */
+  terminalAberto: boolean
+  aoAbrirTerminal: () => void
   aoChamarPasta: (doc?: string) => void
   /** Abre a aba de outra atividade (a casca que "Assumir agora" cria). */
   aoAbrirAtividade: (slug: string) => void
@@ -164,6 +167,10 @@ export function Trabalho(p: Props) {
               Documentos<kbd>D</kbd>
             </strong>
             <span>{detalhe.documentos.length === 1 ? '1 arquivo' : `${detalhe.documentos.length} arquivos`}</span>
+          </button>
+          <button className="chamar-pasta chamar-terminal" onClick={p.aoAbrirTerminal} aria-expanded={p.terminalAberto} aria-controls="terminal-gaveta" title="Um terminal na VPS, na pasta projetos, com várias abas">
+            <strong>Terminal</strong>
+            <span>na VPS</span>
           </button>
           {/* Em andamento: um recado para a Arquiteta, ou o pedido de cancelamento, sem passar por um ok (2026-10-25). */}
           {aceitaRecado(r.estado, r.local) && <BotoesDoRecado modo={recado.modo} aoAbrir={abrirRecado} />}

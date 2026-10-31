@@ -531,3 +531,8 @@ export type EstadoQa = {
   /** Os NOMES das variáveis do segredos.env, para escolher usuário e senha do login. */
   variaveis: string[]
 }
+
+// ---- O terminal da web (31/10): shells na VPS, em abas (servidor/terminal.ts).
+
+/** Uma aba do terminal: um shell no servidor. `codigo` é o de saída do shell quando `vivo` é falso. */
+export type ResumoDoTerminal = { id: string; titulo: string; criadoEm: string; colunas: number; linhas: number; vivo: boolean; codigo: number | null }

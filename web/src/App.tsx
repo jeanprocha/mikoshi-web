@@ -12,6 +12,7 @@ import { useAgora, useAtividade, useConversa, useLista, useProjetos } from './da
 import { COM_ARTIGO, projeto } from './formatos.ts'
 import { type ContextoDaConversa, ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
 import { Gaveta } from './Gaveta.tsx'
+import { GavetaTerminal } from './GavetaTerminal.tsx'
 import { Inicio } from './Inicio.tsx'
 import { Liberar } from './Liberar.tsx'
 import { Regua } from './Regua.tsx'
@@ -37,6 +38,18 @@ export function App() {
   const conversaDaAtividade = useConversa(slug ? `ca-${slug}` : null)
   const [gaveta, setGaveta] = useState<{ aberta: boolean; doc: string | null }>({ aberta: false, doc: null })
   const quemAbriu = useRef<Element | null>(null)
+  // 31/10: a gaveta Terminal (shells na VPS, em abas), ao lado da de Documentos. Fica montada: os shells e o fluxo seguem com ela fechada.
+  const [terminalAberto, setTerminalAberto] = useState(false)
+  const abrirTerminal = () => {
+    quemAbriu.current = document.activeElement
+    setTerminalAberto(true)
+  }
+  const fecharTerminal = () => {
+    setTerminalAberto(false)
+    const q = quemAbriu.current
+    const destino = q instanceof HTMLElement && q !== document.body && document.contains(q) && !q.closest('#terminal-gaveta') ? q : document.querySelector<HTMLElement>('.chamar-terminal')
+    setTimeout(() => destino?.focus(), 0)
+  }
   const [recolhida, setRecolhida] = useState(() => {
     try {
       return localStorage.getItem(CHAVE_RECOLHIDA) === '1'
@@ -167,7 +180,7 @@ export function App() {
 
   return (
     <>
-      <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${recolhida ? ' baia-recolhida' : ''}`} inert={gaveta.aberta}>
+      <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${terminalAberto ? ' terminal-aberto' : ''}${recolhida ? ' baia-recolhida' : ''}`} inert={gaveta.aberta || terminalAberto}>
         <Baia
           lista={lista}
           projetos={projetos}
@@ -227,7 +240,7 @@ export function App() {
                 }
               />
             ) : detalhe ? (
-              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
+              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (
               <main className="trabalho">
                 <div className="vazio">
@@ -244,6 +257,7 @@ export function App() {
           </div>
         )}
       </div>
+      <GavetaTerminal aberta={terminalAberto} aoFechar={fecharTerminal} />
       <Liberar />
       <NovoProjeto
         aberto={criandoProjeto}

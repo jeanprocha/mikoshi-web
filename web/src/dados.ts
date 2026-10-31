@@ -3,7 +3,7 @@
 // que chegar depois). Os tipos são os do próprio servidor, só como tipo.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { ContextoDaConversa, Detalhe, EstadoDaConversa, Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
+import type { ContextoDaConversa, Detalhe, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Documento } from '../../compartilhado/tipos.ts'
 import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
 import { registrarNomes } from './formatos.ts'
@@ -234,6 +234,28 @@ export const conversaApi = {
   parar: (chave: string) => escrever(`/api/conversas/${chave}/parar`, {}),
   nova: (chave: string) => escrever<{ sessionIdAnterior: string | null }>(`/api/conversas/${chave}/nova`, {}),
   modelo: (chave: string, modelo: 'opus' | 'sonnet') => escrever(`/api/conversas/${chave}/modelo`, { modelo })
+}
+
+// ------------------------------------------------------------------ o terminal (31/10)
+/**
+ * O terminal da web (servidor/terminal.ts): shells na VPS. É acesso ao shell, então até a lista e a saída pedem a chave do
+ * navegador liberado (o fluxo da saída é um `fetch` com o cabeçalho, em `GavetaTerminal.tsx`).
+ */
+export const terminalApi = {
+  listar: async (): Promise<{ ok: true; disponivel: boolean; terminais: ResumoDoTerminal[] } | { ok: false; erro: string; mensagem: string }> => {
+    try {
+      const r = await fetch('/api/terminais', { headers: cabecalhosDeEscrita() })
+      const j = (await r.json().catch(() => ({}))) as Record<string, unknown>
+      if (r.ok) return { ok: true, disponivel: j.disponivel === true, terminais: Array.isArray(j.terminais) ? (j.terminais as ResumoDoTerminal[]) : [] }
+      return { ok: false, erro: String(j.erro ?? r.status), mensagem: String(j.mensagem ?? 'O servidor recusou.') }
+    } catch {
+      return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor.' }
+    }
+  },
+  criar: (colunas: number, linhas: number) => escrever<{ terminal: ResumoDoTerminal }>('/api/terminais', { colunas, linhas }),
+  entrada: (id: string, dados: string) => escrever(`/api/terminais/${id}/entrada`, { dados }),
+  tamanho: (id: string, colunas: number, linhas: number) => escrever(`/api/terminais/${id}/tamanho`, { colunas, linhas }),
+  fechar: (id: string) => escrever(`/api/terminais/${id}/fechar`, {})
 }
 
 // ------------------------------------------------------------------ relógio

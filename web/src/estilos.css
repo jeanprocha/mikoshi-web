@@ -509,7 +509,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   transform: translateX(100%); visibility: hidden;
   transition: transform var(--gaveta-t) var(--saida), visibility 0s linear var(--gaveta-t);
 }
-.mesa.gaveta-aberta ~ .veu { opacity: 1; pointer-events: auto; }
+.mesa.gaveta-aberta ~ .veu:not(.veu-terminal), .mesa.terminal-aberto ~ .veu-terminal { opacity: 1; pointer-events: auto; }
 .mesa.gaveta-aberta ~ .gaveta { transform: none; visibility: visible; transition: transform var(--gaveta-t) var(--saida), visibility 0s; }
 .gaveta-cab { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 22px 14px; border-bottom: 1px solid var(--linha); }
 .gaveta-cab h2 { margin: 0; font: 600 calc(18px * var(--tipo))/1.1 var(--cond); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1751,3 +1751,36 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 
 /* No chat quem fala é sempre o Claude: a barra AGORA não repete o papel. */
 .freq.chat ~ .agora .agora-perna { display: none; }
+
+/* ------------------------------------------------ 31/10: a gaveta Terminal (shells na VPS, em abas)
+   Sai da direita como a de Documentos, com o mesmo véu; mais larga, porque um terminal quer colunas. */
+.terminal-gaveta {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 5;
+  width: min(1060px, 72vw);
+  background: var(--gaveta); border-left: 1px solid var(--linha-forte); box-shadow: var(--gaveta-sombra);
+  display: flex; flex-direction: column; min-height: 0;
+  transform: translateX(100%); visibility: hidden;
+  transition: transform var(--gaveta-t) var(--saida), visibility 0s linear var(--gaveta-t);
+}
+.mesa.terminal-aberto ~ .terminal-gaveta { transform: none; visibility: visible; transition: transform var(--gaveta-t) var(--saida), visibility 0s; }
+.terminal-gaveta .gaveta-cab h2 { margin: 0; font: 600 calc(18px * var(--tipo))/1.1 var(--cond); }
+.terminal-gaveta .gaveta-cab .sub { display: block; margin-top: 4px; font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--texto-3); }
+.terminal-abas { display: flex; align-items: stretch; gap: 0; border-bottom: 1px solid var(--linha); background: var(--baia); overflow-x: auto; flex: none; }
+.terminal-aba-botao { display: flex; align-items: stretch; border-right: 1px solid var(--linha); }
+.terminal-aba-botao > button { font: 500 calc(12.5px * var(--tipo))/1 var(--mono); color: var(--texto-3); padding: 11px 6px 11px 14px; white-space: nowrap; transition: color var(--rapido), background var(--rapido); }
+.terminal-aba-botao > .terminal-aba-fechar { padding: 11px 12px 11px 4px; font-size: 16px; line-height: 1; opacity: 0.6; }
+.terminal-aba-botao > button:hover { color: var(--texto); }
+.terminal-aba-botao[data-ativa] { background: #0b0b0b; box-shadow: inset 0 -2px 0 var(--texto); }
+.terminal-aba-botao[data-ativa] > button { color: var(--texto); }
+.terminal-aba-botao:not([data-vivo]) > button:first-child { text-decoration: line-through; text-decoration-color: var(--texto-3); }
+.terminal-nova { padding: 0 16px; font-size: 18px; color: var(--texto-2); }
+.terminal-nova:hover { background: var(--texto); color: var(--fundo); }
+.terminal-nova[disabled] { opacity: 0.4; cursor: default; }
+.terminal-corpo { position: relative; flex: 1; min-height: 0; background: #0b0b0b; }
+.terminal-aba { position: absolute; inset: 0; padding: 10px 0 8px 14px; }
+.terminal-aba[hidden] { display: none; }
+.terminal-aba .xterm { height: 100%; }
+.terminal-aba .xterm-viewport { background-color: transparent !important; }
+.terminal-erro, .terminal-vazio { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: var(--texto-2); font: 400 calc(14px * var(--tipo))/1.5 var(--sans); }
+.terminal-erro strong { color: var(--texto); font: 600 calc(15px * var(--tipo)) var(--cond); letter-spacing: 0.06em; text-transform: uppercase; }
+@media (max-width: 860px) { .terminal-gaveta { width: 100vw; } }

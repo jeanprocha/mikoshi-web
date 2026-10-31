@@ -36,6 +36,7 @@ import { seguir } from './seguidor.ts'
 import { cancelarRegistrada } from './cancelamento.ts'
 import { mandarRecado, pedirCancelamento } from './recado.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
+import { type CriadorDePty, criadorDePtyDeVerdade, LIMITE_ENTRADA, pastaDosTerminais, recusaDoTerminal, Terminais } from './terminal.ts'
 import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, guardarAnexo, lerAnexo, LIMITE_ANEXO, historicoDaConversa, nascerConversaDaAtividade, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo, varrerConversasDeAtividades } from './conversa.ts'
 
 const VERSAO = '0.1.0'
@@ -81,6 +82,10 @@ export type OpcoesSse = {
   vivaMs?: number
   /** §11 R4: a cada quanto parar as conversas de atividades já fechadas; 0 desliga (testes). */
   varreduraMs?: number
+  /** 31/10: quem abre os shells do terminal. Ausente: o ajudante de PTY de verdade onde há (a VPS); `null` explícito = nenhum (503). */
+  terminal?: CriadorDePty | null
+  /** O que cada terminal guarda de saída para quem reconecta (o teste o encolhe). */
+  terminalBuffer?: number
 }
 
 /**
@@ -261,6 +266,12 @@ const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repo
  * E2 e §11: a Conversa (servidor/conversa.ts), pela CHAVE — `principal`, `ca-<slug>` ou um apelido. GET: o estado, o histórico
  * e o SSE; POST: mensagem, responder, parar, nova, modelo. (Até 31/10 era `/api/projetos/<a>/conversa…`.)
  */
+/**
+ * 31/10: o terminal (servidor/terminal.ts). É acesso ao shell da VPS: TODAS as rotas, de leitura também, pedem a chave do
+ * navegador liberado e a mesma origem. `POST /api/terminais` abre; `…/<id>/entrada`, `…/tamanho` e `…/fechar` escrevem;
+ * `GET /api/terminais` lista; `GET …/<id>/saida?desde=<byte>` é o fluxo NDJSON.
+ */
+const ROTA_TERMINAIS = /^\/api\/terminais(?:\/(t[0-9a-f]{8})(?:\/(saida|entrada|tamanho|fechar))?)?$/
 const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo|anexos)(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,139}))?)?$/
 /** A mensagem da Conversa vai até 20 mil caracteres, em UTF-8 e escapados. */
 const LIMITE_CORPO_MENSAGEM = 128 * 1024
@@ -442,6 +453,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const rede = op.rede ?? executorDeVerdade(cfg.raiz)
   const banco = op.banco ?? bancoDeVerdade
   const systemd = op.systemd === undefined ? systemctlPadrao() : op.systemd
+  const terminais = new Terminais(op.terminal === undefined ? criadorDePtyDeVerdade() : op.terminal, pastaDosTerminais(cfg.raiz), op.terminalBuffer)
   const servidor = createServer((req, res) => {
     const falhou = (err: unknown) => {
       if (!res.headersSent) json(res, 500, { erro: 'erro interno' })
@@ -454,6 +466,30 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       const pv = ROTA_PREVIEW.exec(p)
       if (pv) return rotaPreview(cfg.raiz, req, res, pv[1] as string, pv[2] ?? '', url.search)
       if (req.method === 'POST') {
+        const tm = ROTA_TERMINAIS.exec(p)
+        if (tm) {
+          const id = tm[1]
+          const acao = tm[2]
+          return void (async () => {
+            const c = await corpoDeEscrita(req, res, autorizar, LIMITE_ENTRADA * 2)
+            if (!c) return
+            const dados = c.corpo && typeof c.corpo === 'object' ? (c.corpo as Record<string, unknown>) : {}
+            let r
+            if (!id) {
+              r = terminais.criar(dados)
+              if (r.ok) console.log(`[mikoshi-web] terminal ${r.terminal.id} aberto (${r.terminal.titulo})`)
+            } else if (acao === 'entrada') {
+              const texto = typeof dados.dados === 'string' ? dados.dados : null
+              r = texto === null || texto.length > LIMITE_ENTRADA ? recusaDoTerminal(400, 'entrada-invalida', `A entrada é um texto de até ${LIMITE_ENTRADA} caracteres.`) : terminais.entrada(id, Buffer.from(texto, 'utf8'))
+            } else if (acao === 'tamanho') r = terminais.tamanho(id, dados)
+            else if (acao === 'fechar') {
+              r = terminais.fechar(id)
+              if (r.ok) console.log(`[mikoshi-web] terminal ${id} fechado`)
+            } else return json(res, 405, { erro: 'método não permitido' })
+            if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
+            return json(res, !id ? 201 : 200, r)
+          })().catch(falhou)
+        }
         const dp = ROTA_DERRUBAR_PREVIEW.exec(p)
         if (dp) return void rotaConfig(req, res, autorizar, () => derrubarPreviewDaAtividade(cfg.raiz, dp[1] as string)).catch(falhou)
         const cn = ROTA_CANCELAR.exec(p)
@@ -565,6 +601,37 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         return doc ? json(res, 200, doc) : naoEncontrado(res, 'documento não encontrado')
       }
       if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar).then((l) => json(res, 200, l), falhou)
+      const tg = ROTA_TERMINAIS.exec(p)
+      if (tg) {
+        // O terminal lê com a chave também: a saída de um shell pode ter qualquer coisa. O fluxo é um `fetch` (o EventSource não manda cabeçalho).
+        if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
+        if (!mesmaOrigem(req)) return json(res, 403, { erro: 'origem-recusada', mensagem: 'Pedido de outra origem.' })
+        const id = tg[1]
+        if (!id) return json(res, 200, { disponivel: terminais.disponivel(), terminais: terminais.listar() })
+        if (tg[2] !== 'saida') return json(res, 405, { erro: 'método não permitido' })
+        if (!terminais.existe(id)) return naoEncontrado(res, 'terminal não encontrado')
+        const desde = inteiro(url.searchParams.get('desde'), 0)
+        res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' })
+        // Os cabeçalhos saem já: um terminal novo e calado não escreveria nada, e o `fetch` do navegador esperaria o primeiro byte.
+        res.flushHeaders()
+        let ping: ReturnType<typeof setInterval> | undefined
+        let aberto = true
+        const encerrar = () => {
+          aberto = false
+          clearInterval(ping)
+          if (!res.writableEnded) res.end()
+        }
+        ping = setInterval(() => aberto && !res.writableEnded && res.write('\n'), op.pingMs ?? 15000)
+        const parar = terminais.seguir(id, desde, (linha) => aberto && !res.writableEnded && res.write(linha), encerrar)
+        const fechar = () => {
+          aberto = false
+          clearInterval(ping)
+          parar?.()
+        }
+        req.on('close', fechar)
+        res.on('close', fechar)
+        return
+      }
       const cv = ROTA_CONVERSA.exec(p)
       if (cv) {
         // E2: as leituras da Conversa seguem a regra das outras leituras (a web só roda atrás do túnel SSH; o EventSource não manda cabeçalho).
@@ -721,5 +788,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
     t.unref()
     servidor.on('close', () => clearInterval(t))
   }
+  // Os shells do terminal não sobrevivem ao servidor (o ajudante vê o stdin fechar e derruba o shell).
+  servidor.on('close', () => terminais.fecharTodos())
   return servidor
 }

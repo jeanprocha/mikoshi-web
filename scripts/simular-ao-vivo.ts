@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import type { ClienteGitHub } from '../servidor/github.ts'
 import { criarServidor } from '../servidor/http.ts'
+import { criadorDePtyDeSimulacao } from '../servidor/terminal.ts'
 import { estadoOnboarding } from '../servidor/onboarding.ts'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
@@ -227,6 +228,7 @@ const bancoFalso = {
 // G30: as referências e a régua das fixtures (só leitura), a menos que MIKOSHI_REFERENCIAS / MIKOSHI_REGUA apontem para outra pasta.
 const servidor = criarServidor({ raiz, porta: PORTA, host: '127.0.0.1', pastaWeb: null, referencias: resolve(process.env.MIKOSHI_REFERENCIAS ?? 'fixtures/referencias'), regua: resolve(process.env.MIKOSHI_REGUA ?? 'fixtures/regua') }, {
   checarSessao: async (a) => vivas.has(a),
+  terminal: criadorDePtyDeSimulacao(),
   lancar: arquitetaFalsa,
   github: githubFalso,
   servicos: servicosFalsos,
