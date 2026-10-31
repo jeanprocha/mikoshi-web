@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { type EventoCru, linhasDe, medidasDasFases } from '../compartilhado/linhas.ts'
+import { passosDe, resumoDosPassos } from '../compartilhado/passos.ts'
+import type { Fase } from '../compartilhado/tipos.ts'
+import { lerHistorico } from '../servidor/historico.ts'
+import { raizTemporaria, VENCIDAS } from './apoio.ts'
+
+// A Linha de passos (§11 R5): as linhas da Frequência e as fases do plano viram uma lista — uma linha por perna e uma por fase.
+
+let seq = 0
+const ev = (s: number, event: string, campos: Record<string, unknown> = {}): EventoCru => ({ seq: seq++, event, em: new Date(Date.UTC(2026, 9, 31, 10, 0, s)).toISOString(), ...campos })
+const T0 = Date.UTC(2026, 9, 31, 10, 0, 0)
+
+// PO → Arquiteta (plano) → techlead (fase 1 com o dev, duas tentativas; decide o teste da fase 2 antes de abri-la) → QA com a bola.
+const EVENTOS: EventoCru[] = [
+  ev(0, 'agente', { papel: 'po', modelo: 'claude-opus-5', motivo: 'inicio', sessao: 'nova' }),
+  ev(2, 'texto', { ator: 'po', tipo: 'marco', texto: 'SPEC escrita; peço o ok.' }),
+  ev(30, 'agente', { papel: 'arquiteta', momento: 'plano', modelo: 'claude-opus-5', motivo: 'troca', sessao: 'nova' }),
+  ev(31, 'uso', { ator: 'arquiteta', modelo: 'claude-opus-5', custoEstimadoUsd: 0.2 }),
+  ev(36, 'texto', { ator: 'arquiteta', tipo: 'marco', texto: 'Plano com 2 fases.' }),
+  ev(60, 'agente', { papel: 'techlead', modelo: 'claude-sonnet-5', motivo: 'troca', sessao: 'fork' }),
+  ev(61, 'texto', { ator: 'techlead', tipo: 'marco', texto: 'Vou abrir a fase 1.' }),
+  ev(62, 'ferramenta-inicio', { ator: 'techlead', nome: 'mcp__arquiteta__executar_fase', input: { numero: 1 } }),
+  ev(63, 'ferramenta-inicio', { ator: 'dev', nome: 'Edit', input: { file_path: '/home/jean/projetos/lab/src/a.js' }, fase: 1 }),
+  ev(65, 'texto', { ator: 'dev', texto: 'fiz, mas o teste falhou', fase: 1 }),
+  ev(70, 'fase-fim', { ator: 'dev', custoUsd: 0.3, resultado: 'falhou' }),
+  ev(71, 'teste-da-fase', { numero: 1, comando: 'node testar.mjs', codigo: 1 }),
+  ev(72, 'texto', { ator: 'techlead', tipo: 'marco', texto: 'Falhou; refaço a fase 1.' }),
+  ev(80, 'ferramenta-inicio', { ator: 'techlead', nome: 'mcp__arquiteta__executar_fase', input: { numero: 1 } }),
+  ev(81, 'ferramenta-inicio', { ator: 'dev', nome: 'Edit', input: { file_path: '/home/jean/projetos/lab/src/a.js' }, fase: 1 }),
+  ev(90, 'fase-fim', { ator: 'dev', custoUsd: 0.4, resultado: 'ok' }),
+  ev(91, 'teste-da-fase', { numero: 1, comando: 'node testar.mjs', codigo: 0 }),
+  ev(92, 'texto', { ator: 'techlead', tipo: 'marco', texto: 'Fase 1 ok. Entrego para a QA.' }),
+  ev(120, 'agente', { papel: 'qa', modelo: 'claude-haiku-4-5', motivo: 'troca' }),
+  ev(121, 'texto', { ator: 'qa', tipo: 'narracao', texto: 'Provo C1 pela tela.' })
+]
+const FASES: Fase[] = [
+  { numero: 1, nome: 'Marcar vencidas', estado: 'ok', tentativa: 2 },
+  { numero: 2, nome: 'Listar por tipo', estado: 'pendente', comoProvar: 'node testar.mjs lista' }
+]
+
+test('passos: uma linha por perna e uma por fase, em ordem de hora; a fase junta as linhas que dizem a fase; o plano pendente vem no fim', () => {
+  const linhas = linhasDe(EVENTOS, new Map([[1, 'Marcar vencidas']]))
+  const passos = passosDe(linhas, FASES, medidasDasFases(linhas), T0 + 200_000)
+  assert.deepEqual(
+    passos.map((p) => [p.numero, p.nome, p.ator, p.estado]),
+    [
+      [null, 'PO', 'po', 'feito'],
+      [null, 'Arquiteta · plano', 'arquiteta', 'feito'],
+      [null, 'Techlead', 'techlead', 'feito'],
+      [1, 'Marcar vencidas', 'executor', 'feito'],
+      [null, 'QA', 'qa', 'curso'],
+      [2, 'Listar por tipo', 'executor', 'pendente']
+    ]
+  )
+  // Toda linha cai em exatamente um passo (a linha `agente` é a abertura da perna, não uma linha dela).
+  assert.equal(passos.reduce((s, p) => s + p.linhas.length, 0), linhas.filter((l) => l.tipo !== 'agente').length)
+  const fase1 = passos[3]!
+  assert.equal(fase1.tentativa, 2, 'a segunda tentativa reabre o mesmo passo')
+  assert.ok(fase1.linhas.filter((l) => l.tipo === 'fase-inicio').length === 2 && fase1.linhas.some((l) => l.tipo === 'ferramentas') && fase1.linhas.some((l) => l.tipo === 'fase-fim'))
+  assert.equal(fase1.codigo, 0)
+  assert.equal(fase1.custoUsd, 0.4)
+  assert.ok(fase1.ms !== null && fase1.ms > 0)
+  // A fala do techlead sobre a fase (depois do fase-fim, ainda com `fase: 1`) fica no trecho da fase: é o que a Frequência mostrava ali.
+  assert.match(fase1.ultima, /Entrego para a QA/)
+  assert.ok(fase1.linhas.some((l) => l.tipo === 'fala' && l.ator === 'techlead' && /refaço/.test(l.texto)))
+  const techlead = passos[2]!
+  assert.ok(techlead.linhas.every((l) => !('fase' in l) || l.fase === null || l.tipo === 'fala'), 'as falas do techlead ficam na perna; o trabalho do dev vai à fase')
+  assert.match(techlead.ultima, /Vou abrir a fase 1/)
+  assert.equal(techlead.fim, passos[4]!.inicio, 'a perna fecha quando a seguinte abre')
+  const qa = passos[4]!
+  assert.equal(qa.ms, 200_000 - 120_000, 'a perna em curso corre até agora')
+  assert.match(qa.ultima, /Provo C1/)
+  const pendente = passos[5]!
+  assert.deepEqual([pendente.linhas.length, pendente.ultima, pendente.fase?.numero], [0, 'como provar: node testar.mjs lista', 2])
+  assert.deepEqual(resumoDosPassos(passos), { fases: 2, feitas: 1, ms: fase1.ms, emCurso: qa })
+})
+
+test('passos: sem linha nenhuma, só o plano (tudo pendente); sem plano nem linha, vazio', () => {
+  const soPlano = passosDe([], FASES, {}, null)
+  assert.deepEqual(soPlano.map((p) => [p.numero, p.estado]), [[1, 'feito'], [2, 'pendente']])
+  assert.deepEqual(passosDe([], [], {}, null), [])
+})
+
+test('passos: a atividade das fixtures (JSONL da v1, sem evento agente) vira uma perna única mais as fases dela', () => {
+  const raiz = raizTemporaria()
+  const linhas = linhasDe(lerHistorico(raiz, VENCIDAS, 0, 100000)!.eventos)
+  const passos = passosDe(linhas, [], medidasDasFases(linhas), null)
+  assert.ok(passos.length > 1)
+  assert.equal(passos[0]!.numero, null)
+  assert.equal(passos.reduce((s, p) => s + p.linhas.length, 0), linhas.filter((l) => l.tipo !== 'agente').length)
+  const fases = passos.filter((p) => p.numero !== null)
+  assert.ok(fases.length > 0 && fases.every((p) => p.linhas.some((l) => l.tipo === 'fase-inicio')))
+  // Em ordem de hora.
+  const inicios = passos.map((p) => (p.inicio ? Date.parse(p.inicio) : 0))
+  assert.deepEqual(inicios, [...inicios].sort((a, b) => a - b))
+})

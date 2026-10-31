@@ -36,7 +36,7 @@ import { seguir } from './seguidor.ts'
 import { cancelarRegistrada } from './cancelamento.ts'
 import { mandarRecado, pedirCancelamento } from './recado.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
-import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, historicoDaConversa, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo } from './conversa.ts'
+import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, historicoDaConversa, nascerConversaDaAtividade, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo, varrerConversasDeAtividades } from './conversa.ts'
 
 const VERSAO = '0.1.0'
 
@@ -79,6 +79,8 @@ export type OpcoesSse = {
   systemd?: ExecutorSystemd | null
   /** A cada quanto o SSE da conversa pergunta `is-active` ao systemd. */
   vivaMs?: number
+  /** §11 R4: a cada quanto parar as conversas de atividades já fechadas; 0 desliga (testes). */
+  varreduraMs?: number
 }
 
 /**
@@ -322,14 +324,24 @@ async function corpoDeEscrita(req: IncomingMessage, res: ServerResponse, autoriz
   }
 }
 
-async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse, apelido: string, checar: ChecarSessao, lancar: Lancar, autorizar: Autorizar) {
+async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse, apelido: string, checar: ChecarSessao, lancar: Lancar, autorizar: Autorizar, systemd: ExecutorSystemd | null) {
   const c = await corpoDeEscrita(req, res, autorizar, LIMITE_CORPO_PEDIDO)
   if (!c) return
   const r = await abrirAtividade(cfg.raiz, apelido, c.corpo, checar, lancar, { referencias: pastaDasReferencias(cfg) })
   if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
-  const teste = c.corpo && typeof c.corpo === 'object' && (c.corpo as Record<string, unknown>).teste ? ' (rodada de teste)' : ''
+  const corpo = c.corpo && typeof c.corpo === 'object' ? (c.corpo as Record<string, unknown>) : {}
+  const teste = corpo.teste ? ' (rodada de teste)' : ''
   console.log(`[mikoshi-web] ${apelido}: ${r.onboarding ? "pedido na fila; onboarding entregue à Arquiteta" : `atividade nova entregue à Arquiteta${teste}`}`)
-  return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true, ...(r.slug ? { slug: r.slug } : {}) })
+  // §11 R4: a conversa da atividade nasce com ela — não numa rodada de teste (a medida não leva uma sessão a mais).
+  let conversa: { chave: string; subiu: boolean } | null = null
+  if (r.slug && !corpo.teste && typeof corpo.pedido === 'string') {
+    const n = await nascerConversaDaAtividade(cfg.raiz, r.slug, corpo.pedido, systemd)
+    if (n.ok) {
+      conversa = { chave: n.chave, subiu: n.subiu }
+      console.log(`[mikoshi-web] ${apelido}: a conversa da atividade ${r.slug} nasceu${n.subiu ? '' : ' (a unidade NÃO subiu)'}`)
+    }
+  }
+  return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true, ...(r.slug ? { slug: r.slug } : {}), ...(conversa ? { conversa } : {}) })
 }
 
 type ResultadoEscrita = { ok: true; [campo: string]: unknown } | { ok: false; status: number; codigo: string; mensagem: string }
@@ -427,7 +439,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         const r = ROTA_RESPONDER.exec(p)
         if (r) return void rotaResponder(cfg, req, res, r[1] as string, checar, autorizar, lancar).catch(falhou)
         const a = ROTA_ABRIR.exec(p)
-        if (a) return void rotaAbrir(cfg, req, res, a[1] as string, checar, lancar, autorizar).catch(falhou)
+        if (a) return void rotaAbrir(cfg, req, res, a[1] as string, checar, lancar, autorizar, systemd).catch(falhou)
         const cv = ROTA_CONVERSA.exec(p)
         if (cv) {
           // E2: as escritas da Conversa, todas pela porta das escritas (chave do navegador, mesma origem, JSON).
@@ -645,6 +657,17 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         .catch((err: unknown) => console.error('[mikoshi-web] despacho falhou', err))
         .finally(() => (rodando = false))
     }, cada)
+    t.unref()
+    servidor.on('close', () => clearInterval(t))
+  }
+  // §11 R4: a conversa de uma atividade que fechou para de gastar.
+  const varrer = op.varreduraMs ?? 300_000
+  if (varrer > 0 && systemd) {
+    const t = setInterval(() => {
+      varrerConversasDeAtividades(cfg.raiz, systemd)
+        .then((paradas) => paradas.forEach((c) => console.log(`[mikoshi-web] conversa ${c} parada: a atividade fechou`)))
+        .catch((err: unknown) => console.error('[mikoshi-web] varredura das conversas falhou', err))
+    }, varrer)
     t.unref()
     servidor.on('close', () => clearInterval(t))
   }

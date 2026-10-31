@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
-import { apelidoDaChave, arquivosDaConversa, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa } from '../servidor/conversa.ts'
+import { apelidoDaChave, arquivosDaConversa, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
 import { parsearLinha } from '../servidor/historico.ts'
 import { abrirSse, esperar, raizTemporaria } from './apoio.ts'
 
@@ -459,4 +459,17 @@ test('§11 mensagem com etiqueta de contexto: vai na linha da fila; torta é 400
   const daAtividade = readFileSync(arquivosDaConversa(raiz, 'ca-rein-2026-10-27-tarefas-vencidas-na-listagem').entrada, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
   assert.deepEqual(Object.keys(daAtividade[0]), ['em', 'texto'])
   assert.ok(sd.dePe.has('mikoshi-conversa@ca-rein-2026-10-27-tarefas-vencidas-na-listagem'))
+})
+
+test('§11 R4 varredura: para a unidade da conversa de atividade que já está no backlog; a em curso e a sem unidade ficam', async () => {
+  const raiz = raizTemporaria()
+  const fechada = 'laboratorio-2026-09-14-renomear-uma-tarefa'
+  const viva = 'rein-2026-10-27-tarefas-vencidas-na-listagem'
+  for (const slug of [fechada, viva, 'some-sem-atividade']) mkdirSync(join(raiz, 'mikoshi-ponte', 'conversas', `ca-${slug}`), { recursive: true })
+  mkdirSync(join(raiz, 'mikoshi-ponte', 'conversas', LAB), { recursive: true })
+  const sd = systemdFalso([`mikoshi-conversa@ca-${fechada}`, `mikoshi-conversa@ca-${viva}`, `mikoshi-conversa@${LAB}`])
+  assert.deepEqual(await varrerConversasDeAtividades(raiz, sd.exec), [`ca-${fechada}`])
+  assert.deepEqual([...sd.dePe].sort(), [`mikoshi-conversa@ca-${viva}`, `mikoshi-conversa@${LAB}`])
+  assert.ok(!sd.chamadas.some(([, u]) => u.includes('some-sem-atividade')), 'conversa sem atividade em lugar nenhum: não mexe')
+  assert.deepEqual(await varrerConversasDeAtividades(raiz, null), [])
 })

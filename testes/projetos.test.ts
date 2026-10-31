@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
 import { abertura, homeDe, lerProjetos, MODELO_ARQUITETA } from '../servidor/projetos.ts'
@@ -194,4 +194,39 @@ test('abrir: pedido grande (um SPEC colado) passa; falha do tmux vira 500 com a 
   const vivas = existsSync(join(raiz, 'atividades')) ? readdirSync(join(raiz, 'atividades')).filter((s) => s.startsWith('sandbox-')) : []
   assert.equal(vivas.length, 0, JSON.stringify(vivas))
   assert.equal(readdirSync(join(raiz, 'backlog')).filter((s) => s.startsWith('sandbox-')).length, 1)
+})
+
+// §11 R4 (31/10): a conversa da atividade nasce com ela.
+test('abrir: a conversa da atividade nasce com ela — a primeira mensagem (pedido e pasta) na fila de ca-<slug> e a unidade de pé; não numa rodada de teste; sem systemd, nada', async () => {
+  const raiz = raizTemporaria()
+  const chamadas: string[] = []
+  const s = criarServidor(
+    { raiz, porta: 0, host: '127.0.0.1', pastaWeb: null, referencias: resolve('fixtures/referencias') },
+    { intervaloMs: 100, pingMs: 60000, despachoMs: 0, checarSessao: async () => false, autorizar: () => true, lancar: async () => {}, systemd: async (acao, unidade) => (chamadas.push(`${acao} ${unidade}`), true) }
+  )
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
+  after(() => {
+    s.closeAllConnections()
+    s.close()
+  })
+  const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`
+  const r = await abrir(base, 'sandbox', { pedido: 'Confira a homologação por tipo de OS.\nSem mexer no banco.' })
+  assert.equal(r.status, 202)
+  const j = (await r.json()) as { slug: string; conversa?: { chave: string; subiu: boolean } }
+  assert.deepEqual(j.conversa, { chave: `ca-${j.slug}`, subiu: true })
+  assert.deepEqual(chamadas, [`start mikoshi-conversa@ca-${j.slug}`])
+  const fila = readFileSync(join(raiz, 'mikoshi-ponte', 'conversas', `ca-${j.slug}`, 'entrada.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.equal(fila.length, 1)
+  assert.deepEqual(fila[0].contexto, { tela: 'atividade', slug: j.slug })
+  assert.match(fila[0].texto, /acabou de nascer/)
+  assert.ok(fila[0].texto.includes(join(raiz, 'atividades', j.slug)), 'a pasta da atividade, com a barra do sistema')
+  assert.match(fila[0].texto, /> Confira a homologação por tipo de OS\.\n> Sem mexer no banco\./)
+  assert.match(fila[0].texto, /não conduz a atividade/)
+
+  // Sem systemd (fora da VPS): a atividade nasce igual, sem conversa.
+  const semSystemd = await servidor(raiz, new Set(), [])
+  const r2 = await abrir(semSystemd, 'sandbox', { pedido: 'Outra.' })
+  const j2 = (await r2.json()) as { slug: string; conversa?: unknown }
+  assert.equal(j2.conversa, undefined)
+  assert.equal(existsSync(join(raiz, 'mikoshi-ponte', 'conversas', `ca-${j2.slug}`)), false)
 })

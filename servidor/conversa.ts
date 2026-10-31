@@ -20,7 +20,7 @@
 // executor, o que precisa subir, parar ou reiniciar a unidade responde 503 com a mensagem; o que só grava arquivo grava.
 
 import { execFile } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { custoDoUso } from '../compartilhado/linhas.ts'
 import type { ContextoDaConversa, EstadoDaConversa, ModeloDaConversa, Pergunta, TipoDaConversa } from '../compartilhado/tipos.ts'
@@ -398,6 +398,63 @@ export async function trocarModelo(raiz: string, chave: string, corpo: unknown, 
   const viva = await estaViva(executor, chave)
   const reiniciada = viva === true && executor ? await executor('restart', unidadeDaConversa(chave)) : false
   return { ok: true, modelo, reiniciada }
+}
+
+// ------------------------------------------------------------------ §11 R4: a conversa da atividade
+
+/** A primeira mensagem da conversa da atividade: o pedido do Jean como entrou, e onde a atividade mora. */
+export function primeiraMensagemDaAtividade(o: { slug: string; titulo: string; apelido: string; pedido: string; pasta: string }): string {
+  return [
+    `A atividade **${o.titulo}** (\`${o.slug}\`, projeto ${o.apelido}) acabou de nascer, e você nasceu com ela. A pasta dela é \`${o.pasta}\`: a Arquiteta vai escrever ali a SPEC, o plano e as fases.`,
+    '',
+    'O pedido do Jean, como entrou pela "Nova atividade":',
+    '',
+    o.pedido
+      .trim()
+      .split('\n')
+      .map((l) => `> ${l}`)
+      .join('\n'),
+    '',
+    'Leia o que a pasta já tem e diga, em poucas linhas, o que entendeu do pedido e o que vai acompanhar. Você não conduz a atividade nem responde os cartões da Arquiteta: acompanha, explica e ajuda o Jean a decidir — ele vê a Linha de passos ao lado desta conversa.'
+  ].join('\n')
+}
+
+/**
+ * A conversa da atividade nasce quando a atividade nasce (R4): a primeira mensagem (o pedido e a pasta) vai para a fila de
+ * `ca-<slug>` e a unidade sobe. Sem executor (fora da VPS) ou sem a atividade, não faz nada: a atividade nasce do mesmo jeito.
+ */
+export async function nascerConversaDaAtividade(raiz: string, slug: string, pedido: string, executor: ExecutorSystemd | null, agora = () => new Date()): Promise<{ ok: true; chave: string; subiu: boolean } | { ok: false; motivo: 'sem-systemd' | 'sem-atividade' }> {
+  if (!executor) return { ok: false, motivo: 'sem-systemd' }
+  const pasta = pastaDaAtividade(raiz, slug)
+  const a = pasta ? lerJson<{ titulo?: unknown; apelido?: unknown }>(join(pasta, 'atividade.json')) : null
+  if (!pasta || !a) return { ok: false, motivo: 'sem-atividade' }
+  const chave = `ca-${slug}`
+  const arq = arquivosDaConversa(raiz, chave)
+  mkdirSync(arq.base, { recursive: true })
+  const texto = primeiraMensagemDaAtividade({ slug, titulo: typeof a.titulo === 'string' && a.titulo ? a.titulo : slug, apelido: typeof a.apelido === 'string' ? a.apelido : '', pedido, pasta })
+  appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto, contexto: { tela: 'atividade', slug } }) + '\n', 'utf8')
+  const subiu = await executor('start', unidadeDaConversa(chave))
+  return { ok: true, chave, subiu }
+}
+
+/**
+ * A varredura (R4: "parada quando a atividade fecha"): para a unidade de cada conversa `ca-<slug>` cuja atividade já está no
+ * backlog. Uma mensagem nova do Jean a sobe de novo (`enviarMensagem`), então parar é só não gastar. Devolve as chaves paradas.
+ */
+export async function varrerConversasDeAtividades(raiz: string, executor: ExecutorSystemd | null): Promise<string[]> {
+  if (!executor) return []
+  const pasta = join(raiz, 'mikoshi-ponte', 'conversas')
+  if (!existsSync(pasta)) return []
+  const paradas: string[] = []
+  for (const nome of readdirSync(pasta)) {
+    if (!nome.startsWith('ca-')) continue
+    const slug = nome.slice(3)
+    if (existsSync(join(raiz, 'atividades', slug, 'atividade.json')) || !existsSync(join(raiz, 'backlog', slug, 'atividade.json'))) continue
+    const unidade = unidadeDaConversa(nome)
+    if (!(await executor('is-active', unidade))) continue
+    if (await executor('stop', unidade)) paradas.push(nome)
+  }
+  return paradas
 }
 
 // ------------------------------------------------------------------ o fluxo (SSE)

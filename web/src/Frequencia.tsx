@@ -20,7 +20,7 @@ import { ATOR, dur, hora, modeloCurto, plural, relogio, rotuloDoContexto, usd } 
 import { LinkDaRegua } from './Teste.tsx'
 
 /** G30: a referência da rodada de teste desta atividade, para o aviso do fim da rodada achar a página da Régua quando o campo `regua` do aviso não a diz. */
-const ReferenciaDoTeste = createContext<string | null>(null)
+export const ReferenciaDoTeste = createContext<string | null>(null)
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -192,7 +192,7 @@ function Secao({ perna: p, primeira, emCursoDaPerna, tudo, fasesEmCurso, agora, 
 }
 
 /** Uma corrida de linhas mecânicas recolhida: "N passos mecânicos · ver". Abre em linha, com as mesmas linhas de sempre. */
-function BlocoMecanico({ linhas, passos, desdeVivo, perguntaAberta, emCurso, agora }: { linhas: Linha[]; passos: number; desdeVivo: number; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
+export function BlocoMecanico({ linhas, passos, desdeVivo, perguntaAberta, emCurso, agora }: { linhas: Linha[]; passos: number; desdeVivo: number; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
   const primeira = linhas[0]!
   const ultima = linhas.at(-1)!
   const nova = ultima.seq >= desdeVivo
@@ -224,7 +224,7 @@ function Pista({ ator }: { ator: string }) {
   )
 }
 
-function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Linha; nova: boolean; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
+export function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Linha; nova: boolean; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
   const h = <span className="h">{hora(l.em)}</span>
   const cls = `linha${nova ? ' chegou' : ''}${ehMecanica(l) ? ' mecanica-linha' : ''}`
   switch (l.tipo) {

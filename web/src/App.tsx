@@ -8,7 +8,7 @@ import { ultimaRespostaDoJean } from '../../compartilhado/repeticao.ts'
 import { Abas } from './Abas.tsx'
 import { type Ativa, rotaDaWorkstation, useAbas } from './abas.ts'
 import { Baia } from './Baia.tsx'
-import { useAgora, useAtividade, useLista, useProjetos } from './dados.ts'
+import { useAgora, useAtividade, useConversa, useLista, useProjetos } from './dados.ts'
 import { COM_ARTIGO, projeto } from './formatos.ts'
 import { type ContextoDaConversa, ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
 import { Gaveta } from './Gaveta.tsx'
@@ -33,7 +33,8 @@ export function App() {
   const slug = rota.tipo === 'atividade' ? rota.slug : null
   const agora = useAgora()
   const { detalhe, linhas, conexao, erro: erroAtividade, desdeVivo } = useAtividade(slug)
-  const [fase, setFase] = useState<number | null>(null)
+  // §11 R4: a conversa da atividade aberta (`ca-<slug>`), a metade esquerda da tela dela.
+  const conversaDaAtividade = useConversa(slug ? `ca-${slug}` : null)
   const [gaveta, setGaveta] = useState<{ aberta: boolean; doc: string | null }>({ aberta: false, doc: null })
   const quemAbriu = useRef<Element | null>(null)
   const [recolhida, setRecolhida] = useState(() => {
@@ -115,10 +116,8 @@ export function App() {
   }
 
   const abrirGaveta = (doc?: string) => {
-    // Sem documento pedido, abre no diff da fase filtrada, se houver.
-    const daFase = fase !== null && detalhe?.documentos.some((d) => d.caminho === `fases/fase-${fase}.diff`) ? `fases/fase-${fase}.diff` : null
     quemAbriu.current = document.activeElement
-    setGaveta((g) => ({ aberta: true, doc: doc ?? daFase ?? g.doc }))
+    setGaveta((g) => ({ aberta: true, doc: doc ?? g.doc }))
   }
   const fecharGaveta = () => {
     setGaveta((g) => ({ ...g, aberta: false }))
@@ -150,7 +149,6 @@ export function App() {
   })
 
   useEffect(() => {
-    setFase(null)
     setGaveta({ aberta: false, doc: null })
   }, [slug])
 
@@ -238,7 +236,7 @@ export function App() {
             ) : rota.tipo === 'nova' ? (
               <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
             ) : detalhe ? (
-              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} fase={fase} aoFiltrar={setFase} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
+              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (
               <main className="trabalho">
                 <div className="vazio">
