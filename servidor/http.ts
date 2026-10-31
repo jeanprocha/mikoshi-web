@@ -25,6 +25,7 @@ import { azureDeVerdade, type ClienteAzure } from './azure.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
 import { ambientesDoConsole, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn } from './console-banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
+import { criarPortaria, type Portaria, veioPelaCloudflare } from './portaria.ts'
 import { estadoRede, type ExecutorRede, executorDeVerdade, salvarRede, testarRede } from './rede.ts'
 import { type Clientes, clientesDeVerdade, estadoIntegracoes, projetosDoServico, salvarIntegracao } from './integracoes.ts'
 import { type ClienteGitHub, githubDeVerdade } from './github.ts'
@@ -61,6 +62,8 @@ function inteiro(v: string | null, padrao: number): number {
 export type Autorizar = (req: IncomingMessage) => boolean
 
 export type OpcoesSse = {
+  /** 31/10: quem confere o login do Cloudflare Access nos pedidos que vêm da internet (o teste passa uma falsa). */
+  portaria?: Portaria
   intervaloMs?: number
   pingMs?: number
   checarSessao?: ChecarSessao
@@ -293,7 +296,9 @@ function mesmaOrigem(req: IncomingMessage): boolean {
   const origem = req.headers.origin
   if (!origem) return true
   try {
-    return new URL(origem).host === req.headers.host
+    const host = new URL(origem).host
+    // Pela Cloudflare (31/10), o host público pode chegar em X-Forwarded-Host se o túnel trocar o Host.
+    return host === req.headers.host || (veioPelaCloudflare(req) && host === req.headers['x-forwarded-host'])
   } catch {
     return false
   }
@@ -464,7 +469,24 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const opConsole = { consulta: op.consultaBanco ?? consultaDeVerdade, rede, banco, ...(op.vpnOciosaMs !== undefined ? { ociosaMs: op.vpnOciosaMs } : {}) }
   const systemd = op.systemd === undefined ? systemctlPadrao() : op.systemd
   const terminais = new Terminais(op.terminal === undefined ? criadorDePtyDeVerdade() : op.terminal, pastaDosTerminais(cfg.raiz), op.terminalBuffer)
+  const portaria = op.portaria ?? criarPortaria(cfg.raiz)
+  // 31/10: o que chega pela Cloudflare (a internet) passa pela portaria antes de tudo, até os arquivos da tela; o que chega pelo
+  // túnel SSH (127.0.0.1, sem os cabeçalhos da Cloudflare) segue direto, como antes.
   const servidor = createServer((req, res) => {
+    if (!veioPelaCloudflare(req)) return atender(req, res)
+    portaria(req).then(
+      (r) => {
+        if (r.ok) return atender(req, res)
+        console.log(`[mikoshi-web] pedido pela internet recusado (${r.motivo}): ${req.method} ${req.url} · ${req.headers['cf-connecting-ip'] ?? '-'}`)
+        if (!res.headersSent) res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end('Acesso negado: entre pelo login da Mikoshi (Cloudflare Access).')
+      },
+      (err: unknown) => {
+        console.error('[mikoshi-web] portaria', err)
+        if (!res.headersSent) res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end('Acesso negado.')
+      }
+    )
+  })
+  function atender(req: IncomingMessage, res: ServerResponse) {
     const falhou = (err: unknown) => {
       if (!res.headersSent) json(res, 500, { erro: 'erro interno' })
       console.error('[mikoshi-web]', err)
@@ -831,7 +853,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       if (!res.headersSent) json(res, 500, { erro: 'erro interno' })
       console.error('[mikoshi-web]', err)
     }
-  })
+  }
 
   // O despacho da fila do onboarding: sobe o pedido que esperava quando o onboarding termina.
   const cada = op.despachoMs ?? 5000
