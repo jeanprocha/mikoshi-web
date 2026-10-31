@@ -17,8 +17,8 @@ import type { Lista } from './dados.ts'
 import { pede } from './Ficha.tsx'
 import type { Rota } from './navegacao.ts'
 
-/** `geral` é a Visão geral, `conversa` a Conversa (fixa, 30/10), `config` a Configuração, `nova` o "+"; o resto é o slug de uma atividade. */
-export type Ativa = 'geral' | 'conversa' | 'config' | 'nova' | string
+/** `geral` é a Visão geral, `config` a Configuração, `nova` o "+"; o resto é o slug de uma atividade. (A aba Conversa de 30/10 saiu em 31/10: a conversa é o painel principal.) */
+export type Ativa = 'geral' | 'config' | 'nova' | string
 
 type Memoria = { abertas: string[]; fechadas: Record<string, string>; ultima: Ativa; config: boolean }
 
@@ -78,7 +78,6 @@ export function abasDe(apelido: string, lista: Lista | null): Resumo[] {
 export function rotaDaWorkstation(apelido: string, lista: Lista | null): Rota {
   const u = ler(apelido).ultima
   if (u === 'nova') return { tipo: 'nova', apelido }
-  if (u === 'conversa') return { tipo: 'conversa', apelido }
   if (u === 'config' && ler(apelido).config) return { tipo: 'config', apelido }
   if (u !== 'geral' && u !== 'config' && abasDe(apelido, lista).some((a) => a.slug === u)) return { tipo: 'atividade', slug: u }
   return { tipo: 'projeto', apelido }

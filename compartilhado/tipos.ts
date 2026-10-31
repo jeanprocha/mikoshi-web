@@ -393,11 +393,6 @@ export type EstadoOnboarding = {
 export type ResumoProjeto = Projeto & {
   /** `espera-voce`: há pergunta aberta; `trabalhando`: a sessão tmux está de pé. */
   arquiteta: 'livre' | 'trabalhando' | 'espera-voce'
-  /**
-   * E2: a Conversa do projeto, para a bolinha da aba sem abri-la. `viva` = `systemctl --user is-active mikoshi-conversa@<apelido>`
-   * (`null` quando o servidor não tem o executor: fora da VPS); `esperaVoce` = há `cp-<apelido>.pergunta.json` aberto.
-   */
-  conversa?: { viva: boolean | null; esperaVoce: boolean }
   emCurso: number
   concluidas: number
   ultimaEm: string | null
@@ -410,18 +405,33 @@ export type ResumoProjeto = Projeto & {
   perguntaSolta: Pergunta | null
 }
 
-// ---- A Conversa de projeto (E2, docs/CONVERSA-NA-WEB.md §8): Claude Code puro por projeto, dentro da web.
+// ---- A Conversa (E2 e §11 de docs/CONVERSA-NA-WEB.md): Claude Code puro dentro da web. A CHAVE diz qual: `principal` (a
+// sessão principal, uma só, na home e em qualquer projeto), `ca-<slug>` (a sessão da atividade, que nasce com ela) ou o
+// apelido de um projeto (a conversa por projeto de 30/10, que a tela não abre mais, mas a ponte ainda serve).
 
-/** O modelo que a Conversa roda: o seletor da caixa grava `conversas/<apelido>/modelo.json`. */
+export type TipoDaConversa = 'principal' | 'atividade' | 'projeto'
+
+/**
+ * A etiqueta de contexto (§11 R2): em que tela o Jean estava ao escrever. A web manda com cada mensagem da principal; a ponte a
+ * põe na frente do texto que o Claude lê e a grava no evento `texto` do Jean, que a Frequência mostra como uma etiqueta.
+ */
+export type ContextoDaConversa = { tela: 'home' } | { tela: 'projeto'; apelido: string } | { tela: 'atividade'; slug: string }
+
+/** O modelo que a Conversa roda: o seletor da caixa grava `conversas/<chave>/modelo.json`. */
 export type ModeloDaConversa = 'opus' | 'sonnet'
 
 /**
- * O que `GET /api/projetos/<a>/conversa` devolve e o SSE manda como `estado` (ao conectar e a cada mudança): o `sessao.json`,
+ * O que `GET /api/conversas/<chave>` devolve e o SSE manda como `estado` (ao conectar e a cada mudança): o `sessao.json`,
  * o `systemd`, o cartão aberto e o que o jsonl da conversa diz (turno em curso, custo somado dos `uso`).
  */
 export type EstadoDaConversa = {
-  apelido: string
-  /** A unidade `mikoshi-conversa@<apelido>` está de pé (`is-active`); `null` quando o servidor não tem o executor de systemctl. */
+  chave: string
+  tipo: TipoDaConversa
+  /** O projeto da conversa: o da chave, ou o da atividade; `null` na principal (ela está em todos). */
+  apelido: string | null
+  /** O slug da atividade, na conversa de atividade. */
+  slug: string | null
+  /** A unidade `mikoshi-conversa@<chave>` está de pé (`is-active`); `null` quando o servidor não tem o executor de systemctl. */
   viva: boolean | null
   /** O id da sessão do SDK (`sessao.json`); `null` antes do primeiro `init`, ou depois de "Nova conversa". */
   sessionId: string | null

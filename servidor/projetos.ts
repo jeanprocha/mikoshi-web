@@ -30,8 +30,6 @@ import { lerReferencia } from './teste.ts'
 import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
 import type { ChecarSessao } from './respostas.ts'
-// Só o tipo: a lógica da Conversa (servidor/conversa.ts) importa `lerProjetos` daqui, e um import de valor fecharia um ciclo.
-import type { ExecutorSystemd } from './conversa.ts'
 
 /** O mesmo `MODELO_ARQUITETA` da v1 (`trabalho.ts`): a Arquiteta é sempre Opus. */
 export const MODELO_ARQUITETA = process.env.MIKOSHI_MODELO_ARQUITETA || 'claude-opus-5'
@@ -84,13 +82,8 @@ export function lerProjetos(raiz: string): Projeto[] {
   return projetos.sort((x, y) => x.apelido.localeCompare(y.apelido))
 }
 
-/** Cada projeto com o que a home mostra: como está a Arquiteta, contagens e as atividades recentes. */
-/**
- * `systemd` (E2): o executor de `systemctl --user` para saber se a Conversa do projeto está de pé (`null` fora da VPS:
- * a bolinha da aba fica sem cor). Os nomes da unidade e do cartão são os de servidor/conversa.ts (`unidadeDaConversa`,
- * `PREFIXO_CONVERSA`), repetidos aqui para não importar valor dali.
- */
-export async function resumirProjetos(raiz: string, checar: ChecarSessao, systemd: ExecutorSystemd | null = null): Promise<ResumoProjeto[]> {
+/** Cada projeto com o que a home mostra: como está a Arquiteta, contagens e as atividades recentes. (A Conversa por projeto saiu daqui em 31/10, §11 R7: a sessão principal tem o próprio SSE.) */
+export async function resumirProjetos(raiz: string, checar: ChecarSessao): Promise<ResumoProjeto[]> {
   const { emCurso, backlog } = listar(raiz)
   const sessoes = caminhos(raiz).sessoes
   return Promise.all(
@@ -99,11 +92,9 @@ export async function resumirProjetos(raiz: string, checar: ChecarSessao, system
       const recentes = [...deste].sort((x, y) => Date.parse(y.criadaEm) - Date.parse(x.criadaEm))
       const pergunta = existsSync(join(sessoes, `${chaveDe(p.apelido)}.pergunta.json`))
       const viva = await checar(p.apelido)
-      const conversa = { viva: systemd ? await systemd('is-active', `mikoshi-conversa@${p.apelido}`) : null, esperaVoce: existsSync(join(sessoes, `cp-${p.apelido}.pergunta.json`)) }
       return {
         ...p,
         arquiteta: pergunta ? 'espera-voce' : viva ? 'trabalhando' : 'livre',
-        conversa,
         emCurso: deste.filter((a) => a.local === 'atividades').length,
         concluidas: deste.filter((a) => a.local === 'backlog').length,
         ultimaEm: recentes[0]?.criadaEm ?? null,

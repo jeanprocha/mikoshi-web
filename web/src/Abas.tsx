@@ -30,9 +30,6 @@ export function Abas(p: {
   /** O projeto no registro: a sessão da Arquiteta e a falha dela entram na cor da bolinha. */
   projeto: Pick<ResumoProjeto, 'arquiteta' | 'falhou'> | null
   aoGeral: () => void
-  /** 30/10: a aba Conversa, fixa ao lado da Visão geral (docs/CONVERSA-NA-WEB.md). `conversaViva`: a bolinha verde quando o processo está de pé; amarela quando espera você. */
-  aoConversa: () => void
-  conversa?: { viva: boolean | null; esperaVoce: boolean } | null
   config: boolean
   aoConfig: () => void
   aoFecharConfig: () => void
@@ -56,12 +53,6 @@ export function Abas(p: {
         <button role="tab" className="aba geral" aria-selected={p.ativa === 'geral'} onClick={p.aoGeral}>
           <span className="aba-titulo">Visão geral</span>
         </button>
-        {p.registrado && (
-          <button role="tab" className="aba geral aba-conversa" aria-selected={p.ativa === 'conversa'} onClick={p.aoConversa} data-cor={p.conversa?.esperaVoce ? 'amarela' : p.conversa?.viva ? 'verde' : undefined} title="A Conversa deste projeto: Claude Code na VPS, de qualquer dispositivo">
-            {p.conversa && (p.conversa.esperaVoce || p.conversa.viva) && <span className="bolinha" role="img" aria-label={p.conversa.esperaVoce ? 'a Conversa espera você' : 'a Conversa está de pé'} />}
-            <span className="aba-titulo">Conversa</span>
-          </button>
-        )}
         {(p.config || p.ativa === 'config') && (
           <div
             className="aba geral aba-config"

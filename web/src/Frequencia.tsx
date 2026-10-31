@@ -16,7 +16,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
 import { agoraDe, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
-import { ATOR, dur, hora, modeloCurto, plural, relogio, usd } from './formatos.ts'
+import { ATOR, dur, hora, modeloCurto, plural, relogio, rotuloDoContexto, usd } from './formatos.ts'
 import { LinkDaRegua } from './Teste.tsx'
 
 /** G30: a referência da rodada de teste desta atividade, para o aviso do fim da rodada achar a página da Régua quando o campo `regua` do aviso não a diz. */
@@ -245,7 +245,15 @@ function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Lin
           {h}
           <Pista ator={l.ator} />
           <div className="c">
-            <div className="quem">{ATOR[l.ator]}</div>
+            <div className="quem">
+              {ATOR[l.ator]}
+              {/* §11 R2: na conversa principal, a fala do Jean diz em que tela ele estava. */}
+              {l.contexto && (
+                <span className="etiqueta" title="Onde você estava ao escrever">
+                  {rotuloDoContexto(l.contexto)}
+                </span>
+              )}
+            </div>
             <div className={`fala${l.marco ? ' marco' : ''}`}>{md(l.texto)}</div>
           </div>
         </li>

@@ -394,22 +394,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .permissao-linha .quem b { color: var(--texto); }
 .permissao-linha .ferr-resumo { font: calc(12px * var(--tipo))/1.4 var(--mono); color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere; }
 .permissao-linha .permissao-motivo { font-size: calc(12.5px * var(--tipo)); color: var(--texto-3); }
-/* A aba Conversa: a mesma tela da atividade, com o cartão e a caixa embaixo da frequência. */
+/* A Conversa em coluna (31/10, §11): o painel da principal e o chat da atividade. As regras da coluna estão no fim do arquivo. */
 .conversa-corpo { grid-template-rows: minmax(0, 1fr) auto auto; }
 .conversa-pedido { margin: 10px 32px 0; }
 .conversa-caixa { margin: 10px 32px 16px; display: grid; gap: 8px; }
 .conversa-caixa .pedido-novo { min-height: 72px; }
 .conversa-pe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
 .conversa-pe .situacao { color: var(--texto-3); font-size: calc(12.5px * var(--tipo)); }
-.conversa-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.conversa-acoes .confirmar-nova { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.conversa-acoes .nota { font-size: calc(12.5px * var(--tipo)); color: var(--texto-2); }
-.ficha-conversa .ind { display: grid; gap: 4px; }
-.ficha-conversa .kpis .campo b select.modelo-conversa { font: 400 calc(15px * var(--tipo)) var(--cond); letter-spacing: 0.06em; text-transform: uppercase; color: var(--t); background: transparent; border: 1px solid var(--r); padding: 2px 6px; }
-.ficha-conversa[data-cor="amarela"] .arq-estado { background: var(--pede); color: var(--pede-tinta); border-color: transparent; }
-.ficha-conversa[data-cor="verde"] .arq-estado { background: var(--vivo); color: var(--vivo-tinta); border-color: transparent; }
-.aba.aba-conversa { display: inline-flex; align-items: center; gap: 8px; }
-.aba.aba-conversa .bolinha { width: 7px; height: 7px; border-radius: 50%; background: var(--texto-3); }
 .aba.aba-conversa[data-cor="verde"] .bolinha { background: var(--vivo); }
 .aba.aba-conversa[data-cor="amarela"] .bolinha { background: var(--pede); animation: pulso 1.4s ease-in-out infinite; }
 .linha .c { min-width: 0; }
@@ -1545,3 +1536,73 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .pedido .registro[open] summary::before { content: '− '; }
 .pedido .registro[open] summary { margin-bottom: 8px; }
 .pedido .registro .texto { color: var(--pede-tinta-2); border-left: 1px solid var(--pede-regua); padding-left: 12px; }
+
+/* ------------------------------------------------ §11 (31/10): o painel da conversa principal e a Conversa em coluna */
+.mesa.com-painel { grid-template-columns: 312px minmax(0, 1fr) auto; }
+.mesa.com-painel.baia-recolhida { grid-template-columns: 64px minmax(0, 1fr) auto; }
+.painel { width: var(--painel-l, 440px); max-width: 58vw; border-left: 1px solid var(--linha); background: var(--fundo); display: flex; flex-direction: column; min-height: 0; position: relative; }
+.painel[data-recolhido] { width: 44px; }
+.painel-alca { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }
+.painel-alca:hover, .painel[data-arrastando] .painel-alca { background: linear-gradient(90deg, transparent 3px, var(--linha-forte) 3px 5px, transparent 5px); }
+.painel[data-arrastando] { user-select: none; }
+.painel-trilho { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 0; color: var(--texto-2); transition: background var(--rapido), color var(--rapido); }
+.painel-trilho:hover { background: var(--superficie); color: var(--texto); }
+.painel-trilho .bolinha { width: 8px; height: 8px; border-radius: 50%; background: var(--texto-3); }
+.painel-trilho .bolinha[data-cor="verde"] { background: var(--vivo-ind, var(--texto)); animation: pulso 2.4s ease-in-out infinite; }
+.painel-trilho .bolinha[data-cor="amarela"] { background: var(--pede); }
+.painel-trilho-rotulo { writing-mode: vertical-rl; font: 600 calc(11px * var(--tipo))/1 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; }
+.painel-aviso { writing-mode: vertical-rl; font: 400 max(var(--tipo-min), calc(10.5px * var(--tipo))) var(--mono); color: var(--pede); }
+.painel-aviso.trabalhando { color: var(--texto-3); }
+
+.conversa { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; }
+.conversa-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; padding: 12px 14px 10px; border-bottom: 1px solid var(--linha); }
+.conversa-titulo { min-width: 0; }
+.conversa-cab h2 { margin: 0; font: 600 calc(15px * var(--tipo))/1.1 var(--cond); letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conversa-cab .sub { margin-top: 4px; font: 400 calc(11px * var(--tipo)) var(--mono); color: var(--texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conversa-cab .sub code { font: inherit; color: inherit; }
+.conversa-kpis { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.conversa-kpis .chip { font: 400 calc(11.5px * var(--tipo))/1 var(--mono); color: var(--texto-2); padding: 6px 8px; border: 1px solid var(--linha); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.conversa-kpis .chip small { font: inherit; color: var(--texto-3); }
+.conversa-kpis .chip .bolinha { width: 7px; height: 7px; border-radius: 50%; background: var(--texto-3); }
+.conversa-kpis .chip[data-cor="verde"] { background: var(--vivo); color: var(--vivo-tinta); border-color: transparent; }
+.conversa-kpis .chip[data-cor="verde"] .bolinha { background: currentColor; animation: pulso 2.4s ease-in-out infinite; }
+.conversa-kpis .chip[data-cor="amarela"] { background: var(--pede); color: var(--pede-tinta); border-color: transparent; }
+.conversa-kpis .chip[data-cor="amarela"] .bolinha { background: currentColor; }
+.conversa-kpis select.modelo-conversa { font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--texto); background: var(--fundo); border: 1px solid var(--linha); padding: 5px 6px; cursor: pointer; }
+.conversa-kpis .botao { padding: 7px 9px; font-size: calc(11px * var(--tipo)); }
+.conversa-kpis .recolher { margin-left: 2px; }
+.conversa-nova { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: calc(12.5px * var(--tipo)); color: var(--texto-2); }
+.conversa .corpo { margin-top: 0; }
+.conversa .freq { padding: 0 12px 16px; margin-top: 6px; }
+.conversa .linha { grid-template-columns: 48px 26px minmax(0, 1fr); }
+.conversa .linha > * { padding: 7px 6px; }
+.conversa .pistas { background: linear-gradient(90deg, transparent 8px, var(--linha) 8px 9px, transparent 9px); }
+.conversa .pistas i { left: 5px !important; }
+.conversa .linha.do-jean .c { max-width: 100%; }
+.conversa .mecanicos { grid-template-columns: 48px 26px minmax(0, 1fr); }
+.conversa .mecanicos > .ferrs > ol { margin-left: 0; }
+.conversa .conversa-pedido { margin: 8px 12px 0; }
+.conversa .pedido { margin: 0; grid-template-columns: 1fr; }
+.conversa .pedido .rotulo { border-right: 0; border-bottom: 1px solid var(--pede-regua); padding-bottom: 10px; }
+.conversa .conversa-caixa { margin: 8px 12px 12px; }
+.conversa .conversa-caixa .pedido-novo { min-height: 64px; }
+.conversa .agora { margin-left: 12px; margin-right: 12px; }
+.conversa .vazio { padding: 24px 8px; }
+.quem .etiqueta { margin-left: 8px; font: 400 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--texto-3); border: 1px solid var(--linha); padding: 2px 5px; }
+/* Com o painel aberto a coluna do meio fica estreita: a ficha do projeto e a da home vão ao molde de tela estreita (os números
+   embaixo do título), para o título não virar "La…". */
+.mesa.com-painel:not(.painel-recolhido) .cab .ficha-grande.ficha-projeto { grid-template-columns: 64px minmax(0, 1fr); }
+.mesa.com-painel:not(.painel-recolhido) .ficha-projeto .kpis { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--r); }
+.mesa.com-painel:not(.painel-recolhido) .ficha-projeto .kpis .campo { flex: 1 1 0; min-width: 0; padding: 10px 14px; }
+.mesa.com-painel:not(.painel-recolhido) .ficha-projeto .kpis .campo:first-child { border-left: 0; }
+@media (max-width: 1180px) {
+  .mesa.com-painel { grid-template-columns: 276px minmax(0, 1fr) auto; }
+  .painel { max-width: 50vw; }
+}
+@media (max-width: 860px) {
+  .mesa.com-painel, .mesa.com-painel.baia-recolhida { grid-template-columns: 1fr; }
+  .painel, .painel[data-recolhido] { width: auto; max-width: none; border-left: 0; border-top: 1px solid var(--linha); max-height: 70vh; }
+  .painel-alca { display: none; }
+  .painel-trilho { flex-direction: row; justify-content: flex-start; padding: 10px 16px; gap: 12px; }
+  .painel-trilho-rotulo, .painel-aviso { writing-mode: horizontal-tb; }
+}

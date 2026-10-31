@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
-import { arquivosDaConversa, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, unidadeDaConversa } from '../servidor/conversa.ts'
+import { apelidoDaChave, arquivosDaConversa, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa } from '../servidor/conversa.ts'
 import { parsearLinha } from '../servidor/historico.ts'
 import { abrirSse, esperar, raizTemporaria } from './apoio.ts'
 
@@ -43,7 +43,7 @@ async function servidor(raiz: string, { autorizar = true, systemd = null as Exec
 }
 
 const postar = (base: string, apelido: string, acao: string, corpo: unknown = {}) =>
-  fetch(`${base}/api/projetos/${apelido}/conversa/${acao}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
+  fetch(`${base}/api/conversas/${apelido}/${acao}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
 const erro = async (r: Response) => ({ status: r.status, erro: ((await r.json()) as { erro: string }).erro })
 const perto = (a: number, b: number) => Math.abs(a - b) < 1e-9
 
@@ -80,7 +80,7 @@ test('estado: sessao.json, a vida da unidade, o custo somado dos uso, o cartão 
   const raiz = raizTemporaria()
   const sd = systemdFalso([UNIDADE])
   const base = await servidor(raiz, { systemd: sd.exec })
-  const e = (await (await fetch(`${base}/api/projetos/${LAB}/conversa`)).json()) as any
+  const e = (await (await fetch(`${base}/api/conversas/${LAB}`)).json()) as any
   assert.equal(e.apelido, LAB)
   assert.equal(e.viva, true)
   assert.equal(e.sessionId, SESSAO_DA_FIXTURE)
@@ -101,7 +101,7 @@ test('estado: sessao.json, a vida da unidade, o custo somado dos uso, o cartão 
   abrirCartao(raiz, CARTAO_DE_PERMISSAO)
   writeFileSync(arquivosDaConversa(raiz, LAB).permissoes, JSON.stringify({ lembradas: ['Write:/home/jean/claude/laboratorio', 'Bash:npm test'] }))
   sd.dePe.clear()
-  const e2 = (await (await fetch(`${base}/api/projetos/${LAB}/conversa`)).json()) as any
+  const e2 = (await (await fetch(`${base}/api/conversas/${LAB}`)).json()) as any
   assert.equal(e2.viva, false)
   assert.equal(e2.perguntaAberta?.id, CARTAO_DE_PERMISSAO.id)
   assert.equal(e2.perguntaAberta?.natureza, 'permissao')
@@ -109,8 +109,8 @@ test('estado: sessao.json, a vida da unidade, o custo somado dos uso, o cartão 
 
   // Sem executor: `viva` é null (fora da VPS ninguém sabe). Sem projeto: 404.
   const semSystemd = await servidor(raiz)
-  assert.equal(((await (await fetch(`${semSystemd}/api/projetos/${LAB}/conversa`)).json()) as any).viva, null)
-  assert.equal((await fetch(`${semSystemd}/api/projetos/nao-existe/conversa`)).status, 404)
+  assert.equal(((await (await fetch(`${semSystemd}/api/conversas/${LAB}`)).json()) as any).viva, null)
+  assert.equal((await fetch(`${semSystemd}/api/conversas/nao-existe`)).status, 404)
 })
 
 test('estado puro: o custo de hoje é o do dia local; turno em curso pela fila de eventos; sessao.json ausente', async () => {
@@ -154,23 +154,23 @@ test('estado puro: o custo de hoje é o do dia local; turno em curso pela fila d
 test('histórico: pagina por seq, sem Segmentador (não há evento atividade), com total e fim', async () => {
   const raiz = raizTemporaria()
   const base = await servidor(raiz)
-  const p1 = (await (await fetch(`${base}/api/projetos/${LAB}/conversa/historico?limite=10`)).json()) as any
+  const p1 = (await (await fetch(`${base}/api/conversas/${LAB}/historico?limite=10`)).json()) as any
   assert.equal(p1.eventos.length, 10)
   assert.equal(p1.eventos[0].event, 'conversa-aberta')
   assert.equal(p1.eventos[0].seq, 0)
   assert.equal(p1.total, 24)
   assert.equal(p1.fim, false)
   assert.equal(p1.proximo, 10)
-  const p2 = (await (await fetch(`${base}/api/projetos/${LAB}/conversa/historico?desde=${p1.proximo}&limite=10`)).json()) as any
+  const p2 = (await (await fetch(`${base}/api/conversas/${LAB}/historico?desde=${p1.proximo}&limite=10`)).json()) as any
   assert.equal(p2.eventos[0].seq, 10)
-  const fim = (await (await fetch(`${base}/api/projetos/${LAB}/conversa/historico?desde=20`)).json()) as any
+  const fim = (await (await fetch(`${base}/api/conversas/${LAB}/historico?desde=20`)).json()) as any
   assert.equal(fim.eventos.length, 4)
   assert.equal(fim.eventos.at(-1).event, 'turno-fim')
   assert.equal(fim.fim, true)
   assert.equal(fim.proximo, null)
-  assert.equal((await fetch(`${base}/api/projetos/nao-existe/conversa/historico`)).status, 404)
+  assert.equal((await fetch(`${base}/api/conversas/nao-existe/historico`)).status, 404)
   // Projeto sem jsonl ainda: vazio, não erro.
-  const vazio = (await (await fetch(`${base}/api/projetos/sandbox/conversa/historico`)).json()) as any
+  const vazio = (await (await fetch(`${base}/api/conversas/sandbox/historico`)).json()) as any
   assert.deepEqual(vazio, { eventos: [], proximo: null, total: 0, fim: true })
 })
 
@@ -212,7 +212,7 @@ test('mensagem: recusas (vazia, grande, projeto, chave) e o 503 sem systemd — 
   assert.deepEqual(await erro(await postar(base, LAB, 'mensagem', {})), { status: 400, erro: 'mensagem-invalida' })
   assert.deepEqual(await erro(await postar(base, LAB, 'mensagem', { texto: 'x'.repeat(20_001) })), { status: 400, erro: 'mensagem-invalida' })
   assert.equal((await postar(base, LAB, 'mensagem', { texto: 'ç'.repeat(20_000) })).status, 202, '20 mil caracteres cabem (o corpo em UTF-8 passa de 16 KB)')
-  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'mensagem', { texto: 'oi' })), { status: 404, erro: 'projeto-inexistente' })
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'mensagem', { texto: 'oi' })), { status: 404, erro: 'conversa-inexistente' })
 
   const semChave = await servidor(raiz, { autorizar: false, systemd: sd.exec })
   assert.equal((await postar(semChave, LAB, 'mensagem', { texto: 'oi' })).status, 401, 'escrita sem a chave do navegador')
@@ -266,7 +266,7 @@ test('responder: grava {id, texto, aprovado} com o prefixo cp-; permissão vai c
   await postar(base, LAB, 'responder', { perguntaId: CARTAO_DE_PERGUNTA.id, texto: 'Em outro lugar: /tmp' })
   assert.equal(JSON.parse(readFileSync(arq.resposta, 'utf8')).texto, 'Em outro lugar: /tmp')
 
-  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'responder', { perguntaId: '1' })), { status: 404, erro: 'projeto-inexistente' })
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'responder', { perguntaId: '1' })), { status: 404, erro: 'conversa-inexistente' })
   const semChave = await servidor(raiz, { autorizar: false })
   assert.equal((await postar(semChave, LAB, 'responder', { perguntaId: CARTAO_DE_PERGUNTA.id, texto: 'x' })).status, 401)
 })
@@ -280,7 +280,7 @@ test('parar: cria o sentinela .interromper vazio', async () => {
   assert.ok(existsSync(sentinela))
   assert.equal(readFileSync(sentinela, 'utf8'), '')
   assert.equal((await postar(base, LAB, 'parar')).status, 202, 'repetir não faz mal')
-  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'parar')), { status: 404, erro: 'projeto-inexistente' })
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'parar')), { status: 404, erro: 'conversa-inexistente' })
   assert.equal((await postar(await servidor(raiz, { autorizar: false }), LAB, 'parar')).status, 401)
 })
 
@@ -317,7 +317,7 @@ test('nova: para a unidade, move o jsonl para historico/, apaga sessao.json e o 
 
   const semSystemd = await servidor(raizTemporaria())
   assert.deepEqual(await erro(await postar(semSystemd, LAB, 'nova')), { status: 503, erro: 'sem-systemd' })
-  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'nova')), { status: 404, erro: 'projeto-inexistente' })
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'nova')), { status: 404, erro: 'conversa-inexistente' })
   assert.equal((await postar(await servidor(raiz, { autorizar: false, systemd: sd.exec }), LAB, 'nova')).status, 401)
 })
 
@@ -331,7 +331,7 @@ test('modelo: grava modelo.json e reinicia a unidade se ela está de pé; parada
   assert.deepEqual(await r.json(), { ok: true, modelo: 'sonnet', reiniciada: true })
   assert.deepEqual(JSON.parse(readFileSync(arq.modelo, 'utf8')), { modelo: 'sonnet' })
   assert.deepEqual(sd.chamadas, [['is-active', UNIDADE], ['restart', UNIDADE]])
-  const e = (await (await fetch(`${base}/api/projetos/${LAB}/conversa`)).json()) as any
+  const e = (await (await fetch(`${base}/api/conversas/${LAB}`)).json()) as any
   assert.equal(e.modelo, 'sonnet', 'o seletor mostra o escolhido')
   assert.equal(e.modeloEmUso, 'claude-opus-5', 'a sessão de agora ainda é a de antes do restart (a ponte regrava o sessao.json ao subir)')
 
@@ -342,7 +342,7 @@ test('modelo: grava modelo.json e reinicia a unidade se ela está de pé; parada
 
   assert.deepEqual(await erro(await postar(base, LAB, 'modelo', { modelo: 'haiku' })), { status: 400, erro: 'modelo-invalido' })
   assert.deepEqual(await erro(await postar(base, LAB, 'modelo', {})), { status: 400, erro: 'modelo-invalido' })
-  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'modelo', { modelo: 'opus' })), { status: 404, erro: 'projeto-inexistente' })
+  assert.deepEqual(await erro(await postar(base, 'nao-existe', 'modelo', { modelo: 'opus' })), { status: 404, erro: 'conversa-inexistente' })
 
   const semSystemd = await servidor(raiz)
   assert.deepEqual(await (await postar(semSystemd, 'sandbox', 'modelo', { modelo: 'sonnet' })).json(), { ok: true, modelo: 'sonnet', reiniciada: false })
@@ -357,7 +357,7 @@ test('SSE: estado primeiro, depois os eventos com id = seq; evento novo e estado
   const sd = systemdFalso([UNIDADE])
   const base = await servidor(raiz, { systemd: sd.exec })
   const arq = arquivosDaConversa(raiz, LAB)
-  const sse = await abrirSse(`${base}/api/projetos/${LAB}/conversa/eventos`)
+  const sse = await abrirSse(`${base}/api/conversas/${LAB}/eventos`)
   assert.equal(sse.status, 200)
   await sse.esperar((m) => m.evento === 'evento' && m.id === '23')
   assert.equal(sse.mensagens[0]?.evento, 'estado', 'o estado vem antes dos eventos')
@@ -395,20 +395,20 @@ test('SSE: estado primeiro, depois os eventos com id = seq; evento novo e estado
 test('SSE: ?desde e Last-Event-ID retomam sem repetir; sem chave a leitura passa; projeto desconhecido é 404', async () => {
   const raiz = raizTemporaria()
   const base = await servidor(raiz, { autorizar: false })
-  const desde = await abrirSse(`${base}/api/projetos/${LAB}/conversa/eventos?desde=22`)
+  const desde = await abrirSse(`${base}/api/conversas/${LAB}/eventos?desde=22`)
   assert.equal(desde.status, 200, 'leitura sem a chave do navegador')
   await desde.esperar((m) => m.evento === 'evento' && m.id === '23')
   assert.deepEqual(desde.mensagens.filter((m) => m.evento === 'evento').map((m) => m.id), ['22', '23'])
   desde.fechar()
-  const retomada = await abrirSse(`${base}/api/projetos/${LAB}/conversa/eventos`, { 'last-event-id': '20' })
+  const retomada = await abrirSse(`${base}/api/conversas/${LAB}/eventos`, { 'last-event-id': '20' })
   await retomada.esperar((m) => m.evento === 'evento' && m.id === '23')
   assert.deepEqual(retomada.mensagens.filter((m) => m.evento === 'evento').map((m) => m.id), ['21', '22', '23'])
   retomada.fechar()
-  assert.equal((await fetch(`${base}/api/projetos/nao-existe/conversa/eventos`)).status, 404)
-  assert.equal((await fetch(`${base}/api/projetos/${LAB}/conversa`)).status, 200, 'o estado também lê sem chave')
-  assert.equal((await fetch(`${base}/api/projetos/${LAB}/conversa/historico`)).status, 200)
+  assert.equal((await fetch(`${base}/api/conversas/nao-existe/eventos`)).status, 404)
+  assert.equal((await fetch(`${base}/api/conversas/${LAB}`)).status, 200, 'o estado também lê sem chave')
+  assert.equal((await fetch(`${base}/api/conversas/${LAB}/historico`)).status, 200)
   // Um projeto sem jsonl ainda: o estado chega e o fluxo fica esperando o arquivo nascer.
-  const vazio = await abrirSse(`${base}/api/projetos/sandbox/conversa/eventos`)
+  const vazio = await abrirSse(`${base}/api/conversas/sandbox/eventos`)
   const e = await vazio.esperar((m) => m.evento === 'estado')
   assert.deepEqual([e.dados.sessionId, e.dados.eventos, e.dados.turnoEmCurso], [null, 0, false])
   mkdirSync(join(raiz, 'mikoshi-ponte/sessoes'), { recursive: true })
@@ -417,4 +417,46 @@ test('SSE: ?desde e Last-Event-ID retomam sem repetir; sem chave a leitura passa
   await vazio.esperar((m) => m.evento === 'estado' && m.dados.turnoEmCurso === true)
   vazio.fechar()
   await esperar(50)
+})
+
+// ------------------------------------------------------------------ §11: a principal e a atividade, pela chave
+
+test('§11 chaves: principal sempre existe; ca-<slug> existe se a atividade está em atividades/ ou backlog/; projeto pelo registro; o estado diz tipo, apelido e slug', async () => {
+  const raiz = raizTemporaria()
+  assert.deepEqual(['principal', 'ca-rein-2026-10-27-tarefas-vencidas-na-listagem', 'ca-laboratorio-2026-09-14-renomear-uma-tarefa', 'ca-nao-existe', LAB, 'nao-existe', 'Maiúscula'].map((c) => chaveExiste(raiz, c)), [true, true, true, false, true, false, false])
+  assert.deepEqual(['principal', 'ca-x', LAB].map(tipoDaChave), ['principal', 'atividade', 'projeto'])
+  assert.deepEqual([apelidoDaChave(raiz, 'principal'), apelidoDaChave(raiz, 'ca-rein-2026-10-27-tarefas-vencidas-na-listagem'), apelidoDaChave(raiz, LAB)], [null, 'rein', LAB])
+  const sd = systemdFalso(['mikoshi-conversa@principal'])
+  const base = await servidor(raiz, { systemd: sd.exec })
+  const principal = (await (await fetch(`${base}/api/conversas/principal`)).json()) as any
+  assert.deepEqual([principal.chave, principal.tipo, principal.apelido, principal.slug, principal.viva, principal.sessionId], ['principal', 'principal', null, null, true, null])
+  const atividade = (await (await fetch(`${base}/api/conversas/ca-rein-2026-10-27-tarefas-vencidas-na-listagem`)).json()) as any
+  assert.deepEqual([atividade.tipo, atividade.apelido, atividade.slug, atividade.viva], ['atividade', 'rein', 'rein-2026-10-27-tarefas-vencidas-na-listagem', false])
+  assert.equal((await fetch(`${base}/api/conversas/ca-nao-existe`)).status, 404)
+  const lab = (await (await fetch(`${base}/api/conversas/${LAB}`)).json()) as any
+  assert.deepEqual([lab.tipo, lab.apelido, lab.slug], ['projeto', LAB, null])
+})
+
+test('§11 mensagem com etiqueta de contexto: vai na linha da fila; torta é 400 e nada entra; a unidade da principal sobe', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso()
+  const base = await servidor(raiz, { systemd: sd.exec })
+  assert.deepEqual([contextoValido(undefined), contextoValido(null), contextoValido({ tela: 'home' }), contextoValido({ tela: 'projeto', apelido: 'rein' }), contextoValido({ tela: 'atividade', slug: 'a-1' })], [null, null, { tela: 'home' }, { tela: 'projeto', apelido: 'rein' }, { tela: 'atividade', slug: 'a-1' }])
+  assert.deepEqual([contextoValido('home'), contextoValido({ tela: 'x' }), contextoValido({ tela: 'projeto' }), contextoValido({ tela: 'projeto', apelido: '../x' }), contextoValido({ tela: 'atividade', slug: 'A' })], [undefined, undefined, undefined, undefined, undefined])
+  const r = await postar(base, 'principal', 'mensagem', { texto: 'o que está esperando aqui?', contexto: { tela: 'projeto', apelido: 'rein', sobra: 1 } })
+  assert.equal(r.status, 202)
+  assert.deepEqual(await r.json(), { ok: true, entrega: 'gravado', subiu: true })
+  assert.deepEqual(sd.chamadas, [['is-active', 'mikoshi-conversa@principal'], ['start', 'mikoshi-conversa@principal']])
+  const linhas = readFileSync(arquivosDaConversa(raiz, 'principal').entrada, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.deepEqual(Object.keys(linhas[0]), ['em', 'texto', 'contexto'])
+  assert.deepEqual(linhas[0].contexto, { tela: 'projeto', apelido: 'rein' }, 'só a forma conhecida; a sobra não vai')
+  assert.equal((await postar(base, 'principal', 'mensagem', { texto: 'na home', contexto: { tela: 'home' } })).status, 202)
+  assert.deepEqual(await erro(await postar(base, 'principal', 'mensagem', { texto: 'x', contexto: { tela: 'projeto' } })), { status: 400, erro: 'contexto-invalido' })
+  assert.deepEqual(await erro(await postar(base, 'principal', 'mensagem', { texto: 'x', contexto: 'home' })), { status: 400, erro: 'contexto-invalido' })
+  assert.equal(readFileSync(arquivosDaConversa(raiz, 'principal').entrada, 'utf8').trim().split('\n').length, 2, 'as tortas não entraram')
+  // Sem contexto, a linha é a de sempre (a conversa de projeto e a da atividade não mandam etiqueta).
+  assert.equal((await postar(base, 'ca-rein-2026-10-27-tarefas-vencidas-na-listagem', 'mensagem', { texto: 'como está?' })).status, 202)
+  const daAtividade = readFileSync(arquivosDaConversa(raiz, 'ca-rein-2026-10-27-tarefas-vencidas-na-listagem').entrada, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.deepEqual(Object.keys(daAtividade[0]), ['em', 'texto'])
+  assert.ok(sd.dePe.has('mikoshi-conversa@ca-rein-2026-10-27-tarefas-vencidas-na-listagem'))
 })

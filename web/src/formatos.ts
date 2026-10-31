@@ -1,6 +1,6 @@
 // Como a tela escreve tempo, dinheiro, estado e quem fala. Tudo em pt-BR.
 
-import type { EstadoAtividade, Papel } from '../../compartilhado/tipos.ts'
+import type { ContextoDaConversa, EstadoAtividade, Papel } from '../../compartilhado/tipos.ts'
 import type { Ator } from '../../compartilhado/linhas.ts'
 
 export const ESTADO: Record<EstadoAtividade, string> = {
@@ -37,6 +37,9 @@ export function registrarNomes(projetos: { apelido: string; nome?: string }[]) {
   for (const p of projetos) if (p.nome) NOMES.set(p.apelido, p.nome)
 }
 export const projeto = (apelido: string) => NOMES.get(apelido) ?? PROJETO[apelido] ?? apelido
+
+/** §11 R2: a etiqueta de contexto da conversa principal em duas palavras ("na home", "em REIN", "na atividade x"). */
+export const rotuloDoContexto = (c: ContextoDaConversa): string => (c.tela === 'home' ? 'na home' : c.tela === 'projeto' ? `em ${projeto(c.apelido)}` : `na atividade ${c.slug}`)
 
 const dois = (n: number) => String(n).padStart(2, '0')
 

@@ -22,7 +22,7 @@
 //     a linha `permissao`, `turno-fim` a linha curta do custo do turno.
 
 import { type Opcao, opcoesDe } from './opcoes.ts'
-import { type AlvoDoGate, alvoDoGate, ehGate, type Papel } from './tipos.ts'
+import { type AlvoDoGate, alvoDoGate, type ContextoDaConversa, ehGate, type Papel } from './tipos.ts'
 import { contagemDePendencias, TETO_DE_OBSERVACOES_POR_PERNA } from './agentes.ts'
 import { estimarCustoUsd } from './custo.ts'
 
@@ -51,7 +51,7 @@ export type PorDaPermissao = 'piso' | 'regra' | 'lembrado' | 'cartao'
 
 type Base = { id: string; seq: number; em?: string }
 export type Linha =
-  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean })
+  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean; /** §11: a etiqueta de contexto da mensagem do Jean na conversa principal (em que tela ele estava). */ contexto?: ContextoDaConversa })
   | (Base & { tipo: 'ferramentas'; ator: Ator; fase: number | null; itens: ItemDeFerramenta[] })
   /**
    * E2: uma permissão da Conversa. Nasce `pedida` no `permissao-pedida` (o cartão está aberto) e vira `liberada`/`negada` no
@@ -477,7 +477,8 @@ export class Normalizador {
       // Texto com `tipo` é de quem conduz: a Arquiteta, a menos que o evento diga que foi a PO, o techlead ou a QA.
       const quem: Ator = tipo ? (condutorDoEvento(e) ?? this.condutor) : (atorDoEvento(e) ?? (this.ator === 'arquiteta' ? 'revisor' : this.ator))
       const texto = String(e.texto ?? '').trim()
-      if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto, marco: tipo === 'marco' || tipo === 'achado' })
+      const contexto = quem === 'jean' ? contextoDe(e.contexto) : null
+      if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto, marco: tipo === 'marco' || tipo === 'achado', ...(contexto ? { contexto } : {}) })
       return
     }
     if (e.event === 'fase-fim') {
@@ -659,6 +660,16 @@ export function emOrdem(linhas: readonly Linha[]): Linha[] {
  * O ator que a ponte declarou no evento (2026-10-22). O observador age pela Arquiteta, como um ajudante de leitura.
  * G.29: `po`, `techlead` e `qa` entram como são, e `dev` é o `executor` com o nome novo.
  */
+/** A etiqueta de contexto do evento `texto` do Jean (§11 R2), só nas formas que a web conhece; `null` sem ela ou torta. */
+export function contextoDe(c: unknown): ContextoDaConversa | null {
+  if (!c || typeof c !== 'object') return null
+  const o = c as Record<string, unknown>
+  if (o.tela === 'home') return { tela: 'home' }
+  if (o.tela === 'projeto' && typeof o.apelido === 'string' && o.apelido) return { tela: 'projeto', apelido: o.apelido }
+  if (o.tela === 'atividade' && typeof o.slug === 'string' && o.slug) return { tela: 'atividade', slug: o.slug }
+  return null
+}
+
 function atorDoEvento(e: EventoCru): Ator | null {
   const a = e.ator
   if (a === 'arquiteta' || a === 'executor' || a === 'revisor' || a === 'jean' || a === 'po' || a === 'techlead' || a === 'qa' || a === 'claude') return a

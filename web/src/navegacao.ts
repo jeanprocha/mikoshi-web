@@ -21,8 +21,9 @@ export function transicao(fn: () => void) {
   doc.startViewTransition(() => flushSync(fn))
 }
 
-// 30/10 (docs/CONVERSA-NA-WEB.md): `/p/<apelido>/conversa` é a aba Conversa do projeto — o Claude Code puro, na VPS, dentro da web.
-export type Rota = { tipo: 'inicio' } | { tipo: 'projeto'; apelido: string } | { tipo: 'nova'; apelido: string } | { tipo: 'config'; apelido: string; secao?: string } | { tipo: 'conversa'; apelido: string } | { tipo: 'atividade'; slug: string } | { tipo: 'regua'; referencia?: string }
+// 31/10 (docs/CONVERSA-NA-WEB.md §11): a Conversa não é mais uma aba por projeto — é o painel da sessão principal, na home
+// e no projeto, e o chat da atividade na tela dela. `/p/<apelido>/conversa` (30/10) cai na Visão geral do projeto.
+export type Rota = { tipo: 'inicio' } | { tipo: 'projeto'; apelido: string } | { tipo: 'nova'; apelido: string } | { tipo: 'config'; apelido: string; secao?: string } | { tipo: 'atividade'; slug: string } | { tipo: 'regua'; referencia?: string }
 
 function doEndereco(): Rota {
   const g = /^\/regua(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,79}))?\/?$/.exec(location.pathname)
@@ -30,12 +31,12 @@ function doEndereco(): Rota {
   const a = /^\/a\/([a-z0-9][a-z0-9-]{0,159})\/?$/.exec(location.pathname)
   if (a) return { tipo: 'atividade', slug: a[1]! }
   const p = /^\/p\/([a-z0-9][a-z0-9._-]{0,40})(?:\/(nova|config|conversa)(?:\/([a-z]{1,20}))?)?\/?$/.exec(location.pathname)
-  if (p) return p[2] === 'nova' ? { tipo: 'nova', apelido: p[1]! } : p[2] === 'config' ? { tipo: 'config', apelido: p[1]!, ...(p[3] ? { secao: p[3] } : {}) } : p[2] === 'conversa' ? { tipo: 'conversa', apelido: p[1]! } : { tipo: 'projeto', apelido: p[1]! }
+  if (p) return p[2] === 'nova' ? { tipo: 'nova', apelido: p[1]! } : p[2] === 'config' ? { tipo: 'config', apelido: p[1]!, ...(p[3] ? { secao: p[3] } : {}) } : { tipo: 'projeto', apelido: p[1]! }
   return { tipo: 'inicio' }
 }
 
 const caminho = (r: Rota) =>
-  r.tipo === 'regua' ? (r.referencia ? `/regua/${r.referencia}` : '/regua') : r.tipo === 'atividade' ? `/a/${r.slug}` : r.tipo === 'projeto' ? `/p/${r.apelido}` : r.tipo === 'nova' ? `/p/${r.apelido}/nova` : r.tipo === 'conversa' ? `/p/${r.apelido}/conversa` : r.tipo === 'config' ? `/p/${r.apelido}/config${r.secao ? `/${r.secao}` : ''}` : '/'
+  r.tipo === 'regua' ? (r.referencia ? `/regua/${r.referencia}` : '/regua') : r.tipo === 'atividade' ? `/a/${r.slug}` : r.tipo === 'projeto' ? `/p/${r.apelido}` : r.tipo === 'nova' ? `/p/${r.apelido}/nova` : r.tipo === 'config' ? `/p/${r.apelido}/config${r.secao ? `/${r.secao}` : ''}` : '/'
 
 export function useRota(): [Rota, (r: Rota, substituir?: boolean) => void] {
   const [rota, setRota] = useState<Rota>(doEndereco)

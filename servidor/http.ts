@@ -86,9 +86,9 @@ export type OpcoesSse = {
  * partir de `desde`, e depois cada evento novo e cada `estado` que mudou; `reiniciar` quando o jsonl recomeça ("nova
  * conversa" o move, e o processo novo começa outro do zero). Sem Segmentador: não há evento `atividade` aqui.
  */
-async function fluxoDaConversa(cfg: Config, req: IncomingMessage, res: ServerResponse, apelido: string, desde: number, op: OpcoesSse, systemd: ExecutorSystemd | null) {
-  const inicial = await estadoDaConversa(cfg.raiz, apelido, systemd)
-  if (!inicial) return naoEncontrado(res, 'projeto não encontrado')
+async function fluxoDaConversa(cfg: Config, req: IncomingMessage, res: ServerResponse, chave: string, desde: number, op: OpcoesSse, systemd: ExecutorSystemd | null) {
+  const inicial = await estadoDaConversa(cfg.raiz, chave, systemd)
+  if (!inicial) return naoEncontrado(res, 'conversa não encontrada')
   res.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-store',
@@ -103,7 +103,7 @@ async function fluxoDaConversa(cfg: Config, req: IncomingMessage, res: ServerRes
   enviar('estado', inicial)
   const parar = seguirConversa({
     raiz: cfg.raiz,
-    apelido,
+    chave,
     desde,
     executor: systemd,
     estadoInicial: inicial,
@@ -255,8 +255,11 @@ const ROTA_REDE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(rede|banc
 const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
 const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
 const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repositorios$/
-/** E2: a Conversa de projeto (servidor/conversa.ts). GET: o estado, o histórico e o SSE; POST: mensagem, responder, parar, nova, modelo. */
-const ROTA_CONVERSA = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/conversa(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo))?$/
+/**
+ * E2 e §11: a Conversa (servidor/conversa.ts), pela CHAVE — `principal`, `ca-<slug>` ou um apelido. GET: o estado, o histórico
+ * e o SSE; POST: mensagem, responder, parar, nova, modelo. (Até 31/10 era `/api/projetos/<a>/conversa…`.)
+ */
+const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo))?$/
 /** A mensagem da Conversa vai até 20 mil caracteres, em UTF-8 e escapados. */
 const LIMITE_CORPO_MENSAGEM = 128 * 1024
 const LIMITE_CORPO = 16 * 1024
@@ -427,7 +430,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         if (a) return void rotaAbrir(cfg, req, res, a[1] as string, checar, lancar, autorizar).catch(falhou)
         const cv = ROTA_CONVERSA.exec(p)
         if (cv) {
-          // E2: as escritas da Conversa, todas pela porta das escritas (chave, mesma origem, JSON).
+          // E2: as escritas da Conversa, todas pela porta das escritas (chave do navegador, mesma origem, JSON).
           const apelido = cv[1] as string
           const acao = cv[2]
           if (acao === 'mensagem')
@@ -506,16 +509,16 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         const doc = lerDocumentoDaRodada(pastaDaRegua(cfg), referencia, Number(rg[2]), decodeURIComponent(rg[3] ?? ''))
         return doc ? json(res, 200, doc) : naoEncontrado(res, 'documento não encontrado')
       }
-      if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar, systemd).then((l) => json(res, 200, l), falhou)
+      if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar).then((l) => json(res, 200, l), falhou)
       const cv = ROTA_CONVERSA.exec(p)
       if (cv) {
         // E2: as leituras da Conversa seguem a regra das outras leituras (a web só roda atrás do túnel SSH; o EventSource não manda cabeçalho).
         const apelido = cv[1] as string
         const acao = cv[2]
-        if (!acao) return void estadoDaConversa(cfg.raiz, apelido, systemd).then((e) => (e ? json(res, 200, e) : naoEncontrado(res, 'projeto não encontrado')), falhou)
+        if (!acao) return void estadoDaConversa(cfg.raiz, apelido, systemd).then((e) => (e ? json(res, 200, e) : naoEncontrado(res, 'conversa não encontrada')), falhou)
         if (acao === 'historico') {
           const h = historicoDaConversa(cfg.raiz, apelido, inteiro(url.searchParams.get('desde'), 0), inteiro(url.searchParams.get('limite'), 500))
-          return h ? json(res, 200, h) : naoEncontrado(res, 'projeto não encontrado')
+          return h ? json(res, 200, h) : naoEncontrado(res, 'conversa não encontrada')
         }
         if (acao === 'eventos') {
           const ultimo = req.headers['last-event-id']

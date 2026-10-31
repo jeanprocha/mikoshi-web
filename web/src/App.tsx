@@ -10,7 +10,7 @@ import { type Ativa, rotaDaWorkstation, useAbas } from './abas.ts'
 import { Baia } from './Baia.tsx'
 import { useAgora, useAtividade, useLista, useProjetos } from './dados.ts'
 import { COM_ARTIGO, projeto } from './formatos.ts'
-import { ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
+import { type ContextoDaConversa, ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
 import { Gaveta } from './Gaveta.tsx'
 import { Inicio } from './Inicio.tsx'
 import { Liberar } from './Liberar.tsx'
@@ -19,11 +19,12 @@ import { NovoProjeto } from './NovoProjeto.tsx'
 import { modeloDaQaDe } from '../../compartilhado/agentes.ts'
 import { useRota } from './navegacao.ts'
 import { Configuracao } from './Configuracao.tsx'
-import { Conversa } from './Conversa.tsx'
+import { PainelPrincipal } from './PainelPrincipal.tsx'
 import { AbaNova, Projeto } from './Projeto.tsx'
 import { Trabalho } from './Trabalho.tsx'
 
 const CHAVE_RECOLHIDA = 'mikoshi-web:baia-recolhida'
+const CHAVE_PAINEL_RECOLHIDO = 'mikoshi-web:painel-recolhido'
 
 export function App() {
   const { lista, erro, reler } = useLista()
@@ -51,17 +52,35 @@ export function App() {
       }
       return !r
     })
+  // §11 R6: o painel da conversa principal, à direita, recolhível (tecla ]); a escolha fica no navegador.
+  const [painelRecolhido, setPainelRecolhido] = useState(() => {
+    try {
+      return localStorage.getItem(CHAVE_PAINEL_RECOLHIDO) === '1'
+    } catch {
+      return false
+    }
+  })
+  const alternarPainel = () =>
+    setPainelRecolhido((r) => {
+      try {
+        localStorage.setItem(CHAVE_PAINEL_RECOLHIDO, r ? '0' : '1')
+      } catch {
+        /* sem armazenamento: vale só nesta página */
+      }
+      return !r
+    })
   const [criandoProjeto, setCriandoProjeto] = useState(false)
   /** O "+": põe o cursor no pedido da aba nova. `vez` muda a cada clique. */
   const [pedirNo, setPedirNo] = useState<{ apelido: string; vez: number } | null>(null)
 
   // A workstation aberta: a do endereço, ou a dona da atividade aberta.
   const dona = slug ? ([...(lista?.emCurso ?? []), ...(lista?.backlog ?? [])].find((a) => a.slug === slug)?.apelido ?? detalhe?.resumo.apelido ?? null) : null
-  const ws = rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config' || rota.tipo === 'conversa' ? rota.apelido : dona
-  const ativa: Ativa = rota.tipo === 'nova' ? 'nova' : rota.tipo === 'config' ? 'config' : rota.tipo === 'conversa' ? 'conversa' : slug ?? 'geral'
+  const ws = rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config' ? rota.apelido : dona
+  const ativa: Ativa = rota.tipo === 'nova' ? 'nova' : rota.tipo === 'config' ? 'config' : slug ?? 'geral'
   const abas = useAbas(ws, lista)
-  // 30/10: a Conversa do projeto (docs/CONVERSA-NA-WEB.md) — só lê o estado quando a aba está aberta; a bolinha da aba usa a lista de projetos.
-  const conversaAberta = rota.tipo === 'conversa' ? rota.apelido : null
+  // §11 (docs/CONVERSA-NA-WEB.md): a conversa principal fica à vista na home e nas telas do projeto, com a etiqueta de onde o
+  // Jean está; na atividade e na Régua o painel some (na atividade o chat é o dela).
+  const contextoDaPrincipal: ContextoDaConversa | null = rota.tipo === 'inicio' ? { tela: 'home' } : (rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config') && ws ? { tela: 'projeto', apelido: ws } : null
 
   // Abrir uma atividade (por clique ou pelo endereço) abre a aba dela; a
   // workstation lembra a última aba vista.
@@ -117,6 +136,10 @@ export function App() {
         e.preventDefault()
         return alternarBaia()
       }
+      if (e.key === ']' && !gaveta.aberta && contextoDaPrincipal) {
+        e.preventDefault()
+        return alternarPainel()
+      }
       if (e.key.toLowerCase() === 'd' && detalhe) {
         e.preventDefault()
         gaveta.aberta ? fecharGaveta() : abrirGaveta()
@@ -156,14 +179,14 @@ export function App() {
     // G.29: o título da aba do navegador diz com quem está a bola ("com o techlead"), para ver de outra janela.
     const r = detalhe?.resumo
     const comQuem = slug && r && r.local === 'atividades' && ESTADOS_ATIVOS.includes(r.estado) ? `com ${COM_ARTIGO[r.agente]}` : null
-    document.title = [slug ? r?.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : rota.tipo === 'conversa' ? 'Conversa' : rota.tipo === 'regua' ? (rota.referencia ? `Régua ${rota.referencia}` : 'Régua') : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
+    document.title = [slug ? r?.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : rota.tipo === 'regua' ? (rota.referencia ? `Régua ${rota.referencia}` : 'Régua') : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
   }, [detalhe?.resumo.titulo, detalhe?.resumo.agente, detalhe?.resumo.estado, slug, ws, rota.tipo, projetos])
 
   const registrado = !!ws && !!projetos?.some((p) => p.apelido === ws)
 
   return (
     <>
-      <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${recolhida ? ' baia-recolhida' : ''}`} inert={gaveta.aberta}>
+      <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${recolhida ? ' baia-recolhida' : ''}${contextoDaPrincipal ? ' com-painel' : ''}${contextoDaPrincipal && painelRecolhido ? ' painel-recolhido' : ''}`} inert={gaveta.aberta}>
         <Baia
           lista={lista}
           projetos={projetos}
@@ -194,8 +217,6 @@ export function App() {
                 registrado={registrado}
                 projeto={projetos?.find((x) => x.apelido === ws) ?? null}
                 aoGeral={() => ir({ tipo: 'projeto', apelido: ws })}
-                aoConversa={() => ir({ tipo: 'conversa', apelido: ws })}
-                conversa={projetos?.find((x) => x.apelido === ws)?.conversa ?? null}
                 config={abas.config}
                 aoConfig={() => ir({ tipo: 'config', apelido: ws })}
                 aoFecharConfig={fecharConfig}
@@ -216,8 +237,6 @@ export function App() {
               />
             ) : rota.tipo === 'nova' ? (
               <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
-            ) : conversaAberta ? (
-              <Conversa apelido={conversaAberta} agora={agora} aoMudar={() => relerProjetos()} />
             ) : detalhe ? (
               <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} fase={fase} aoFiltrar={setFase} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (
@@ -235,6 +254,7 @@ export function App() {
             )}
           </div>
         )}
+        {contextoDaPrincipal && <PainelPrincipal contexto={contextoDaPrincipal} agora={agora} recolhido={painelRecolhido} aoAlternar={alternarPainel} />}
       </div>
       <Liberar />
       <NovoProjeto
