@@ -20,7 +20,7 @@ import { NovoProjeto } from './NovoProjeto.tsx'
 import { modeloDaQaDe } from '../../compartilhado/agentes.ts'
 import { useRota } from './navegacao.ts'
 import { Configuracao } from './Configuracao.tsx'
-import { Conversa } from './Conversa.tsx'
+import { ChatsPrincipais } from './ChatsPrincipais.tsx'
 import { Dividido } from './Dividido.tsx'
 import { AbaNova, Projeto } from './Projeto.tsx'
 import { Trabalho } from './Trabalho.tsx'
@@ -78,10 +78,8 @@ export function App() {
   // §11 (docs/CONVERSA-NA-WEB.md, revisão de 31/10 à tarde): a conversa principal é a METADE ESQUERDA da home e das telas do
   // projeto — a direita é o conteúdo da tela —, com a etiqueta de onde o Jean está; na atividade o chat da esquerda é o dela.
   const contextoDaPrincipal: ContextoDaConversa | null = rota.tipo === 'inicio' ? { tela: 'home' } : (rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config') && ws ? { tela: 'projeto', apelido: ws } : null
-  const principal = useConversa(contextoDaPrincipal ? 'principal' : null)
-  const chatPrincipal = contextoDaPrincipal && (
-    <Conversa chave="principal" dados={principal} contexto={contextoDaPrincipal} titulo="Conversa principal" descricao="Claude Code na VPS: a mesma conversa na home e em todos os projetos." agora={agora} vazio={{ titulo: 'Nada nesta conversa ainda.', texto: 'Escreva embaixo: a primeira mensagem abre a sessão principal do Claude Code na VPS. Ela sabe em que tela você está.' }} />
-  )
+  // 31/10: o chat principal tem abas (um chat novo é outra sessão do Claude Code).
+  const chatPrincipal = contextoDaPrincipal && <ChatsPrincipais contexto={contextoDaPrincipal} agora={agora} />
 
   // Abrir uma atividade (por clique ou pelo endereço) abre a aba dela; a
   // workstation lembra a última aba vista.

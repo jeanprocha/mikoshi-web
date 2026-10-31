@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
-import { apelidoDaChave, arquivosDaConversa, guardarAnexo, pastaDosAnexos, tipoDoAnexo, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
+import { apelidoDaChave, arquivosDaConversa, criarChatPrincipal, fecharChatPrincipal, guardarAnexo, listarChatsPrincipais, MAX_CHATS_PRINCIPAIS, pastaDosAnexos, tipoDoAnexo, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
 import { parsearLinha } from '../servidor/historico.ts'
 import { abrirSse, esperar, raizTemporaria } from './apoio.ts'
 
@@ -544,4 +544,57 @@ test('anexos: recusas — tipo, conteúdo que não bate, grande demais, sem chav
   assert.deepEqual(await erro(await mensagem({})), { status: 400, erro: 'mensagem-invalida' })
   assert.deepEqual(await erro(await mensagem({ texto: 5 })), { status: 400, erro: 'mensagem-invalida' })
   assert.equal(existsSync(arquivosDaConversa(raiz, 'principal').entrada), false, 'nenhuma recusada entrou na fila')
+})
+
+// ------------------------------------------------------------------ 31/10: as abas do chat principal
+
+test('chats principais: a primeira aba sempre existe; o "+" cria principal-<id>; a lista tem título da primeira mensagem e o cartão; fechar para a unidade e tira da lista sem apagar', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso()
+  const base = await servidor(raiz, { systemd: sd.exec })
+  const lista = async () => (await (await fetch(`${base}/api/chats`)).json()) as { chave: string; titulo: string | null; esperaVoce: boolean }[]
+  const inicial = await lista()
+  assert.equal(inicial[0]!.chave, 'principal', 'a primeira aba é a principal de sempre')
+  const r = await fetch(`${base}/api/chats`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  assert.equal(r.status, 201)
+  const { chat } = (await r.json()) as { chat: { chave: string; titulo: null } }
+  assert.match(chat.chave, /^principal-[a-z0-9]+$/)
+  assert.equal(chat.titulo, null)
+  assert.ok(chaveExiste(raiz, chat.chave))
+  assert.equal(tipoDaChave(chat.chave), 'principal')
+  // A aba nova recebe mensagem e sobe a própria unidade; o título vem da primeira mensagem.
+  assert.equal((await postar(base, chat.chave, 'mensagem', { texto: 'Analise o acesso à base de dados pela Mikoshi e quais agentes podem buscar', contexto: { tela: 'home' } })).status, 202)
+  assert.ok(sd.dePe.has(`mikoshi-conversa@${chat.chave}`))
+  const depois = await lista()
+  assert.deepEqual(depois.map((c) => c.chave), [...inicial.map((c) => c.chave), chat.chave], 'em ordem de nascimento')
+  assert.equal(depois.at(-1)!.titulo, 'Analise o acesso à base de dados pela Mi…')
+  // O cartão aberto aparece na aba.
+  writeFileSync(arquivosDaConversa(raiz, chat.chave).pergunta, JSON.stringify(CARTAO_DE_PERMISSAO))
+  assert.equal((await lista()).at(-1)!.esperaVoce, true)
+  // Fechar: a unidade para, a aba some, os arquivos ficam.
+  assert.equal((await postar(base, chat.chave, 'fechar')).status, 200)
+  assert.equal(sd.dePe.has(`mikoshi-conversa@${chat.chave}`), false)
+  assert.deepEqual((await lista()).map((c) => c.chave), inicial.map((c) => c.chave))
+  assert.ok(existsSync(arquivosDaConversa(raiz, chat.chave).entrada), 'fechar não apaga a conversa')
+  // Só abas do chat principal fecham; chave que não existe é 404; aba inventada não existe.
+  assert.deepEqual(await erro(await postar(base, LAB, 'fechar')), { status: 400, erro: 'nao-e-chat' })
+  assert.deepEqual(await erro(await postar(base, 'principal-naoexiste', 'fechar')), { status: 404, erro: 'conversa-inexistente' })
+  assert.equal(chaveExiste(raiz, 'principal-naoexiste'), false)
+  // Sem a chave do navegador, nem criar nem fechar.
+  const semChave = await servidor(raiz, { autorizar: false, systemd: sd.exec })
+  assert.equal((await fetch(`${semChave}/api/chats`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401)
+  assert.equal((await postar(semChave, 'principal', 'fechar')).status, 401)
+})
+
+test('chats principais: o teto de abas; a principal fechada sai da lista', async () => {
+  const raiz = raizTemporaria()
+  let t = 1_800_000_000_000
+  for (let i = 0; i < MAX_CHATS_PRINCIPAIS - 1; i++) assert.equal(criarChatPrincipal(raiz, () => new Date(t++)).ok, true)
+  assert.equal(listarChatsPrincipais(raiz).length, MAX_CHATS_PRINCIPAIS)
+  const demais = criarChatPrincipal(raiz, () => new Date(t++))
+  assert.equal(demais.ok, false)
+  assert.equal(!demais.ok && demais.codigo, 'chats-demais')
+  assert.equal((await fecharChatPrincipal(raiz, 'principal', null)).ok, true)
+  assert.equal(listarChatsPrincipais(raiz).some((c) => c.chave === 'principal'), false)
+  assert.equal(criarChatPrincipal(raiz, () => new Date(t++)).ok, true, 'fechar abre lugar')
 })

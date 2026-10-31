@@ -62,6 +62,8 @@ export function Conversa(p: {
   aoMudar?: () => void
   /** O que a frequência vazia diz. */
   vazio: { titulo: string; texto: string }
+  /** O botão "Nova" do rodapé (recomeçar a sessão). O chat principal não o tem: lá um chat novo é uma aba nova. */
+  permitirNova?: boolean
 }) {
   const { chave, agora, contexto } = p
   const { estado, linhas, conexao, erro, desdeVivo } = p.dados
@@ -370,9 +372,11 @@ export function Conversa(p: {
                 Parar
               </button>
             )}
-            <button className="botao" onClick={() => setConfirmarNova((c) => !c)} disabled={!estado?.sessionId} title="Encerra esta sessão (ela fica guardada na VPS) e começa outra do zero">
-              Nova
-            </button>
+            {p.permitirNova !== false && (
+              <button className="botao" onClick={() => setConfirmarNova((c) => !c)} disabled={!estado?.sessionId} title="Encerra esta sessão (ela fica guardada na VPS) e começa outra do zero">
+                Nova
+              </button>
+            )}
           </footer>
         </div>
       </div>

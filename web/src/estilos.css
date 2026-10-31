@@ -1574,9 +1574,9 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 
 /* ------------------------------------------------ §11 R5 (31/10): a tela da atividade dividida e a Linha de passos */
 .corpo.dividido { margin-top: 14px; }
-.dividido > .conversa .conversa-cab { padding-left: 32px; }
-.dividido > .conversa .freq { padding-left: 24px; }
-.dividido > .conversa .conversa-caixa, .dividido > .conversa .conversa-pedido { margin-left: 24px; }
+.dividido .conversa .conversa-cab { padding-left: 32px; }
+.dividido .conversa .freq { padding-left: 24px; }
+.dividido .conversa .conversa-caixa, .dividido .conversa .conversa-pedido { margin-left: 24px; }
 .passos { min-width: 0; min-height: 0; display: flex; flex-direction: column; margin: 0 32px 0 0; padding-left: 0; }
 .passos .estado-atual { margin: 0 0 12px; padding-left: 20px; }
 .passos .pedido-aviso { margin: 0 0 12px; }
@@ -1610,14 +1610,14 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .passo-conteudo .separador { margin-left: 0; }
 @media (max-width: 1100px) {
   .corpo.dividido { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-  .dividido > .conversa { border-bottom: 1px solid var(--linha); }
-  .dividido > .conversa .conversa-cab { padding-left: 24px; }
+  .dividido > :is(.conversa, .chats) { border-bottom: 1px solid var(--linha); }
+  .dividido .conversa .conversa-cab { padding-left: 24px; }
   .passos { margin: 12px 24px 0; }
 }
 @media (max-width: 860px) {
   .corpo.dividido { grid-template-rows: auto auto; }
-  .dividido > .conversa { min-height: 60vh; }
-  .dividido > .conversa .conversa-cab { padding-left: 16px; }
+  .dividido > :is(.conversa, .chats) { min-height: 60vh; }
+  .dividido .conversa .conversa-cab { padding-left: 16px; }
   .passos { margin: 12px 16px 0; }
   .lista-passos { max-height: 70vh; }
 }
@@ -1635,11 +1635,11 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .tela.dividido .pedido, .tela.dividido .freq-cab, .tela.dividido .agora { margin-left: 24px; margin-right: 24px; }
 @media (max-width: 1100px) {
   .tela.dividido { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-  .tela.dividido > .conversa { border-bottom: 1px solid var(--linha); }
+  .tela.dividido > :is(.conversa, .chats) { border-bottom: 1px solid var(--linha); }
 }
 @media (max-width: 860px) {
   .tela.dividido { grid-template-rows: auto auto; }
-  .tela.dividido > .conversa { min-height: 60vh; }
+  .tela.dividido > :is(.conversa, .chats) { min-height: 60vh; }
 }
 
 /* ------------------------------------------------ 31/10 à tarde: o chat — mensagens, caixa com borda, anexos, rodapé */
@@ -1742,8 +1742,8 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .dividido > .divisor:hover::before, .dividido > .divisor:focus-visible::before, .dividido[data-arrastando] > .divisor::before { background: var(--texto-2); width: 2px; }
 .dividido > .divisor:hover::after, .dividido > .divisor:focus-visible::after, .dividido[data-arrastando] > .divisor::after { opacity: 1; }
 .dividido[data-arrastando] { user-select: none; cursor: col-resize; }
-.dividido > .conversa .conversa-cab { padding-left: 32px; }
-.dividido > .conversa .conversa-caixa { margin-right: 4px; }
+.dividido .conversa .conversa-cab { padding-left: 32px; }
+.dividido .conversa .conversa-caixa { margin-right: 4px; }
 @media (max-width: 1100px) {
   .dividido { grid-template-columns: 1fr; }
   .dividido > .divisor { display: none; }
@@ -1784,3 +1784,23 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .terminal-erro, .terminal-vazio { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: var(--texto-2); font: 400 calc(14px * var(--tipo))/1.5 var(--sans); }
 .terminal-erro strong { color: var(--texto); font: 600 calc(15px * var(--tipo)) var(--cond); letter-spacing: 0.06em; text-transform: uppercase; }
 @media (max-width: 860px) { .terminal-gaveta { width: 100vw; } }
+
+/* ------------------------------------------------ 31/10: as abas do chat principal */
+.chats { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.chats > .conversa { flex: 1; min-height: 0; }
+.chats-abas { flex: none; display: flex; align-items: stretch; gap: 0; overflow-x: auto; background: var(--baia); border-bottom: 1px solid var(--linha); padding-left: 18px; scrollbar-width: thin; }
+.chat-aba { display: flex; align-items: stretch; flex: none; max-width: 230px; border-right: 1px solid var(--linha); }
+.chat-aba > button[role="tab"] { display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 10px 6px 10px 14px; font: 500 calc(12.5px * var(--tipo))/1 var(--sans); color: var(--texto-3); transition: color var(--rapido), background var(--rapido); }
+.chat-aba > button[role="tab"] span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-aba > button[role="tab"]:hover { color: var(--texto); }
+.chat-aba[data-ativa] { background: var(--fundo); box-shadow: inset 0 -2px 0 var(--texto); }
+.chat-aba[data-ativa] > button[role="tab"] { color: var(--texto); }
+.chat-aba .bolinha { width: 7px; height: 7px; border-radius: 50%; background: var(--pede); flex: none; }
+.chat-aba-fechar { padding: 0 10px 0 4px; font-size: 15px; line-height: 1; color: var(--texto-3); opacity: 0; transition: opacity var(--rapido), color var(--rapido); }
+.chat-aba:hover .chat-aba-fechar, .chat-aba[data-ativa] .chat-aba-fechar, .chat-aba-fechar:focus-visible { opacity: 1; }
+.chat-aba-fechar:hover { color: var(--texto); }
+@media (hover: none) { .chat-aba-fechar { opacity: 1; } }
+.chats-novo { flex: none; padding: 0 14px; font: 600 calc(11.5px * var(--tipo))/1 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-2); white-space: nowrap; transition: background var(--rapido), color var(--rapido); }
+.chats-novo:hover { background: var(--texto); color: var(--fundo); }
+.chats-novo[disabled] { opacity: 0.4; cursor: default; }
+.chats-erro { align-self: center; padding: 0 12px; font: 400 calc(12px * var(--tipo)) var(--sans); color: var(--sinal-vermelho); white-space: nowrap; }

@@ -536,3 +536,9 @@ export type EstadoQa = {
 
 /** Uma aba do terminal: um shell no servidor. `codigo` é o de saída do shell quando `vivo` é falso. */
 export type ResumoDoTerminal = { id: string; titulo: string; criadoEm: string; colunas: number; linhas: number; vivo: boolean; codigo: number | null }
+
+/**
+ * 31/10: uma aba do chat principal. `principal` é a primeira; `principal-<id>` as que o "+" abre. Cada uma é uma sessão do Claude
+ * Code. `titulo` é o que o Jean deu ou o começo da primeira mensagem; `null` enquanto o chat está vazio.
+ */
+export type ChatPrincipal = { chave: string; titulo: string | null; criadoEm: string | null; esperaVoce: boolean }

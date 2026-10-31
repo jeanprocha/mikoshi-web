@@ -23,7 +23,7 @@ import { execFile } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { custoDoUso } from '../compartilhado/linhas.ts'
-import type { ContextoDaConversa, EstadoDaConversa, ModeloDaConversa, Pergunta, TipoDaConversa } from '../compartilhado/tipos.ts'
+import type { ChatPrincipal, ContextoDaConversa, EstadoDaConversa, ModeloDaConversa, Pergunta, TipoDaConversa } from '../compartilhado/tipos.ts'
 import { apelidoValido } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { type Evento, parsearLinha } from './historico.ts'
@@ -119,7 +119,9 @@ const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,159}$/
 export const chaveValida = (c: unknown): c is string => typeof c === 'string' && CHAVE_RE.test(c)
 
 /** O tipo pela chave (§11), como `tipoDaChave` na ponte. */
-export const tipoDaChave = (chave: string): TipoDaConversa => (chave === 'principal' ? 'principal' : chave.startsWith('ca-') ? 'atividade' : 'projeto')
+/** 31/10: o chat principal tem abas — `principal` e `principal-<id>` são todas a sessão principal (como `tipoDaChave` na ponte). */
+export const PRINCIPAL_RE = /^principal(?:-[a-z0-9]{1,20})?$/
+export const tipoDaChave = (chave: string): TipoDaConversa => (PRINCIPAL_RE.test(chave) ? 'principal' : chave.startsWith('ca-') ? 'atividade' : 'projeto')
 const slugDaChave = (chave: string) => (chave.startsWith('ca-') ? chave.slice(3) : null)
 const pastaDaAtividade = (raiz: string, slug: string) => [join(raiz, 'atividades', slug), join(raiz, 'backlog', slug)].find((p) => existsSync(join(p, 'atividade.json'))) ?? null
 
@@ -127,7 +129,8 @@ const pastaDaAtividade = (raiz: string, slug: string) => [join(raiz, 'atividades
 export function chaveExiste(raiz: string, chave: string): boolean {
   if (!chaveValida(chave)) return false
   const tipo = tipoDaChave(chave)
-  if (tipo === 'principal') return true
+  // A primeira aba sempre existe; as outras, se o "+" as criou (a pasta delas).
+  if (tipo === 'principal') return chave === 'principal' || existsSync(arquivosDaConversa(raiz, chave).base)
   if (tipo === 'atividade') {
     const slug = slugDaChave(chave) ?? ''
     return SLUG_RE.test(slug) && pastaDaAtividade(raiz, slug) !== null
@@ -380,6 +383,69 @@ function anexosDaMensagem(raiz: string, chave: string, ids: unknown): { nome: st
     saida.push({ nome: id.replace(/^[a-z0-9]+-/, ''), tipo, tamanho: statSync(caminho).size, arquivo: id })
   }
   return saida
+}
+
+// ------------------------------------------------------------------ 31/10: as abas do chat principal
+// Cada aba é uma sessão do Claude Code (unidade `mikoshi-conversa@<chave>`, a fila e o transcrito dela), todas do tipo principal.
+// A lista mora na VPS, para ser a mesma em qualquer dispositivo: as pastas `conversas/principal*` e, em cada uma, um `chat.json`
+// com a data, o título dado e se foi fechada. Fechar não apaga nada: a unidade para e a aba some da lista.
+
+export const MAX_CHATS_PRINCIPAIS = 8
+const TETO_DO_TITULO = 40
+
+type MetaDoChat = { criadoEm?: string; titulo?: string; fechado?: boolean; fechadoEm?: string }
+const arquivoDoChat = (raiz: string, chave: string) => join(arquivosDaConversa(raiz, chave).base, 'chat.json')
+
+/** O título: o que foi dado, senão o começo da primeira mensagem do Jean (a primeira linha da fila); `null` se ainda não há. */
+function tituloDoChat(raiz: string, chave: string, meta: MetaDoChat | null): string | null {
+  if (typeof meta?.titulo === 'string' && meta.titulo.trim()) return meta.titulo.trim().slice(0, 80)
+  const entrada = arquivosDaConversa(raiz, chave).entrada
+  if (!existsSync(entrada)) return null
+  try {
+    const primeira = readFileSync(entrada, 'utf8').split('\n', 1)[0] ?? ''
+    const m = JSON.parse(primeira) as { texto?: unknown; anexos?: unknown }
+    const texto = typeof m.texto === 'string' ? m.texto.replace(/\s+/g, ' ').trim() : ''
+    if (texto) return texto.length > TETO_DO_TITULO ? `${texto.slice(0, TETO_DO_TITULO).trimEnd()}…` : texto
+    return Array.isArray(m.anexos) && m.anexos.length ? 'Anexo' : null
+  } catch {
+    return null
+  }
+}
+
+/** As abas abertas, na ordem em que nasceram (a `principal` primeiro). */
+export function listarChatsPrincipais(raiz: string): ChatPrincipal[] {
+  const pasta = join(raiz, 'mikoshi-ponte', 'conversas')
+  const chaves = new Set(existsSync(pasta) ? readdirSync(pasta).filter((n) => PRINCIPAL_RE.test(n)) : [])
+  chaves.add('principal')
+  const chats: (ChatPrincipal & { ordem: number })[] = []
+  for (const chave of chaves) {
+    const meta = lerJson<MetaDoChat>(arquivoDoChat(raiz, chave))
+    if (meta?.fechado) continue
+    const criadoEm = typeof meta?.criadoEm === 'string' ? meta.criadoEm : null
+    chats.push({ chave, titulo: tituloDoChat(raiz, chave, meta), criadoEm, esperaVoce: lerCartao(raiz, chave) !== null, ordem: chave === 'principal' ? 0 : Date.parse(criadoEm ?? '') || 1 })
+  }
+  return chats.sort((a, b) => a.ordem - b.ordem).map(({ ordem: _o, ...c }) => c)
+}
+
+/** `POST /api/chats`: uma aba nova (a pasta e o `chat.json`); a unidade sobe na primeira mensagem, como sempre. */
+export function criarChatPrincipal(raiz: string, agora = () => new Date()): { ok: true; chat: ChatPrincipal } | Recusa {
+  if (listarChatsPrincipais(raiz).length >= MAX_CHATS_PRINCIPAIS) return recusa(409, 'chats-demais', `Já há ${MAX_CHATS_PRINCIPAIS} chats abertos: feche algum.`)
+  const quando = agora()
+  let chave = `principal-${quando.getTime().toString(36)}`
+  for (let n = 2; existsSync(arquivosDaConversa(raiz, chave).base); n++) chave = `principal-${quando.getTime().toString(36)}${n}`
+  mkdirSync(arquivosDaConversa(raiz, chave).base, { recursive: true })
+  gravarJson(arquivoDoChat(raiz, chave), { criadoEm: quando.toISOString() })
+  return { ok: true, chat: { chave, titulo: null, criadoEm: quando.toISOString(), esperaVoce: false } }
+}
+
+/** `POST /api/conversas/<chave>/fechar`: para a unidade e tira a aba da lista. Nada se apaga (a fila, o transcrito e a sessão ficam). */
+export async function fecharChatPrincipal(raiz: string, chave: string, executor: ExecutorSystemd | null, agora = () => new Date()): Promise<{ ok: true } | Recusa> {
+  if (tipoDaChave(chave) !== 'principal') return recusa(400, 'nao-e-chat', 'Só as abas do chat principal fecham por aqui.')
+  if (!chaveExiste(raiz, chave)) return recusa(404, 'conversa-inexistente', 'Este chat não existe.')
+  if (executor) await executor('stop', unidadeDaConversa(chave))
+  const meta = lerJson<MetaDoChat>(arquivoDoChat(raiz, chave)) ?? {}
+  gravarJson(arquivoDoChat(raiz, chave), { ...meta, fechado: true, fechadoEm: agora().toISOString() })
+  return { ok: true }
 }
 
 // ------------------------------------------------------------------ as escritas

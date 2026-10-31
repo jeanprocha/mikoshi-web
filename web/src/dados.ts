@@ -3,7 +3,7 @@
 // que chegar depois). Os tipos são os do próprio servidor, só como tipo.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { ContextoDaConversa, Detalhe, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
+import type { ChatPrincipal, ContextoDaConversa, Detalhe, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Documento } from '../../compartilhado/tipos.ts'
 import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
 import { registrarNomes } from './formatos.ts'
@@ -234,6 +234,14 @@ export const conversaApi = {
   parar: (chave: string) => escrever(`/api/conversas/${chave}/parar`, {}),
   nova: (chave: string) => escrever<{ sessionIdAnterior: string | null }>(`/api/conversas/${chave}/nova`, {}),
   modelo: (chave: string, modelo: 'opus' | 'sonnet') => escrever(`/api/conversas/${chave}/modelo`, { modelo })
+}
+
+// ------------------------------------------------------------------ as abas do chat principal (31/10)
+/** A lista dos chats principais (lida sem chave, como as outras leituras), o "+" e o fechar (com a chave). */
+export const chatsApi = {
+  listar: async (): Promise<ChatPrincipal[]> => json<ChatPrincipal[]>('/api/chats'),
+  criar: () => escrever<{ chat: ChatPrincipal }>('/api/chats', {}),
+  fechar: (chave: string) => escrever(`/api/conversas/${chave}/fechar`, {})
 }
 
 // ------------------------------------------------------------------ o terminal (31/10)

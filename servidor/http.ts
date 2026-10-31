@@ -37,6 +37,7 @@ import { cancelarRegistrada } from './cancelamento.ts'
 import { mandarRecado, pedirCancelamento } from './recado.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
 import { type CriadorDePty, criadorDePtyDeVerdade, LIMITE_ENTRADA, pastaDosTerminais, recusaDoTerminal, Terminais } from './terminal.ts'
+import { criarChatPrincipal, fecharChatPrincipal, listarChatsPrincipais } from './conversa.ts'
 import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, guardarAnexo, lerAnexo, LIMITE_ANEXO, historicoDaConversa, nascerConversaDaAtividade, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo, varrerConversasDeAtividades } from './conversa.ts'
 
 const VERSAO = '0.1.0'
@@ -272,7 +273,7 @@ const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repo
  * `GET /api/terminais` lista; `GET …/<id>/saida?desde=<byte>` é o fluxo NDJSON.
  */
 const ROTA_TERMINAIS = /^\/api\/terminais(?:\/(t[0-9a-f]{8})(?:\/(saida|entrada|tamanho|fechar))?)?$/
-const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo|anexos)(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,139}))?)?$/
+const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo|anexos|fechar)(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,139}))?)?$/
 /** A mensagem da Conversa vai até 20 mil caracteres, em UTF-8 e escapados. */
 const LIMITE_CORPO_MENSAGEM = 128 * 1024
 const LIMITE_CORPO = 16 * 1024
@@ -510,11 +511,24 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         if (r) return void rotaResponder(cfg, req, res, r[1] as string, checar, autorizar, lancar).catch(falhou)
         const a = ROTA_ABRIR.exec(p)
         if (a) return void rotaAbrir(cfg, req, res, a[1] as string, checar, lancar, autorizar, systemd).catch(falhou)
+        // 31/10: as abas do chat principal — uma nova (o "+").
+        if (p === '/api/chats')
+          return void rotaConfig(req, res, autorizar, () => {
+            const r = criarChatPrincipal(cfg.raiz)
+            if (r.ok) console.log(`[mikoshi-web] chat principal novo: ${r.chat.chave}`)
+            return r
+          }, 201).catch(falhou)
         const cv = ROTA_CONVERSA.exec(p)
         if (cv) {
           // E2: as escritas da Conversa, todas pela porta das escritas (chave do navegador, mesma origem, JSON).
           const apelido = cv[1] as string
           const acao = cv[2]
+          if (acao === 'fechar')
+            return void rotaConfig(req, res, autorizar, async () => {
+              const r = await fecharChatPrincipal(cfg.raiz, apelido, systemd)
+              if (r.ok) console.log(`[mikoshi-web] chat principal fechado: ${apelido}`)
+              return r
+            }).catch(falhou)
           if (acao === 'anexos' && !cv[3])
             return void (async () => {
               const c = await corpoCruDeEscrita(req, res, autorizar, LIMITE_ANEXO)
@@ -601,6 +615,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         return doc ? json(res, 200, doc) : naoEncontrado(res, 'documento não encontrado')
       }
       if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar).then((l) => json(res, 200, l), falhou)
+      if (p === '/api/chats') return json(res, 200, listarChatsPrincipais(cfg.raiz))
       const tg = ROTA_TERMINAIS.exec(p)
       if (tg) {
         // O terminal lê com a chave também: a saída de um shell pode ter qualquer coisa. O fluxo é um `fetch` (o EventSource não manda cabeçalho).
