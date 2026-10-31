@@ -815,8 +815,8 @@ button.marca:hover { opacity: 0.75; }
   font: 400 calc(18px * var(--tipo))/1 var(--mono); transition: background var(--rapido), color var(--rapido), border-color var(--rapido);
 }
 .linha-projeto .novo:hover { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
-.baia > .ir-inicio { border-width: 1px 0 0; border-color: var(--linha); padding: 0 6px; }
-.baia > .ir-inicio:not([aria-current="page"]):hover { background: var(--superficie); }
+.baia-menu > .ir-inicio { border-width: 1px 0 0; border-color: var(--linha); padding: 0 6px; }
+.baia-menu > .ir-inicio:not([aria-current="page"]):hover { background: var(--superficie); }
 .ficha .ind { font-size: calc(13px * var(--tipo)); }
 .ficha .ind small { font-size: max(var(--tipo-min), calc(9.5px * var(--tipo))); }
 
@@ -1930,3 +1930,53 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .vpn-erro { margin: 0; color: var(--sinal-vermelho); font: 400 calc(12px * var(--tipo))/1.45 var(--mono); overflow-wrap: anywhere; }
 .vpn-renovar { justify-self: start; padding: 0; border: 0; background: none; color: var(--texto-2); font: 400 max(var(--tipo-min), calc(12px * var(--tipo))) var(--mono); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .vpn-renovar:hover { color: var(--texto); }
+
+/* ------------------------------------------------ 31/10: o celular (pedido do Jean). No topo, só o M (a home) e o botão do menu;
+   o menu é uma gaveta que vem da direita e cobre a altura toda; cada tela dividida mostra um lado por vez, e a barra embaixo
+   troca entre a página e o chat. Na tela larga o .baia-menu não existe para o layout (display: contents) e a barra some. */
+.baia-menu { display: contents; }
+.baia-menu-cab, .troca-lado, .veu-menu { display: none; }
+.abrir-menu svg { width: 16px; height: 16px; }
+@media (max-width: 860px) {
+  body { overflow: hidden; }
+  .mesa, .mesa.baia-recolhida { display: flex; flex-direction: column; height: 100dvh; }
+  .mesa > .baia { flex: none; max-height: none; border-bottom: 1px solid var(--linha); }
+  .mesa > :not(.baia):not(.troca-lado) { flex: 1; min-height: 0; overflow-y: auto; }
+  .baia .topo { flex-direction: row; padding: 10px 16px; }
+  .baia .marca { font-size: calc(20px * var(--tipo)); letter-spacing: 0; }
+  .baia .recolher { width: 40px; height: 40px; }
+
+  .veu-menu { display: block; position: fixed; inset: 0; z-index: 59; background: var(--veu); }
+  .baia-menu {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 60; width: min(88vw, 380px);
+    display: flex; flex-direction: column; background: var(--baia); border-left: 1px solid var(--linha-forte); box-shadow: var(--gaveta-sombra);
+    transform: translateX(100%); visibility: hidden; transition: transform var(--gaveta-t) var(--saida), visibility 0s var(--gaveta-t);
+  }
+  .baia-menu[data-aberto] { transform: none; visibility: visible; transition: transform var(--gaveta-t) var(--saida), visibility 0s; }
+  .baia-menu-cab { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--linha); }
+  .baia-menu-cab strong { font: 600 calc(15px * var(--tipo))/1 var(--cond); letter-spacing: 0.12em; text-transform: uppercase; }
+  .baia-menu-cab .relogio { margin-left: auto; }
+  .baia-menu-cab .recolher { font-size: calc(20px * var(--tipo)); }
+  .baia-menu .baias { display: block; flex: 1; min-height: 0; overflow-y: auto; padding-top: 8px; }
+  .baia-menu .lista-projetos { padding-right: 16px; }
+  .baia-menu .linha-projeto .proj { min-height: 52px; }
+  .baia-menu > .ir-regua { flex: none; min-height: 52px; }
+
+  /* Um lado por vez; a barra embaixo troca. */
+  .dividido > .divisor { display: none; }
+  .dividido[data-lado="pagina"] > :first-child, .dividido[data-lado="chat"] > :last-child { display: none; }
+  .tela.dividido { display: grid; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+  .tela.dividido > * { min-height: 0; }
+  .tela.dividido > :is(.conversa, .chats) { min-height: 0; border-bottom: 0; }
+  .workstation { overflow: hidden !important; }
+  .workstation > .tela.dividido { flex: 1; }
+  /* Na atividade a página rola inteira (o cabeçalho com Documentos, Terminal, Banco e VPN vai junto); o chat ocupa a tela. */
+  .corpo.dividido { grid-template-columns: 1fr; grid-template-rows: auto; }
+  .corpo.dividido > .conversa { height: calc(100dvh - 160px); min-height: 360px; border-bottom: 0; }
+  .troca-lado {
+    display: grid; grid-template-columns: 1fr 1fr; flex: none; position: sticky; bottom: 0; z-index: 6;
+    background: var(--baia); border-top: 1px solid var(--linha-forte); padding-bottom: env(safe-area-inset-bottom);
+  }
+  .troca-lado button { min-height: 52px; font: 600 calc(14px * var(--tipo))/1 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-3); border-top: 2px solid transparent; }
+  .troca-lado button[aria-pressed="true"] { color: var(--texto); border-top-color: var(--texto); background: var(--superficie); }
+}

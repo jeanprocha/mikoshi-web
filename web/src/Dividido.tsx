@@ -1,7 +1,8 @@
 // A tela dividida em dois lados com o divisor no meio (31/10): o chat à esquerda e, à direita, o conteúdo da tela (home,
 // projeto ou a Linha de passos da atividade). O divisor se arrasta para dar mais largura a um lado; duplo clique volta ao meio;
 // com o foco nele, as setas ← → ajustam. A largura é uma só para as três telas e fica lembrada no navegador. Em tela estreita
-// os lados empilham e o divisor some.
+// os lados empilham e o divisor some. No celular (31/10, pedido do Jean) aparece um lado por vez — a página primeiro — e uma
+// barra embaixo troca entre a página e o chat; os dois lados seguem montados (o chat não perde o que estava escrito).
 
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from 'react'
 
@@ -30,8 +31,9 @@ function guardar(n: number) {
   }
 }
 
-export function Dividido(p: { className?: string; esquerda: ReactNode; direita: ReactNode }) {
+export function Dividido(p: { className?: string; esquerda: ReactNode; direita: ReactNode; /** O nome do lado da página na barra do celular. */ rotulo?: string }) {
   const [esq, setEsq] = useState(lembrada)
+  const [lado, setLado] = useState<'pagina' | 'chat'>('pagina')
   const [arrastando, setArrastando] = useState(false)
   const raiz = useRef<HTMLDivElement>(null)
   const atual = useRef(esq)
@@ -71,7 +73,8 @@ export function Dividido(p: { className?: string; esquerda: ReactNode; direita: 
   }
 
   return (
-    <div ref={raiz} className={`dividido${p.className ? ` ${p.className}` : ''}`} data-arrastando={arrastando || undefined} style={{ '--e': `${esq}fr`, '--d': `${100 - esq}fr` } as React.CSSProperties}>
+    <>
+    <div ref={raiz} className={`dividido${p.className ? ` ${p.className}` : ''}`} data-lado={lado} data-arrastando={arrastando || undefined} style={{ '--e': `${esq}fr`, '--d': `${100 - esq}fr` } as React.CSSProperties}>
       {p.esquerda}
       <div
         className="divisor"
@@ -95,5 +98,14 @@ export function Dividido(p: { className?: string; esquerda: ReactNode; direita: 
       />
       {p.direita}
     </div>
+    <nav className="troca-lado" aria-label="Trocar entre a página e o chat">
+      <button aria-pressed={lado === 'pagina'} onClick={() => setLado('pagina')}>
+        {p.rotulo ?? 'Página'}
+      </button>
+      <button aria-pressed={lado === 'chat'} onClick={() => setLado('chat')}>
+        Chat
+      </button>
+    </nav>
+    </>
   )
 }

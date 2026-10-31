@@ -63,6 +63,8 @@ export function App() {
     const destino = q instanceof HTMLElement && q !== document.body && document.contains(q) && !q.closest('#terminal-gaveta') ? q : document.querySelector<HTMLElement>('.chamar-terminal')
     setTimeout(() => destino?.focus(), 0)
   }
+  // 31/10: no celular, o menu (projetos e Régua) é uma gaveta que vem da direita.
+  const [menuAberto, setMenuAberto] = useState(false)
   const [recolhida, setRecolhida] = useState(() => {
     try {
       return localStorage.getItem(CHAVE_RECOLHIDA) === '1'
@@ -207,9 +209,11 @@ export function App() {
           aoNovaNo={novaNo}
           aoNovoProjeto={() => setCriandoProjeto(true)}
           conexao={slug ? conexao : 'ao-vivo'}
+          menuAberto={menuAberto}
+          aoMenu={setMenuAberto}
         />
         {rota.tipo === 'inicio' ? (
-          <Dividido className="tela" esquerda={chatPrincipal} direita={<Inicio projetos={projetos} erro={erroProjetos} lista={lista} agora={agora} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoProjeto={abrirWorkstation} aoNovaNo={novaNo} aoMudar={() => (reler(), relerProjetos())} />} />
+          <Dividido className="tela" rotulo="Início" esquerda={chatPrincipal} direita={<Inicio projetos={projetos} erro={erroProjetos} lista={lista} agora={agora} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoProjeto={abrirWorkstation} aoNovaNo={novaNo} aoMudar={() => (reler(), relerProjetos())} />} />
         ) : rota.tipo === 'regua' ? (
           <Regua referencia={rota.referencia ?? null} aoReferencia={(r) => ir({ tipo: 'regua', referencia: r })} aoTodas={() => ir({ tipo: 'regua' })} />
         ) : (
@@ -233,6 +237,7 @@ export function App() {
             {rota.tipo === 'projeto' || rota.tipo === 'config' || rota.tipo === 'nova' ? (
               <Dividido
                 className="tela"
+                rotulo={rota.tipo === 'projeto' ? 'Projeto' : rota.tipo === 'config' ? 'Configuração' : 'Nova atividade'}
                 esquerda={chatPrincipal}
                 direita={
                   rota.tipo === 'projeto' ? (

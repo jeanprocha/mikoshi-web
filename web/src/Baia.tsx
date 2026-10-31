@@ -5,13 +5,30 @@
 // Arquiteta trabalhando ganha o ponto que pulsa. A marca MIKOSHI leva à home.
 // O botão do topo recolhe a baia numa faixa estreita, só com as siglas e os
 // mesmos sinais de estado; a escolha fica lembrada no navegador.
+//
+// No celular (31/10, pedido do Jean) a baia é só a barra do topo — o M (a home) e o botão do menu —, e o menu (projetos, novo
+// projeto, Régua) abre como uma gaveta que vem da direita e cobre a altura toda; escolher qualquer coisa nele fecha a gaveta.
 
+import { useEffect, useState } from 'react'
 import type { ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Lista } from './dados.ts'
 import { pede } from './Ficha.tsx'
 import { projeto as nomeDoProjeto, sigla } from './formatos.ts'
 
 type Linha = { apelido: string; registrado: ResumoProjeto | null; emCurso: number; esperam: number; concluidas: number }
+
+/** A largura de celular: a mesma do @media (max-width: 860px) da folha de estilos. */
+export const CELULAR = '(max-width: 860px)'
+export function useCelular(): boolean {
+  const [e, setE] = useState(() => typeof matchMedia === 'function' && matchMedia(CELULAR).matches)
+  useEffect(() => {
+    const m = matchMedia(CELULAR)
+    const mudou = () => setE(m.matches)
+    m.addEventListener('change', mudou)
+    return () => m.removeEventListener('change', mudou)
+  }, [])
+  return e
+}
 
 /** Projetos do registro, na ordem dele, e no fim os apelidos que só aparecem em atividades antigas. */
 function linhas(lista: Lista | null, projetos: ResumoProjeto[] | null): Linha[] {
@@ -49,24 +66,66 @@ export function Baia(props: {
   aoNovaNo: (apelido: string) => void
   aoNovoProjeto: () => void
   conexao: string
+  /** No celular: a gaveta do menu aberta. */
+  menuAberto: boolean
+  aoMenu: (aberto: boolean) => void
 }) {
   const todas = linhas(props.lista, props.projetos)
-  const r = props.recolhida
+  const celular = useCelular()
+  // No celular a baia não recolhe: o menu inteiro mora na gaveta.
+  const r = props.recolhida && !celular
+  const aberto = celular && props.menuAberto
+  const { aoMenu } = props
+  // Escolher qualquer coisa no menu do celular fecha a gaveta.
+  const e = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => {
+    if (celular) aoMenu(false)
+    fn(...a)
+  }
+  useEffect(() => {
+    if (!aberto) return
+    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && aoMenu(false)
+    addEventListener('keydown', esc)
+    setTimeout(() => document.querySelector<HTMLElement>('.baia-menu .proj')?.focus(), 60)
+    return () => removeEventListener('keydown', esc)
+  }, [aberto, aoMenu])
+  // Passou para tela larga com a gaveta aberta: ela fecha.
+  useEffect(() => {
+    if (!celular && props.menuAberto) aoMenu(false)
+  }, [celular, props.menuAberto, aoMenu])
   return (
     <aside className="baia" aria-label="Projetos" data-recolhida={r || undefined}>
       <div className="topo">
-        <button className="marca" onClick={props.aoInicio} title="Início: todos os projetos e o pedido de uma atividade nova">
-          {r ? 'M' : 'MIKOSHI'}
+        <button className="marca" onClick={e(props.aoInicio)} title="Início: todos os projetos e o pedido de uma atividade nova">
+          {r || celular ? 'M' : 'MIKOSHI'}
         </button>
-        {!r && (
+        {!r && !celular && (
           <span className="relogio" title={props.conexao === 'reconectando' ? 'Sem conexão com o servidor; tentando de novo' : undefined}>
             {props.conexao === 'reconectando' ? 'reconectando…' : new Date(props.agora).toLocaleTimeString('pt-BR')}
           </span>
         )}
-        <button className="recolher" onClick={props.aoRecolher} aria-expanded={!r} aria-label={r ? 'Expandir o menu' : 'Recolher o menu'} title={`${r ? 'Expandir' : 'Recolher'} o menu (tecla [)`}>
-          {r ? '»' : '«'}
-        </button>
+        {celular ? (
+          <button className="recolher abrir-menu" onClick={() => aoMenu(true)} aria-expanded={aberto} aria-controls="baia-menu" aria-label="Abrir o menu: projetos e Régua">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2 4h12M2 8h12M2 12h12" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            </svg>
+          </button>
+        ) : (
+          <button className="recolher" onClick={props.aoRecolher} aria-expanded={!r} aria-label={r ? 'Expandir o menu' : 'Recolher o menu'} title={`${r ? 'Expandir' : 'Recolher'} o menu (tecla [)`}>
+            {r ? '»' : '«'}
+          </button>
+        )}
       </div>
+      {aberto && <div className="veu-menu" aria-hidden="true" onClick={() => aoMenu(false)} />}
+      <div className="baia-menu" id="baia-menu" data-aberto={aberto || undefined} role={celular ? 'dialog' : undefined} aria-modal={aberto || undefined} aria-label={celular ? 'Menu' : undefined} inert={celular && !aberto}>
+      {celular && (
+        <div className="baia-menu-cab">
+          <strong>Menu</strong>
+          <span className="relogio">{props.conexao === 'reconectando' ? 'reconectando…' : new Date(props.agora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+          <button className="recolher" onClick={() => aoMenu(false)} aria-label="Fechar o menu">
+            ×
+          </button>
+        </div>
+      )}
       <div className="baias">
         {!r && (
           <h2 className="grupo-titulo">
@@ -84,7 +143,7 @@ export function Baia(props: {
                 <button
                   className="proj"
                   aria-current={props.atual === l.apelido ? 'page' : undefined}
-                  onClick={() => props.aoProjeto(l.apelido)}
+                  onClick={e(() => props.aoProjeto(l.apelido))}
                   title={r ? `${nome}${l.esperam > 0 ? ' · espera você' : arq === 'trabalhando' ? ' · Arquiteta trabalhando' : ''}` : undefined}
                   aria-label={r ? nome : undefined}
                 >
@@ -99,7 +158,7 @@ export function Baia(props: {
                   {arq === 'trabalhando' && <span className="vivo" title="A Arquiteta está trabalhando" />}
                 </button>
                 {l.registrado && !r && (
-                  <button className="novo" onClick={() => props.aoNovaNo(l.apelido)} title={`Nova atividade em ${nome}`} aria-label={`Nova atividade em ${nome}`}>
+                  <button className="novo" onClick={e(() => props.aoNovaNo(l.apelido))} title={`Nova atividade em ${nome}`} aria-label={`Nova atividade em ${nome}`}>
                     +
                   </button>
                 )}
@@ -108,7 +167,7 @@ export function Baia(props: {
           })}
           {props.projetos && (
             <li className="linha-projeto linha-novo-projeto">
-              <button className="proj novo-projeto" onClick={props.aoNovoProjeto} title="Criar um projeto novo" aria-label={r ? 'Novo projeto' : undefined}>
+              <button className="proj novo-projeto" onClick={e(props.aoNovoProjeto)} title="Criar um projeto novo" aria-label={r ? 'Novo projeto' : undefined}>
                 <span className="ind" aria-hidden="true">
                   +
                 </span>
@@ -122,7 +181,7 @@ export function Baia(props: {
         </ul>
       </div>
       {/* G30: a Régua fica no pé da baia, fora da lista de projetos: não é de projeto nenhum, compara rodadas de teste de referências. */}
-      <button className="ir-inicio ir-regua" aria-current={props.reguaAberta ? 'page' : undefined} onClick={props.aoRegua} title="A Régua: as rodadas de teste de cada referência, lado a lado" aria-label={r ? 'Régua' : undefined}>
+      <button className="ir-inicio ir-regua" aria-current={props.reguaAberta ? 'page' : undefined} onClick={e(props.aoRegua)} title="A Régua: as rodadas de teste de cada referência, lado a lado" aria-label={r ? 'Régua' : undefined}>
         <span className="mais" aria-hidden="true">
           R
         </span>
@@ -131,6 +190,7 @@ export function Baia(props: {
           <small>rodadas de teste</small>
         </span>
       </button>
+      </div>
     </aside>
   )
 }
