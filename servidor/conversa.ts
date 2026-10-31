@@ -20,7 +20,7 @@
 // executor, o que precisa subir, parar ou reiniciar a unidade responde 503 com a mensagem; o que só grava arquivo grava.
 
 import { execFile } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { custoDoUso } from '../compartilhado/linhas.ts'
 import type { ContextoDaConversa, EstadoDaConversa, ModeloDaConversa, Pergunta, TipoDaConversa } from '../compartilhado/tipos.ts'
@@ -300,25 +300,112 @@ export async function estadoDaConversa(raiz: string, chave: string, executor: Ex
   return montarEstado(raiz, chave, resumoDoArquivo(raiz, chave), await estaViva(executor, chave), agora)
 }
 
+// ------------------------------------------------------------------ anexos (31/10)
+// O Jean cola um print ou um texto, ou escolhe um arquivo, na caixa da conversa. O navegador manda o arquivo CRU para
+// `POST /api/conversas/<chave>/anexos?nome=…` (o tipo vai no content-type), a web o guarda em `conversas/<chave>/anexos/` e
+// devolve o id (o nome do arquivo guardado); a mensagem leva os ids. A ponte lê dali (`conteudoDaMensagem`).
+
+/** Os tipos aceitos, pela extensão guardada. Nada executável, nada de SVG (serviria script de volta ao navegador). */
+export const TIPO_DO_ANEXO: Readonly<Record<string, string>> = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', txt: 'text/plain', md: 'text/markdown', json: 'application/json', csv: 'text/csv', pdf: 'application/pdf' }
+const EXTENSAO_DO_TIPO: Readonly<Record<string, string>> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'text/plain': 'txt', 'text/markdown': 'md', 'application/json': 'json', 'text/csv': 'csv', 'application/pdf': 'pdf' }
+export const LIMITE_ANEXO = 10 * 1024 * 1024
+export const MAX_ANEXOS_POR_MENSAGEM = 8
+const ID_DO_ANEXO_RE = /^[a-z0-9]{6,14}-[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(?:png|jpg|gif|webp|txt|md|json|csv|pdf)$/
+
+export const pastaDosAnexos = (raiz: string, chave: string) => join(arquivosDaConversa(raiz, chave).base, 'anexos')
+
+/** O tipo de um anexo guardado, pelo nome do arquivo; `null` se o nome não é de um anexo nosso. */
+export function tipoDoAnexo(arquivo: string): string | null {
+  if (!ID_DO_ANEXO_RE.test(arquivo)) return null
+  return TIPO_DO_ANEXO[arquivo.slice(arquivo.lastIndexOf('.') + 1)] ?? null
+}
+
+/** O arquivo bate com o que o tipo diz (a assinatura da imagem e do PDF; o texto não pode ter byte nulo). */
+function conteudoCondiz(tipo: string, d: Buffer): boolean {
+  if (d.length === 0) return false
+  switch (tipo) {
+    case 'image/png': return d.length > 8 && d[0] === 0x89 && d[1] === 0x50 && d[2] === 0x4e && d[3] === 0x47
+    case 'image/jpeg': return d.length > 3 && d[0] === 0xff && d[1] === 0xd8
+    case 'image/gif': return d.length > 6 && d.subarray(0, 4).toString('latin1') === 'GIF8'
+    case 'image/webp': return d.length > 12 && d.subarray(0, 4).toString('latin1') === 'RIFF' && d.subarray(8, 12).toString('latin1') === 'WEBP'
+    case 'application/pdf': return d.subarray(0, 5).toString('latin1') === '%PDF-'
+    default: return !d.includes(0)
+  }
+}
+
+/** `nome=` do envio, só com o que cabe num nome de arquivo; sem nome, `anexo`. A extensão é a do TIPO, nunca a do nome. */
+function nomeSeguro(nome: string, extensao: string): string {
+  const limpo = (nome.split(/[\\/]/).pop() ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-._]+|[-._]+$/g, '').slice(0, 60)
+  return `${limpo || 'anexo'}.${extensao}`
+}
+
+export type AnexoGuardado = { id: string; nome: string; tipo: string; tamanho: number }
+
+/** `POST …/anexos`: guarda o arquivo cru. `tipo` é o content-type do envio (sem parâmetros). */
+export function guardarAnexo(raiz: string, chave: string, nome: string, tipo: string, dados: Buffer, agora = Date.now(), sorteio = () => Math.random().toString(36).slice(2, 6)): { ok: true; anexo: AnexoGuardado } | Recusa {
+  if (!chaveExiste(raiz, chave)) return recusa(404, 'conversa-inexistente', 'Conversa não encontrada: a chave não é a principal, uma atividade nem um projeto do registro.')
+  const extensao = EXTENSAO_DO_TIPO[tipo.toLowerCase()]
+  if (!extensao) return recusa(400, 'anexo-tipo-recusado', 'Aceito imagem (png, jpg, gif, webp), texto (txt, md, json, csv) e pdf.')
+  if (dados.length > LIMITE_ANEXO) return recusa(400, 'anexo-grande', `O anexo vai até ${LIMITE_ANEXO / 1024 / 1024} MB.`)
+  if (!conteudoCondiz(tipo.toLowerCase(), dados)) return recusa(400, 'anexo-invalido', 'O conteúdo não é do tipo que o envio diz.')
+  const final = nomeSeguro(nome, extensao)
+  const id = `${agora.toString(36)}${sorteio().replace(/[^a-z0-9]/g, '0').padEnd(3, '0')}-${final}`
+  mkdirSync(pastaDosAnexos(raiz, chave), { recursive: true })
+  writeFileSync(join(pastaDosAnexos(raiz, chave), id), dados)
+  return { ok: true, anexo: { id, nome: final, tipo: TIPO_DO_ANEXO[extensao] ?? tipo, tamanho: dados.length } }
+}
+
+/** `GET …/anexos/<id>`: o arquivo guardado, para a tela mostrar a miniatura e abrir o anexo. `null` se não existe. */
+export function lerAnexo(raiz: string, chave: string, id: string): { dados: Buffer; tipo: string } | null {
+  const tipo = tipoDoAnexo(id)
+  if (!tipo || !chaveExiste(raiz, chave)) return null
+  const caminho = join(pastaDosAnexos(raiz, chave), id)
+  try {
+    return existsSync(caminho) ? { dados: readFileSync(caminho), tipo } : null
+  } catch {
+    return null
+  }
+}
+
+/** Os ids da mensagem viram as entradas `{nome, tipo, tamanho, arquivo}` da fila; `null` se algum não existe ou é repetido. */
+function anexosDaMensagem(raiz: string, chave: string, ids: unknown): { nome: string; tipo: string; tamanho: number; arquivo: string }[] | null {
+  if (ids === undefined || ids === null) return []
+  if (!Array.isArray(ids) || ids.length > MAX_ANEXOS_POR_MENSAGEM || new Set(ids).size !== ids.length) return null
+  const saida: { nome: string; tipo: string; tamanho: number; arquivo: string }[] = []
+  for (const id of ids) {
+    const tipo = typeof id === 'string' ? tipoDoAnexo(id) : null
+    if (!tipo || typeof id !== 'string') return null
+    const caminho = join(pastaDosAnexos(raiz, chave), id)
+    if (!existsSync(caminho)) return null
+    saida.push({ nome: id.replace(/^[a-z0-9]+-/, ''), tipo, tamanho: statSync(caminho).size, arquivo: id })
+  }
+  return saida
+}
+
 // ------------------------------------------------------------------ as escritas
 
 export type ResultadoMensagem = { ok: true; entrega: 'gravado'; /** A unidade não estava de pé e foi subida agora. */ subiu: boolean } | Recusa
 
-/** `POST /api/conversas/<chave>/mensagem` `{texto, contexto?}`: a linha na fila (com a etiqueta de contexto, §11 R2) e, se a unidade não está de pé, o `start`. */
+/** `POST /api/conversas/<chave>/mensagem` `{texto?, contexto?, anexos?}`: a linha na fila (com a etiqueta de contexto, §11 R2, e os anexos) e, se a unidade não está de pé, o `start`. */
 export async function enviarMensagem(raiz: string, chave: string, corpo: unknown, executor: ExecutorSystemd | null, agora = () => new Date()): Promise<ResultadoMensagem> {
-  const cru = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).texto : undefined
-  if (typeof cru !== 'string' || !cru.trim()) return recusa(400, 'mensagem-invalida', 'Escreva a mensagem.')
+  const dados = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>) : {}
+  const cru = typeof dados.texto === 'string' ? dados.texto : ''
+  const temAnexos = Array.isArray(dados.anexos) && dados.anexos.length > 0
+  if (dados.texto !== undefined && typeof dados.texto !== 'string') return recusa(400, 'mensagem-invalida', 'Escreva a mensagem.')
+  if (!cru.trim() && !temAnexos) return recusa(400, 'mensagem-invalida', 'Escreva a mensagem ou anexe algo.')
   if (cru.length > LIMITE_MENSAGEM) return recusa(400, 'mensagem-invalida', `A mensagem vai até ${LIMITE_MENSAGEM} caracteres.`)
   const contexto = contextoValido(corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).contexto : undefined)
   if (contexto === undefined) return recusa(400, 'contexto-invalido', 'A etiqueta de contexto é {tela: "home"}, {tela: "projeto", apelido} ou {tela: "atividade", slug}.')
   if (!chaveExiste(raiz, chave)) return recusa(404, 'conversa-inexistente', 'Conversa não encontrada: a chave não é a principal, uma atividade nem um projeto do registro.')
+  const anexos = anexosDaMensagem(raiz, chave, dados.anexos)
+  if (anexos === null) return recusa(400, 'anexo-invalido', `Os anexos são até ${MAX_ANEXOS_POR_MENSAGEM}, cada um enviado antes e sem repetir.`)
   // Sem quem suba a unidade, a mensagem ficaria na fila sem ninguém para lê-la: recusa ANTES de gravar.
   if (!executor) return recusa(503, 'sem-systemd', SEM_SYSTEMD)
   const unidade = unidadeDaConversa(chave)
   const arq = arquivosDaConversa(raiz, chave)
   mkdirSync(arq.base, { recursive: true })
   // Uma linha por mensagem, num append só: a ponte lê por `\n` e nunca vê a linha pela metade (`lerEntrada`).
-  appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto: cru.trim(), ...(contexto ? { contexto } : {}) }) + '\n', 'utf8')
+  appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto: cru.trim(), ...(contexto ? { contexto } : {}), ...(anexos.length ? { anexos } : {}) }) + '\n', 'utf8')
   const ativa = await executor('is-active', unidade)
   if (ativa) return { ok: true, entrega: 'gravado', subiu: false }
   if (!(await executor('start', unidade))) return recusa(503, 'nao-subiu', 'A mensagem ficou na fila, mas a Conversa não subiu (systemctl --user start falhou). Veja o journal da unidade na VPS.')

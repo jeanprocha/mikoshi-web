@@ -38,6 +38,16 @@ export function registrarNomes(projetos: { apelido: string; nome?: string }[]) {
 }
 export const projeto = (apelido: string) => NOMES.get(apelido) ?? PROJETO[apelido] ?? apelido
 
+/** O arquivo de um anexo da conversa (`servidor/conversa.ts`, `GET /api/conversas/<chave>/anexos/<id>`). */
+export const urlDoAnexo = (chave: string, arquivo: string) => `/api/conversas/${chave}/anexos/${arquivo}`
+
+/** "12 KB", "1,4 MB": o tamanho de um anexo. */
+export function tamanhoCurto(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+}
+
 /** §11 R2: a etiqueta de contexto da conversa principal em duas palavras ("na home", "em REIN", "na atividade x"). */
 export const rotuloDoContexto = (c: ContextoDaConversa): string => (c.tela === 'home' ? 'na home' : c.tela === 'projeto' ? `em ${projeto(c.apelido)}` : `na atividade ${c.slug}`)
 

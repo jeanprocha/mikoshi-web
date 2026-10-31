@@ -49,9 +49,12 @@ export type AcaoDaPermissao = 'liberar' | 'liberar-com-copia' | 'estacionar'
 /** Quem decidiu: o piso do envelope, a regra de leitura, o "lembrar nesta conversa" ou o cartão do Jean. */
 export type PorDaPermissao = 'piso' | 'regra' | 'lembrado' | 'cartao'
 
+/** Um anexo de uma mensagem do Jean: o `arquivo` é o id guardado (`GET /api/conversas/<chave>/anexos/<arquivo>`). */
+export type AnexoDaFala = { nome: string; tipo: string; tamanho: number; arquivo: string }
+
 type Base = { id: string; seq: number; em?: string }
 export type Linha =
-  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean; /** §11: a etiqueta de contexto da mensagem do Jean na conversa principal (em que tela ele estava). */ contexto?: ContextoDaConversa })
+  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean; /** §11: a etiqueta de contexto da mensagem do Jean na conversa principal (em que tela ele estava). */ contexto?: ContextoDaConversa; /** 31/10: o que o Jean anexou à mensagem (print, texto colado, arquivo). */ anexos?: AnexoDaFala[] })
   | (Base & { tipo: 'ferramentas'; ator: Ator; fase: number | null; itens: ItemDeFerramenta[] })
   /**
    * E2: uma permissão da Conversa. Nasce `pedida` no `permissao-pedida` (o cartão está aberto) e vira `liberada`/`negada` no
@@ -478,7 +481,9 @@ export class Normalizador {
       const quem: Ator = tipo ? (condutorDoEvento(e) ?? this.condutor) : (atorDoEvento(e) ?? (this.ator === 'arquiteta' ? 'revisor' : this.ator))
       const texto = String(e.texto ?? '').trim()
       const contexto = quem === 'jean' ? contextoDe(e.contexto) : null
-      if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto, marco: tipo === 'marco' || tipo === 'achado', ...(contexto ? { contexto } : {}) })
+      const anexos = quem === 'jean' ? anexosDe(e.anexos) : []
+      // Uma mensagem só com o print não tem texto, mas é uma fala.
+      if (texto || anexos.length) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto, marco: tipo === 'marco' || tipo === 'achado', ...(contexto ? { contexto } : {}), ...(anexos.length ? { anexos } : {}) })
       return
     }
     if (e.event === 'fase-fim') {
@@ -660,6 +665,17 @@ export function emOrdem(linhas: readonly Linha[]): Linha[] {
  * O ator que a ponte declarou no evento (2026-10-22). O observador age pela Arquiteta, como um ajudante de leitura.
  * G.29: `po`, `techlead` e `qa` entram como são, e `dev` é o `executor` com o nome novo.
  */
+/** Os anexos do evento `texto` do Jean, só os de forma conhecida. */
+export function anexosDe(a: unknown): AnexoDaFala[] {
+  if (!Array.isArray(a)) return []
+  return a.flatMap((x): AnexoDaFala[] => {
+    if (!x || typeof x !== 'object') return []
+    const o = x as Record<string, unknown>
+    if (typeof o.arquivo !== 'string' || !o.arquivo) return []
+    return [{ nome: typeof o.nome === 'string' && o.nome ? o.nome : o.arquivo, tipo: typeof o.tipo === 'string' ? o.tipo : 'application/octet-stream', tamanho: typeof o.tamanho === 'number' ? o.tamanho : 0, arquivo: o.arquivo }]
+  })
+}
+
 /** A etiqueta de contexto do evento `texto` do Jean (§11 R2), só nas formas que a web conhece; `null` sem ela ou torta. */
 export function contextoDe(c: unknown): ContextoDaConversa | null {
   if (!c || typeof c !== 'object') return null

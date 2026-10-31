@@ -36,7 +36,7 @@ import { seguir } from './seguidor.ts'
 import { cancelarRegistrada } from './cancelamento.ts'
 import { mandarRecado, pedirCancelamento } from './recado.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
-import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, historicoDaConversa, nascerConversaDaAtividade, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo, varrerConversasDeAtividades } from './conversa.ts'
+import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, guardarAnexo, lerAnexo, LIMITE_ANEXO, historicoDaConversa, nascerConversaDaAtividade, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo, varrerConversasDeAtividades } from './conversa.ts'
 
 const VERSAO = '0.1.0'
 
@@ -261,7 +261,7 @@ const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repo
  * E2 e §11: a Conversa (servidor/conversa.ts), pela CHAVE — `principal`, `ca-<slug>` ou um apelido. GET: o estado, o histórico
  * e o SSE; POST: mensagem, responder, parar, nova, modelo. (Até 31/10 era `/api/projetos/<a>/conversa…`.)
  */
-const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo))?$/
+const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo|anexos)(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,139}))?)?$/
 /** A mensagem da Conversa vai até 20 mil caracteres, em UTF-8 e escapados. */
 const LIMITE_CORPO_MENSAGEM = 128 * 1024
 const LIMITE_CORPO = 16 * 1024
@@ -321,6 +321,40 @@ async function corpoDeEscrita(req: IncomingMessage, res: ServerResponse, autoriz
     return { corpo: await lerCorpo(req, limite) }
   } catch {
     return recusar(400, 'corpo-invalido', 'Corpo inválido.')
+  }
+}
+
+/** O corpo cru de um envio (o anexo): a mesma porta das escritas, mas o corpo é o arquivo, não JSON. */
+async function corpoCruDeEscrita(req: IncomingMessage, res: ServerResponse, autorizar: Autorizar, limite: number): Promise<{ dados: Buffer; tipo: string } | null> {
+  const recusar = (status: number, erro: string, mensagem: string) => {
+    console.log(`[mikoshi-web] escrita recusada (${erro}): ${req.method} ${req.url} · origem ${req.headers.origin ?? '-'} · host ${req.headers.host ?? '-'}`)
+    return json(res, status, { erro, mensagem }), null
+  }
+  if (!autorizar(req)) return recusar(401, 'sem-chave', SEM_CHAVE)
+  if (!mesmaOrigem(req)) return recusar(403, 'origem-recusada', 'Pedido de outra origem.')
+  const tipo = String(req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase()
+  if (!tipo) return recusar(415, 'tipo-recusado', 'O envio precisa dizer o tipo do arquivo.')
+  const declarado = Number(req.headers['content-length'] ?? 0)
+  if (declarado > limite) return recusar(413, 'anexo-grande', `O anexo vai até ${limite / 1024 / 1024} MB.`)
+  try {
+    const dados = await new Promise<Buffer>((ok, falha) => {
+      let tamanho = 0
+      const partes: Buffer[] = []
+      req.on('data', (p: Buffer) => {
+        tamanho += p.length
+        if (tamanho > limite) {
+          falha(new Error('grande demais'))
+          req.destroy()
+          return
+        }
+        partes.push(p)
+      })
+      req.on('end', () => ok(Buffer.concat(partes)))
+      req.on('error', falha)
+    })
+    return { dados, tipo }
+  } catch {
+    return recusar(413, 'anexo-grande', `O anexo vai até ${limite / 1024 / 1024} MB.`)
   }
 }
 
@@ -445,6 +479,15 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           // E2: as escritas da Conversa, todas pela porta das escritas (chave do navegador, mesma origem, JSON).
           const apelido = cv[1] as string
           const acao = cv[2]
+          if (acao === 'anexos' && !cv[3])
+            return void (async () => {
+              const c = await corpoCruDeEscrita(req, res, autorizar, LIMITE_ANEXO)
+              if (!c) return
+              const r = guardarAnexo(cfg.raiz, apelido, url.searchParams.get('nome') ?? '', c.tipo, c.dados)
+              if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
+              console.log(`[mikoshi-web] ${apelido}: anexo ${r.anexo.id} guardado (${r.anexo.tamanho} bytes)`)
+              return json(res, 201, { ok: true, ...r.anexo })
+            })().catch(falhou)
           if (acao === 'mensagem')
             return void (async () => {
               const c = await corpoDeEscrita(req, res, autorizar, LIMITE_CORPO_MENSAGEM)
@@ -528,6 +571,13 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         const apelido = cv[1] as string
         const acao = cv[2]
         if (!acao) return void estadoDaConversa(cfg.raiz, apelido, systemd).then((e) => (e ? json(res, 200, e) : naoEncontrado(res, 'conversa não encontrada')), falhou)
+        if (acao === 'anexos') {
+          // O arquivo guardado, de volta ao navegador (miniatura e abrir). Sempre com o tipo certo e sem deixar o navegador adivinhar.
+          const a = cv[3] ? lerAnexo(cfg.raiz, apelido, cv[3]) : null
+          if (!a) return naoEncontrado(res, 'anexo não encontrado')
+          res.writeHead(200, { 'content-type': a.tipo.startsWith('text/') || a.tipo === 'application/json' ? `${a.tipo}; charset=utf-8` : a.tipo, 'content-length': a.dados.length, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'", 'content-disposition': 'inline' })
+          return void res.end(a.dados)
+        }
         if (acao === 'historico') {
           const h = historicoDaConversa(cfg.raiz, apelido, inteiro(url.searchParams.get('desde'), 0), inteiro(url.searchParams.get('limite'), 500))
           return h ? json(res, 200, h) : naoEncontrado(res, 'conversa não encontrada')

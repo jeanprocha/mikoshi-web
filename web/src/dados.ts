@@ -219,7 +219,18 @@ export function useConversa(apelido: string | null): DadosDaConversa {
 
 /** As escritas da Conversa, pela chave: mensagem (com a etiqueta de contexto, §11 R2), parar, nova e modelo (a resposta ao cartão vai por `responder` com o `caminho` da conversa). */
 export const conversaApi = {
-  mensagem: (chave: string, texto: string, contexto: ContextoDaConversa | null = null) => escrever<{ entrega: string; subiu: boolean }>(`/api/conversas/${chave}/mensagem`, { texto, ...(contexto ? { contexto } : {}) }),
+  mensagem: (chave: string, texto: string, contexto: ContextoDaConversa | null = null, anexos: string[] = []) => escrever<{ entrega: string; subiu: boolean }>(`/api/conversas/${chave}/mensagem`, { texto, ...(contexto ? { contexto } : {}), ...(anexos.length ? { anexos } : {}) }),
+  /** Entrega um arquivo à VPS (corpo cru, o tipo no content-type) e devolve o id que a mensagem leva. */
+  anexar: async (chave: string, arquivo: Blob, nome: string, tipo: string): Promise<Escrita<{ id: string; nome: string; tipo: string; tamanho: number }>> => {
+    try {
+      const r = await fetch(`/api/conversas/${chave}/anexos?nome=${encodeURIComponent(nome)}`, { method: 'POST', headers: { ...cabecalhosDeEscrita(), 'content-type': tipo }, body: arquivo })
+      const j = (await r.json().catch(() => ({}))) as Record<string, unknown>
+      if (r.ok) return { ok: true, ...(j as { id: string; nome: string; tipo: string; tamanho: number }) }
+      return { ok: false, erro: String(j.erro ?? r.status), mensagem: String(j.mensagem ?? 'O servidor recusou o anexo.') }
+    } catch {
+      return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor.' }
+    }
+  },
   parar: (chave: string) => escrever(`/api/conversas/${chave}/parar`, {}),
   nova: (chave: string) => escrever<{ sessionIdAnterior: string | null }>(`/api/conversas/${chave}/nova`, {}),
   modelo: (chave: string, modelo: 'opus' | 'sonnet') => escrever(`/api/conversas/${chave}/modelo`, { modelo })

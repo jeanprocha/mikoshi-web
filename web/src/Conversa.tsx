@@ -1,23 +1,44 @@
 // A Conversa (30/10 e §11 de docs/CONVERSA-NA-WEB.md): o Claude Code puro rodando na VPS, dentro da web, numa COLUNA — a
-// mesma peça serve ao painel da sessão principal (home e projeto, à direita) e à metade esquerda da tela da atividade. Em
-// cima, uma faixa curta (título, estado, custo de hoje, modelo, Parar, Nova conversa); no meio o transcrito (as linhas da
-// Frequência: o que o Claude disse, o que rodou, o que pediu); o cartão de aprovação ou de pergunta acima da caixa; a caixa
-// embaixo com Enviar. Quem é a conversa é a CHAVE (`principal`, `ca-<slug>`, um apelido); o `contexto` é a etiqueta que
-// vai com cada mensagem da principal (em que tela o Jean está). O fluxo de atividade não muda: "Nova atividade" continua
-// abrindo a Arquiteta.
+// mesma peça serve à conversa principal (metade esquerda da home e do projeto) e à da atividade. Em cima, o título; no meio o
+// transcrito (as mensagens como chat: a do Claude à esquerda, a do Jean à direita, cada uma com copiar e a hora embaixo; as
+// ferramentas e os pedidos como na Frequência); o cartão de aprovação ou de pergunta acima da caixa; a caixa, com borda,
+// aceita texto e anexos (cole um print, cole um texto longo, arraste ou escolha um arquivo); e embaixo, numa linha só, o
+// rodapé: estado, custo de hoje, modelo, Parar e Nova. Quem é a conversa é a CHAVE (`principal`, `ca-<slug>`, um apelido);
+// o `contexto` é a etiqueta que vai com cada mensagem da principal (em que tela o Jean está).
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { quemDoPedido, rotuloCompletoDoPedido } from '../../compartilhado/pedido.ts'
 import { ultimaRespostaDoJean } from '../../compartilhado/repeticao.ts'
 import type { ContextoDaConversa } from '../../compartilhado/tipos.ts'
 import { conversaApi, type DadosDaConversa, type EstadoDaConversa } from './dados.ts'
 import { Frequencia } from './Frequencia.tsx'
-import { ATOR, hora, modeloCurto, projeto as nomeDoProjeto, relativo, rotuloDoContexto, usd } from './formatos.ts'
+import { ATOR, hora, modeloCurto, projeto as nomeDoProjeto, relativo, rotuloDoContexto, tamanhoCurto, usd } from './formatos.ts'
 import { Pedido } from './Pedido.tsx'
 
 const LIMITE = 20_000
+const MAX_ANEXOS = 8
+const LIMITE_ANEXO = 10 * 1024 * 1024
+/** Um texto colado a partir daqui vira anexo (mais de 300 caracteres ou mais de 4 linhas); Ctrl+Shift+V cola por extenso, sempre. */
+const COLAR_INLINE_CARACTERES = 300
+const COLAR_INLINE_LINHAS = 4
 
-/** O que a faixa diz do estado da Conversa, em uma palavra, e a cor (a mesma da bolinha do trilho recolhido). */
+/** O tipo do anexo pelo que o navegador diz e, faltando, pela extensão (o `.md` e o `.log` costumam vir sem tipo). */
+const TIPO_POR_EXTENSAO: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', txt: 'text/plain', log: 'text/plain', md: 'text/markdown', json: 'application/json', csv: 'text/csv', pdf: 'application/pdf' }
+const TIPOS_ACEITOS = new Set(Object.values(TIPO_POR_EXTENSAO))
+const ACEITA_NO_SELETOR = '.png,.jpg,.jpeg,.gif,.webp,.txt,.log,.md,.json,.csv,.pdf,image/png,image/jpeg,image/gif,image/webp,text/plain,text/markdown,application/json,text/csv,application/pdf'
+
+function tipoDoArquivo(f: File): string | null {
+  const dito = f.type.split(';')[0]!.trim().toLowerCase()
+  if (TIPOS_ACEITOS.has(dito)) return dito
+  const ext = f.name.includes('.') ? f.name.slice(f.name.lastIndexOf('.') + 1).toLowerCase() : ''
+  return TIPO_POR_EXTENSAO[ext] ?? null
+}
+
+const carimbo = () => hora(new Date().toISOString()).replace(/:/g, '')
+
+type AnexoNaCaixa = { chave: number; nome: string; tipo: string; tamanho: number; estado: 'enviando' | 'pronto' | 'erro'; id?: string; previa?: string; erro?: string }
+
+/** O que a faixa diz do estado da Conversa, em uma palavra, e a cor. */
 export function situacao(e: EstadoDaConversa | null): { rotulo: string; cor: 'cinza' | 'verde' | 'amarela' } {
   if (!e) return { rotulo: '—', cor: 'cinza' }
   if (e.perguntaAberta) return { rotulo: 'Espera você', cor: 'amarela' }
@@ -29,7 +50,7 @@ export function situacao(e: EstadoDaConversa | null): { rotulo: string; cor: 'ci
 
 export function Conversa(p: {
   chave: string
-  /** O `useConversa(chave)` de quem monta a coluna (o painel o mantém vivo mesmo recolhido). */
+  /** O `useConversa(chave)` de quem monta a coluna. */
   dados: DadosDaConversa
   /** A etiqueta que vai com cada mensagem (só a principal manda; `null` nas outras). */
   contexto: ContextoDaConversa | null
@@ -38,8 +59,6 @@ export function Conversa(p: {
   descricao: string
   agora: number
   aoMudar?: () => void
-  /** Botões a mais na faixa (o recolher do painel). */
-  acoes?: ReactNode
   /** O que a frequência vazia diz. */
   vazio: { titulo: string; texto: string }
 }) {
@@ -50,33 +69,89 @@ export function Conversa(p: {
   const [aviso, setAviso] = useState<string | null>(null)
   const [erroEnvio, setErroEnvio] = useState<string | null>(null)
   const [confirmarNova, setConfirmarNova] = useState(false)
+  const [anexos, setAnexos] = useState<AnexoNaCaixa[]>([])
+  const [arrastando, setArrastando] = useState(false)
   const campo = useRef<HTMLTextAreaElement>(null)
+  const seletor = useRef<HTMLInputElement>(null)
+  const proximo = useRef(1)
+  const colarPuro = useRef(false)
   const pergunta = estado?.perguntaAberta ?? null
   const sit = situacao(estado)
   const anterior = useMemo(() => ultimaRespostaDoJean(linhas), [linhas])
+  const subindo = anexos.some((a) => a.estado === 'enviando')
+  const prontos = anexos.filter((a) => a.estado === 'pronto')
 
-  // Trocar de conversa limpa a caixa e os avisos.
+  const soltarPrevias = (lista: AnexoNaCaixa[]) => lista.forEach((a) => a.previa && URL.revokeObjectURL(a.previa))
+
+  // Trocar de conversa limpa a caixa, os anexos e os avisos.
   useEffect(() => {
     setTexto('')
     setAviso(null)
     setErroEnvio(null)
     setConfirmarNova(false)
+    setAnexos((antes) => {
+      soltarPrevias(antes)
+      return []
+    })
   }, [chave])
 
   useEffect(() => {
     if (estado) p.aoMudar?.()
   }, [pergunta?.id ?? null, estado?.viva ?? null])
 
+  /** Entrega o arquivo à VPS na hora em que entra na caixa; a mensagem só leva o id. */
+  function adicionar(arquivos: { blob: Blob; nome: string; tipo: string }[]) {
+    setErroEnvio(null)
+    const lugar = MAX_ANEXOS - anexos.length
+    if (arquivos.length > lugar) setErroEnvio(`Cabem ${MAX_ANEXOS} anexos por mensagem.`)
+    for (const a of arquivos.slice(0, Math.max(0, lugar))) {
+      if (a.blob.size > LIMITE_ANEXO) {
+        setErroEnvio(`"${a.nome}" passa de ${LIMITE_ANEXO / 1024 / 1024} MB.`)
+        continue
+      }
+      const local = proximo.current++
+      const previa = a.tipo.startsWith('image/') ? URL.createObjectURL(a.blob) : undefined
+      setAnexos((l) => [...l, { chave: local, nome: a.nome, tipo: a.tipo, tamanho: a.blob.size, estado: 'enviando', ...(previa ? { previa } : {}) }])
+      void conversaApi.anexar(chave, a.blob, a.nome, a.tipo).then((r) => {
+        setAnexos((l) => l.map((x) => (x.chave !== local ? x : r.ok ? { ...x, estado: 'pronto', id: r.id, nome: r.nome } : { ...x, estado: 'erro', erro: r.mensagem })))
+      })
+    }
+  }
+  function adicionarArquivos(lista: File[]) {
+    const certos: { blob: Blob; nome: string; tipo: string }[] = []
+    for (const f of lista) {
+      const tipo = tipoDoArquivo(f)
+      if (!tipo) {
+        setErroEnvio(`"${f.name || 'arquivo'}": aceito imagem, texto (txt, md, json, csv) e pdf.`)
+        continue
+      }
+      // O print colado chega como "image.png": um nome que diga o que é.
+      const nome = /^image\.\w+$/i.test(f.name) || !f.name ? `print-${carimbo()}.${tipo.split('/')[1] === 'jpeg' ? 'jpg' : tipo.split('/')[1]}` : f.name
+      certos.push({ blob: f, nome, tipo })
+    }
+    if (certos.length) adicionar(certos)
+  }
+  function tirar(local: number) {
+    setAnexos((l) => {
+      soltarPrevias(l.filter((x) => x.chave === local))
+      return l.filter((x) => x.chave !== local)
+    })
+  }
+
   async function enviar() {
     const t = texto.trim()
-    if (!t || enviando) return
+    if ((!t && prontos.length === 0) || enviando || subindo) return
     setEnviando(true)
     setErroEnvio(null)
     setAviso(null)
-    const r = await conversaApi.mensagem(chave, t, contexto)
+    const r = await conversaApi.mensagem(chave, t, contexto, prontos.map((a) => a.id!))
     setEnviando(false)
     if (!r.ok) return setErroEnvio(r.mensagem)
     setTexto('')
+    setAnexos((l) => {
+      soltarPrevias(l)
+      return l.filter((a) => a.estado === 'erro')
+    })
     if (r.subiu) setAviso('A Conversa está subindo na VPS; a primeira resposta leva alguns segundos a mais.')
     setTimeout(() => campo.current?.focus(), 0)
   }
@@ -98,6 +173,26 @@ export function Conversa(p: {
     else setAviso(modelo === 'opus' ? 'Opus a partir do próximo turno.' : 'Sonnet a partir do próximo turno: mais rápido e mais barato, pensa menos.')
   }
 
+  // Colar: o print vira anexo; o texto longo também; Ctrl+Shift+V cola o texto por extenso, como o navegador faz.
+  function aoColar(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    if (colarPuro.current) {
+      colarPuro.current = false
+      return
+    }
+    const arquivos = [...e.clipboardData.files]
+    if (arquivos.length) {
+      e.preventDefault()
+      adicionarArquivos(arquivos)
+      return
+    }
+    const colado = e.clipboardData.getData('text/plain')
+    if (colado && (colado.length > COLAR_INLINE_CARACTERES || colado.split('\n').length > COLAR_INLINE_LINHAS)) {
+      e.preventDefault()
+      adicionar([{ blob: new Blob([colado], { type: 'text/plain' }), nome: `texto-colado-${carimbo()}.txt`, tipo: 'text/plain' }])
+      setAviso('O texto colado virou anexo. Ctrl+Shift+V cola o texto por extenso aqui na caixa.')
+    }
+  }
+
   // O que a caixa sugere: a etiqueta diz onde o Jean está; a principal fala daquele lugar.
   const onde = contexto ? rotuloDoContexto(contexto) : null
   const placeholder = pergunta
@@ -111,55 +206,20 @@ export function Conversa(p: {
   return (
     <section className="conversa" aria-label={p.titulo}>
       <header className="conversa-cab">
-        <div className="conversa-titulo">
-          <h2>{p.titulo}</h2>
-          <div className="sub">
-            {estado?.sessionId ? (
-              <>
-                <code title={estado.sessionId}>sessão {estado.sessionId.slice(0, 8)}</code>
-                {estado.criadaEm && <span> · desde {hora(estado.criadaEm, false)}</span>}
-                {estado.ultimaMensagemEm && <span> · última {relativo(estado.ultimaMensagemEm, agora)}</span>}
-                {estado.custoTotalUsd > 0 && <span> · total {usd(estado.custoTotalUsd)}</span>}
-              </>
-            ) : (
-              <span>{p.descricao}</span>
-            )}
-            {conexao === 'reconectando' && <span className="sem-conexao"> · sem conexão, tentando de novo</span>}
-          </div>
-        </div>
-        <div className="conversa-kpis">
-          <span className="chip estado" data-cor={sit.cor} title={estado?.modeloEmUso ? `Sessão em ${modeloCurto(estado.modeloEmUso)}` : undefined}>
-            <i className="bolinha" aria-hidden="true" />
-            {sit.rotulo}
-          </span>
-          <span className="chip" title="Custo estimado de hoje (dia da VPS)">
-            {estado ? usd(estado.custoHojeUsd) : '—'} <small>hoje</small>
-          </span>
-          <select className="modelo-conversa" aria-label="Modelo da Conversa" value={estado?.modelo ?? 'opus'} onChange={(e) => void trocarModelo(e.target.value as 'opus' | 'sonnet')} disabled={!estado}>
-            <option value="opus">{modeloCurto('claude-opus-5')}</option>
-            <option value="sonnet">{modeloCurto('claude-sonnet-5')}</option>
-          </select>
-          {estado?.turnoEmCurso && (
-            <button className="botao" onClick={() => void parar()} title="Corta o turno em curso: o Claude termina a ferramenta que está rodando e para">
-              Parar
-            </button>
+        <h2>{p.titulo}</h2>
+        <div className="sub">
+          {estado?.sessionId ? (
+            <>
+              <code title={estado.sessionId}>sessão {estado.sessionId.slice(0, 8)}</code>
+              {estado.criadaEm && <span> · desde {hora(estado.criadaEm, false)}</span>}
+              {estado.ultimaMensagemEm && <span> · última {relativo(estado.ultimaMensagemEm, agora)}</span>}
+              {estado.custoTotalUsd > 0 && <span> · total {usd(estado.custoTotalUsd)}</span>}
+            </>
+          ) : (
+            <span>{p.descricao}</span>
           )}
-          <button className="botao" onClick={() => setConfirmarNova((c) => !c)} disabled={!estado?.sessionId} title="Encerra esta sessão (ela fica guardada na VPS) e começa outra do zero">
-            Nova
-          </button>
-          {p.acoes}
+          {conexao === 'reconectando' && <span className="sem-conexao"> · sem conexão, tentando de novo</span>}
         </div>
-        {confirmarNova && (
-          <div className="conversa-nova">
-            <span>Começar do zero? A conversa atual fica guardada, mas o Claude não a lê mais.</span>
-            <button className="botao principal" onClick={() => void nova()}>
-              Sim, nova conversa
-            </button>
-            <button className="botao" onClick={() => setConfirmarNova(false)}>
-              Voltar
-            </button>
-          </div>
-        )}
       </header>
 
       <div className="corpo conversa-corpo">
@@ -170,7 +230,7 @@ export function Conversa(p: {
               {erro}
             </div>
           ) : (
-            <Frequencia linhas={linhas} fase={null} desdeVivo={desdeVivo} perguntaAberta={pergunta?.id ?? null} pedido={pergunta ? rotuloCompletoDoPedido(pergunta, quemDoPedido(pergunta, linhas), ATOR) : null} estado="conversa" detalhes={true} agora={agora} ativa={!!estado?.turnoEmCurso} atores={null} vazio={p.vazio} />
+            <Frequencia linhas={linhas} fase={null} desdeVivo={desdeVivo} perguntaAberta={pergunta?.id ?? null} pedido={pergunta ? rotuloCompletoDoPedido(pergunta, quemDoPedido(pergunta, linhas), ATOR) : null} estado="conversa" detalhes={true} agora={agora} ativa={!!estado?.turnoEmCurso} atores={null} vazio={p.vazio} chat={{ chave }} />
           )}
         </div>
 
@@ -182,46 +242,126 @@ export function Conversa(p: {
         )}
 
         <div className="conversa-caixa">
-          <label className="campo-texto">
-            <span className="so-leitor">Mensagem para o Claude</span>
-            <textarea
-              ref={campo}
-              className="comentario pedido-novo"
-              rows={3}
-              value={texto}
-              disabled={enviando}
-              maxLength={LIMITE}
-              onChange={(e) => {
-                setTexto(e.target.value)
-                if (erroEnvio) setErroEnvio(null)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault()
-                  void enviar()
-                }
-              }}
-              placeholder={placeholder}
-            />
-          </label>
-          <div className="conversa-pe">
-            <span className="nova-pe-texto">
-              {aviso && (
-                <span className="situacao" role="status">
-                  {aviso}
-                </span>
-              )}
-              {erroEnvio && (
-                <span className="recusa" role="alert">
-                  {erroEnvio}
-                </span>
-              )}
-              {!aviso && !erroEnvio && (onde ? <span className="situacao">{texto.trim() ? 'Ctrl+Enter envia · ' : ''}vai com a etiqueta “{onde}”</span> : texto.trim() ? <span className="situacao">Ctrl+Enter envia</span> : null)}
-            </span>
-            <button className="botao principal" disabled={enviando || !texto.trim()} onClick={() => void enviar()}>
-              {enviando ? 'Enviando…' : 'Enviar'}
-            </button>
+          <div
+            className="caixa-bloco"
+            data-arrastando={arrastando || undefined}
+            onDragOver={(e) => {
+              if (![...e.dataTransfer.types].includes('Files')) return
+              e.preventDefault()
+              setArrastando(true)
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastando(false)
+            }}
+            onDrop={(e) => {
+              setArrastando(false)
+              if (!e.dataTransfer.files.length) return
+              e.preventDefault()
+              adicionarArquivos([...e.dataTransfer.files])
+            }}
+          >
+            {anexos.length > 0 && (
+              <ul className="anexos-lista" aria-label="Anexos desta mensagem">
+                {anexos.map((a) => (
+                  <li key={a.chave} className="anexo-chip" data-estado={a.estado} title={a.erro ?? `${a.nome} · ${tamanhoCurto(a.tamanho)}`}>
+                    {a.previa ? <img src={a.previa} alt="" /> : <span className="anexo-tipo" aria-hidden="true">{a.tipo === 'application/pdf' ? 'PDF' : 'TXT'}</span>}
+                    <span className="anexo-nome">{a.nome}</span>
+                    <small>{a.estado === 'enviando' ? 'enviando…' : a.estado === 'erro' ? 'falhou' : tamanhoCurto(a.tamanho)}</small>
+                    <button type="button" className="anexo-tirar" onClick={() => tirar(a.chave)} aria-label={`Tirar o anexo ${a.nome}`}>
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <label className="campo-texto">
+              <span className="so-leitor">Mensagem para o Claude</span>
+              <textarea
+                ref={campo}
+                className="comentario pedido-novo"
+                rows={3}
+                value={texto}
+                disabled={enviando}
+                maxLength={LIMITE}
+                onChange={(e) => {
+                  setTexto(e.target.value)
+                  if (erroEnvio) setErroEnvio(null)
+                }}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') {
+                    colarPuro.current = true
+                    setTimeout(() => (colarPuro.current = false), 800)
+                  }
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault()
+                    void enviar()
+                  }
+                }}
+                onPaste={aoColar}
+                placeholder={placeholder}
+              />
+            </label>
+            <div className="caixa-linha">
+              <button type="button" className="botao anexar" onClick={() => seletor.current?.click()} disabled={anexos.length >= MAX_ANEXOS} title="Anexar arquivo: imagem, texto ou pdf. Também dá para colar um print, ou arrastar o arquivo para cá.">
+                Anexar
+              </button>
+              <input ref={seletor} type="file" multiple hidden accept={ACEITA_NO_SELETOR} onChange={(e) => {
+                adicionarArquivos([...(e.target.files ?? [])])
+                e.target.value = ''
+              }} />
+              <span className="nova-pe-texto">
+                {aviso && (
+                  <span className="situacao" role="status">
+                    {aviso}
+                  </span>
+                )}
+                {erroEnvio && (
+                  <span className="recusa" role="alert">
+                    {erroEnvio}
+                  </span>
+                )}
+                {!aviso && !erroEnvio && (onde ? <span className="situacao">{texto.trim() ? 'Ctrl+Enter envia · ' : ''}vai com a etiqueta “{onde}”</span> : texto.trim() ? <span className="situacao">Ctrl+Enter envia</span> : null)}
+              </span>
+              <button className="botao principal" disabled={enviando || subindo || (!texto.trim() && prontos.length === 0)} onClick={() => void enviar()}>
+                {enviando ? 'Enviando…' : subindo ? 'Anexando…' : 'Enviar'}
+              </button>
+            </div>
           </div>
+
+          {confirmarNova && (
+            <div className="conversa-nova">
+              <span>Começar do zero? A conversa atual fica guardada, mas o Claude não a lê mais.</span>
+              <button className="botao principal" onClick={() => void nova()}>
+                Sim, nova conversa
+              </button>
+              <button className="botao" onClick={() => setConfirmarNova(false)}>
+                Voltar
+              </button>
+            </div>
+          )}
+
+          {/* O rodapé: uma linha só, com o estado, o custo de hoje, o modelo e as ações da conversa. */}
+          <footer className="conversa-rodape">
+            <span className="chip estado" data-cor={sit.cor} title={estado?.modeloEmUso ? `Sessão em ${modeloCurto(estado.modeloEmUso)}` : undefined}>
+              <i className="bolinha" aria-hidden="true" />
+              {sit.rotulo}
+            </span>
+            <span className="chip" title="Custo estimado de hoje (dia da VPS)">
+              {estado ? usd(estado.custoHojeUsd) : '—'} <small>hoje</small>
+            </span>
+            <select className="modelo-conversa" aria-label="Modelo da Conversa" value={estado?.modelo ?? 'opus'} onChange={(e) => void trocarModelo(e.target.value as 'opus' | 'sonnet')} disabled={!estado}>
+              <option value="opus">{modeloCurto('claude-opus-5')}</option>
+              <option value="sonnet">{modeloCurto('claude-sonnet-5')}</option>
+            </select>
+            {estado?.turnoEmCurso && (
+              <button className="botao" onClick={() => void parar()} title="Corta o turno em curso: o Claude termina a ferramenta que está rodando e para">
+                Parar
+              </button>
+            )}
+            <button className="botao" onClick={() => setConfirmarNova((c) => !c)} disabled={!estado?.sessionId} title="Encerra esta sessão (ela fica guardada na VPS) e começa outra do zero">
+              Nova
+            </button>
+          </footer>
         </div>
       </div>
     </section>

@@ -1,0 +1,3 @@
+erro: SemSessaoDoLegadoException
+  em GerarPendenciaDaOs.php:88
+  em CriarOsController.php:41

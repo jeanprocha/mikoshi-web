@@ -417,3 +417,17 @@ test('E2: o erro do processo da Conversa é uma linha mecânica com a marca; na 
   const [perna] = linhasDe([ev('agente', { papel: 'arquiteta', motivo: 'inicio' }), ev('uso', { ator: 'arquiteta', modelo: 'claude-opus-5', entrada: 200_000, saida: 0 })])
   assert.ok(perna?.tipo === 'agente' && perna.custoUsd === 1)
 })
+
+test('31/10: a fala do Jean leva os anexos válidos; uma mensagem só com o print é uma fala; o Claude não leva anexo', () => {
+  const l = linhasDe([
+    { seq: 0, event: 'texto', ator: 'jean', em: '2026-10-31T10:00:00.000Z', texto: '', anexos: [{ nome: 'print.png', tipo: 'image/png', tamanho: 12, arquivo: 'k1-print.png' }, { nome: 'sem-arquivo' }, 'torto'] },
+    { seq: 1, event: 'texto', ator: 'jean', em: '2026-10-31T10:00:01.000Z', texto: 'veja', contexto: { tela: 'home' }, anexos: [{ arquivo: 'k2-a.txt' }] },
+    { seq: 2, event: 'texto', ator: 'claude', em: '2026-10-31T10:00:02.000Z', texto: 'vi', anexos: [{ arquivo: 'k3-b.txt' }] },
+    { seq: 3, event: 'texto', ator: 'jean', em: '2026-10-31T10:00:03.000Z', texto: '' }
+  ])
+  const falas = l.filter((x) => x.tipo === 'fala')
+  assert.equal(falas.length, 3, 'a mensagem sem texto e sem anexo não vira fala')
+  assert.deepEqual(falas[0]!.tipo === 'fala' && falas[0]!.anexos, [{ nome: 'print.png', tipo: 'image/png', tamanho: 12, arquivo: 'k1-print.png' }])
+  assert.deepEqual(falas[1]!.tipo === 'fala' && falas[1]!.anexos, [{ nome: 'k2-a.txt', tipo: 'application/octet-stream', tamanho: 0, arquivo: 'k2-a.txt' }])
+  assert.equal(falas[2]!.tipo === 'fala' && falas[2]!.anexos, undefined)
+})

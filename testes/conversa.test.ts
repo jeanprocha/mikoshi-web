@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
-import { apelidoDaChave, arquivosDaConversa, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
+import { apelidoDaChave, arquivosDaConversa, guardarAnexo, pastaDosAnexos, tipoDoAnexo, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
 import { parsearLinha } from '../servidor/historico.ts'
 import { abrirSse, esperar, raizTemporaria } from './apoio.ts'
 
@@ -472,4 +472,76 @@ test('§11 R4 varredura: para a unidade da conversa de atividade que já está n
   assert.deepEqual([...sd.dePe].sort(), [`mikoshi-conversa@ca-${viva}`, `mikoshi-conversa@${LAB}`])
   assert.ok(!sd.chamadas.some(([, u]) => u.includes('some-sem-atividade')), 'conversa sem atividade em lugar nenhum: não mexe')
   assert.deepEqual(await varrerConversasDeAtividades(raiz, null), [])
+})
+
+// ------------------------------------------------------------------ 31/10: anexos da conversa
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
+const anexar = (base: string, chave: string, nome: string, tipo: string, corpo: Buffer | string) => fetch(`${base}/api/conversas/${chave}/anexos?nome=${encodeURIComponent(nome)}`, { method: 'POST', headers: { 'content-type': tipo }, body: corpo })
+
+test('anexos: o arquivo cru é guardado com nome seguro e a extensão do TIPO; volta pelo GET com o tipo certo; a mensagem leva os ids para a fila', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso()
+  const base = await servidor(raiz, { systemd: sd.exec })
+  const r = await anexar(base, 'principal', '../../etc/Captura de tela (1).jpg', 'image/png', PNG)
+  assert.equal(r.status, 201)
+  const a = (await r.json()) as { ok: boolean; id: string; nome: string; tipo: string; tamanho: number }
+  assert.deepEqual([a.ok, a.nome, a.tipo, a.tamanho], [true, 'Captura-de-tela-1.png', 'image/png', PNG.length], 'barras e extensão do nome somem; a extensão é a do tipo')
+  assert.match(a.id, /^[a-z0-9]{9,14}-Captura-de-tela-1\.png$/)
+  assert.equal(tipoDoAnexo(a.id), 'image/png')
+  assert.ok(existsSync(join(pastaDosAnexos(raiz, 'principal'), a.id)))
+
+  const volta = await fetch(`${base}/api/conversas/principal/anexos/${a.id}`)
+  assert.equal(volta.status, 200)
+  assert.equal(volta.headers.get('content-type'), 'image/png')
+  assert.equal(volta.headers.get('x-content-type-options'), 'nosniff')
+  assert.ok(Buffer.from(await volta.arrayBuffer()).equals(PNG))
+  assert.equal((await fetch(`${base}/api/conversas/principal/anexos/k0k0k0k0k0-nao.png`)).status, 404)
+  assert.equal((await fetch(`${base}/api/conversas/principal/anexos/..%2f..%2fentrada.jsonl`)).status, 404, 'nada fora da pasta de anexos')
+  assert.equal((await fetch(`${base}/api/conversas/nao-existe/anexos/${a.id}`)).status, 404)
+
+  const t = (await (await anexar(base, 'principal', 'texto colado', 'text/plain', 'linha 1\nlinha 2')).json()) as { id: string; tipo: string }
+  assert.equal(t.tipo, 'text/plain')
+  const textoVolta = await fetch(`${base}/api/conversas/principal/anexos/${t.id}`)
+  assert.equal(textoVolta.headers.get('content-type'), 'text/plain; charset=utf-8')
+  assert.match(await textoVolta.text(), /linha 2/)
+
+  const m = await postar(base, 'principal', 'mensagem', { texto: 'veja isto', contexto: { tela: 'home' }, anexos: [a.id, t.id] })
+  assert.equal(m.status, 202)
+  const linha = JSON.parse(readFileSync(arquivosDaConversa(raiz, 'principal').entrada, 'utf8').trim())
+  assert.deepEqual(linha.anexos, [
+    { nome: 'Captura-de-tela-1.png', tipo: 'image/png', tamanho: PNG.length, arquivo: a.id },
+    { nome: 'texto-colado.txt', tipo: 'text/plain', tamanho: 15, arquivo: t.id }
+  ])
+  // Só o print, sem texto, é uma mensagem.
+  const so = await postar(base, 'principal', 'mensagem', { anexos: [a.id] })
+  assert.equal(so.status, 202)
+  assert.equal(JSON.parse(readFileSync(arquivosDaConversa(raiz, 'principal').entrada, 'utf8').trim().split('\n')[1]!).texto, '')
+})
+
+test('anexos: recusas — tipo, conteúdo que não bate, grande demais, sem chave; mensagem com id que não existe, repetido, demais ou sem nada', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso()
+  const base = await servidor(raiz, { systemd: sd.exec })
+  assert.deepEqual(await erro(await anexar(base, 'principal', 'x.svg', 'image/svg+xml', '<svg onload=alert(1)/>')), { status: 400, erro: 'anexo-tipo-recusado' })
+  assert.deepEqual(await erro(await anexar(base, 'principal', 'x.exe', 'application/octet-stream', 'MZ')), { status: 400, erro: 'anexo-tipo-recusado' })
+  assert.deepEqual(await erro(await anexar(base, 'principal', 'falso.png', 'image/png', 'não sou um png')), { status: 400, erro: 'anexo-invalido' })
+  assert.deepEqual(await erro(await anexar(base, 'principal', 'bin.txt', 'text/plain', Buffer.from([65, 0, 66]))), { status: 400, erro: 'anexo-invalido' }, 'texto com byte nulo')
+  assert.deepEqual(await erro(await anexar(base, 'principal', 'vazio.txt', 'text/plain', '')), { status: 400, erro: 'anexo-invalido' })
+  assert.equal((await anexar(base, 'principal', 'grande.txt', 'text/plain', Buffer.alloc(10 * 1024 * 1024 + 1, 65))).status, 413)
+  assert.deepEqual(await erro(await anexar(base, 'nao-existe', 'a.txt', 'text/plain', 'a')), { status: 404, erro: 'conversa-inexistente' })
+  const semChave = await servidor(raiz, { autorizar: false, systemd: sd.exec })
+  assert.equal((await anexar(semChave, 'principal', 'a.txt', 'text/plain', 'a')).status, 401)
+  assert.equal(guardarAnexo(raiz, 'principal', 'a', 'image/png', PNG, 1_700_000_000_000, () => 'ab12').ok, true)
+
+  const bom = ((await (await anexar(base, 'principal', 'ok.txt', 'text/plain', 'ok')).json()) as { id: string }).id
+  const mensagem = (corpo: unknown) => postar(base, 'principal', 'mensagem', corpo)
+  assert.deepEqual(await erro(await mensagem({ texto: 'x', anexos: ['k0k0k0k0k0-nao.txt'] })), { status: 400, erro: 'anexo-invalido' }, 'o id não foi enviado antes')
+  assert.deepEqual(await erro(await mensagem({ texto: 'x', anexos: ['../../x.txt'] })), { status: 400, erro: 'anexo-invalido' })
+  assert.deepEqual(await erro(await mensagem({ texto: 'x', anexos: [bom, bom] })), { status: 400, erro: 'anexo-invalido' }, 'repetido')
+  assert.deepEqual(await erro(await mensagem({ texto: 'x', anexos: Array.from({ length: 9 }, (_, i) => `k${i}k0k0k0k0-a.txt`) })), { status: 400, erro: 'anexo-invalido' }, 'mais de oito')
+  assert.deepEqual(await erro(await mensagem({ texto: '  ', anexos: [] })), { status: 400, erro: 'mensagem-invalida' })
+  assert.deepEqual(await erro(await mensagem({})), { status: 400, erro: 'mensagem-invalida' })
+  assert.deepEqual(await erro(await mensagem({ texto: 5 })), { status: 400, erro: 'mensagem-invalida' })
+  assert.equal(existsSync(arquivosDaConversa(raiz, 'principal').entrada), false, 'nenhuma recusada entrou na fila')
 })

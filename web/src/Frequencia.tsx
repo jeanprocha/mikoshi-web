@@ -11,16 +11,19 @@
 // 28/10: é a linha da vez da frequência), diz a perna em curso, o último passo
 // e o que espera do Jean.
 
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
 import { agoraDe, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
-import { ATOR, dur, hora, modeloCurto, plural, relogio, rotuloDoContexto, usd } from './formatos.ts'
+import { ATOR, dur, hora, modeloCurto, plural, relogio, rotuloDoContexto, tamanhoCurto, urlDoAnexo, usd } from './formatos.ts'
 import { LinkDaRegua } from './Teste.tsx'
 
 /** G30: a referência da rodada de teste desta atividade, para o aviso do fim da rodada achar a página da Régua quando o campo `regua` do aviso não a diz. */
 export const ReferenciaDoTeste = createContext<string | null>(null)
+
+/** 31/10: a Frequência da Conversa lê como chat — a fala do Claude à esquerda, a do Jean à direita, copiar e a hora embaixo. Guarda a chave, para achar os anexos. */
+const ModoChat = createContext<{ chave: string } | null>(null)
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -44,6 +47,8 @@ export type PropsFrequencia = {
   referenciaDoTeste?: string | null
   /** 30/10 (Conversa): o que dizer quando não há linha nenhuma — a frequência vazia da Conversa não fala da Arquiteta. */
   vazio?: { titulo: string; texto: string }
+  /** 31/10: as falas viram mensagens de chat; a chave é a da conversa (os anexos moram nela). */
+  chat?: { chave: string }
 }
 
 export function Frequencia(props: PropsFrequencia) {
@@ -75,6 +80,7 @@ export function Frequencia(props: PropsFrequencia) {
 
   return (
     <ReferenciaDoTeste.Provider value={props.referenciaDoTeste ?? null}>
+      <ModoChat.Provider value={props.chat ?? null}>
       <div className="freq" ref={caixa}>
         {props.linhas.length === 0 ? (
           <>
@@ -101,6 +107,7 @@ export function Frequencia(props: PropsFrequencia) {
         )}
       </div>
       {agora && <BarraAgora agora={agora} relogio={props.agora} pedido={props.pedido} />}
+      </ModoChat.Provider>
     </ReferenciaDoTeste.Provider>
   )
 }
@@ -216,6 +223,71 @@ export function BlocoMecanico({ linhas, passos, desdeVivo, perguntaAberta, emCur
   )
 }
 
+/** O botão de copiar uma mensagem: o texto vai para a área de transferência e o botão diz "copiado" por um instante. */
+function BotaoCopiar({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState(false)
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(texto)
+    } catch {
+      // sem a API (página fora de contexto seguro): o caminho antigo, por um campo escondido
+      const t = document.createElement('textarea')
+      t.value = texto
+      t.style.position = 'fixed'
+      t.style.opacity = '0'
+      document.body.appendChild(t)
+      t.select()
+      document.execCommand('copy')
+      t.remove()
+    }
+    setCopiado(true)
+    setTimeout(() => setCopiado(false), 1600)
+  }
+  return (
+    <button type="button" className="msg-copiar" onClick={() => void copiar()} aria-label={copiado ? 'Mensagem copiada' : 'Copiar a mensagem'} title="Copiar a mensagem">
+      {copiado ? 'copiado' : 'copiar'}
+    </button>
+  )
+}
+
+/**
+ * 31/10: uma fala da Conversa como mensagem de chat — a do Claude à esquerda, a do Jean à direita —, com a hora e o botão de
+ * copiar logo abaixo. Na conversa principal a fala do Jean diz em que tela ele estava; os anexos (print, texto colado) vêm
+ * embaixo do texto, a imagem como miniatura que abre inteira.
+ */
+function MensagemDeChat({ l, nova, chave }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string }) {
+  const jean = l.ator === 'jean'
+  return (
+    <li className={`msg-linha ${jean ? 'do-jean' : 'do-claude'}${nova ? ' chegou' : ''}`}>
+      <div className="msg">
+        {l.texto && <div className={`fala${l.marco ? ' marco' : ''}`}>{md(l.texto)}</div>}
+        {l.anexos && l.anexos.length > 0 && (
+          <ul className="msg-anexos" aria-label="Anexos">
+            {l.anexos.map((a) => (
+              <li key={a.arquivo}>
+                <a href={urlDoAnexo(chave, a.arquivo)} target="_blank" rel="noreferrer" title={`${a.nome} · ${tamanhoCurto(a.tamanho)}`}>
+                  {a.tipo.startsWith('image/') ? <img src={urlDoAnexo(chave, a.arquivo)} alt={a.nome} loading="lazy" /> : <span className="anexo-arquivo">{a.nome}<small>{tamanhoCurto(a.tamanho)}</small></span>}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="msg-pe">
+          {l.contexto && (
+            <span className="etiqueta" title="Onde você estava ao escrever">
+              {rotuloDoContexto(l.contexto)}
+            </span>
+          )}
+          {l.texto && <BotaoCopiar texto={l.texto} />}
+          <time dateTime={l.em} title={l.em ? new Date(l.em).toLocaleString('pt-BR') : undefined}>
+            {hora(l.em, false)}
+          </time>
+        </div>
+      </div>
+    </li>
+  )
+}
+
 function Pista({ ator }: { ator: string }) {
   return (
     <span className="pistas" aria-hidden="true">
@@ -225,6 +297,8 @@ function Pista({ ator }: { ator: string }) {
 }
 
 export function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Linha; nova: boolean; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
+  const chat = useContext(ModoChat)
+  if (chat && l.tipo === 'fala') return <MensagemDeChat l={l} nova={nova} chave={chat.chave} />
   const h = <span className="h">{hora(l.em)}</span>
   const cls = `linha${nova ? ' chegou' : ''}${ehMecanica(l) ? ' mecanica-linha' : ''}`
   switch (l.tipo) {
