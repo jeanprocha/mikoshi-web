@@ -16,7 +16,8 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
 import { agoraDe, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
-import { ATOR, dur, hora, modeloCurto, plural, relogio, rotuloDoContexto, tamanhoCurto, urlDoAnexo, usd } from './formatos.ts'
+import { ATOR, dataExata, dur, haTempo, hora, modeloCurto, plural, relogio, rotuloDoContexto, tamanhoCurto, urlDoAnexo, usd } from './formatos.ts'
+import { type AnexoVisivel, VisorDeAnexo } from './VisorDeAnexo.tsx'
 import { LinkDaRegua } from './Teste.tsx'
 
 /** G30: a referência da rodada de teste desta atividade, para o aviso do fim da rodada achar a página da Régua quando o campo `regua` do aviso não a diz. */
@@ -81,7 +82,7 @@ export function Frequencia(props: PropsFrequencia) {
   return (
     <ReferenciaDoTeste.Provider value={props.referenciaDoTeste ?? null}>
       <ModoChat.Provider value={props.chat ?? null}>
-      <div className="freq" ref={caixa}>
+      <div className={`freq${props.chat ? ' chat' : ''}`} ref={caixa}>
         {props.linhas.length === 0 ? (
           <>
             <div className="vazio">
@@ -244,8 +245,17 @@ function BotaoCopiar({ texto }: { texto: string }) {
     setTimeout(() => setCopiado(false), 1600)
   }
   return (
-    <button type="button" className="msg-copiar" onClick={() => void copiar()} aria-label={copiado ? 'Mensagem copiada' : 'Copiar a mensagem'} title="Copiar a mensagem">
-      {copiado ? 'copiado' : 'copiar'}
+    <button type="button" className="msg-copiar" data-copiado={copiado || undefined} onClick={() => void copiar()} aria-label={copiado ? 'Mensagem copiada' : 'Copiar a mensagem'} title={copiado ? 'Copiado' : 'Copiar a mensagem'}>
+      {copiado ? (
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M3 8.5l3.2 3.2L13 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <rect x="5.5" y="5.5" width="8" height="8" fill="none" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M10.5 3.5v-1h-8v8h1" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+      )}
     </button>
   )
 }
@@ -255,8 +265,9 @@ function BotaoCopiar({ texto }: { texto: string }) {
  * copiar logo abaixo. Na conversa principal a fala do Jean diz em que tela ele estava; os anexos (print, texto colado) vêm
  * embaixo do texto, a imagem como miniatura que abre inteira.
  */
-function MensagemDeChat({ l, nova, chave }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string }) {
+function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string; agora: number }) {
   const jean = l.ator === 'jean'
+  const [visto, setVisto] = useState<AnexoVisivel | null>(null)
   return (
     <li className={`msg-linha ${jean ? 'do-jean' : 'do-claude'}${nova ? ' chegou' : ''}`}>
       <div className="msg">
@@ -265,13 +276,14 @@ function MensagemDeChat({ l, nova, chave }: { l: Extract<Linha, { tipo: 'fala' }
           <ul className="msg-anexos" aria-label="Anexos">
             {l.anexos.map((a) => (
               <li key={a.arquivo}>
-                <a href={urlDoAnexo(chave, a.arquivo)} target="_blank" rel="noreferrer" title={`${a.nome} · ${tamanhoCurto(a.tamanho)}`}>
+                <button type="button" className="anexo-abrir" onClick={() => setVisto({ nome: a.nome, tipo: a.tipo, tamanho: a.tamanho, url: urlDoAnexo(chave, a.arquivo) })} title={`Abrir ${a.nome} · ${tamanhoCurto(a.tamanho)}`}>
                   {a.tipo.startsWith('image/') ? <img src={urlDoAnexo(chave, a.arquivo)} alt={a.nome} loading="lazy" /> : <span className="anexo-arquivo">{a.nome}<small>{tamanhoCurto(a.tamanho)}</small></span>}
-                </a>
+                </button>
               </li>
             ))}
           </ul>
         )}
+        {/* O copiar e a hora só aparecem com o mouse por cima da mensagem (ou com o foco nela). */}
         <div className="msg-pe">
           {l.contexto && (
             <span className="etiqueta" title="Onde você estava ao escrever">
@@ -279,11 +291,12 @@ function MensagemDeChat({ l, nova, chave }: { l: Extract<Linha, { tipo: 'fala' }
             </span>
           )}
           {l.texto && <BotaoCopiar texto={l.texto} />}
-          <time dateTime={l.em} title={l.em ? new Date(l.em).toLocaleString('pt-BR') : undefined}>
-            {hora(l.em, false)}
+          <time dateTime={l.em} title={dataExata(l.em)}>
+            {haTempo(l.em, agora)}
           </time>
         </div>
       </div>
+      {visto && <VisorDeAnexo anexo={visto} aoFechar={() => setVisto(null)} />}
     </li>
   )
 }
@@ -298,7 +311,7 @@ function Pista({ ator }: { ator: string }) {
 
 export function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Linha; nova: boolean; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
   const chat = useContext(ModoChat)
-  if (chat && l.tipo === 'fala') return <MensagemDeChat l={l} nova={nova} chave={chat.chave} />
+  if (chat && l.tipo === 'fala') return <MensagemDeChat l={l} nova={nova} chave={chat.chave} agora={agora} />
   const h = <span className="h">{hora(l.em)}</span>
   const cls = `linha${nova ? ' chegou' : ''}${ehMecanica(l) ? ' mecanica-linha' : ''}`
   switch (l.tipo) {

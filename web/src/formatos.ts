@@ -82,6 +82,31 @@ export function data(iso: string | null | undefined): string {
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')
 }
 
+/**
+ * "há 2 minutos", como o Claude Code escreve a hora de uma mensagem. Depois de um mês, a data. A hora exata vai no tooltip
+ * (`dataExata`).
+ */
+export function haTempo(iso: string | undefined, agora: number): string {
+  if (!iso) return ''
+  const ms = agora - Date.parse(iso)
+  if (!Number.isFinite(ms)) return ''
+  if (ms < 45_000) return 'agora mesmo'
+  const m = Math.max(1, Math.round(ms / 60_000))
+  if (m < 60) return `há ${plural(m, 'minuto', 'minutos')}`
+  const h = Math.round(m / 60)
+  if (h < 24) return `há ${plural(h, 'hora', 'horas')}`
+  const d = Math.round(h / 24)
+  if (d < 31) return `há ${plural(d, 'dia', 'dias')}`
+  return dataExata(iso).slice(0, 10)
+}
+
+/** "31/10/2026 às 01:20:09": a data e a hora exatas de uma mensagem. */
+export function dataExata(iso: string | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} às ${dois(d.getHours())}:${dois(d.getMinutes())}:${dois(d.getSeconds())}`
+}
+
 export function relativo(iso: string, agora: number): string {
   const ms = agora - Date.parse(iso)
   if (ms < 60_000) return 'agora'

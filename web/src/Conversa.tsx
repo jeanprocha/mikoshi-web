@@ -12,8 +12,9 @@ import { ultimaRespostaDoJean } from '../../compartilhado/repeticao.ts'
 import type { ContextoDaConversa } from '../../compartilhado/tipos.ts'
 import { conversaApi, type DadosDaConversa, type EstadoDaConversa } from './dados.ts'
 import { Frequencia } from './Frequencia.tsx'
-import { ATOR, hora, modeloCurto, projeto as nomeDoProjeto, relativo, rotuloDoContexto, tamanhoCurto, usd } from './formatos.ts'
+import { ATOR, hora, modeloCurto, projeto as nomeDoProjeto, relativo, rotuloDoContexto, tamanhoCurto, urlDoAnexo, usd } from './formatos.ts'
 import { Pedido } from './Pedido.tsx'
+import { type AnexoVisivel, VisorDeAnexo } from './VisorDeAnexo.tsx'
 
 const LIMITE = 20_000
 const MAX_ANEXOS = 8
@@ -71,6 +72,7 @@ export function Conversa(p: {
   const [confirmarNova, setConfirmarNova] = useState(false)
   const [anexos, setAnexos] = useState<AnexoNaCaixa[]>([])
   const [arrastando, setArrastando] = useState(false)
+  const [visto, setVisto] = useState<AnexoVisivel | null>(null)
   const campo = useRef<HTMLTextAreaElement>(null)
   const seletor = useRef<HTMLInputElement>(null)
   const proximo = useRef(1)
@@ -264,9 +266,12 @@ export function Conversa(p: {
               <ul className="anexos-lista" aria-label="Anexos desta mensagem">
                 {anexos.map((a) => (
                   <li key={a.chave} className="anexo-chip" data-estado={a.estado} title={a.erro ?? `${a.nome} · ${tamanhoCurto(a.tamanho)}`}>
-                    {a.previa ? <img src={a.previa} alt="" /> : <span className="anexo-tipo" aria-hidden="true">{a.tipo === 'application/pdf' ? 'PDF' : 'TXT'}</span>}
-                    <span className="anexo-nome">{a.nome}</span>
-                    <small>{a.estado === 'enviando' ? 'enviando…' : a.estado === 'erro' ? 'falhou' : tamanhoCurto(a.tamanho)}</small>
+                    {/* Clicar no anexo (depois de enviado) abre o visor. */}
+                    <button type="button" className="anexo-abrir" disabled={a.estado !== 'pronto'} onClick={() => a.id && setVisto({ nome: a.nome, tipo: a.tipo, tamanho: a.tamanho, url: urlDoAnexo(chave, a.id) })} title={a.erro ?? (a.estado === 'pronto' ? `Abrir ${a.nome}` : a.nome)}>
+                      {a.previa ? <img src={a.previa} alt="" /> : <span className="anexo-tipo" aria-hidden="true">{a.tipo === 'application/pdf' ? 'PDF' : 'TXT'}</span>}
+                      <span className="anexo-nome">{a.nome}</span>
+                      <small>{a.estado === 'enviando' ? 'enviando…' : a.estado === 'erro' ? 'falhou' : tamanhoCurto(a.tamanho)}</small>
+                    </button>
                     <button type="button" className="anexo-tirar" onClick={() => tirar(a.chave)} aria-label={`Tirar o anexo ${a.nome}`}>
                       ×
                     </button>
@@ -341,6 +346,8 @@ export function Conversa(p: {
           )}
 
           {/* O rodapé: uma linha só, com o estado, o custo de hoje, o modelo e as ações da conversa. */}
+          {visto && <VisorDeAnexo anexo={visto} aoFechar={() => setVisto(null)} />}
+
           <footer className="conversa-rodape">
             <span className="chip estado" data-cor={sit.cor} title={estado?.modeloEmUso ? `Sessão em ${modeloCurto(estado.modeloEmUso)}` : undefined}>
               <i className="bolinha" aria-hidden="true" />

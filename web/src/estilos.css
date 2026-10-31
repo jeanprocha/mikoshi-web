@@ -1689,3 +1689,41 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 /* O rodapé: uma linha só, abaixo da caixa. */
 .conversa .conversa-caixa { gap: 0; }
 .conversa-nova { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--tracejado); }
+
+/* ------------------------------------------------ 31/10 à tarde (2): ajustes do chat */
+/* O copiar (ícone) e a hora só aparecem com o mouse por cima da mensagem, ou com o foco nela; sem mouse (toque), ficam à vista. */
+.msg-linha .msg-pe { opacity: 0; transition: opacity var(--rapido); }
+.msg-linha:hover .msg-pe, .msg-linha:focus-within .msg-pe { opacity: 1; }
+@media (hover: none) { .msg-linha .msg-pe { opacity: 1; } }
+.msg-copiar { display: inline-grid; place-content: center; width: 24px; height: 22px; padding: 0; text-decoration: none; color: var(--texto-3); }
+.msg-copiar:hover, .msg-copiar:focus-visible, .msg-copiar[data-copiado] { color: var(--texto); }
+.msg-pe time { cursor: default; }
+
+/* O texto da caixa é sempre branco, qualquer que seja o estilo que veio (colado, desabilitado enquanto envia). */
+.conversa .caixa-bloco textarea.comentario, .conversa .caixa-bloco textarea.comentario:disabled { color: #fff; -webkit-text-fill-color: #fff; caret-color: #fff; opacity: 1; }
+.conversa .caixa-bloco textarea.comentario::placeholder { color: var(--texto-3); -webkit-text-fill-color: var(--texto-3); }
+
+/* A hora e a barra vertical antes de cada linha saem do chat: as ferramentas, as permissões e o fim do turno entram sem a coluna da hora. */
+.freq.chat .linha, .freq.chat .mecanicos { grid-template-columns: minmax(0, 1fr); }
+.freq.chat .linha > .h, .freq.chat .linha > .pistas, .freq.chat .mecanicos > .h, .freq.chat .mecanicos > .pistas { display: none; }
+.freq.chat .linha > .c, .freq.chat .mecanicos > .ferrs { padding-left: 6px; }
+.freq.chat .perna-vazia { padding-left: 6px; }
+.freq.chat .mecanicos > .ferrs > ol { margin-left: 0; }
+
+/* O anexo é clicável: na caixa e nas mensagens ele abre o visor. */
+.anexo-abrir { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: inherit; text-align: left; cursor: zoom-in; }
+.anexo-abrir[disabled] { cursor: default; }
+.msg-anexos .anexo-abrir { display: block; border: 1px solid var(--linha-forte); background: var(--superficie); transition: border-color var(--rapido); }
+.msg-anexos .anexo-abrir:hover { border-color: var(--texto); }
+.visor-fundo { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 4vh 4vw; background: color-mix(in oklch, black 78%, transparent); }
+.visor { display: grid; grid-template-rows: auto minmax(0, 1fr); max-width: min(1100px, 92vw); max-height: 90vh; min-width: min(420px, 92vw); background: var(--fundo); border: 1px solid var(--linha-forte); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6); }
+.visor-cab { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--linha); }
+.visor-cab strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 calc(14px * var(--tipo))/1.2 var(--mono); }
+.visor-cab small { font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--texto-3); white-space: nowrap; }
+.visor-cab .botao { padding: 7px 11px; text-decoration: none; }
+.visor-fechar { width: 30px; height: 30px; display: grid; place-content: center; font-size: 22px; line-height: 1; color: var(--texto-2); border: 1px solid var(--linha-forte); }
+.visor-fechar:hover { background: var(--texto); color: var(--fundo); }
+.visor-corpo { min-height: 0; overflow: auto; display: grid; place-items: start center; padding: 14px; }
+.visor-corpo img { display: block; max-width: 100%; max-height: calc(90vh - 90px); object-fit: contain; }
+.visor-corpo pre { margin: 0; justify-self: stretch; font: 400 calc(12.5px * var(--tipo))/1.5 var(--mono); color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere; }
+.visor-aviso { margin: 24px 0; color: var(--texto-3); font: 400 calc(13.5px * var(--tipo)) var(--sans); }

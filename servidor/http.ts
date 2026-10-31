@@ -575,7 +575,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           // O arquivo guardado, de volta ao navegador (miniatura e abrir). Sempre com o tipo certo e sem deixar o navegador adivinhar.
           const a = cv[3] ? lerAnexo(cfg.raiz, apelido, cv[3]) : null
           if (!a) return naoEncontrado(res, 'anexo não encontrado')
-          res.writeHead(200, { 'content-type': a.tipo.startsWith('text/') || a.tipo === 'application/json' ? `${a.tipo}; charset=utf-8` : a.tipo, 'content-length': a.dados.length, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'", 'content-disposition': 'inline' })
+          res.writeHead(200, { 'content-type': a.tipo.startsWith('text/') || a.tipo === 'application/json' ? `${a.tipo}; charset=utf-8` : a.tipo, 'content-length': a.dados.length, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', ...(a.tipo === 'application/pdf' ? {} : { 'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" }), 'content-disposition': 'inline' })
           return void res.end(a.dados)
         }
         if (acao === 'historico') {
