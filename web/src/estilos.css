@@ -1727,3 +1727,8 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .visor-corpo img { display: block; max-width: 100%; max-height: calc(90vh - 90px); object-fit: contain; }
 .visor-corpo pre { margin: 0; justify-self: stretch; font: 400 calc(12.5px * var(--tipo))/1.5 var(--mono); color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere; }
 .visor-aviso { margin: 24px 0; color: var(--texto-3); font: 400 calc(13.5px * var(--tipo)) var(--sans); }
+
+/* O cabeçalho da conversa numa linha só: o título e, ao lado, a sessão (com reticências se não couber). */
+.conversa-cab { display: flex; align-items: baseline; gap: 12px; }
+.conversa-cab h2 { flex: none; }
+.conversa-cab .sub { flex: 1 1 0; margin-top: 0; }

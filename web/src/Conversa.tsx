@@ -195,6 +195,10 @@ export function Conversa(p: {
     }
   }
 
+  const resumoDaSessao = estado?.sessionId
+    ? [`sessão ${estado.sessionId}`, estado.criadaEm && `desde ${hora(estado.criadaEm, false)}`, estado.ultimaMensagemEm && `última ${relativo(estado.ultimaMensagemEm, agora)}`, estado.custoTotalUsd > 0 && `total ${usd(estado.custoTotalUsd)}`].filter(Boolean).join(' · ')
+    : p.descricao
+
   // O que a caixa sugere: a etiqueta diz onde o Jean está; a principal fala daquele lugar.
   const onde = contexto ? rotuloDoContexto(contexto) : null
   const placeholder = pergunta
@@ -207,12 +211,13 @@ export function Conversa(p: {
 
   return (
     <section className="conversa" aria-label={p.titulo}>
+      {/* O título e a sessão numa linha só; o que não couber vira reticências (o title tem a frase inteira). */}
       <header className="conversa-cab">
         <h2>{p.titulo}</h2>
-        <div className="sub">
+        <div className="sub" title={resumoDaSessao}>
           {estado?.sessionId ? (
             <>
-              <code title={estado.sessionId}>sessão {estado.sessionId.slice(0, 8)}</code>
+              <code>sessão {estado.sessionId.slice(0, 8)}</code>
               {estado.criadaEm && <span> · desde {hora(estado.criadaEm, false)}</span>}
               {estado.ultimaMensagemEm && <span> · última {relativo(estado.ultimaMensagemEm, agora)}</span>}
               {estado.custoTotalUsd > 0 && <span> · total {usd(estado.custoTotalUsd)}</span>}
