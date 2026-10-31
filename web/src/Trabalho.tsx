@@ -8,8 +8,7 @@
 // na gaveta (Gaveta.tsx), chamada pelo botão ou por "ver diff".
 
 import { useEffect, useMemo, useState } from 'react'
-import { documentacoesDe, numeroDaDocumentacao } from '../../compartilhado/agentes.ts'
-import { type DocumentacaoFeita, ESTADOS_ATIVOS, type ResumoProjeto } from '../../compartilhado/tipos.ts'
+import { ESTADOS_ATIVOS, type ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import { passosDe } from '../../compartilhado/passos.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
@@ -106,7 +105,6 @@ export function Trabalho(p: Props) {
   const ativa = r.local === 'atividades' && ESTADOS_ATIVOS.includes(r.estado)
   // A Linha de passos: as linhas da Frequência e as fases do plano, em passos (compartilhado/passos.ts).
   const passos = useMemo(() => passosDe(linhas, a.fases, medidas, ativa ? agora : null), [linhas, a.fases, ativa, ativa ? Math.floor(agora / 1000) : 0])
-  const noFechamento = r.estado === 'revisao' || r.estado === 'aguardando-merge' || r.estado === 'concluida'
   const [aberta, setAberta] = useState(fichaAbertaGuardada)
   useEffect(() => {
     try {
@@ -175,8 +173,7 @@ export function Trabalho(p: Props) {
 
       {/* 29/10: os cartões "Triagem aberta" e "QA em <modelo>" saíram daqui a pedido do Jean — a triagem em curso já aparece na
           Frequência e na gaveta (Triagem), e o modelo da QA está no cartão do plano, onde ele decide. */}
-      {/* G.29 bloco 1b: o que a Arquiteta documentou por `documentar`, sem fase — sem isto não deixaria rastro na mesa. */}
-      {noFechamento && <Documentacoes itens={documentacoesDe(a.documentacoes)} diffs={detalhe.documentos.map((d) => d.caminho)} aoVerDiff={(c) => p.aoChamarPasta(c)} />}
+
 
       {/* Registrada: a decisão do Jean é assumir já ou cancelar (a Arquiteta só a assume quando ele manda). */}
       {r.estado === 'registrada' && r.local === 'atividades' && <AcoesDaRegistrada key={r.slug} slug={r.slug} apelido={r.apelido} titulo={r.titulo} arquiteta={p.arquiteta} aoAbrir={p.aoAbrirAtividade} aoMudar={p.aoMudar} />}
@@ -232,53 +229,3 @@ function Branches({ atividade }: { atividade: DetalheCompleto['atividade'] }) {
     </ul>
   )
 }
-
-/**
- * As documentações que a Arquiteta escreveu por `documentar` no fechamento (G.29 bloco 1b): sem fase, então sem passo na
- * Rota — este bloco é o rastro delas na mesa, com o diff de cada uma na gaveta. Recolhido como as pendências.
- */
-function Documentacoes({ itens, diffs, aoVerDiff }: { itens: DocumentacaoFeita[] | null; diffs: string[]; aoVerDiff: (caminho: string) => void }) {
-  if (!itens || itens.length === 0) return null
-  return (
-    <details className="bloco-agente pendencias documentacoes" aria-label="Documentações da Arquiteta">
-      <summary>
-        <span className="quem">
-          Documentação<b>{itens.length}</b>
-        </span>
-        <span className="titulos">{itens.map((x) => x.arquivos.join(', ')).join(' · ')}</span>
-        <em>detalhes</em>
-      </summary>
-      <ul>
-        {itens.map((x) => {
-          const n = numeroDaDocumentacao(x.id)
-          const diff = n !== null ? `fases/doc-${n}.diff` : null
-          return (
-            <li key={x.id}>
-              <strong>
-                {x.id} · {x.arquivos.map((arq, i) => (
-                  <code key={i}>{arq}{i < x.arquivos.length - 1 ? ', ' : ''}</code>
-                ))}
-              </strong>
-              <span className="tag" title={x.base === 'verdade' ? 'Base da verdade (docs/, README): entra com o seu ok no merge' : 'Base de conhecimento (docs/.IA, CLAUDE.md): dos agentes'}>
-                {x.base === 'verdade' ? 'base da verdade' : 'base de conhecimento'}
-              </span>
-              {x.motivo && <p>{x.motivo}</p>}
-              <small>
-                {usd(x.custoUsd)}
-                {diff && diffs.includes(diff) && (
-                  <>
-                    {' · '}
-                    <button className="link" onClick={() => aoVerDiff(diff)}>
-                      ver diff
-                    </button>
-                  </>
-                )}
-              </small>
-            </li>
-          )
-        })}
-      </ul>
-    </details>
-  )
-}
-
