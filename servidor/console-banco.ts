@@ -1,8 +1,14 @@
-// A gaveta Banco (31/10, fase 1): um console SQL de leitura na web, para o banco de cada ambiente do projeto (as variáveis
-// `<prefixo>DB_*` da Configuração → Base de dados, as mesmas do "Testar conexão"). A tela lista os ambientes, mostra as tabelas
-// e colunas e roda consultas; este módulo é o lado do servidor.
+// A gaveta Banco (31/10): um console SQL na web, para o banco de cada ambiente do projeto (as variáveis `<prefixo>DB_*` da
+// Configuração → Base de dados, as mesmas do "Testar conexão"). A tela lista os ambientes, mostra as tabelas e colunas e roda
+// consultas; este módulo é o lado do servidor.
 //
-// Só leitura, em três camadas:
+// A escrita (fase 3, pedido do Jean em 31/10) vale só em DEV_ e HML_ e só INSERT, UPDATE, DELETE (e REPLACE no MariaDB), uma
+// instrução por vez; DROP, ALTER, TRUNCATE, CREATE e afins continuam fora em qualquer ambiente. Ela anda em dois passos: a
+// PRÉVIA roda a instrução numa transação e desfaz (a tela mostra quantas linhas ela muda), e o GRAVAR roda de novo com COMMIT —
+// e só aceita a mesma instrução que teve prévia nos últimos 10 minutos, para uma chamada solta à rota não gravar às cegas.
+// A prévia só é confiável em tabela com transação (InnoDB; no SQL Server, todas): na REIN as 313 tabelas são InnoDB (31/10).
+//
+// A leitura, em três camadas:
 //   1. a GUARDA (`guardaDoConsole`): uma instrução só, SELECT ou WITH, sem comentário, sem INTO, sem palavra de escrita, de
 //      administração ou de leitura de arquivo — as mesmas regras da guarda dos agentes (mikoshi, src/main/ambientes.ts#guardaSql),
 //      menos o LIMIT/TOP obrigatório: aqui o servidor corta as linhas;
@@ -12,8 +18,10 @@
 // A senha nunca vai na linha de comando: no MariaDB vai num arquivo de opções 600 apagado no fim; no SQL Server, e a consulta
 // também, vão pelo ambiente do processo do PHP. Toda mensagem de erro passa pelo filtro que troca a senha por ••••.
 //
-// A VPN do projeto sobe na primeira consulta e fica de pé enquanto o console é usado: cai 10 minutos depois da última, se foi
-// este módulo que a subiu. Cada consulta vai para `mikoshi-web/consultas/<projeto>.jsonl` (quando, ambiente, SQL, linhas, tempo).
+// A VPN do projeto sobe na primeira consulta e fica de pé enquanto o console é usado. O script da VPN arma, a cada `subir`, um
+// desligamento automático de 5 min (o "homem-morto" de ~/acessos/bin/vpn-openvpn3.sh) e só o rearma num `subir` novo; então,
+// enquanto a VPN é do console, cada consulta chama `subir` de novo (no máximo uma vez por minuto) e ela cai uns 5 min depois da
+// última consulta. Sem isso ela caía 5 min depois de SUBIR, no meio do uso (31/10, o "Can't connect" da HML). Cada consulta vai para `mikoshi-web/consultas/<projeto>.jsonl` (quando, ambiente, SQL, linhas, tempo).
 // Todas as rotas pedem a chave do navegador liberado (o dado do banco é do cliente).
 
 import { execFile } from 'node:child_process'
@@ -30,10 +38,18 @@ export const MAX_LINHAS = 500
 /** O teto de uma célula na tela: um texto maior chega cortado (a tela diz que cortou). */
 export const TETO_DA_CELULA = 4000
 export const LIMITE_SQL = 20_000
-/** Quanto a VPN que o console subiu fica de pé depois da última consulta. */
-export const VPN_OCIOSA_MS = 10 * 60_000
+/** Quanto a VPN que o console subiu fica de pé depois da última consulta (o mesmo do homem-morto do script). */
+export const VPN_OCIOSA_MS = 5 * 60_000
+/** De quanto em quanto tempo uma consulta rearma o homem-morto da VPN que o console segura. */
+export const RENOVAR_VPN_MS = 60_000
 
 export type DialetoSql = 'mariadb' | 'sqlserver'
+
+/** Quanto tempo a prévia de uma escrita vale para o "Gravar". */
+export const PREVIA_VALE_MS = 10 * 60_000
+
+/** Onde o console escreve: só nos bancos de desenvolvimento e de homologação. Produção e "geral" ficam só leitura. */
+export const ambienteDeEscrita = (prefixo: string) => prefixo.startsWith('DEV_') || prefixo.startsWith('HML_')
 
 export type Recusa = { ok: false; status: 400 | 404 | 409 | 500 | 502 | 503; codigo: string; mensagem: string }
 const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Recusa => ({ ok: false, status, codigo, mensagem })
@@ -45,20 +61,43 @@ const PALAVRAS_PROIBIDAS = ['INSERT', 'UPDATE', 'DELETE', 'DROP', 'ALTER', 'TRUN
 /** No MariaDB/MySQL: ler arquivo do servidor, segurar a conexão, travar. */
 const PALAVRAS_PROIBIDAS_MARIADB = ['LOAD_FILE', 'SLEEP', 'BENCHMARK', 'GET_LOCK', 'RELEASE_LOCK', 'RELEASE_ALL_LOCKS', 'LOCK']
 
+/** As palavras de escrita que a escrita do console aceita (o resto da lista continua proibido nela). */
+const DML = ['INSERT', 'UPDATE', 'DELETE']
+
+/** A instrução guardada: uma leitura, ou uma escrita com a tabela que ela muda (quando dá para ler) e se falta o WHERE. */
+export type Instrucao = { ok: true; sql: string; tipo: 'leitura' } | { ok: true; sql: string; tipo: 'escrita'; tabela: string | null; semWhere: boolean }
+
+// O nome de uma tabela como aparece depois de INTO/UPDATE/FROM: `a`, [a], a, com esquema opcional (b.a).
+const PARTE = String.raw`(?:\x60[^\x60]+\x60|\[[^\]]+\]|[\w$]+)`
+const NOME = String.raw`(${PARTE}(?:\s*\.\s*${PARTE})?)`
+const ALVO_DA_ESCRITA = [
+  new RegExp(String.raw`^(?:INSERT|REPLACE)\s+(?:(?:LOW_PRIORITY|DELAYED|HIGH_PRIORITY|IGNORE)\s+)*(?:INTO\s+)?${NOME}`, 'i'),
+  new RegExp(String.raw`^UPDATE\s+(?:(?:LOW_PRIORITY|IGNORE)\s+)*(?:TOP\s*\(\s*\d+\s*\)\s*)?${NOME}`, 'i'),
+  new RegExp(String.raw`^DELETE\s+(?:(?:LOW_PRIORITY|QUICK|IGNORE)\s+)*(?:TOP\s*\(\s*\d+\s*\)\s*)?(?:FROM\s+)?${NOME}`, 'i')
+]
+const semAspas = (nome: string) => nome.replace(/[\x60[\]\s]/g, '')
+
 /**
- * A consulta do console, ou o motivo da recusa (a tela mostra o motivo). Aceita um `;` no fim (é o hábito), não aceita um no
- * meio. Diferente da guarda dos agentes, não exige LIMIT/TOP: quem corta as linhas é o servidor.
+ * A instrução do console, ou o motivo da recusa (a tela mostra o motivo). Aceita um `;` no fim (é o hábito), não aceita um no
+ * meio. A leitura é SELECT/WITH e não exige LIMIT/TOP (quem corta as linhas é o servidor); a escrita é INSERT, UPDATE ou DELETE
+ * (e REPLACE no MariaDB) — se o ambiente aceita escrita, quem decide é `consultarNoConsole`.
  */
-export function guardaDoConsole(sql: unknown, dialeto: DialetoSql): { ok: true; sql: string } | { ok: false; motivo: string } {
+export function guardaDoConsole(sql: unknown, dialeto: DialetoSql): Instrucao | { ok: false; motivo: string } {
   if (typeof sql !== 'string') return { ok: false, motivo: 'Escreva a consulta.' }
   const q = sql.trim().replace(/;\s*$/, '').trim()
   if (!q) return { ok: false, motivo: 'Escreva a consulta.' }
   if (q.length > LIMITE_SQL) return { ok: false, motivo: `Consulta longa demais (${q.length} caracteres; o limite é ${LIMITE_SQL}).` }
   if (q.includes(';')) return { ok: false, motivo: 'Uma instrução por vez: sem ";" no meio.' }
   if (q.includes('--') || q.includes('/*') || q.includes('*/') || (dialeto === 'mariadb' && q.includes('#'))) return { ok: false, motivo: 'Tire os comentários: o console não aceita comentário (ele pode esconder o que a consulta faz).' }
-  if (!/^(?:SELECT|WITH)\b/i.test(q)) return { ok: false, motivo: 'Só leitura: a consulta começa com SELECT ou WITH.' }
-  if (/\bINTO\b/i.test(q)) return { ok: false, motivo: 'Sem INTO: "SELECT … INTO" cria tabela ou arquivo.' }
-  for (const p of PALAVRAS_PROIBIDAS) if (new RegExp(`\\b${p}\\b`, 'i').test(q)) return { ok: false, motivo: `Só leitura: "${p}" não é aceito (mesmo dentro de texto).` }
+  const leitura = /^(?:SELECT|WITH)\b/i.test(q)
+  const escrita = new RegExp(`^(?:INSERT|UPDATE|DELETE${dialeto === 'mariadb' ? '|REPLACE' : ''})\\b`, 'i').test(q)
+  if (!leitura && !escrita) return { ok: false, motivo: 'O console lê com SELECT ou WITH e escreve (em DEV e HML) com INSERT, UPDATE ou DELETE. DROP, ALTER, TRUNCATE, CREATE e afins ficam fora.' }
+  if (leitura && /\bINTO\b/i.test(q)) return { ok: false, motivo: 'Sem INTO: "SELECT … INTO" cria tabela ou arquivo.' }
+  if (escrita && /\bINTO\s+(?:OUT|DUMP)FILE\b/i.test(q)) return { ok: false, motivo: 'Sem INTO OUTFILE/DUMPFILE: grava arquivo no servidor do banco.' }
+  for (const p of PALAVRAS_PROIBIDAS) {
+    if (escrita && DML.includes(p)) continue
+    if (new RegExp(`\\b${p}\\b`, 'i').test(q)) return { ok: false, motivo: leitura ? `Só leitura: "${p}" não é aceito (mesmo dentro de texto).` : `"${p}" não é aceito: a escrita do console é só INSERT, UPDATE e DELETE (mesmo dentro de texto).` }
+  }
   if (dialeto === 'mariadb') {
     for (const p of PALAVRAS_PROIBIDAS_MARIADB) if (new RegExp(`\\b${p}\\b`, 'i').test(q)) return { ok: false, motivo: `"${p}" não é aceito: no MariaDB lê arquivo, segura a conexão ou trava linha.` }
     if (/(?:\bmysql\b|`mysql`)\s*\./i.test(q)) return { ok: false, motivo: 'O esquema "mysql" (usuários e senhas do banco) fica fora.' }
@@ -66,14 +105,19 @@ export function guardaDoConsole(sql: unknown, dialeto: DialetoSql): { ok: true; 
     if (/\bsp_\w*/i.test(q)) return { ok: false, motivo: 'Sem stored procedure (sp_…): ela pode escrever.' }
     if (/\bxp_\w*/i.test(q)) return { ok: false, motivo: 'Sem procedure estendida (xp_…): ela roda fora do banco.' }
   }
-  return { ok: true, sql: q }
+  if (leitura) return { ok: true, sql: q, tipo: 'leitura' }
+  const alvo = ALVO_DA_ESCRITA.map((re) => re.exec(q)).find(Boolean)
+  return { ok: true, sql: q, tipo: 'escrita', tabela: alvo ? semAspas(alvo[1]!) : null, semWhere: /^(?:UPDATE|DELETE)\b/i.test(q) && !/\bWHERE\b/i.test(q) }
 }
 
 // ------------------------------------------------------------------ o executor (de verdade, na VPS)
 
-export type RespostaDoExecutor = { ok: true; colunas: string[]; linhas: (string | null)[][]; cortado: boolean } | { ok: false; erro: string }
-/** Roda uma consulta JÁ GUARDADA (ou uma interna, como o esquema), devolvendo no máximo `max` linhas. Injetável: o teste não tem banco. */
-export type ExecutorConsulta = (c: Credenciais, sql: string, max: number) => Promise<RespostaDoExecutor>
+/** `afetadas` só na escrita: as linhas que a instrução mudou (na prévia, as que mudaria). */
+export type RespostaDoExecutor = { ok: true; colunas: string[]; linhas: (string | null)[][]; cortado: boolean; afetadas?: number | null } | { ok: false; erro: string }
+/** leitura: transação só de leitura; previa: a escrita roda e é desfeita; gravar: a escrita roda e fica. */
+export type ModoDaConsulta = 'leitura' | 'previa' | 'gravar'
+/** Roda uma instrução JÁ GUARDADA (ou uma interna, como o esquema), devolvendo no máximo `max` linhas. Injetável: o teste não tem banco. */
+export type ExecutorConsulta = (c: Credenciais, sql: string, max: number, modo?: ModoDaConsulta) => Promise<RespostaDoExecutor>
 
 function rodar(cmd: string, args: string[], env: NodeJS.ProcessEnv, ms: number): Promise<{ codigo: number; saida: string; erro: string }> {
   return new Promise((ok) => {
@@ -110,6 +154,14 @@ $st->closeCursor();$p->rollBack();
 echo json_encode(["colunas"=>$cols,"linhas"=>$rows,"cortado"=>$cortado],JSON_INVALID_UTF8_SUBSTITUTE|JSON_UNESCAPED_UNICODE);
 }catch(Throwable $e){fwrite(STDERR,$e->getMessage());exit(1);}`
 
+// A escrita no SQL Server: numa transação que só fica se MK_G for "1"; o PDO devolve as linhas afetadas.
+const PHP_ESCRITA = `$h=getenv("MK_H");$d="sqlsrv:Server=".$h.",".getenv("MK_P").";LoginTimeout=10;TrustServerCertificate=1".(getenv("MK_B")!==""?";Database=".getenv("MK_B"):"");
+try{$p=new PDO($d,getenv("MK_U"),getenv("MK_S"),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::SQLSRV_ATTR_QUERY_TIMEOUT=>60]);
+$p->exec("SET LOCK_TIMEOUT 15000");$p->beginTransaction();$n=$p->exec(getenv("MK_Q"));
+if(getenv("MK_G")==="1"){$p->commit();}else{$p->rollBack();}
+echo json_encode(["afetadas"=>$n===false?null:$n]);
+}catch(Throwable $e){try{if(isset($p)&&$p->inTransaction())$p->rollBack();}catch(Throwable $x){}fwrite(STDERR,$e->getMessage());exit(1);}`
+
 // Com --xml o cliente ecoa a consulta entre tracejados antes do erro; a tela só precisa da linha do ERROR.
 export function erroDoMariadb(texto: string): string {
   const linhas = texto.split('\n').map((l) => l.trim())
@@ -117,7 +169,7 @@ export function erroDoMariadb(texto: string): string {
   return (i >= 0 ? linhas.slice(i).filter(Boolean).join('\n') : texto).trim()
 }
 
-export const consultaDeVerdade: ExecutorConsulta = async (c, sql, max) => {
+export const consultaDeVerdade: ExecutorConsulta = async (c, sql, max, modo = 'leitura') => {
   const PATH = process.env.PATH ?? '/usr/bin:/bin'
   if (c.tipo === 'mariadb') {
     const pasta = mkdtempSync(join(tmpdir(), 'mikoshi-console-'))
@@ -125,14 +177,34 @@ export const consultaDeVerdade: ExecutorConsulta = async (c, sql, max) => {
       const arq = join(pasta, 'cliente.cnf')
       writeFileSync(arq, `[client]\nhost=${c.host}\nport=${c.porta}\nuser=${opcaoMariadb(c.usuario)}\npassword=${opcaoMariadb(c.senha)}\nconnect-timeout=10\n`, { mode: 0o600 })
       const cli = existsSync('/usr/bin/mariadb') ? 'mariadb' : 'mysql'
-      // A consulta (já guardada, sem ";") roda numa transação só de leitura, com o corte de linhas do próprio servidor.
-      const script = `SET SESSION TRANSACTION READ ONLY; START TRANSACTION READ ONLY; SET SESSION sql_select_limit=${max + 1}; ${sql}; ROLLBACK;`
+      // A leitura (já guardada, sem ";") roda numa transação só de leitura, com o corte de linhas do próprio servidor. A escrita
+      // roda numa transação que termina em ROLLBACK (prévia) ou COMMIT (gravar); se ela falhar, o cliente para ali e a conexão
+      // fecha sem COMMIT, então nada fica.
+      const script =
+        modo === 'leitura'
+          ? `SET SESSION TRANSACTION READ ONLY; START TRANSACTION READ ONLY; SET SESSION sql_select_limit=${max + 1}; ${sql}; ROLLBACK;`
+          : `SET SESSION innodb_lock_wait_timeout=15; START TRANSACTION; ${sql}; SELECT ROW_COUNT() AS afetadas; ${modo === 'gravar' ? 'COMMIT' : 'ROLLBACK'};`
       const r = await rodar(cli, [`--defaults-extra-file=${arq}`, '--xml', '-e', script, ...(c.base ? [c.base] : [])], { PATH }, 90_000)
       if (r.codigo !== 0) return { ok: false, erro: erroDoMariadb(r.erro || r.saida || `o cliente saiu com ${r.codigo}`) }
       const { colunas, linhas } = lerXmlDoMariadb(r.saida)
+      if (modo !== 'leitura') {
+        const n = Number(linhas.at(-1)?.[0])
+        return { ok: true, colunas: [], linhas: [], cortado: false, afetadas: Number.isFinite(n) ? n : null }
+      }
       return { ok: true, colunas, linhas: linhas.slice(0, max), cortado: linhas.length > max }
     } finally {
       rmSync(pasta, { recursive: true, force: true })
+    }
+  }
+  if (c.tipo === 'sqlserver' && modo !== 'leitura') {
+    const env = { PATH, MK_H: c.host, MK_P: String(c.porta), MK_B: c.base ?? '', MK_U: c.usuario, MK_S: c.senha, MK_Q: sql, MK_G: modo === 'gravar' ? '1' : '0' }
+    const r = await rodar('php', ['-r', PHP_ESCRITA], env, 90_000)
+    if (r.codigo !== 0) return { ok: false, erro: (r.erro || r.saida || `o PHP saiu com ${r.codigo}`).trim() }
+    try {
+      const j = JSON.parse(r.saida) as { afetadas: number | null }
+      return { ok: true, colunas: [], linhas: [], cortado: false, afetadas: typeof j.afetadas === 'number' ? j.afetadas : null }
+    } catch {
+      return { ok: false, erro: 'O PHP devolveu algo que não é JSON.' }
     }
   }
   if (c.tipo === 'sqlserver') {
@@ -189,9 +261,13 @@ function emFila<T>(apelido: string, fn: () => Promise<T>): Promise<T> {
 }
 
 const subidasAqui = new Map<string, ReturnType<typeof setTimeout> | null>()
+/** Quando o console rearmou por último o homem-morto da VPN de cada projeto. */
+const renovadas = new Map<string, number>()
 
 /** Garante a VPN do projeto (se ele tem uma). Se foi o console que a subiu, ela cai depois de `ociosaMs` sem consulta. */
-async function garantirRede(raiz: string, apelido: string, rede: ExecutorRede, ociosaMs: number): Promise<{ ok: boolean; linhas: string[] }> {
+async function garantirRede(raiz: string, apelido: string, o: OpcoesDoConsole): Promise<{ ok: boolean; linhas: string[] }> {
+  const { rede } = o
+  const ociosaMs = o.ociosaMs ?? VPN_OCIOSA_MS
   const cfg = lerConfigRede(raiz, apelido)
   if (cfg.tipo === 'nenhuma') return { ok: true, linhas: [] }
   const linhas: string[] = []
@@ -202,14 +278,20 @@ async function garantirRede(raiz: string, apelido: string, rede: ExecutorRede, o
       await rede.descer(cfg).catch(() => undefined)
       return { ok: false, linhas: [...linhas, 'A VPN não subiu.'] }
     }
-    linhas.push('VPN de pé (cai 10 min depois da última consulta).')
+    linhas.push(`VPN de pé (cai ${Math.round(ociosaMs / 60_000)} min depois da última consulta).`)
     subidasAqui.set(apelido, null)
+    renovadas.set(apelido, Date.now())
+  } else if (subidasAqui.has(apelido) && Date.now() - (renovadas.get(apelido) ?? 0) >= (o.renovarMs ?? RENOVAR_VPN_MS)) {
+    // Já de pé e nossa: o `subir` só rearma o homem-morto. Se falhar, a consulta segue (a VPN está de pé agora).
+    renovadas.set(apelido, Date.now())
+    await rede.subir(cfg).catch(() => undefined)
   }
   if (subidasAqui.has(apelido)) {
     const t = subidasAqui.get(apelido)
     if (t) clearTimeout(t)
     const novo = setTimeout(() => {
       subidasAqui.delete(apelido)
+      renovadas.delete(apelido)
       void rede.descer(cfg).catch(() => undefined)
     }, ociosaMs)
     novo.unref?.()
@@ -220,7 +302,7 @@ async function garantirRede(raiz: string, apelido: string, rede: ExecutorRede, o
 
 // ------------------------------------------------------------------ o que as rotas chamam
 
-export type OpcoesDoConsole = { consulta: ExecutorConsulta; rede: ExecutorRede; banco: ExecutorBanco; ociosaMs?: number; agora?: () => Date }
+export type OpcoesDoConsole = { consulta: ExecutorConsulta; rede: ExecutorRede; banco: ExecutorBanco; ociosaMs?: number; renovarMs?: number; agora?: () => Date }
 
 /** `GET …/console-banco`: os ambientes do projeto, com o que falta para cada um funcionar. */
 export async function ambientesDoConsole(raiz: string, apelido: string, banco: ExecutorBanco): Promise<{ ok: true; ambientes: AmbienteDoConsole[]; vpn: string } | Recusa> {
@@ -228,7 +310,7 @@ export async function ambientesDoConsole(raiz: string, apelido: string, banco: E
   const disponiveis = await banco.disponiveis().catch(() => [] as TipoBanco[])
   const ambientes = conjuntosDoProjeto(raiz, apelido).map((c): AmbienteDoConsole => {
     const motivo = !c.tipo ? 'falta o tipo do banco (Configuração → Base de dados)' : c.falta.length ? `falta ${c.falta.join(', ')}` : !disponiveis.includes(c.tipo) ? `a VPS não tem cliente de ${NOME_TIPO[c.tipo]}` : null
-    return { prefixo: c.prefixo, ambiente: c.ambiente, tipo: c.tipo, host: c.host, base: c.base, usuario: c.usuario, pronto: motivo === null, motivo }
+    return { prefixo: c.prefixo, ambiente: c.ambiente, tipo: c.tipo, host: c.host, base: c.base, usuario: c.usuario, pronto: motivo === null, motivo, escrita: ambienteDeEscrita(c.prefixo) }
   })
   return { ok: true, ambientes, vpn: lerConfigRede(raiz, apelido).tipo }
 }
@@ -261,7 +343,7 @@ export function esquemaDoConsole(raiz: string, apelido: string, corpo: unknown, 
   const alvo = alvoDo(raiz, apelido, (corpo as Record<string, unknown> | null)?.prefixo)
   if ('ok' in alvo) return Promise.resolve(alvo)
   return emFila(apelido, async () => {
-    const rede = await garantirRede(raiz, apelido, o.rede, o.ociosaMs ?? VPN_OCIOSA_MS)
+    const rede = await garantirRede(raiz, apelido, o)
     if (!rede.ok) return recusa(503, 'vpn', `A VPN do projeto não subiu: ${rede.linhas.join(' · ')}`)
     const r = await o.consulta(alvo.cred, SQL_ESQUEMA[alvo.dialeto], 50_000).catch((e: unknown) => ({ ok: false as const, erro: String((e as Error)?.message ?? e) }))
     if (!r.ok) return recusa(502, 'banco', alvo.limpar(r.erro))
@@ -269,22 +351,44 @@ export function esquemaDoConsole(raiz: string, apelido: string, corpo: unknown, 
   })
 }
 
-/** `POST …/console-banco/consulta {prefixo, sql}`: a consulta guardada, no máximo MAX_LINHAS linhas, registrada no log do projeto. */
+/** As prévias que valem para o "Gravar": projeto + ambiente + instrução → quando rodou. */
+const previas = new Map<string, number>()
+
+/**
+ * `POST …/console-banco/consulta {prefixo, sql, gravar?}`: a instrução guardada, registrada no log do projeto. A leitura volta no
+ * máximo MAX_LINHAS linhas; a escrita (só DEV_/HML_) roda como prévia, ou grava se `gravar` vier e a mesma instrução teve prévia.
+ */
 export function consultarNoConsole(raiz: string, apelido: string, corpo: unknown, o: OpcoesDoConsole): Promise<{ ok: true; resultado: ResultadoDoConsole } | Recusa> {
   const dados = (corpo && typeof corpo === 'object' ? corpo : {}) as Record<string, unknown>
   const alvo = alvoDo(raiz, apelido, dados.prefixo)
   if ('ok' in alvo) return Promise.resolve(alvo)
   const g = guardaDoConsole(dados.sql, alvo.dialeto)
   if (!g.ok) return Promise.resolve(recusa(400, 'consulta-recusada', g.motivo))
+  const prefixo = dados.prefixo as string
   const agora = o.agora ?? (() => new Date())
+  const chaveDaPrevia = `${apelido}\n${prefixo}\n${g.sql}`
+  let modo: ModoDaConsulta = 'leitura'
+  if (g.tipo === 'escrita') {
+    if (!ambienteDeEscrita(prefixo)) return Promise.resolve(recusa(409, 'so-leitura', 'Este ambiente é só leitura: a escrita do console vale só em DEV e HML.'))
+    modo = dados.gravar === true ? 'gravar' : 'previa'
+    const quando = previas.get(chaveDaPrevia)
+    if (modo === 'gravar' && (quando === undefined || agora().getTime() - quando > PREVIA_VALE_MS)) return Promise.resolve(recusa(409, 'sem-previa', 'Rode a prévia antes de gravar: a mesma instrução, nos últimos 10 minutos.'))
+  }
   return emFila(apelido, async () => {
     const inicio = Date.now()
-    const rede = await garantirRede(raiz, apelido, o.rede, o.ociosaMs ?? VPN_OCIOSA_MS)
+    const rede = await garantirRede(raiz, apelido, o)
     if (!rede.ok) return recusa(503, 'vpn', `A VPN do projeto não subiu: ${rede.linhas.join(' · ')}`)
-    const r = await o.consulta(alvo.cred, g.sql, MAX_LINHAS).catch((e: unknown) => ({ ok: false as const, erro: String((e as Error)?.message ?? e) }))
+    const r = await o.consulta(alvo.cred, g.sql, MAX_LINHAS, modo).catch((e: unknown) => ({ ok: false as const, erro: String((e as Error)?.message ?? e) }))
     const ms = Date.now() - inicio
-    registrar(raiz, apelido, { em: agora().toISOString(), prefixo: dados.prefixo as string, sql: g.sql, ok: r.ok, ms, ...(r.ok ? { linhas: r.linhas.length, cortado: r.cortado } : { erro: alvo.limpar(r.erro) }) })
+    const marca = modo === 'leitura' ? {} : { escrita: modo === 'gravar' ? 'gravada' : 'previa' }
+    registrar(raiz, apelido, { em: agora().toISOString(), prefixo, sql: g.sql, ...marca, ok: r.ok, ms, ...(r.ok ? (modo === 'leitura' ? { linhas: r.linhas.length, cortado: r.cortado } : { afetadas: r.afetadas ?? null }) : { erro: alvo.limpar(r.erro) }) })
     if (!r.ok) return recusa(502, 'banco', alvo.limpar(r.erro))
+    if (g.tipo === 'escrita') {
+      if (modo === 'gravar') previas.delete(chaveDaPrevia)
+      else previas.set(chaveDaPrevia, agora().getTime())
+      const escrita = { modo: modo === 'gravar' ? ('gravada' as const) : ('previa' as const), afetadas: r.afetadas ?? null, tabela: g.tabela, semWhere: g.semWhere }
+      return { ok: true, resultado: { colunas: [], linhas: [], cortado: false, max: MAX_LINHAS, celulasCortadas: 0, ms, alvo: alvo.rotulo, rede: rede.linhas.map(alvo.limpar), escrita } }
+    }
     let celulasCortadas = 0
     const linhas = r.linhas.map((l) =>
       l.map((v) => {

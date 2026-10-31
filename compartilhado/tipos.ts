@@ -546,8 +546,11 @@ export type ChatPrincipal = { chave: string; titulo: string | null; criadoEm: st
 // ---- A gaveta Banco (31/10, fase 1): o console SQL de leitura (servidor/console-banco.ts).
 
 /** Um ambiente de banco do projeto na gaveta: `pronto` diz se dá para consultar; senão, `motivo`. Sem senha, sempre. */
-export type AmbienteDoConsole = { prefixo: string; ambiente: AmbienteVar; tipo: TipoBanco | null; host: string | null; base: string | null; usuario: string | null; pronto: boolean; motivo: string | null }
+/** `escrita`: o console aceita INSERT/UPDATE/DELETE neste ambiente (só DEV_ e HML_). */
+export type AmbienteDoConsole = { prefixo: string; ambiente: AmbienteVar; tipo: TipoBanco | null; host: string | null; base: string | null; usuario: string | null; pronto: boolean; motivo: string | null; escrita: boolean }
 export type ColunaDoEsquema = { nome: string; tipo: string; nula: boolean; chave: string | null }
 export type TabelaDoEsquema = { nome: string; tipo: 'tabela' | 'visao'; colunas: ColunaDoEsquema[] }
 /** O resultado de uma consulta: `cortado` quando passou de `max` linhas; `celulasCortadas`, os textos longos que chegaram cortados. */
-export type ResultadoDoConsole = { colunas: string[]; linhas: (string | null)[][]; cortado: boolean; max: number; celulasCortadas: number; ms: number; alvo: string; rede: string[] }
+export type ResultadoDoConsole = { colunas: string[]; linhas: (string | null)[][]; cortado: boolean; max: number; celulasCortadas: number; ms: number; alvo: string; rede: string[]; escrita?: EscritaDoConsole }
+/** Uma escrita do console: a prévia (rodou e desfez) ou a gravada; `afetadas` null quando o banco não disse. */
+export type EscritaDoConsole = { modo: 'previa' | 'gravada'; afetadas: number | null; tabela: string | null; semWhere: boolean }

@@ -253,8 +253,9 @@ const ESQUEMA_FALSO: (string | null)[][] = [
   ['v_os_abertas', 'os_id', 'int(11)', 'NO', '', 'VIEW'],
   ['v_os_abertas', 'cliente', 'varchar(120)', 'NO', '', 'VIEW']
 ]
-const consultaFalsa: ExecutorConsulta = async (_c, sql, max) => {
+const consultaFalsa: ExecutorConsulta = async (_c, sql, max, modo = 'leitura') => {
   await pausa(500)
+  if (modo !== 'leitura') return { ok: true, colunas: [], linhas: [], cortado: false, afetadas: /\bWHERE\b/i.test(sql) ? 3 : 620 }
   if (/information_schema/i.test(sql)) return { ok: true, colunas: ['t', 'c', 'tipo', 'nula', 'chave', 'tt'], linhas: ESQUEMA_FALSO, cortado: false }
   if (/nao_existe/i.test(sql)) return { ok: false, erro: "ERROR 1146 (42S02) at line 1: Table 'ctrle7.nao_existe' doesn't exist" }
   const total = /cliente/i.test(sql) ? 3 : 620

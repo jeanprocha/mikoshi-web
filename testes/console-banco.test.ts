@@ -5,14 +5,14 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ConfigRede } from '../compartilhado/tipos.ts'
 import type { Credenciais, ExecutorBanco } from '../servidor/banco.ts'
-import { agruparEsquema, consultarNoConsole, erroDoMariadb, type ExecutorConsulta, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
+import { agruparEsquema, ambientesDoConsole, consultarNoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
 import { criarProjeto } from '../servidor/gitprojeto.ts'
 import { criarServidor } from '../servidor/http.ts'
 import { type ExecutorRede, salvarRede } from '../servidor/rede.ts'
 import { salvarVariavel } from '../servidor/variaveis.ts'
 import { esperar, raizTemporaria } from './apoio.ts'
 
-// A gaveta Banco (31/10, fase 1): a guarda de leitura, a leitura do XML do MariaDB, o esquema, e as rotas com o banco e a VPN
+// A gaveta Banco (31/10): a guarda (leitura e escrita), a leitura do XML do MariaDB, o esquema, e as rotas com o banco e a VPN
 // de mentira (a VPN sobe uma vez, fica de pé enquanto há consulta e cai sozinha quando o console fica ocioso).
 
 const SENHA = 's3nh4-do-banco'
@@ -42,11 +42,11 @@ function redeFalsa() {
 const bancoDisponivel: ExecutorBanco = { disponiveis: async () => ['mariadb', 'sqlserver'], consultar: async () => ({ ok: true, versao: 'x', tabelas: 0 }) }
 
 /** O banco de mentira: guarda o que recebeu e devolve o que o teste mandar. */
-function consultaFalsa(resposta: (sql: string, max: number) => Awaited<ReturnType<ExecutorConsulta>>) {
-  const chamadas: { c: Credenciais; sql: string; max: number }[] = []
-  const exec: ExecutorConsulta = async (c, sql, max) => {
-    chamadas.push({ c, sql, max })
-    return resposta(sql, max)
+function consultaFalsa(resposta: (sql: string, max: number, modo: ModoDaConsulta) => Awaited<ReturnType<ExecutorConsulta>>) {
+  const chamadas: { c: Credenciais; sql: string; max: number; modo: ModoDaConsulta }[] = []
+  const exec: ExecutorConsulta = async (c, sql, max, modo = 'leitura') => {
+    chamadas.push({ c, sql, max, modo })
+    return resposta(sql, max, modo)
   }
   return { exec, chamadas }
 }
@@ -75,10 +75,10 @@ async function servidor(raiz: string, o: { autorizar?: boolean; consulta: Execut
 }
 const postar = (base: string, acao: string, corpo: unknown) => fetch(`${base}/api/projetos/rein/console-banco/${acao}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
 
-test('guarda do console: só leitura, uma instrução, sem comentário; o ";" do fim sai; não exige LIMIT', () => {
+test('guarda do console: leitura ou escrita simples, uma instrução, sem comentário; o ";" do fim sai; não exige LIMIT', () => {
   const ok = (sql: string, d: 'mariadb' | 'sqlserver' = 'mariadb') => guardaDoConsole(sql, d)
-  assert.deepEqual(ok('  select * from os3_os ;  '), { ok: true, sql: 'select * from os3_os' })
-  assert.deepEqual(ok('WITH x AS (SELECT 1 AS a) SELECT a FROM x'), { ok: true, sql: 'WITH x AS (SELECT 1 AS a) SELECT a FROM x' })
+  assert.deepEqual(ok('  select * from os3_os ;  '), { ok: true, sql: 'select * from os3_os', tipo: 'leitura' })
+  assert.deepEqual(ok('WITH x AS (SELECT 1 AS a) SELECT a FROM x'), { ok: true, sql: 'WITH x AS (SELECT 1 AS a) SELECT a FROM x', tipo: 'leitura' })
   assert.equal(ok('SELECT created_at, updated FROM t').ok, true, '"created" e "updated" não são CREATE nem UPDATE')
   const motivo = (sql: unknown, d: 'mariadb' | 'sqlserver' = 'mariadb') => {
     const r = guardaDoConsole(sql, d)
@@ -91,8 +91,9 @@ test('guarda do console: só leitura, uma instrução, sem comentário; o ";" do
   assert.match(motivo('SELECT /* x */ 1')!, /comentário/)
   assert.match(motivo('SELECT 1 # x')!, /comentário/)
   assert.equal(motivo('SELECT 1 # x', 'sqlserver'), null, '"#" só é comentário no MariaDB')
-  assert.match(motivo('UPDATE t SET a = 1')!, /começa com SELECT/)
-  assert.match(motivo('SHOW TABLES')!, /começa com SELECT/)
+  assert.match(motivo('SHOW TABLES')!, /SELECT ou WITH/)
+  assert.match(motivo('DROP TABLE t')!, /DROP, ALTER, TRUNCATE/)
+  assert.match(motivo('TRUNCATE t')!, /ficam fora/)
   assert.match(motivo('SELECT * INTO nova FROM t')!, /INTO/)
   assert.match(motivo('SELECT * FROM t FOR UPDATE')!, /UPDATE/)
   assert.match(motivo('SELECT DELETE_FLAG FROM t WHERE x = 1') ?? 'passou', /passou/, 'DELETE_FLAG não é DELETE')
@@ -104,6 +105,29 @@ test('guarda do console: só leitura, uma instrução, sem comentário; o ";" do
   assert.match(motivo('SELECT * FROM sp_who', 'sqlserver')!, /stored procedure/)
   assert.match(motivo('SELECT xp_cmdshell', 'sqlserver')!, /estendida/)
   assert.match(motivo(`SELECT '${'x'.repeat(20_001)}'`)!, /longa demais/)
+})
+
+test('guarda da escrita: INSERT, UPDATE, DELETE (REPLACE só no MariaDB); a tabela e o WHERE que falta; DDL e truques ficam fora', () => {
+  const g = (sql: string, d: 'mariadb' | 'sqlserver' = 'mariadb') => guardaDoConsole(sql, d)
+  assert.deepEqual(g("UPDATE os3_os SET status = 'fechada' WHERE os_id = 7;"), { ok: true, sql: "UPDATE os3_os SET status = 'fechada' WHERE os_id = 7", tipo: 'escrita', tabela: 'os3_os', semWhere: false })
+  assert.deepEqual(g('DELETE FROM `temp_osn`'), { ok: true, sql: 'DELETE FROM `temp_osn`', tipo: 'escrita', tabela: 'temp_osn', semWhere: true })
+  assert.deepEqual(g("INSERT IGNORE INTO teste05.cliente (nome) VALUES ('Ana')"), { ok: true, sql: "INSERT IGNORE INTO teste05.cliente (nome) VALUES ('Ana')", tipo: 'escrita', tabela: 'teste05.cliente', semWhere: false })
+  assert.deepEqual(g('INSERT INTO t2 SELECT * FROM t1'), { ok: true, sql: 'INSERT INTO t2 SELECT * FROM t1', tipo: 'escrita', tabela: 't2', semWhere: false })
+  assert.equal((g("REPLACE INTO t (a) VALUES (1)") as { tabela?: string }).tabela, 't')
+  assert.deepEqual(g('UPDATE TOP (10) [dbo].[os] SET a = 1 WHERE b = 2', 'sqlserver'), { ok: true, sql: 'UPDATE TOP (10) [dbo].[os] SET a = 1 WHERE b = 2', tipo: 'escrita', tabela: 'dbo.os', semWhere: false })
+  const motivo = (sql: string, d: 'mariadb' | 'sqlserver' = 'mariadb') => {
+    const r = guardaDoConsole(sql, d)
+    return r.ok ? null : r.motivo
+  }
+  assert.match(motivo('REPLACE INTO t (a) VALUES (1)', 'sqlserver')!, /SELECT ou WITH/, 'REPLACE é do MariaDB')
+  assert.match(motivo('UPDATE t SET a = 1; DROP TABLE t')!, /Uma instrução/)
+  assert.match(motivo("UPDATE t SET obs = 'drop' WHERE id = 1")!, /DROP/, 'mesmo dentro de texto')
+  assert.match(motivo('DELETE FROM t WHERE id IN (SELECT id FROM mysql.user)')!, /esquema "mysql"/)
+  assert.match(motivo('UPDATE t SET a = SLEEP(5)')!, /SLEEP/)
+  assert.match(motivo('MERGE INTO t USING s ON 1 = 1 WHEN MATCHED THEN DELETE', 'sqlserver')!, /SELECT ou WITH/)
+  assert.match(motivo("INSERT INTO t SELECT * FROM s INTO OUTFILE '/tmp/x'")!, /OUTFILE/)
+  assert.match(motivo('DELETE FROM t WHERE 1 = 1 -- tudo')!, /comentário/)
+  assert.match(motivo('INSERT INTO t EXEC sp_who', 'sqlserver')!, /EXEC/)
 })
 
 test('XML do MariaDB: NULL é NULL, texto vazio é vazio, entidades e quebras de linha voltam; colunas na ordem', () => {
@@ -155,13 +179,13 @@ test('rotas: os ambientes vêm com o que falta; sem a chave nada abre; a consult
   const falsa = consultaFalsa((sql, max) => ({ ok: true, colunas: ['id', 'obs'], linhas: Array.from({ length: max + 1 }, (_, i) => [String(i), i === 0 ? 'x'.repeat(TETO_DA_CELULA + 10) : null]).slice(0, max), cortado: true }))
   const base = await servidor(raiz, { consulta: falsa.exec, rede: rede.exec })
 
-  const amb = (await (await fetch(`${base}/api/projetos/rein/console-banco`)).json()) as { ambientes: { prefixo: string; pronto: boolean; motivo: string | null; tipo: string | null }[]; vpn: string }
+  const amb = (await (await fetch(`${base}/api/projetos/rein/console-banco`)).json()) as { ambientes: { prefixo: string; pronto: boolean; motivo: string | null; tipo: string | null; escrita: boolean }[]; vpn: string }
   assert.equal(amb.vpn, 'openvpn3')
   assert.deepEqual(
-    amb.ambientes.map((a) => [a.prefixo, a.pronto, a.motivo]),
+    amb.ambientes.map((a) => [a.prefixo, a.pronto, a.motivo, a.escrita]),
     [
-      ['DEV_', false, 'falta o tipo do banco (Configuração → Base de dados)'],
-      ['HML_', true, null]
+      ['DEV_', false, 'falta o tipo do banco (Configuração → Base de dados)', true],
+      ['HML_', true, null, true]
     ]
   )
   assert.ok(!JSON.stringify(amb).includes(SENHA), 'a senha nunca sai')
@@ -179,9 +203,9 @@ test('rotas: os ambientes vêm com o que falta; sem a chave nada abre; a consult
   assert.ok(resultado.rede.length > 0, 'a VPN subiu nesta consulta')
 
   // A guarda recusa antes de chegar ao banco.
-  const recusada = await postar(base, 'consulta', { prefixo: 'HML_', sql: 'DELETE FROM os3_os' })
+  const recusada = await postar(base, 'consulta', { prefixo: 'HML_', sql: 'DROP TABLE os3_os' })
   assert.equal(recusada.status, 400)
-  assert.match(((await recusada.json()) as { mensagem: string }).mensagem, /SELECT ou WITH/)
+  assert.match(((await recusada.json()) as { mensagem: string }).mensagem, /DROP, ALTER/)
   assert.equal(falsa.chamadas.length, 1)
   // Ambiente incompleto e projeto inexistente.
   assert.equal((await postar(base, 'consulta', { prefixo: 'DEV_', sql: 'SELECT 1' })).status, 409)
@@ -236,4 +260,82 @@ test('erro do MariaDB: sai a consulta ecoada, fica a linha do ERROR', () => {
   const eco = "--------------\nSELECT * FROM x LIMIT 1\n--------------\n\nERROR 1146 (42S02) at line 1: Table 'teste05.x' doesn't exist\n"
   assert.equal(erroDoMariadb(eco), "ERROR 1146 (42S02) at line 1: Table 'teste05.x' doesn't exist")
   assert.equal(erroDoMariadb('cliente saiu com 1'), 'cliente saiu com 1')
+})
+
+test('escrita: prévia desfaz e diz quantas linhas; gravar só depois da prévia da mesma instrução; produção fica só leitura; o registro marca', async () => {
+  const raiz = await projetoComBanco()
+  const v = (nome: string, valor: string, segredo = false) => assert.deepEqual(salvarVariavel(raiz, 'rein', { acao: 'salvar', nome, ambiente: 'prod', grupo: 'banco', descricao: 't', segredo, valor }), { ok: true })
+  v('PROD_DB_HOST', '10.0.0.1')
+  v('PROD_DB_BASE', 'ctrle7')
+  v('PROD_DB_USUARIO', 'app')
+  v('PROD_DB_SENHA', 'outra', true)
+  v('PROD_DB_TIPO', 'mariadb')
+  const rede = redeFalsa()
+  const falsa = consultaFalsa((_sql, _max, modo) => (modo === 'leitura' ? { ok: true, colunas: ['a'], linhas: [['1']], cortado: false } : { ok: true, colunas: [], linhas: [], cortado: false, afetadas: 3 }))
+  let agora = new Date('2026-10-31T15:00:00Z')
+  const o = { consulta: falsa.exec, rede: rede.exec, banco: bancoDisponivel, ociosaMs: 60_000, agora: () => agora }
+  const UPD = "UPDATE os3_os SET status = 'fechada' WHERE os_id = 7"
+
+  // Produção: a escrita não chega ao banco.
+  const prod = await consultarNoConsole(raiz, 'rein', { prefixo: 'PROD_', sql: UPD }, o)
+  assert.ok(!prod.ok && prod.status === 409 && prod.codigo === 'so-leitura')
+  const amb = await ambientesDoConsole(raiz, 'rein', bancoDisponivel)
+  assert.ok(amb.ok)
+  assert.deepEqual(amb.ambientes.map((a) => [a.prefixo, a.escrita]), [['DEV_', true], ['HML_', true], ['PROD_', false]])
+
+  // Gravar sem prévia: recusado, sem tocar no banco.
+  const cedo = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: UPD, gravar: true }, o)
+  assert.ok(!cedo.ok && cedo.codigo === 'sem-previa')
+  assert.equal(falsa.chamadas.length, 0)
+
+  // Prévia: roda em modo prévia e volta o que mudaria.
+  const previa = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: UPD + ';' }, o)
+  assert.ok(previa.ok)
+  assert.deepEqual(previa.resultado.escrita, { modo: 'previa', afetadas: 3, tabela: 'os3_os', semWhere: false })
+  assert.deepEqual(falsa.chamadas.map((c) => c.modo), ['previa'])
+
+  // Outra instrução não aproveita a prévia; a mesma (sem o ";") grava, uma vez.
+  const outra = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: UPD.replace('7', '8'), gravar: true }, o)
+  assert.ok(!outra.ok && outra.codigo === 'sem-previa')
+  const gravada = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: UPD, gravar: true }, o)
+  assert.ok(gravada.ok)
+  assert.deepEqual(gravada.resultado.escrita, { modo: 'gravada', afetadas: 3, tabela: 'os3_os', semWhere: false })
+  const deNovo = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: UPD, gravar: true }, o)
+  assert.ok(!deNovo.ok && deNovo.codigo === 'sem-previa', 'a prévia vale para um gravar só')
+
+  // A prévia vence em 10 minutos.
+  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: UPD }, o)
+  agora = new Date(agora.getTime() + PREVIA_VALE_MS + 1000)
+  const vencida = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: UPD, gravar: true }, o)
+  assert.ok(!vencida.ok && vencida.codigo === 'sem-previa')
+
+  // A leitura continua em modo leitura; o registro marca prévia e gravada com as linhas afetadas.
+  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
+  assert.equal(falsa.chamadas.at(-1)!.modo, 'leitura')
+  const log = readFileSync(join(raiz, 'mikoshi-web', 'consultas', 'rein.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.deepEqual(log.map((l) => [l.escrita ?? 'leitura', l.afetadas ?? l.linhas]), [['previa', 3], ['gravada', 3], ['previa', 3], ['leitura', 1]])
+})
+
+test('VPN segurada pelo console: a consulta rearma o desligamento automático do script (no máximo uma vez por intervalo)', async () => {
+  const raiz = await projetoComBanco()
+  const rede = redeFalsa()
+  await salvarRede(raiz, 'rein', { tipo: 'openvpn3', perfil: 'ReinVPN', alvos: [] }, rede.exec)
+  // Quem não subiu a VPN não rearma: ela está de pé por outro (um agente, o terminal) antes da primeira consulta.
+  await rede.exec.subir({ tipo: 'openvpn3', perfil: 'ReinVPN', alvos: [] })
+  rede.log.length = 0
+  const falsa = consultaFalsa(() => ({ ok: true, colunas: ['a'], linhas: [['1']], cortado: false }))
+  const o = { consulta: falsa.exec, rede: rede.exec, banco: bancoDisponivel, ociosaMs: 60_000, renovarMs: 60 }
+  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
+  await esperar(80)
+  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
+  assert.deepEqual(rede.log, [], 'a VPN não é do console: nada de rearmar')
+  // Caiu (o homem-morto de outro) e o console sobe: agora é dele e cada consulta depois do intervalo rearma.
+  await rede.exec.descer({ tipo: 'openvpn3', perfil: 'ReinVPN', alvos: [] })
+  rede.log.length = 0
+  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
+  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
+  assert.deepEqual(rede.log, ['subir ReinVPN'], 'logo depois de subir não rearma')
+  await esperar(80)
+  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
+  assert.deepEqual(rede.log, ['subir ReinVPN', 'subir ReinVPN'], 'passado o intervalo, a consulta rearma')
 })

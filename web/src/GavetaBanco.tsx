@@ -1,10 +1,12 @@
-// A gaveta Banco (31/10, fase 1): um console SQL de leitura para o banco de cada ambiente do projeto, saindo da direita como
+// A gaveta Banco (31/10): um console SQL para o banco de cada ambiente do projeto, saindo da direita como
 // Documentos e Terminal. Em cima, o ambiente (as variáveis <prefixo>DB_* da Configuração → Base de dados); à esquerda, as
 // tabelas e colunas (clicar numa tabela abre as 100 primeiras linhas; clicar numa coluna põe o nome no editor); à direita, o
 // editor SQL (CodeMirror, com o dialeto e o autocompletar das tabelas) e a grade do resultado, que exporta CSV.
 //
-// Só leitura: o servidor recusa o que não for SELECT/WITH, roda numa transação só de leitura e devolve no máximo 500 linhas
-// (servidor/console-banco.ts). A VPN do projeto sobe sozinha na primeira consulta. Tudo pede a chave do navegador liberado.
+// A leitura roda numa transação só de leitura e devolve no máximo 500 linhas. A escrita (INSERT, UPDATE, DELETE) só existe em
+// DEV e HML e anda em dois passos: Executar roda a PRÉVIA (a instrução roda e é desfeita; a tela diz quantas linhas mudariam) e
+// o botão "Gravar" da prévia grava de verdade; mexer no SQL some com a prévia (servidor/console-banco.ts). A VPN do projeto
+// sobe sozinha na primeira consulta. Tudo pede a chave do navegador liberado.
 // A gaveta fica montada (como a do terminal): fechar e abrir de novo mantém o SQL, o resultado e o ambiente.
 
 import { autocompletion } from '@codemirror/autocomplete'
@@ -15,7 +17,7 @@ import { Compartment, EditorState, Prec } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { AmbienteDoConsole, ResultadoDoConsole, TabelaDoEsquema } from '../../compartilhado/tipos.ts'
+import type { AmbienteDoConsole, EscritaDoConsole, ResultadoDoConsole, TabelaDoEsquema } from '../../compartilhado/tipos.ts'
 import { bancoApi } from './dados.ts'
 import { projeto as nomeDoProjeto } from './formatos.ts'
 
@@ -46,6 +48,43 @@ function csvDe(r: ResultadoDoConsole): string {
   return '﻿' + [r.colunas.map(campo).join(';'), ...r.linhas.map((l) => l.map(campo).join(';'))].join('\r\n')
 }
 
+const linhasAfetadas = (n: number | null) => (n === null ? 'linhas: o banco não disse' : `${n} ${n === 1 ? 'linha' : 'linhas'}`)
+
+/** A prévia de uma escrita (com o Gravar) ou a escrita gravada. */
+function Escrita(p: { e: EscritaDoConsole; rodando: boolean; aoGravar: () => void; aoCancelar: () => void }) {
+  const { e } = p
+  const onde = e.tabela ? ` em ${e.tabela}` : ''
+  if (e.modo === 'gravada')
+    return (
+      <div className="banco-escrita" data-modo="gravada" role="status">
+        <strong>
+          Gravado: {linhasAfetadas(e.afetadas)}
+          {e.afetadas === null ? '' : e.afetadas === 1 ? ' mudou' : ' mudaram'}
+          {onde}.
+        </strong>
+        <span>Ficou registrado no histórico de consultas do projeto.</span>
+      </div>
+    )
+  return (
+    <div className="banco-escrita" data-modo="previa" data-perigo={e.semWhere || undefined}>
+      <strong>
+        Prévia: {e.afetadas === null ? 'o banco não disse quantas linhas mudariam' : `${linhasAfetadas(e.afetadas)} ${e.afetadas === 1 ? 'mudaria' : 'mudariam'}`}
+        {onde}.
+      </strong>
+      <span>A instrução rodou numa transação e foi desfeita: nada foi gravado ainda.</span>
+      {e.semWhere && <span className="banco-escrita-alerta">Sem WHERE: a instrução muda a tabela inteira.</span>}
+      <div className="banco-escrita-acoes">
+        <button className="botao perigo" onClick={p.aoGravar} disabled={p.rodando}>
+          {p.rodando ? 'Gravando…' : e.afetadas === null ? 'Gravar' : `Gravar ${linhasAfetadas(e.afetadas)}`}
+        </button>
+        <button className="botao" onClick={p.aoCancelar} disabled={p.rodando}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function GavetaBanco(p: { aberta: boolean; apelido: string | null; aoFechar: () => void }) {
   const [ambientes, setAmbientes] = useState<AmbienteDoConsole[] | null>(null)
   const [prefixo, setPrefixo] = useState<string | null>(null)
@@ -58,6 +97,8 @@ export function GavetaBanco(p: { aberta: boolean; apelido: string | null; aoFech
   const [resultado, setResultado] = useState<ResultadoDoConsole | null>(null)
   const [erroConsulta, setErroConsulta] = useState<string | null>(null)
   const [rodando, setRodando] = useState(false)
+  // A instrução da prévia na tela: o "Gravar" manda exatamente esta (o servidor só grava a que teve prévia).
+  const [sqlDaPrevia, setSqlDaPrevia] = useState<string | null>(null)
   const caixaDoEditor = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView | null>(null)
   const linguagem = useRef(new Compartment())
@@ -117,7 +158,12 @@ export function GavetaBanco(p: { aberta: boolean; apelido: string | null; aoFech
       parent: caixaDoEditor.current,
       state: EditorState.create({
         doc: '',
-        extensions: [executar, lineNumbers(), history(), bracketMatching(), autocompletion(), keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]), syntaxHighlighting(defaultHighlightStyle, { fallback: true }), oneDark, linguagem.current.of(sql({ dialect: MariaSQL, upperCaseKeywords: true })), placeholder('SELECT … (Ctrl+Enter roda)'), EditorView.lineWrapping, EditorView.updateListener.of((u) => u.docChanged && chaveDoSql.current && gravarLocal(chaveDoSql.current, u.state.doc.toString()))]
+        extensions: [executar, lineNumbers(), history(), bracketMatching(), autocompletion(), keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]), syntaxHighlighting(defaultHighlightStyle, { fallback: true }), oneDark, linguagem.current.of(sql({ dialect: MariaSQL, upperCaseKeywords: true })), placeholder('SELECT … ou UPDATE … (Ctrl+Enter roda; a escrita mostra a prévia antes)'), EditorView.lineWrapping, EditorView.updateListener.of((u) => {
+          if (!u.docChanged) return
+          if (chaveDoSql.current) gravarLocal(chaveDoSql.current, u.state.doc.toString())
+          // A prévia vale para o SQL que rodou: mexeu no texto, ela sai da tela.
+          setResultado((r) => (r?.escrita?.modo === 'previa' ? null : r))
+        })]
       })
     })
     return () => {
@@ -146,20 +192,21 @@ export function GavetaBanco(p: { aberta: boolean; apelido: string | null; aoFech
     if (p.aberta) setTimeout(() => editor.current?.focus(), 80)
   }, [p.aberta])
 
-  async function rodar(sqlDado?: string) {
+  async function rodar(sqlDado?: string, gravar = false) {
     const v = editor.current
     if (!apelido || !ambiente?.pronto || rodando) return
     const texto = sqlDado ?? v?.state.doc.toString() ?? ''
     if (!texto.trim()) return
     setRodando(true)
     setErroConsulta(null)
-    const r = await bancoApi.consulta(apelido, ambiente.prefixo, texto)
+    const r = await bancoApi.consulta(apelido, ambiente.prefixo, texto, gravar)
     setRodando(false)
     if (!r.ok) {
       setResultado(null)
       return setErroConsulta(r.mensagem)
     }
     setResultado(r.resultado)
+    setSqlDaPrevia(r.resultado.escrita?.modo === 'previa' ? texto : null)
   }
   rodarRef.current = () => void rodar()
 
@@ -198,7 +245,7 @@ export function GavetaBanco(p: { aberta: boolean; apelido: string | null; aoFech
         <div className="gaveta-cab">
           <div>
             <h2>Banco{apelido ? ` · ${nomeDoProjeto(apelido)}` : ''}</h2>
-            <span className="sub">somente leitura · no máximo 500 linhas por consulta · a VPN do projeto sobe sozinha</span>
+            <span className="sub">{ambiente?.escrita ? 'leitura e escrita (INSERT, UPDATE e DELETE, com prévia)' : 'somente leitura'} · no máximo 500 linhas por consulta · a VPN do projeto sobe sozinha</span>
           </div>
           <div className="banco-cab-acoes">
             {ambientes && ambientes.length > 0 && (
@@ -207,6 +254,7 @@ export function GavetaBanco(p: { aberta: boolean; apelido: string | null; aoFech
                   <option key={a.prefixo} value={a.prefixo} disabled={!a.pronto}>
                     {NOME_AMBIENTE[a.ambiente] ?? a.ambiente} · {a.prefixo || 'geral'} · {a.tipo ? NOME_TIPO[a.tipo] : 'sem tipo'}
                     {a.base ? ` · ${a.base}` : ''}
+                    {a.escrita ? ' · escrita' : ' · só leitura'}
                     {a.pronto ? '' : ` (${a.motivo})`}
                   </option>
                 ))}
@@ -304,7 +352,9 @@ export function GavetaBanco(p: { aberta: boolean; apelido: string | null; aoFech
                 {rodando ? 'Rodando…' : 'Executar'}
               </button>
               <span className="banco-status" role="status">
-                {resultado && !rodando
+                {resultado?.escrita && !rodando
+                  ? `${resultado.escrita.modo === 'previa' ? 'prévia, nada gravado' : 'gravado'} · ${linhasAfetadas(resultado.escrita.afetadas)} · ${resultado.ms} ms`
+                  : resultado && !rodando
                   ? `${resultado.linhas.length} ${resultado.linhas.length === 1 ? 'linha' : 'linhas'}${resultado.cortado ? ` (cortado em ${resultado.max})` : ''} · ${resultado.ms} ms${resultado.celulasCortadas ? ` · ${resultado.celulasCortadas} texto(s) longo(s) cortado(s)` : ''}`
                   : rodando
                     ? 'consultando…'
@@ -319,6 +369,8 @@ export function GavetaBanco(p: { aberta: boolean; apelido: string | null; aoFech
                 <p className="banco-erro" role="alert">
                   {erroConsulta}
                 </p>
+              ) : resultado?.escrita ? (
+                <Escrita e={resultado.escrita} rodando={rodando} aoGravar={() => sqlDaPrevia && void rodar(sqlDaPrevia, true)} aoCancelar={() => setResultado(null)} />
               ) : resultado ? (
                 resultado.colunas.length === 0 ? (
                   <p className="banco-vazio">Nenhuma linha.</p>

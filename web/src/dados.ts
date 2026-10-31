@@ -263,7 +263,8 @@ export const bancoApi = {
     }
   },
   esquema: (apelido: string, prefixo: string) => escrever<{ tabelas: TabelaDoEsquema[]; rede: string[] }>(`/api/projetos/${apelido}/console-banco/esquema`, { prefixo }),
-  consulta: (apelido: string, prefixo: string, sql: string) => escrever<{ resultado: ResultadoDoConsole }>(`/api/projetos/${apelido}/console-banco/consulta`, { prefixo, sql })
+  /** Leitura, ou a prévia de uma escrita; `gravar` grava a escrita que já teve prévia. */
+  consulta: (apelido: string, prefixo: string, sql: string, gravar = false) => escrever<{ resultado: ResultadoDoConsole }>(`/api/projetos/${apelido}/console-banco/consulta`, gravar ? { prefixo, sql, gravar: true } : { prefixo, sql })
 }
 
 // ------------------------------------------------------------------ o terminal (31/10)

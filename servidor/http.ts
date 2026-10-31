@@ -483,7 +483,10 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
             if (!c) return
             const r = cb[2] === 'esquema' ? await esquemaDoConsole(cfg.raiz, apelido, c.corpo, opConsole) : await consultarNoConsole(cfg.raiz, apelido, c.corpo, opConsole)
             if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
-            if ('resultado' in r) console.log(`[mikoshi-web] ${apelido}: consulta no banco (${r.resultado.alvo}): ${r.resultado.linhas.length} linha(s) em ${r.resultado.ms} ms`)
+            if ('resultado' in r) {
+              const e = r.resultado.escrita
+              console.log(`[mikoshi-web] ${apelido}: ${e ? `escrita ${e.modo === 'gravada' ? 'GRAVADA' : 'em prévia'} no banco (${r.resultado.alvo}): ${e.afetadas ?? '?'} linha(s)` : `consulta no banco (${r.resultado.alvo}): ${r.resultado.linhas.length} linha(s)`} em ${r.resultado.ms} ms`)
+            }
             return json(res, 200, r)
           })().catch(falhou)
         }
