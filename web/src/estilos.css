@@ -1573,8 +1573,7 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .quem .etiqueta { margin-left: 8px; font: 400 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--texto-3); border: 1px solid var(--linha); padding: 2px 5px; }
 
 /* ------------------------------------------------ §11 R5 (31/10): a tela da atividade dividida e a Linha de passos */
-.corpo.dividido { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 14px; }
-.dividido > .conversa { border-right: 1px solid var(--linha); }
+.corpo.dividido { margin-top: 14px; }
 .dividido > .conversa .conversa-cab { padding-left: 32px; }
 .dividido > .conversa .freq { padding-left: 24px; }
 .dividido > .conversa .conversa-caixa, .dividido > .conversa .conversa-pedido { margin-left: 24px; }
@@ -1611,7 +1610,7 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .passo-conteudo .separador { margin-left: 0; }
 @media (max-width: 1100px) {
   .corpo.dividido { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-  .dividido > .conversa { border-right: 0; border-bottom: 1px solid var(--linha); }
+  .dividido > .conversa { border-bottom: 1px solid var(--linha); }
   .dividido > .conversa .conversa-cab { padding-left: 24px; }
   .passos { margin: 12px 24px 0; }
 }
@@ -1626,7 +1625,7 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 /* ------------------------------------------------ 31/10 à tarde: o chat é a metade esquerda de TODA tela (pedido do Jean) —
    home, projeto e atividade; a direita é o conteúdo da tela. Nada de painel lateral. A coluna da direita é estreita: a ficha
    do projeto e a da home vão ao molde de tela estreita (os números embaixo do título). */
-.tela.dividido { flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tela.dividido { flex: 1; min-height: 0; min-width: 0; }
 .tela.dividido > main.trabalho { min-width: 0; min-height: 0; overflow-y: auto; }
 .tela.dividido .cab .ficha-grande.ficha-projeto { grid-template-columns: 64px minmax(0, 1fr); }
 .tela.dividido .ficha-projeto .kpis { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--r); }
@@ -1636,7 +1635,7 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .tela.dividido .pedido, .tela.dividido .freq-cab, .tela.dividido .agora { margin-left: 24px; margin-right: 24px; }
 @media (max-width: 1100px) {
   .tela.dividido { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-  .tela.dividido > .conversa { border-right: 0; border-bottom: 1px solid var(--linha); }
+  .tela.dividido > .conversa { border-bottom: 1px solid var(--linha); }
 }
 @media (max-width: 860px) {
   .tela.dividido { grid-template-rows: auto auto; }
@@ -1732,3 +1731,23 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .conversa-cab { display: flex; align-items: baseline; gap: 12px; }
 .conversa-cab h2 { flex: none; }
 .conversa-cab .sub { flex: 1 1 0; margin-top: 0; }
+
+/* ------------------------------------------------ 31/10: o divisor entre os dois lados (chat | conteúdo da tela)
+   Uma faixa de respiro com uma linha no meio; arrasta para dar mais largura a um lado, duplo clique volta ao meio. As larguras
+   vêm de `--e` e `--d` (frações, de `Dividido.tsx`). */
+.dividido { display: grid; grid-template-columns: minmax(0, var(--e, 1fr)) 28px minmax(0, var(--d, 1fr)); }
+.dividido > .divisor { position: relative; cursor: col-resize; touch-action: none; outline: 0; }
+.dividido > .divisor::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--linha); transition: background var(--rapido), width var(--rapido); }
+.dividido > .divisor::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 38px; transform: translate(-50%, -50%); border-left: 1px solid var(--texto-3); border-right: 1px solid var(--texto-3); opacity: 0; transition: opacity var(--rapido); }
+.dividido > .divisor:hover::before, .dividido > .divisor:focus-visible::before, .dividido[data-arrastando] > .divisor::before { background: var(--texto-2); width: 2px; }
+.dividido > .divisor:hover::after, .dividido > .divisor:focus-visible::after, .dividido[data-arrastando] > .divisor::after { opacity: 1; }
+.dividido[data-arrastando] { user-select: none; cursor: col-resize; }
+.dividido > .conversa .conversa-cab { padding-left: 32px; }
+.dividido > .conversa .conversa-caixa { margin-right: 4px; }
+@media (max-width: 1100px) {
+  .dividido { grid-template-columns: 1fr; }
+  .dividido > .divisor { display: none; }
+}
+
+/* No chat quem fala é sempre o Claude: a barra AGORA não repete o papel. */
+.freq.chat ~ .agora .agora-perna { display: none; }

@@ -20,6 +20,7 @@ import { modeloDaQaDe } from '../../compartilhado/agentes.ts'
 import { useRota } from './navegacao.ts'
 import { Configuracao } from './Configuracao.tsx'
 import { Conversa } from './Conversa.tsx'
+import { Dividido } from './Dividido.tsx'
 import { AbaNova, Projeto } from './Projeto.tsx'
 import { Trabalho } from './Trabalho.tsx'
 
@@ -184,10 +185,7 @@ export function App() {
           conexao={slug ? conexao : 'ao-vivo'}
         />
         {rota.tipo === 'inicio' ? (
-          <div className="tela dividido">
-            {chatPrincipal}
-            <Inicio projetos={projetos} erro={erroProjetos} lista={lista} agora={agora} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoProjeto={abrirWorkstation} aoNovaNo={novaNo} aoMudar={() => (reler(), relerProjetos())} />
-          </div>
+          <Dividido className="tela" esquerda={chatPrincipal} direita={<Inicio projetos={projetos} erro={erroProjetos} lista={lista} agora={agora} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoProjeto={abrirWorkstation} aoNovaNo={novaNo} aoMudar={() => (reler(), relerProjetos())} />} />
         ) : rota.tipo === 'regua' ? (
           <Regua referencia={rota.referencia ?? null} aoReferencia={(r) => ir({ tipo: 'regua', referencia: r })} aoTodas={() => ir({ tipo: 'regua' })} />
         ) : (
@@ -209,22 +207,25 @@ export function App() {
               />
             )}
             {rota.tipo === 'projeto' || rota.tipo === 'config' || rota.tipo === 'nova' ? (
-              <div className="tela dividido">
-                {chatPrincipal}
-                {rota.tipo === 'projeto' ? (
-                  <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoNova={() => novaNo(rota.apelido)} aoConfig={() => ir({ tipo: 'config', apelido: rota.apelido })} />
-                ) : rota.tipo === 'config' ? (
-                  <Configuracao
-                    apelido={rota.apelido}
-                    secao={rota.secao}
-                    aoSecao={(secao) => ir({ tipo: 'config', apelido: rota.apelido, secao })}
-                    agora={agora}
-                    falhou={projetos?.find((p) => p.apelido === rota.apelido)?.falhou ?? null}
-                  />
-                ) : (
-                  <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
-                )}
-              </div>
+              <Dividido
+                className="tela"
+                esquerda={chatPrincipal}
+                direita={
+                  rota.tipo === 'projeto' ? (
+                    <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoNova={() => novaNo(rota.apelido)} aoConfig={() => ir({ tipo: 'config', apelido: rota.apelido })} />
+                  ) : rota.tipo === 'config' ? (
+                    <Configuracao
+                      apelido={rota.apelido}
+                      secao={rota.secao}
+                      aoSecao={(secao) => ir({ tipo: 'config', apelido: rota.apelido, secao })}
+                      agora={agora}
+                      falhou={projetos?.find((p) => p.apelido === rota.apelido)?.falhou ?? null}
+                    />
+                  ) : (
+                    <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
+                  )
+                }
+              />
             ) : detalhe ? (
               <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (

@@ -152,9 +152,12 @@ function Secao({ perna: p, primeira, emCursoDaPerna, tudo, fasesEmCurso, agora, 
   const duracao = duracaoDaPerna(p, emCursoDaPerna ? agora : null)
   const blocos: Bloco[] = tudo ? p.linhas.map((linha) => ({ tipo: 'marco', linha })) : blocosDe(p.linhas)
   const motivo = p.abertura?.motivo
+  // No chat quem fala é sempre o Claude: o cabeçalho do trecho (papel, hora, duração) não diz nada e sai.
+  const chat = useContext(ModoChat)
   return (
     <section className={`perna${chegou ? ' chegou' : ''}${emCursoDaPerna ? ' em-curso' : ''}`} data-papel={p.papel} aria-label={`Perna: ${nomeDaPerna(p)}`}>
-      <div className={`perna-vao${primeira ? ' primeira' : ''}`} aria-hidden="true" />
+      {!chat && <div className={`perna-vao${primeira ? ' primeira' : ''}`} aria-hidden="true" />}
+      {!chat && (
       <header className="perna-cab">
         <i className={`forma ${p.papel}`} aria-hidden="true" />
         <strong>{nomeDaPerna(p)}</strong>
@@ -182,6 +185,7 @@ function Secao({ perna: p, primeira, emCursoDaPerna, tudo, fasesEmCurso, agora, 
           <span className="pm sessao">retomada</span>
         ) : null}
       </header>
+      )}
       {p.linhas.length === 0 ? (
         <p className="perna-vazia">{emCursoDaPerna ? 'Acabou de receber a bola.' : 'Nada registrado nesta perna.'}</p>
       ) : (
