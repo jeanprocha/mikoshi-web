@@ -240,8 +240,13 @@ export const conversaApi = {
 /** A lista dos chats principais (lida sem chave, como as outras leituras), o "+" e o fechar (com a chave). */
 export const chatsApi = {
   listar: async (): Promise<ChatPrincipal[]> => json<ChatPrincipal[]>('/api/chats'),
+  /** A lista de chats: os abertos e os fechados (que reabrem). */
+  listarTodos: async (): Promise<ChatPrincipal[]> => json<ChatPrincipal[]>('/api/chats?todos=1'),
   criar: () => escrever<{ chat: ChatPrincipal }>('/api/chats', {}),
-  fechar: (chave: string) => escrever(`/api/conversas/${chave}/fechar`, {})
+  fechar: (chave: string) => escrever(`/api/conversas/${chave}/fechar`, {}),
+  reabrir: (chave: string) => escrever(`/api/conversas/${chave}/reabrir`, {}),
+  renomear: (chave: string, titulo: string) => escrever<{ titulo: string | null }>(`/api/conversas/${chave}/renomear`, { titulo }),
+  excluir: (chave: string) => escrever(`/api/conversas/${chave}/excluir`, {})
 }
 
 // ------------------------------------------------------------------ o terminal (31/10)

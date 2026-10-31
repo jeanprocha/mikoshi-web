@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
-import { apelidoDaChave, arquivosDaConversa, criarChatPrincipal, fecharChatPrincipal, guardarAnexo, listarChatsPrincipais, MAX_CHATS_PRINCIPAIS, pastaDosAnexos, tipoDoAnexo, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
+import { apelidoDaChave, arquivosDaConversa, criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, renomearChatPrincipal, guardarAnexo, listarChatsPrincipais, MAX_CHATS_PRINCIPAIS, pastaDosAnexos, tipoDoAnexo, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
 import { parsearLinha } from '../servidor/historico.ts'
 import { abrirSse, esperar, raizTemporaria } from './apoio.ts'
 
@@ -597,4 +597,50 @@ test('chats principais: o teto de abas; a principal fechada sai da lista', async
   assert.equal((await fecharChatPrincipal(raiz, 'principal', null)).ok, true)
   assert.equal(listarChatsPrincipais(raiz).some((c) => c.chave === 'principal'), false)
   assert.equal(criarChatPrincipal(raiz, () => new Date(t++)).ok, true, 'fechar abre lugar')
+})
+
+test('lista de chats: com ?todos=1 vêm os fechados; reabrir volta às abas; renomear dá o título (vazio volta ao automático); excluir manda tudo à lixeira e tira da lista', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso()
+  const base = await servidor(raiz, { systemd: sd.exec })
+  const criado = criarChatPrincipal(raiz, () => new Date(1_800_000_000_000))
+  assert.ok(criado.ok)
+  const chave = criado.ok ? criado.chat.chave : ''
+  assert.equal((await postar(base, chave, 'mensagem', { texto: 'primeira mensagem do chat' })).status, 202)
+  mkdirSync(join(raiz, 'mikoshi-ponte', 'sessoes'), { recursive: true })
+  writeFileSync(arquivosDaConversa(raiz, chave).jsonl, '{"event":"texto"}\n')
+  assert.equal((await postar(base, chave, 'fechar')).status, 200)
+  const abertos = (await (await fetch(`${base}/api/chats`)).json()) as { chave: string }[]
+  const todos = (await (await fetch(`${base}/api/chats?todos=1`)).json()) as { chave: string; fechado: boolean; fechadoEm: string | null; titulo: string | null; renomeado: boolean }[]
+  assert.equal(abertos.some((c) => c.chave === chave), false)
+  const fechado = todos.find((c) => c.chave === chave)!
+  assert.deepEqual([fechado.fechado, typeof fechado.fechadoEm, fechado.titulo, fechado.renomeado], [true, 'string', 'primeira mensagem do chat', false])
+  // Reabrir.
+  assert.equal((await postar(base, chave, 'reabrir')).status, 200)
+  assert.ok(((await (await fetch(`${base}/api/chats`)).json()) as { chave: string }[]).some((c) => c.chave === chave))
+  // Renomear e voltar ao automático.
+  const r = await postar(base, chave, 'renomear', { titulo: '  Acesso   ao banco  ' })
+  assert.deepEqual(await r.json(), { ok: true, titulo: 'Acesso ao banco' })
+  const renomeado = ((await (await fetch(`${base}/api/chats?todos=1`)).json()) as { chave: string; titulo: string; renomeado: boolean }[]).find((c) => c.chave === chave)!
+  assert.deepEqual([renomeado.titulo, renomeado.renomeado], ['Acesso ao banco', true])
+  assert.deepEqual(await (await postar(base, chave, 'renomear', { titulo: '' })).json(), { ok: true, titulo: 'primeira mensagem do chat' })
+  assert.deepEqual(await erro(await postar(base, chave, 'renomear', { titulo: 5 })), { status: 400, erro: 'titulo-invalido' })
+  // Excluir: a unidade para, a pasta e o transcrito vão à lixeira, some até da lista com fechados.
+  const ex = await excluirChatPrincipal(raiz, chave, sd.exec, () => new Date(1_800_000_100_000))
+  assert.ok(ex.ok)
+  assert.equal(sd.dePe.has(`mikoshi-conversa@${chave}`), false)
+  assert.equal(existsSync(arquivosDaConversa(raiz, chave).base), false)
+  assert.equal(existsSync(arquivosDaConversa(raiz, chave).jsonl), false)
+  const lixeira = ex.ok ? ex.lixeira : ''
+  assert.ok(existsSync(join(lixeira, 'conversa', 'entrada.jsonl')) && existsSync(join(lixeira, `cp-${chave}.jsonl`)), 'nada apagado: tudo na lixeira')
+  assert.equal(((await (await fetch(`${base}/api/chats?todos=1`)).json()) as { chave: string }[]).some((c) => c.chave === chave), false)
+  assert.deepEqual(await erro(await postar(base, chave, 'excluir')), { status: 404, erro: 'conversa-inexistente' })
+  assert.deepEqual(await erro(await postar(base, LAB, 'excluir')), { status: 400, erro: 'nao-e-chat' })
+  // A principal excluída volta vazia, como chat novo.
+  assert.equal((await postar(base, 'principal', 'excluir')).status, 200)
+  assert.ok(((await (await fetch(`${base}/api/chats`)).json()) as { chave: string }[]).some((c) => c.chave === 'principal'))
+  // Sem a chave do navegador, nada disso.
+  const semChave = await servidor(raiz, { autorizar: false, systemd: sd.exec })
+  for (const acao of ['reabrir', 'renomear', 'excluir']) assert.equal((await postar(semChave, 'principal', acao, {})).status, 401, acao)
+  assert.ok(renomearChatPrincipal)
 })

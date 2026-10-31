@@ -412,17 +412,24 @@ function tituloDoChat(raiz: string, chave: string, meta: MetaDoChat | null): str
   }
 }
 
-/** As abas abertas, na ordem em que nasceram (a `principal` primeiro). */
-export function listarChatsPrincipais(raiz: string): ChatPrincipal[] {
+/** As abas abertas, na ordem em que nasceram (a `principal` primeiro); com `todos`, também as fechadas (a lista de chats). */
+export function listarChatsPrincipais(raiz: string, todos = false): ChatPrincipal[] {
   const pasta = join(raiz, 'mikoshi-ponte', 'conversas')
   const chaves = new Set(existsSync(pasta) ? readdirSync(pasta).filter((n) => PRINCIPAL_RE.test(n)) : [])
   chaves.add('principal')
   const chats: (ChatPrincipal & { ordem: number })[] = []
   for (const chave of chaves) {
     const meta = lerJson<MetaDoChat>(arquivoDoChat(raiz, chave))
-    if (meta?.fechado) continue
+    if (meta?.fechado && !todos) continue
     const criadoEm = typeof meta?.criadoEm === 'string' ? meta.criadoEm : null
-    chats.push({ chave, titulo: tituloDoChat(raiz, chave, meta), criadoEm, esperaVoce: lerCartao(raiz, chave) !== null, ordem: chave === 'principal' ? 0 : Date.parse(criadoEm ?? '') || 1 })
+    chats.push({
+      chave,
+      titulo: tituloDoChat(raiz, chave, meta),
+      criadoEm,
+      esperaVoce: lerCartao(raiz, chave) !== null,
+      ...(todos ? { fechado: meta?.fechado === true, fechadoEm: typeof meta?.fechadoEm === 'string' ? meta.fechadoEm : null, renomeado: typeof meta?.titulo === 'string' && meta.titulo.trim() !== '' } : {}),
+      ordem: chave === 'principal' ? 0 : Date.parse(criadoEm ?? '') || 1
+    })
   }
   return chats.sort((a, b) => a.ordem - b.ordem).map(({ ordem: _o, ...c }) => c)
 }
@@ -446,6 +453,49 @@ export async function fecharChatPrincipal(raiz: string, chave: string, executor:
   const meta = lerJson<MetaDoChat>(arquivoDoChat(raiz, chave)) ?? {}
   gravarJson(arquivoDoChat(raiz, chave), { ...meta, fechado: true, fechadoEm: agora().toISOString() })
   return { ok: true }
+}
+
+/** `POST …/reabrir`: o chat fechado volta às abas (a sessão continua de onde parou na próxima mensagem). */
+export function reabrirChatPrincipal(raiz: string, chave: string): { ok: true } | Recusa {
+  if (tipoDaChave(chave) !== 'principal') return recusa(400, 'nao-e-chat', 'Só os chats principais reabrem por aqui.')
+  if (!chaveExiste(raiz, chave)) return recusa(404, 'conversa-inexistente', 'Este chat não existe.')
+  const meta = lerJson<MetaDoChat>(arquivoDoChat(raiz, chave)) ?? {}
+  if (!meta.fechado) return { ok: true }
+  if (listarChatsPrincipais(raiz).length >= MAX_CHATS_PRINCIPAIS) return recusa(409, 'chats-demais', `Já há ${MAX_CHATS_PRINCIPAIS} chats abertos: feche algum.`)
+  const { fechado: _f, fechadoEm: _e, ...resto } = meta
+  gravarJson(arquivoDoChat(raiz, chave), resto)
+  return { ok: true }
+}
+
+/** `POST …/renomear {titulo}`: o título que o Jean dá; vazio volta ao da primeira mensagem. */
+export function renomearChatPrincipal(raiz: string, chave: string, corpo: unknown): { ok: true; titulo: string | null } | Recusa {
+  if (tipoDaChave(chave) !== 'principal') return recusa(400, 'nao-e-chat', 'Só os chats principais se renomeiam por aqui.')
+  if (!chaveExiste(raiz, chave)) return recusa(404, 'conversa-inexistente', 'Este chat não existe.')
+  const cru = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).titulo : undefined
+  if (cru !== undefined && cru !== null && typeof cru !== 'string') return recusa(400, 'titulo-invalido', 'O título é um texto.')
+  const titulo = typeof cru === 'string' ? cru.replace(/\s+/g, ' ').trim().slice(0, 80) : ''
+  const meta = lerJson<MetaDoChat>(arquivoDoChat(raiz, chave)) ?? {}
+  const { titulo: _t, ...resto } = meta
+  mkdirSync(arquivosDaConversa(raiz, chave).base, { recursive: true })
+  gravarJson(arquivoDoChat(raiz, chave), titulo ? { ...resto, titulo } : resto)
+  return { ok: true, titulo: titulo || tituloDoChat(raiz, chave, resto) }
+}
+
+/**
+ * `POST …/excluir`: o chat sai da lista de vez — a unidade para e a pasta da conversa e o transcrito vão para a lixeira da ponte
+ * (`mikoshi-ponte/lixeira/chats/<chave>-<hora>/`). Não se apaga nada da VPS; a `principal` excluída volta vazia, como chat novo.
+ */
+export async function excluirChatPrincipal(raiz: string, chave: string, executor: ExecutorSystemd | null, agora = () => new Date()): Promise<{ ok: true; lixeira: string } | Recusa> {
+  if (tipoDaChave(chave) !== 'principal') return recusa(400, 'nao-e-chat', 'Só os chats principais se excluem por aqui.')
+  if (!chaveExiste(raiz, chave)) return recusa(404, 'conversa-inexistente', 'Este chat não existe.')
+  if (executor) await executor('stop', unidadeDaConversa(chave))
+  const arq = arquivosDaConversa(raiz, chave)
+  const destino = join(raiz, 'mikoshi-ponte', 'lixeira', 'chats', `${chave}-${agora().toISOString().replace(/[:.]/g, '-')}`)
+  mkdirSync(destino, { recursive: true })
+  if (existsSync(arq.base)) renameSync(arq.base, join(destino, 'conversa'))
+  const sessoes = caminhos(raiz).sessoes
+  if (existsSync(sessoes)) for (const nome of readdirSync(sessoes)) if (nome.startsWith(`${arq.chave}.`)) renameSync(join(sessoes, nome), join(destino, nome))
+  return { ok: true, lixeira: destino }
 }
 
 // ------------------------------------------------------------------ as escritas

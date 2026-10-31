@@ -37,7 +37,7 @@ import { cancelarRegistrada } from './cancelamento.ts'
 import { mandarRecado, pedirCancelamento } from './recado.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
 import { type CriadorDePty, criadorDePtyDeVerdade, LIMITE_ENTRADA, pastaDosTerminais, recusaDoTerminal, Terminais } from './terminal.ts'
-import { criarChatPrincipal, fecharChatPrincipal, listarChatsPrincipais } from './conversa.ts'
+import { criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, listarChatsPrincipais, reabrirChatPrincipal, renomearChatPrincipal } from './conversa.ts'
 import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, guardarAnexo, lerAnexo, LIMITE_ANEXO, historicoDaConversa, nascerConversaDaAtividade, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo, varrerConversasDeAtividades } from './conversa.ts'
 
 const VERSAO = '0.1.0'
@@ -273,7 +273,7 @@ const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repo
  * `GET /api/terminais` lista; `GET …/<id>/saida?desde=<byte>` é o fluxo NDJSON.
  */
 const ROTA_TERMINAIS = /^\/api\/terminais(?:\/(t[0-9a-f]{8})(?:\/(saida|entrada|tamanho|fechar))?)?$/
-const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo|anexos|fechar)(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,139}))?)?$/
+const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo|anexos|fechar|reabrir|renomear|excluir)(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,139}))?)?$/
 /** A mensagem da Conversa vai até 20 mil caracteres, em UTF-8 e escapados. */
 const LIMITE_CORPO_MENSAGEM = 128 * 1024
 const LIMITE_CORPO = 16 * 1024
@@ -529,6 +529,14 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
               if (r.ok) console.log(`[mikoshi-web] chat principal fechado: ${apelido}`)
               return r
             }).catch(falhou)
+          if (acao === 'reabrir') return void rotaConfig(req, res, autorizar, () => reabrirChatPrincipal(cfg.raiz, apelido)).catch(falhou)
+          if (acao === 'renomear') return void rotaConfig(req, res, autorizar, (corpo) => renomearChatPrincipal(cfg.raiz, apelido, corpo)).catch(falhou)
+          if (acao === 'excluir')
+            return void rotaConfig(req, res, autorizar, async () => {
+              const r = await excluirChatPrincipal(cfg.raiz, apelido, systemd)
+              if (r.ok) console.log(`[mikoshi-web] chat principal excluído: ${apelido} (na lixeira: ${r.lixeira})`)
+              return r
+            }).catch(falhou)
           if (acao === 'anexos' && !cv[3])
             return void (async () => {
               const c = await corpoCruDeEscrita(req, res, autorizar, LIMITE_ANEXO)
@@ -615,7 +623,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         return doc ? json(res, 200, doc) : naoEncontrado(res, 'documento não encontrado')
       }
       if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar).then((l) => json(res, 200, l), falhou)
-      if (p === '/api/chats') return json(res, 200, listarChatsPrincipais(cfg.raiz))
+      if (p === '/api/chats') return json(res, 200, listarChatsPrincipais(cfg.raiz, url.searchParams.get('todos') === '1'))
       const tg = ROTA_TERMINAIS.exec(p)
       if (tg) {
         // O terminal lê com a chave também: a saída de um shell pode ter qualquer coisa. O fluxo é um `fetch` (o EventSource não manda cabeçalho).

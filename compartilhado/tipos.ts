@@ -541,4 +541,4 @@ export type ResumoDoTerminal = { id: string; titulo: string; criadoEm: string; c
  * 31/10: uma aba do chat principal. `principal` é a primeira; `principal-<id>` as que o "+" abre. Cada uma é uma sessão do Claude
  * Code. `titulo` é o que o Jean deu ou o começo da primeira mensagem; `null` enquanto o chat está vazio.
  */
-export type ChatPrincipal = { chave: string; titulo: string | null; criadoEm: string | null; esperaVoce: boolean }
+export type ChatPrincipal = { chave: string; titulo: string | null; criadoEm: string | null; esperaVoce: boolean; /** Fechado: fora das abas, mas na lista de chats (reabre). */ fechado?: boolean; fechadoEm?: string | null; /** O título foi dado pelo Jean (renomear), não o da primeira mensagem. */ renomeado?: boolean }

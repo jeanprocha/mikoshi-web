@@ -64,6 +64,8 @@ export function Conversa(p: {
   vazio: { titulo: string; texto: string }
   /** O botão "Nova" do rodapé (recomeçar a sessão). O chat principal não o tem: lá um chat novo é uma aba nova. */
   permitirNova?: boolean
+  /** Sem o cabeçalho (título e sessão): o chat principal o tem na linha das abas. */
+  semCabecalho?: boolean
 }) {
   const { chave, agora, contexto } = p
   const { estado, linhas, conexao, erro, desdeVivo } = p.dados
@@ -214,6 +216,7 @@ export function Conversa(p: {
   return (
     <section className="conversa" aria-label={p.titulo}>
       {/* O título e a sessão numa linha só; o que não couber vira reticências (o title tem a frase inteira). */}
+      {!p.semCabecalho && (
       <header className="conversa-cab">
         <h2>{p.titulo}</h2>
         <div className="sub" title={resumoDaSessao}>
@@ -230,6 +233,7 @@ export function Conversa(p: {
           {conexao === 'reconectando' && <span className="sem-conexao"> · sem conexão, tentando de novo</span>}
         </div>
       </header>
+      )}
 
       <div className="corpo conversa-corpo">
         <div className="leitura" aria-label="Transcrito">

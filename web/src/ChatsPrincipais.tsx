@@ -1,12 +1,15 @@
 // As abas do chat principal (31/10): o chat principal da home e do projeto pode ter vários chats, cada um uma sessão do Claude
-// Code na VPS. Em cima, as abas (o título é o começo da primeira mensagem; a bolinha amarela diz que aquele chat espera você) e o
-// botão de novo chat; embaixo, a Conversa da aba escolhida. A lista mora na VPS (a mesma em qualquer dispositivo); a aba escolhida
-// fica lembrada neste navegador. Fechar uma aba para a sessão e a tira da lista, sem apagar nada. O chat da atividade não tem abas.
+// Code na VPS. Numa linha só: as abas (o título é o dado pelo Jean ou o começo da primeira mensagem; a bolinha amarela diz que
+// aquele chat espera você), o "+ Novo chat" e, no fim, o botão da lista de chats — todos, os fechados também —, onde se abre,
+// reabre, renomeia ou exclui. A lista mora na VPS (a mesma em qualquer dispositivo); a aba escolhida fica lembrada neste
+// navegador. Fechar uma aba para a sessão e a tira das abas; excluir a tira da lista e manda os arquivos para a lixeira da ponte.
+// O chat da atividade não tem abas.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChatPrincipal, ContextoDaConversa } from '../../compartilhado/tipos.ts'
 import { Conversa } from './Conversa.tsx'
 import { chatsApi, useConversa } from './dados.ts'
+import { haTempo, hora, usd } from './formatos.ts'
 
 const CHAVE_ATIVA = 'mikoshi-web:chat-ativo'
 const LISTA_MS = 5000
@@ -34,8 +37,9 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
   const [erro, setErro] = useState<string | null>(null)
   const [criando, setCriando] = useState(false)
   const [versao, setVersao] = useState(0)
+  const [listaAberta, setListaAberta] = useState(false)
 
-  // A lista: relida de tempos em tempos (o título nasce com a primeira mensagem; o cartão acende a bolinha da aba).
+  // As abas: relidas de tempos em tempos (o título nasce com a primeira mensagem; o cartão acende a bolinha da aba).
   useEffect(() => {
     let vivo = true
     const ler = () =>
@@ -57,6 +61,7 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
     setEscolhida(chave)
     guardar(chave)
   }
+  const reler = () => setVersao((v) => v + 1)
 
   async function novo() {
     if (criando) return
@@ -67,12 +72,12 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
     if (!r.ok) return setErro(r.mensagem)
     setChats((l) => [...(l ?? []), r.chat])
     escolher(r.chat.chave)
-    setVersao((v) => v + 1)
+    reler()
     setTimeout(() => document.querySelector<HTMLTextAreaElement>('.chats .conversa-caixa textarea')?.focus(), 80)
   }
 
   async function fechar(c: ChatPrincipal) {
-    if (!confirm(`Fechar o chat "${nomeDoChat(c)}"? A sessão do Claude Code para; nada é apagado.`)) return
+    if (!confirm(`Fechar o chat "${nomeDoChat(c)}"? A sessão do Claude Code para; ele continua na lista de chats e pode ser reaberto.`)) return
     const r = await chatsApi.fechar(c.chave)
     if (!r.ok) return setErro(r.mensagem)
     setChats((l) => {
@@ -82,46 +87,199 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
       if (ativa === c.chave && resto.length) escolher(resto[Math.min(i, resto.length - 1)]!.chave)
       return resto
     })
-    setVersao((v) => v + 1)
+    reler()
   }
 
-  // Sem nenhum chat aberto (todos fechados), um novo nasce sozinho.
+  // Sem nenhum chat aberto (todos fechados ou excluídos), um novo nasce sozinho.
   useEffect(() => {
     if (chats && chats.length === 0 && !criando) void novo()
   }, [chats?.length])
 
+  // O resumo da sessão (o que o cabeçalho dizia) vai no título da aba ativa: a linha fica só com as abas.
+  const e = dados.estado
+  const resumo = e?.sessionId ? [`sessão ${e.sessionId.slice(0, 8)}`, e.criadaEm && `desde ${hora(e.criadaEm, false)}`, e.ultimaMensagemEm && `última ${haTempo(e.ultimaMensagemEm, p.agora)}`, e.custoTotalUsd > 0 && `total ${usd(e.custoTotalUsd)}`].filter(Boolean).join(' · ') : 'Claude Code na VPS: a mesma sessão na home e em todos os projetos.'
+
   return (
     <section className="chats" aria-label="Chat principal">
-      <div className="chats-abas" role="tablist" aria-label="Chats">
-        {(chats ?? []).map((c) => (
-          <div key={c.chave} className="chat-aba" role="presentation" data-ativa={c.chave === ativa || undefined} data-espera={c.esperaVoce || undefined}>
-            <button role="tab" aria-selected={c.chave === ativa} onClick={() => escolher(c.chave)} title={c.esperaVoce ? `${nomeDoChat(c)} · espera você` : nomeDoChat(c)}>
-              {c.esperaVoce && <i className="bolinha" aria-hidden="true" />}
-              <span>{nomeDoChat(c)}</span>
-            </button>
-            {(chats?.length ?? 0) > 1 && (
-              <button className="chat-aba-fechar" onClick={() => void fechar(c)} aria-label={`Fechar o chat ${nomeDoChat(c)}`} title="Fechar este chat (a sessão para; nada é apagado)">
-                ×
+      <div className="chats-abas">
+        <div className="chats-trilho" role="tablist" aria-label="Chats abertos">
+          {(chats ?? []).map((c) => (
+            <div key={c.chave} className="chat-aba" role="presentation" data-ativa={c.chave === ativa || undefined} data-espera={c.esperaVoce || undefined}>
+              <button role="tab" aria-selected={c.chave === ativa} onClick={() => escolher(c.chave)} title={`${nomeDoChat(c)}${c.esperaVoce ? ' · espera você' : ''}${c.chave === ativa ? `\n${resumo}` : ''}`}>
+                {c.esperaVoce && <i className="bolinha" aria-hidden="true" />}
+                <span>{nomeDoChat(c)}</span>
               </button>
-            )}
-          </div>
-        ))}
-        <button className="chats-novo" onClick={() => void novo()} disabled={criando || chats === null} title="Um chat novo: outra sessão do Claude Code">
-          + Novo chat
-        </button>
+              {(chats?.length ?? 0) > 1 && (
+                <button className="chat-aba-fechar" onClick={() => void fechar(c)} aria-label={`Fechar o chat ${nomeDoChat(c)}`} title="Fechar este chat (fica na lista de chats)">
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+          <button className="chats-novo" onClick={() => void novo()} disabled={criando || chats === null} title="Um chat novo: outra sessão do Claude Code">
+            + Novo chat
+          </button>
+        </div>
+        {dados.conexao === 'reconectando' && <span className="chats-aviso">sem conexão, tentando de novo</span>}
         {erro && (
           <span className="chats-erro" role="alert">
             {erro}
           </span>
         )}
+        <button className="chats-lista-botao" aria-expanded={listaAberta} aria-haspopup="dialog" onClick={() => setListaAberta((a) => !a)} title="Todos os chats: abrir, reabrir, renomear, excluir">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M2 4h12M2 8h12M2 12h8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" />
+          </svg>
+          <span>Chats</span>
+        </button>
+        {listaAberta && (
+          <ListaDeChats
+            ativa={ativa}
+            agora={p.agora}
+            aoFechar={() => setListaAberta(false)}
+            aoAbrir={(chave) => {
+              escolher(chave)
+              setListaAberta(false)
+              reler()
+            }}
+            aoMudar={reler}
+          />
+        )}
       </div>
       {ativa ? (
-        <Conversa key={ativa} chave={ativa} dados={dados} contexto={p.contexto} titulo="Chat principal" descricao="Claude Code na VPS: a mesma sessão na home e em todos os projetos." agora={p.agora} permitirNova={false} vazio={{ titulo: 'Nada neste chat ainda.', texto: 'Escreva embaixo: a primeira mensagem abre uma sessão do Claude Code na VPS. Ela sabe em que tela você está.' }} />
+        <Conversa key={ativa} chave={ativa} dados={dados} contexto={p.contexto} titulo="Chat principal" descricao="" semCabecalho agora={p.agora} permitirNova={false} vazio={{ titulo: 'Nada neste chat ainda.', texto: 'Escreva embaixo: a primeira mensagem abre uma sessão do Claude Code na VPS. Ela sabe em que tela você está.' }} />
       ) : (
         <div className="vazio">
           <strong>Abrindo os chats…</strong>
         </div>
       )}
     </section>
+  )
+}
+
+/** A lista de todos os chats (os fechados também): abrir ou reabrir, renomear e excluir. Fecha com Esc ou clicando fora. */
+function ListaDeChats(p: { ativa: string | null; agora: number; aoFechar: () => void; aoAbrir: (chave: string) => void; aoMudar: () => void }) {
+  const [todos, setTodos] = useState<ChatPrincipal[] | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [editando, setEditando] = useState<{ chave: string; titulo: string } | null>(null)
+  const caixa = useRef<HTMLDivElement>(null)
+
+  const carregar = () =>
+    chatsApi
+      .listarTodos()
+      .then(setTodos)
+      .catch(() => setErro('Não consegui ler a lista de chats.'))
+  useEffect(() => {
+    void carregar()
+  }, [])
+
+  // Fecha com Esc e com clique fora (o botão que a abriu também a fecha: ele está fora da caixa e alterna).
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && !editando && p.aoFechar()
+    const clique = (e: MouseEvent) => {
+      const alvo = e.target as Node
+      if (caixa.current && !caixa.current.contains(alvo) && !(alvo instanceof Element && alvo.closest('.chats-lista-botao'))) p.aoFechar()
+    }
+    document.addEventListener('keydown', tecla)
+    document.addEventListener('mousedown', clique)
+    return () => {
+      document.removeEventListener('keydown', tecla)
+      document.removeEventListener('mousedown', clique)
+    }
+  }, [editando])
+
+  async function abrir(c: ChatPrincipal) {
+    if (c.fechado) {
+      const r = await chatsApi.reabrir(c.chave)
+      if (!r.ok) return setErro(r.mensagem)
+    }
+    p.aoAbrir(c.chave)
+  }
+  async function salvarNome() {
+    if (!editando) return
+    const r = await chatsApi.renomear(editando.chave, editando.titulo)
+    if (!r.ok) return setErro(r.mensagem)
+    setEditando(null)
+    await carregar()
+    p.aoMudar()
+  }
+  async function excluir(c: ChatPrincipal) {
+    if (!confirm(`Excluir o chat "${nomeDoChat(c)}"? Ele sai da lista de vez (os arquivos vão para a lixeira da ponte na VPS).`)) return
+    const r = await chatsApi.excluir(c.chave)
+    if (!r.ok) return setErro(r.mensagem)
+    await carregar()
+    p.aoMudar()
+  }
+
+  const abertos = (todos ?? []).filter((c) => !c.fechado)
+  const fechados = (todos ?? []).filter((c) => c.fechado).sort((a, b) => Date.parse(b.fechadoEm ?? '') - Date.parse(a.fechadoEm ?? ''))
+
+  const linha = (c: ChatPrincipal) => (
+    <li key={c.chave} className="chats-item" data-ativa={c.chave === p.ativa || undefined}>
+      {editando?.chave === c.chave ? (
+        <form
+          className="chats-renomear"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void salvarNome()
+          }}
+        >
+          <input
+            autoFocus
+            value={editando.titulo}
+            maxLength={80}
+            placeholder="Vazio volta ao começo da primeira mensagem"
+            onChange={(e) => setEditando({ chave: c.chave, titulo: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                setEditando(null)
+              }
+            }}
+            aria-label={`Novo nome do chat ${nomeDoChat(c)}`}
+          />
+          <button type="submit" className="botao principal">
+            Salvar
+          </button>
+          <button type="button" className="botao" onClick={() => setEditando(null)}>
+            Cancelar
+          </button>
+        </form>
+      ) : (
+        <>
+          <button className="chats-item-abrir" onClick={() => void abrir(c)} title={c.fechado ? 'Reabrir este chat' : 'Ir para este chat'}>
+            {c.esperaVoce && <i className="bolinha" aria-hidden="true" />}
+            <span className="chats-item-nome">{nomeDoChat(c)}</span>
+            <small>{c.fechado ? `fechado ${c.fechadoEm ? haTempo(c.fechadoEm, p.agora) : ''}` : c.chave === p.ativa ? 'aberto agora' : `aberto${c.criadoEm ? ` · criado ${haTempo(c.criadoEm, p.agora)}` : ''}`}</small>
+          </button>
+          <span className="chats-item-acoes">
+            <button onClick={() => setEditando({ chave: c.chave, titulo: c.renomeado ? (c.titulo ?? '') : '' })}>Renomear</button>
+            <button className="perigo" onClick={() => void excluir(c)}>
+              Excluir
+            </button>
+          </span>
+        </>
+      )}
+    </li>
+  )
+
+  return (
+    <div className="chats-lista" ref={caixa} role="dialog" aria-label="Lista de chats">
+      {erro && (
+        <p className="chats-erro" role="alert">
+          {erro}
+        </p>
+      )}
+      {todos === null ? (
+        <p className="chats-lista-vazia">Lendo os chats…</p>
+      ) : (
+        <>
+          <h3>Abertos</h3>
+          <ul>{abertos.map(linha)}</ul>
+          <h3>Fechados</h3>
+          {fechados.length ? <ul>{fechados.map(linha)}</ul> : <p className="chats-lista-vazia">Nenhum chat fechado.</p>}
+        </>
+      )}
+    </div>
   )
 }
