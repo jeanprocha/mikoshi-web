@@ -3,7 +3,7 @@
 // que chegar depois). Os tipos são os do próprio servidor, só como tipo.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { ChatPrincipal, ContextoDaConversa, Detalhe, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
+import type { AmbienteDoConsole, ChatPrincipal, ContextoDaConversa, Detalhe, ResultadoDoConsole, TabelaDoEsquema, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Documento } from '../../compartilhado/tipos.ts'
 import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
 import { registrarNomes } from './formatos.ts'
@@ -247,6 +247,23 @@ export const chatsApi = {
   reabrir: (chave: string) => escrever(`/api/conversas/${chave}/reabrir`, {}),
   renomear: (chave: string, titulo: string) => escrever<{ titulo: string | null }>(`/api/conversas/${chave}/renomear`, { titulo }),
   excluir: (chave: string) => escrever(`/api/conversas/${chave}/excluir`, {})
+}
+
+// ------------------------------------------------------------------ a gaveta Banco (31/10)
+/** O console SQL de leitura (servidor/console-banco.ts): tudo com a chave do navegador, inclusive a lista dos ambientes. */
+export const bancoApi = {
+  ambientes: async (apelido: string): Promise<{ ok: true; ambientes: AmbienteDoConsole[]; vpn: string } | { ok: false; erro: string; mensagem: string }> => {
+    try {
+      const r = await fetch(`/api/projetos/${apelido}/console-banco`, { headers: cabecalhosDeEscrita() })
+      const j = (await r.json().catch(() => ({}))) as Record<string, unknown>
+      if (r.ok) return { ok: true, ambientes: (j.ambientes as AmbienteDoConsole[]) ?? [], vpn: String(j.vpn ?? 'nenhuma') }
+      return { ok: false, erro: String(j.erro ?? r.status), mensagem: String(j.mensagem ?? 'O servidor recusou.') }
+    } catch {
+      return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor.' }
+    }
+  },
+  esquema: (apelido: string, prefixo: string) => escrever<{ tabelas: TabelaDoEsquema[]; rede: string[] }>(`/api/projetos/${apelido}/console-banco/esquema`, { prefixo }),
+  consulta: (apelido: string, prefixo: string, sql: string) => escrever<{ resultado: ResultadoDoConsole }>(`/api/projetos/${apelido}/console-banco/consulta`, { prefixo, sql })
 }
 
 // ------------------------------------------------------------------ o terminal (31/10)

@@ -23,6 +23,7 @@ import { lerDecisoes, salvarDecisao } from './decisoes.ts'
 import { lerQa, salvarQa } from './qa.ts'
 import { azureDeVerdade, type ClienteAzure } from './azure.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
+import { ambientesDoConsole, consultaDeVerdade, consultarNoConsole, esquemaDoConsole, type ExecutorConsulta } from './console-banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
 import { estadoRede, type ExecutorRede, executorDeVerdade, salvarRede, testarRede } from './rede.ts'
 import { type Clientes, clientesDeVerdade, estadoIntegracoes, projetosDoServico, salvarIntegracao } from './integracoes.ts'
@@ -87,6 +88,9 @@ export type OpcoesSse = {
   terminal?: CriadorDePty | null
   /** O que cada terminal guarda de saída para quem reconecta (o teste o encolhe). */
   terminalBuffer?: number
+  /** 31/10: quem roda as consultas da gaveta Banco (o teste passa um falso) e quanto a VPN que ela subiu fica de pé ociosa. */
+  consultaBanco?: ExecutorConsulta
+  vpnOciosaMs?: number
 }
 
 /**
@@ -272,6 +276,8 @@ const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repo
  * navegador liberado e a mesma origem. `POST /api/terminais` abre; `…/<id>/entrada`, `…/tamanho` e `…/fechar` escrevem;
  * `GET /api/terminais` lista; `GET …/<id>/saida?desde=<byte>` é o fluxo NDJSON.
  */
+/** 31/10: a gaveta Banco (servidor/console-banco.ts). Tudo com a chave do navegador: o dado do banco é do cliente. */
+const ROTA_CONSOLE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/console-banco(?:\/(esquema|consulta))?$/
 const ROTA_TERMINAIS = /^\/api\/terminais(?:\/(t[0-9a-f]{8})(?:\/(saida|entrada|tamanho|fechar))?)?$/
 const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo|anexos|fechar|reabrir|renomear|excluir)(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,139}))?)?$/
 /** A mensagem da Conversa vai até 20 mil caracteres, em UTF-8 e escapados. */
@@ -453,6 +459,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const servicos = op.servicos ?? clientesDeVerdade
   const rede = op.rede ?? executorDeVerdade(cfg.raiz)
   const banco = op.banco ?? bancoDeVerdade
+  const opConsole = { consulta: op.consultaBanco ?? consultaDeVerdade, rede, banco, ...(op.vpnOciosaMs !== undefined ? { ociosaMs: op.vpnOciosaMs } : {}) }
   const systemd = op.systemd === undefined ? systemctlPadrao() : op.systemd
   const terminais = new Terminais(op.terminal === undefined ? criadorDePtyDeVerdade() : op.terminal, pastaDosTerminais(cfg.raiz), op.terminalBuffer)
   const servidor = createServer((req, res) => {
@@ -467,6 +474,19 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       const pv = ROTA_PREVIEW.exec(p)
       if (pv) return rotaPreview(cfg.raiz, req, res, pv[1] as string, pv[2] ?? '', url.search)
       if (req.method === 'POST') {
+        const cb = ROTA_CONSOLE_BANCO.exec(p)
+        if (cb && cb[2]) {
+          const apelido = cb[1] as string
+          return void (async () => {
+            // A consulta pode passar de 16 KB (um SQL colado): o teto do corpo é o da mensagem da Conversa.
+            const c = await corpoDeEscrita(req, res, autorizar, LIMITE_CORPO_MENSAGEM)
+            if (!c) return
+            const r = cb[2] === 'esquema' ? await esquemaDoConsole(cfg.raiz, apelido, c.corpo, opConsole) : await consultarNoConsole(cfg.raiz, apelido, c.corpo, opConsole)
+            if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
+            if ('resultado' in r) console.log(`[mikoshi-web] ${apelido}: consulta no banco (${r.resultado.alvo}): ${r.resultado.linhas.length} linha(s) em ${r.resultado.ms} ms`)
+            return json(res, 200, r)
+          })().catch(falhou)
+        }
         const tm = ROTA_TERMINAIS.exec(p)
         if (tm) {
           const id = tm[1]
@@ -624,6 +644,12 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       }
       if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar).then((l) => json(res, 200, l), falhou)
       if (p === '/api/chats') return json(res, 200, listarChatsPrincipais(cfg.raiz, url.searchParams.get('todos') === '1'))
+      const cbg = ROTA_CONSOLE_BANCO.exec(p)
+      if (cbg && !cbg[2]) {
+        if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
+        if (!mesmaOrigem(req)) return json(res, 403, { erro: 'origem-recusada', mensagem: 'Pedido de outra origem.' })
+        return void ambientesDoConsole(cfg.raiz, cbg[1] as string, banco).then((r) => (r.ok ? json(res, 200, r) : json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })), falhou)
+      }
       const tg = ROTA_TERMINAIS.exec(p)
       if (tg) {
         // O terminal lê com a chave também: a saída de um shell pode ter qualquer coisa. O fluxo é um `fetch` (o EventSource não manda cabeçalho).

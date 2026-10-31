@@ -542,3 +542,12 @@ export type ResumoDoTerminal = { id: string; titulo: string; criadoEm: string; c
  * Code. `titulo` é o que o Jean deu ou o começo da primeira mensagem; `null` enquanto o chat está vazio.
  */
 export type ChatPrincipal = { chave: string; titulo: string | null; criadoEm: string | null; esperaVoce: boolean; /** Fechado: fora das abas, mas na lista de chats (reabre). */ fechado?: boolean; fechadoEm?: string | null; /** O título foi dado pelo Jean (renomear), não o da primeira mensagem. */ renomeado?: boolean }
+
+// ---- A gaveta Banco (31/10, fase 1): o console SQL de leitura (servidor/console-banco.ts).
+
+/** Um ambiente de banco do projeto na gaveta: `pronto` diz se dá para consultar; senão, `motivo`. Sem senha, sempre. */
+export type AmbienteDoConsole = { prefixo: string; ambiente: AmbienteVar; tipo: TipoBanco | null; host: string | null; base: string | null; usuario: string | null; pronto: boolean; motivo: string | null }
+export type ColunaDoEsquema = { nome: string; tipo: string; nula: boolean; chave: string | null }
+export type TabelaDoEsquema = { nome: string; tipo: 'tabela' | 'visao'; colunas: ColunaDoEsquema[] }
+/** O resultado de uma consulta: `cortado` quando passou de `max` linhas; `celulasCortadas`, os textos longos que chegaram cortados. */
+export type ResultadoDoConsole = { colunas: string[]; linhas: (string | null)[][]; cortado: boolean; max: number; celulasCortadas: number; ms: number; alvo: string; rede: string[] }

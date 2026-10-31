@@ -25,8 +25,10 @@ const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Rec
 export const TIPOS_BANCO: TipoBanco[] = ['mariadb', 'sqlserver', 'postgres']
 export const NOME_TIPO: Record<TipoBanco, string> = { mariadb: 'MariaDB/MySQL', sqlserver: 'SQL Server', postgres: 'PostgreSQL' }
 const CAMPO = /^([A-Z0-9_]*?)DB_(HOST|PORTA|BASE|USUARIO|SENHA|TIPO)$/
-const HOST = /^[A-Za-z0-9.-]{1,253}$/
-const BASE = /^[A-Za-z0-9_$-]{1,64}$/
+export const HOST_RE = /^[A-Za-z0-9.-]{1,253}$/
+export const BASE_RE = /^[A-Za-z0-9_$-]{1,64}$/
+const HOST = HOST_RE
+const BASE = BASE_RE
 
 export type Credenciais = { tipo: TipoBanco; host: string; porta: number; base: string | null; usuario: string; senha: string }
 export type ExecutorBanco = {
@@ -127,7 +129,7 @@ export async function estadoBanco(raiz: string, apelido: string, exec: ExecutorB
   return { conjuntos: conjuntosDoProjeto(raiz, apelido), vpn: lerConfigRede(raiz, apelido).tipo, tiposDisponiveis: await exec.disponiveis().catch(() => []) }
 }
 
-const PORTA_PADRAO: Record<TipoBanco, number> = { mariadb: 3306, sqlserver: 1433, postgres: 5432 }
+export const PORTA_PADRAO: Record<TipoBanco, number> = { mariadb: 3306, sqlserver: 1433, postgres: 5432 }
 
 export async function testarBanco(raiz: string, apelido: string, corpo: unknown, banco: ExecutorBanco, rede: ExecutorRede): Promise<{ ok: true; resultado: ResultadoBanco } | Recusa> {
   if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')

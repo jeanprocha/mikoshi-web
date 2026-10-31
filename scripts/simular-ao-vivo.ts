@@ -17,6 +17,8 @@ import { execFileSync } from 'node:child_process'
 import type { ClienteGitHub } from '../servidor/github.ts'
 import { criarServidor } from '../servidor/http.ts'
 import { criadorDePtyDeSimulacao } from '../servidor/terminal.ts'
+import type { ExecutorConsulta } from '../servidor/console-banco.ts'
+import { salvarVariavel } from '../servidor/variaveis.ts'
 import { estadoOnboarding } from '../servidor/onboarding.ts'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
@@ -225,6 +227,41 @@ const bancoFalso = {
   consultar: async (c: { senha: string }) => (await pausa(800), c.senha ? { ok: true as const, versao: '10.6.23-MariaDB', tabelas: 276 } : { ok: false as const, erro: 'Access denied' })
 }
 
+// 31/10: a gaveta Banco na simulação. O laboratório ganha um banco de homologação (MariaDB) e um de DEV sem tipo, e o
+// "banco" responde com um esquema e linhas inventadas — para a tela ser vista no PC, onde não há banco nem VPN.
+for (const [nome, valor, segredo, ambiente] of [
+  ['HML_DB_HOST', '192.168.2.89', false, 'hml'],
+  ['HML_DB_BASE', 'ctrle7', false, 'hml'],
+  ['HML_DB_USUARIO', 'leitor', false, 'hml'],
+  ['HML_DB_SENHA', 'senha-de-mentira', true, 'hml'],
+  ['HML_DB_TIPO', 'mariadb', false, 'hml'],
+  ['DEV_DB_HOST', '192.168.2.90', false, 'dev']
+] as const)
+  salvarVariavel(raiz, 'laboratorio', { acao: 'salvar', nome, ambiente, grupo: 'banco', descricao: 'Banco de dados (simulação)', segredo, valor })
+
+const ESQUEMA_FALSO: (string | null)[][] = [
+  ['os3_os', 'os_id', 'int(11)', 'NO', 'PRI', 'BASE TABLE'],
+  ['os3_os', 'cliente_id', 'int(11)', 'NO', 'MUL', 'BASE TABLE'],
+  ['os3_os', 'status', 'varchar(20)', 'NO', '', 'BASE TABLE'],
+  ['os3_os', 'aberta_em', 'datetime', 'NO', '', 'BASE TABLE'],
+  ['os3_os', 'obs', 'text', 'YES', '', 'BASE TABLE'],
+  ['cliente', 'cliente_id', 'int(11)', 'NO', 'PRI', 'BASE TABLE'],
+  ['cliente', 'nome', 'varchar(120)', 'NO', '', 'BASE TABLE'],
+  ['cliente', 'cidade', 'varchar(60)', 'YES', '', 'BASE TABLE'],
+  ['temp_osn', 'numtemp', 'int(11)', 'NO', 'PRI', 'BASE TABLE'],
+  ['temp_osn', 'os_id', 'int(11)', 'YES', '', 'BASE TABLE'],
+  ['v_os_abertas', 'os_id', 'int(11)', 'NO', '', 'VIEW'],
+  ['v_os_abertas', 'cliente', 'varchar(120)', 'NO', '', 'VIEW']
+]
+const consultaFalsa: ExecutorConsulta = async (_c, sql, max) => {
+  await pausa(500)
+  if (/information_schema/i.test(sql)) return { ok: true, colunas: ['t', 'c', 'tipo', 'nula', 'chave', 'tt'], linhas: ESQUEMA_FALSO, cortado: false }
+  if (/nao_existe/i.test(sql)) return { ok: false, erro: "ERROR 1146 (42S02) at line 1: Table 'ctrle7.nao_existe' doesn't exist" }
+  const total = /cliente/i.test(sql) ? 3 : 620
+  const linhas = Array.from({ length: Math.min(total, max) }, (_, i) => [String(1000 + i), String((i % 7) + 1), ['aberta', 'fechada', 'cancelada'][i % 3]!, `2026-10-${String((i % 28) + 1).padStart(2, '0')} 0${i % 10}:15:00`, i % 4 === 0 ? null : `observação ${i}`])
+  return { ok: true, colunas: ['os_id', 'cliente_id', 'status', 'aberta_em', 'obs'], linhas, cortado: total > max }
+}
+
 // G30: as referências e a régua das fixtures (só leitura), a menos que MIKOSHI_REFERENCIAS / MIKOSHI_REGUA apontem para outra pasta.
 const servidor = criarServidor({ raiz, porta: PORTA, host: '127.0.0.1', pastaWeb: null, referencias: resolve(process.env.MIKOSHI_REFERENCIAS ?? 'fixtures/referencias'), regua: resolve(process.env.MIKOSHI_REGUA ?? 'fixtures/regua') }, {
   checarSessao: async (a) => vivas.has(a),
@@ -234,6 +271,7 @@ const servidor = criarServidor({ raiz, porta: PORTA, host: '127.0.0.1', pastaWeb
   servicos: servicosFalsos,
   rede: redeFalsa,
   banco: bancoFalso,
+  consultaBanco: consultaFalsa,
   // Na simulação a escrita fica aberta; SIMULAR_COM_CHAVE=1 liga a trava de verdade
   // (servidor/chaves.ts) sobre a pasta temporária, para testar o "Liberar escrita".
   ...(process.env.SIMULAR_COM_CHAVE === '1' ? {} : { autorizar: () => true })

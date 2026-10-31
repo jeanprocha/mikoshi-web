@@ -13,6 +13,7 @@ import { COM_ARTIGO, projeto } from './formatos.ts'
 import { type ContextoDaConversa, ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
 import { Gaveta } from './Gaveta.tsx'
 import { GavetaTerminal } from './GavetaTerminal.tsx'
+import { GavetaBanco } from './GavetaBanco.tsx'
 import { Inicio } from './Inicio.tsx'
 import { Liberar } from './Liberar.tsx'
 import { Regua } from './Regua.tsx'
@@ -43,6 +44,18 @@ export function App() {
   const abrirTerminal = () => {
     quemAbriu.current = document.activeElement
     setTerminalAberto(true)
+  }
+  // 31/10: a gaveta Banco (console SQL de leitura do projeto da atividade aberta), ao lado de Documentos e Terminal.
+  const [bancoAberto, setBancoAberto] = useState(false)
+  const abrirBanco = () => {
+    quemAbriu.current = document.activeElement
+    setBancoAberto(true)
+  }
+  const fecharBanco = () => {
+    setBancoAberto(false)
+    const q = quemAbriu.current
+    const destino = q instanceof HTMLElement && q !== document.body && document.contains(q) && !q.closest('#banco-gaveta') ? q : document.querySelector<HTMLElement>('.chamar-banco')
+    setTimeout(() => destino?.focus(), 0)
   }
   const fecharTerminal = () => {
     setTerminalAberto(false)
@@ -178,7 +191,7 @@ export function App() {
 
   return (
     <>
-      <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${terminalAberto ? ' terminal-aberto' : ''}${recolhida ? ' baia-recolhida' : ''}`} inert={gaveta.aberta || terminalAberto}>
+      <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${terminalAberto ? ' terminal-aberto' : ''}${bancoAberto ? ' banco-aberto' : ''}${recolhida ? ' baia-recolhida' : ''}`} inert={gaveta.aberta || terminalAberto || bancoAberto}>
         <Baia
           lista={lista}
           projetos={projetos}
@@ -238,7 +251,7 @@ export function App() {
                 }
               />
             ) : detalhe ? (
-              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
+              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} bancoAberto={bancoAberto} aoAbrirBanco={abrirBanco} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (
               <main className="trabalho">
                 <div className="vazio">
@@ -256,6 +269,7 @@ export function App() {
         )}
       </div>
       <GavetaTerminal aberta={terminalAberto} aoFechar={fecharTerminal} />
+      <GavetaBanco aberta={bancoAberto} apelido={detalhe?.resumo.apelido ?? null} aoFechar={fecharBanco} />
       <Liberar />
       <NovoProjeto
         aberto={criandoProjeto}

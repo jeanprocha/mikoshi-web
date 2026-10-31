@@ -36,6 +36,9 @@ export type Props = {
   /** 31/10: o botão Terminal, ao lado de Documentos: abre a gaveta com os shells da VPS. */
   terminalAberto: boolean
   aoAbrirTerminal: () => void
+  /** 31/10: o botão Banco, ao lado de Terminal: o console SQL de leitura dos bancos do projeto. */
+  bancoAberto: boolean
+  aoAbrirBanco: () => void
   aoChamarPasta: (doc?: string) => void
   /** Abre a aba de outra atividade (a casca que "Assumir agora" cria). */
   aoAbrirAtividade: (slug: string) => void
@@ -171,6 +174,10 @@ export function Trabalho(p: Props) {
           <button className="chamar-pasta chamar-terminal" onClick={p.aoAbrirTerminal} aria-expanded={p.terminalAberto} aria-controls="terminal-gaveta" title="Um terminal na VPS, na pasta projetos, com várias abas">
             <strong>Terminal</strong>
             <span>na VPS</span>
+          </button>
+          <button className="chamar-pasta chamar-banco" onClick={p.aoAbrirBanco} aria-expanded={p.bancoAberto} aria-controls="banco-gaveta" title="Consultar o banco do projeto (somente leitura)">
+            <strong>Banco</strong>
+            <span>só leitura</span>
           </button>
           {/* Em andamento: um recado para a Arquiteta, ou o pedido de cancelamento, sem passar por um ok (2026-10-25). */}
           {aceitaRecado(r.estado, r.local) && <BotoesDoRecado modo={recado.modo} aoAbrir={abrirRecado} />}
