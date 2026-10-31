@@ -77,7 +77,7 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
   }
 
   async function fechar(c: ChatPrincipal) {
-    if (!confirm(`Fechar o chat "${nomeDoChat(c)}"? A sessão do Claude Code para; ele continua na lista de chats e pode ser reaberto.`)) return
+    // Sem confirmação: fechar não perde nada, o chat fica em "Fechados" na lista e reabre de onde parou.
     const r = await chatsApi.fechar(c.chave)
     if (!r.ok) return setErro(r.mensagem)
     setChats((l) => {
