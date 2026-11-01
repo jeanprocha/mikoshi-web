@@ -7,13 +7,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { origemDaFase, padroesDaFase, testeDecididoDe, verificacaoDaFase } from '../../compartilhado/agentes.ts'
 import type { Linha } from '../../compartilhado/linhas.ts'
-import type { Passo } from '../../compartilhado/passos.ts'
-import { etapaDoPasso, resumoDosPassos } from '../../compartilhado/passos.ts'
-import { blocosDe, fasesEmCurso } from '../../compartilhado/pernas.ts'
+import type { Passo, Subitem } from '../../compartilhado/passos.ts'
+import { etapaDoPasso, resumoDosPassos, subitensDoPasso } from '../../compartilhado/passos.ts'
+import { fasesEmCurso } from '../../compartilhado/pernas.ts'
 import type { TesteDecidido } from '../../compartilhado/tipos.ts'
 import type { Conexao } from './dados.ts'
-import { ATOR, modeloCurto, relogio, usd } from './formatos.ts'
-import { BlocoMecanico, LinhaDaFrequencia, ReferenciaDoTeste } from './Frequencia.tsx'
+import { ATOR, dur, hora, modeloCurto, relogio, usd } from './formatos.ts'
+import { LinhaDaFrequencia, ReferenciaDoTeste } from './Frequencia.tsx'
 import type { Sinal } from './Trabalho.tsx'
 
 export function LinhaDePassos(p: {
@@ -173,14 +173,52 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
           {x.linhas.length === 0 ? (
             <p className="passo-sem-linhas">{x.estado === 'pendente' ? 'Ainda não começou.' : x.estado === 'curso' ? 'Acabou de receber a bola.' : 'Nada registrado neste passo.'}</p>
           ) : (
-            <ol className="passo-linhas">
-              {blocosDe(x.linhas).map((b) =>
-                b.tipo === 'marco' ? (
-                  <LinhaDaFrequencia key={b.linha.id} l={b.linha} nova={b.linha.seq >= desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesCorrendo} agora={agora} />
-                ) : (
-                  <BlocoMecanico key={b.linhas[0]!.id} linhas={b.linhas} passos={b.passos} desdeVivo={desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesCorrendo} agora={agora} />
-                )
+            <ol className="passo-itens">
+              {subitensDoPasso(x.linhas).map((sub) => (
+                <SubitemDoPasso key={sub.id} s={sub} nova={sub.linha.seq >= desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesCorrendo} agora={agora} />
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
+/**
+ * 01/11: um subitem do passo — agente · o que · hora, recuado sob o passo para ler como item dele. Clicar abre o detalhe:
+ * a ferramenta com o resultado, ou a linha inteira como a Frequência a desenhava (a fala completa, o cartão, o review).
+ */
+function SubitemDoPasso({ s, nova, perguntaAberta, emCurso, agora }: { s: Subitem; nova: boolean; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
+  const [aberto, setAberto] = useState(false)
+  const aguarda = s.linha.tipo === 'pergunta' && perguntaAberta === s.linha.perguntaId
+  return (
+    <li className={`subitem${nova ? ' chegou' : ''}${aberto ? ' aberto' : ''}`} data-falha={s.falha || undefined} data-fala={s.fala || undefined}>
+      <button className="sub-alvo" aria-expanded={aberto} onClick={() => setAberto((a) => !a)}>
+        <span className="sub-quem">{s.quem === 'duble' ? 'Dublê' : ATOR[s.quem]}</span>
+        <span className="sub-oque" title={s.oque}>
+          {s.oque}
+          {aguarda && <em> · aberta: responda na gaveta</em>}
+        </span>
+        <span className="sub-hora">{hora(s.em)}</span>
+      </button>
+      {aberto && (
+        <div className="sub-detalhe">
+          {s.item ? (
+            <p className="sub-ferramenta">
+              <b>{s.item.nome}</b> <code>{s.item.alvo}</code>
+              {(s.item.ok !== undefined || s.item.ms != null) && (
+                <small>
+                  {' · '}
+                  {s.item.ok === false ? 'falhou' : s.item.ok === true ? 'ok' : 'rodando'}
+                  {s.item.ms != null ? ` · ${dur(s.item.ms)}` : ''}
+                </small>
               )}
+              {s.item.resumo && <code className="ferr-resumo">{s.item.resumo}</code>}
+            </p>
+          ) : (
+            <ol className="passo-linhas">
+              <LinhaDaFrequencia l={s.linha} nova={false} perguntaAberta={perguntaAberta} emCurso={emCurso} agora={agora} />
             </ol>
           )}
         </div>

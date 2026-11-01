@@ -8,7 +8,7 @@
 // fase; depois, toda linha que diz a fase (`fase: n`) vai ao passo dela, e o que não diz fase fica com a perna — a fala do
 // techlead decidindo o teste, a triagem, a verificação do projeto quando ela não traz o número.
 
-import { type Ator, type Linha, type MedidaFase } from './linhas.ts'
+import { type Ator, type ItemDeFerramenta, type Linha, type MedidaFase } from './linhas.ts'
 import { descricaoDaLinha, duracaoDaPerna, nomeDaPerna, pernasDe } from './pernas.ts'
 import type { Fase } from './tipos.ts'
 
@@ -122,4 +122,57 @@ export function etapaDoPasso(p: Pick<Passo, 'numero' | 'ator' | 'momento'>): str
   if (p.numero !== null) return `DEV ${p.numero}`
   if (p.ator === 'arquiteta' && p.momento) return ETAPA_DA_ARQUITETA[p.momento] ?? p.momento.toUpperCase()
   return ETAPA_DO_PAPEL[p.ator] ?? p.ator.toUpperCase()
+}
+
+/** Um subitem do passo aberto: quem fez, o que fez numa frase e a hora. `item` é a ferramenta, quando o subitem é uma. */
+export type Subitem = { id: string; quem: Ator | 'duble'; oque: string; em: string | undefined; linha: Linha; item: ItemDeFerramenta | null; fala: boolean; falha: boolean }
+
+const respondente = (por: string | null): Ator | 'duble' => (por === 'duble' ? 'duble' : 'jean')
+
+function quemDaLinha(l: Linha): Ator | 'duble' {
+  switch (l.tipo) {
+    case 'gate':
+    case 'resposta':
+      return respondente(l.respondidoPor)
+    case 'duble':
+      return 'duble'
+    case 'fase-inicio':
+    case 'fase-fim':
+      return 'executor'
+    case 'review':
+      return 'revisor'
+    case 'conclusao':
+    case 'rodada-de-teste':
+      return 'arquiteta'
+    default:
+      return 'ator' in l ? l.ator : 'arquiteta'
+  }
+}
+
+/** O que a linha diz, sem repetir quem (que já está na coluna ao lado); a fala vai inteira e a tela corta. */
+function oqueDaLinha(l: Linha): string {
+  if (l.tipo === 'fala') return l.texto.replace(/[*`_#>]/g, '').replace(/\s+/g, ' ').trim()
+  if (l.tipo === 'gate') return `${l.aprovado ? 'aprovou' : 'devolveu'} (${l.alvo})`
+  if (l.tipo === 'resposta') return `respondeu: ${l.texto.replace(/\s+/g, ' ').trim()}`
+  return descricaoDaLinha(l)
+}
+
+/**
+ * 01/11: o passo aberto é uma lista de subitens — agente · o que · hora —, um por fala, por ferramenta (cada uma do grupo
+ * vira o seu) e por marco. A permissão que passou sozinha (regra, lembrança, piso) sai: era meia lista de "PERMITIDO · BASH"
+ * repetindo a ferramenta logo abaixo. A que o Jean decidiu, a pedida e a negada ficam.
+ */
+export function subitensDoPasso(linhas: readonly Linha[]): Subitem[] {
+  const out: Subitem[] = []
+  for (const l of linhas) {
+    if (l.tipo === 'agente') continue
+    if (l.tipo === 'permissao' && l.estado === 'liberada' && l.por !== 'cartao') continue
+    if (l.tipo === 'ferramentas') {
+      l.itens.forEach((i, k) => out.push({ id: `${l.id}-${k}`, quem: l.ator, oque: `${i.nome}${i.alvo ? ` ${i.alvo}` : ''}`, em: i.em ?? l.em, linha: l, item: i, fala: false, falha: i.ok === false }))
+      continue
+    }
+    const falha = (l.tipo === 'fase-fim' && l.codigo !== null && l.codigo !== 0) || (l.tipo === 'mecanica' && l.falha) || (l.tipo === 'permissao' && l.estado === 'negada')
+    out.push({ id: l.id, quem: quemDaLinha(l), oque: oqueDaLinha(l), em: l.em, linha: l, item: null, fala: l.tipo === 'fala', falha })
+  }
+  return out
 }

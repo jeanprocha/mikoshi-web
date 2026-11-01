@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type EventoCru, linhasDe, medidasDasFases } from '../compartilhado/linhas.ts'
-import { etapaDoPasso, passosDe, resumoDosPassos } from '../compartilhado/passos.ts'
+import { etapaDoPasso, passosDe, resumoDosPassos, subitensDoPasso } from '../compartilhado/passos.ts'
 import type { Fase } from '../compartilhado/tipos.ts'
 import { lerHistorico } from '../servidor/historico.ts'
 import { raizTemporaria, VENCIDAS } from './apoio.ts'
@@ -106,4 +106,30 @@ test('etapaDoPasso: a etapa no vocabulário do Jean — SPEC, PLAN, DEV (o techl
   assert.equal(etapaDoPasso({ numero: null, ator: 'arquiteta', momento: 'revisao' }), 'REVIEW')
   assert.equal(etapaDoPasso({ numero: null, ator: 'arquiteta', momento: 'fechamento' }), 'FECHAMENTO')
   assert.equal(etapaDoPasso({ numero: null, ator: 'arquiteta', momento: null }), 'ARQUITETA')
+})
+
+test('subitensDoPasso: um subitem por fala, por ferramenta e por marco — quem, o que e a hora; a permissão que passou sozinha sai', () => {
+  seq = 0
+  const linhas = linhasDe([
+    ev(0, 'agente', { papel: 'arquiteta', momento: 'revisao', modelo: 'claude-opus-5', motivo: 'troca' }),
+    ev(1, 'texto', { ator: 'arquiteta', tipo: 'marco', texto: 'As três fases estão **ok**. Leio as provas.' }),
+    ev(2, 'ferramenta-inicio', { ator: 'revisor', toolUseId: 't1', nome: 'Bash', input: { command: 'cat provas/a.txt' } }),
+    ev(3, 'ferramenta-fim', { ator: 'revisor', toolUseId: 't1', nome: 'Bash', ok: true, ms: 40 }),
+    ev(4, 'ferramenta-inicio', { ator: 'revisor', toolUseId: 't2', nome: 'Read', input: { file_path: '/p/b.md' } }),
+    ev(5, 'ferramenta-fim', { ator: 'revisor', toolUseId: 't2', nome: 'Read', ok: false, ms: 10 }),
+    ev(6, 'permissao-pedida', { ator: 'revisor', toolName: 'Bash', classe: 'leitura', motivo: 'm', resumo: 'ls' }),
+    ev(7, 'permissao-decidida', { ator: 'revisor', toolName: 'Bash', acao: 'liberar', motivo: 'lembrado', por: 'lembrado', resumo: 'ls' }),
+    ev(8, 'permissao-decidida', { ator: 'revisor', toolName: 'Edit', acao: 'liberar', motivo: 'auto', resumo: 'x' })
+  ])
+  const subs = subitensDoPasso(linhas)
+  assert.deepEqual(
+    subs.map((s) => [s.quem, s.oque, s.falha]),
+    [
+      ['arquiteta', 'As três fases estão ok. Leio as provas.', false],
+      ['revisor', 'Bash cat provas/a.txt', false],
+      ['revisor', 'Read /p/b.md', true]
+    ]
+  )
+  assert.equal(subs[1]!.em, new Date(Date.UTC(2026, 9, 31, 10, 0, 2)).toISOString())
+  assert.equal(subs[2]!.em, new Date(Date.UTC(2026, 9, 31, 10, 0, 4)).toISOString())
 })
