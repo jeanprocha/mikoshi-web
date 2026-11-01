@@ -1635,7 +1635,13 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .msg-linha { list-style: none; display: flex; padding: 6px 4px; transition: opacity var(--medio) var(--saida), transform var(--medio) var(--saida); @starting-style { opacity: 0; transform: translateY(8px); } }
 .msg-linha.chegou { animation: chega 1.6s var(--saida) both; }
 .msg-linha.do-jean { justify-content: flex-end; }
-.msg { min-width: 0; max-width: min(88%, 70ch); display: grid; gap: 4px; }
+/* A coluna da grade começa em 0: sem isso ela cresce até a linha mais longa de um bloco de código e a mensagem passa da largura
+   do chat (barra de rolagem lateral na conversa inteira). Assim o bloco de código e a tabela rolam dentro da própria mensagem. */
+.msg { min-width: 0; max-width: min(88%, 70ch); display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.msg .fala { min-width: 0; }
+.msg .fala table { display: block; max-width: 100%; overflow-x: auto; }
+/* Na tabela a palavra não quebra no meio (o `anywhere` da fala espremia as colunas): ela rola, como o código. */
+.msg .fala th, .msg .fala td { overflow-wrap: normal; min-width: 8ch; }
 .msg-linha.do-jean .msg { justify-items: end; }
 .msg .fala { border: 1px solid var(--linha-forte); padding: 9px 13px; overflow-wrap: anywhere; }
 .msg-linha.do-claude .fala { background: transparent; }
