@@ -1606,10 +1606,10 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .subitem.aberto .sub-oque { color: var(--texto); }
 .subitem.chegou { animation: chega 1.6s var(--saida) both; }
 .sub-detalhe { padding: 0 0 8px 82px; min-width: 0; }
-.sub-detalhe .passo-linhas { margin: 0; }
-.sub-detalhe .linha { grid-template-columns: minmax(0, 1fr); }
-.sub-detalhe .linha > :is(.h, .pistas) { display: none; }
-.sub-detalhe .linha > * { padding: 0; }
+.passo-conteudo .sub-detalhe .passo-linhas { margin: 0; }
+.passo-conteudo .sub-detalhe .linha { grid-template-columns: minmax(0, 1fr); }
+.passo-conteudo .sub-detalhe .linha > :is(.h, .pistas) { display: none; }
+.passo-conteudo .sub-detalhe .linha > * { padding: 0; }
 .sub-ferramenta { margin: 0; font: 400 calc(11.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-2); overflow-wrap: anywhere; }
 .sub-ferramenta .ferr-resumo { display: block; margin-top: 4px; white-space: pre-wrap; color: var(--texto-3); }
 .passo-conteudo { grid-column: 1 / -1; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--tracejado); min-width: 0; }
