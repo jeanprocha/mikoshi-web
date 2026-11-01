@@ -222,6 +222,9 @@ test('abrir: a conversa da atividade nasce com ela — a primeira mensagem (pedi
   assert.ok(fila[0].texto.includes(join(raiz, 'atividades', j.slug)), 'a pasta da atividade, com a barra do sistema')
   assert.match(fila[0].texto, /> Confira a homologação por tipo de OS\.\n> Sem mexer no banco\./)
   assert.match(fila[0].texto, /não conduz a atividade/)
+  // 01/11: nasce quieto — o contexto entra, mas o Claude não sai lendo nem narrando a atividade.
+  assert.match(fila[0].texto, /não faça nada agora/)
+  assert.doesNotMatch(fila[0].texto, /o que vai acompanhar/)
 
   // Sem systemd (fora da VPS): a atividade nasce igual, sem conversa.
   const semSystemd = await servidor(raiz, new Set(), [])

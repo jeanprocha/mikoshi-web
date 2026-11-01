@@ -618,7 +618,11 @@ export function primeiraMensagemDaAtividade(o: { slug: string; titulo: string; a
       .map((l) => `> ${l}`)
       .join('\n'),
     '',
-    'Leia o que a pasta já tem e diga, em poucas linhas, o que entendeu do pedido e o que vai acompanhar. Você não conduz a atividade nem responde os cartões da Arquiteta: acompanha, explica e ajuda o Jean a decidir — ele vê a Linha de passos ao lado desta conversa.'
+    // 01/11: o chat não narra a atividade. Nascia com "leia a pasta e diga o que vai acompanhar" e o Claude saía lendo, resumindo
+    // e até perguntando sobre a atividade por conta própria; o andamento dela é da Linha de passos, ao lado. O chat é do Jean.
+    'Isto é só o contexto: não faça nada agora. Não leia a pasta, não rode ferramentas, não resuma a atividade e não pergunte nada; responda apenas "Contexto recebido." e espere.',
+    '',
+    'Esta conversa é para o que o Jean pedir: questionar, verificar, investigar. Você não conduz a atividade, não responde os cartões da Arquiteta e não acompanha nem narra o andamento dela por conta própria — o andamento está na Linha de passos, ao lado desta conversa. Só leia a pasta ou o código quando o pedido do Jean precisar.'
   ].join('\n')
 }
 
