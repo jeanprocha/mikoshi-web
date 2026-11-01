@@ -1570,18 +1570,28 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .passos .pedido-aviso { margin: 0 0 12px; }
 .passos .rota-cab { padding-left: 20px; }
 .passos .rota-vazia { padding-left: 20px; }
+.rota-cab-acoes { display: flex; align-items: baseline; gap: 12px; }
+.recolher-tudo { font: 500 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--mono); padding: 3px 5px; border: 1px solid var(--linha-forte); color: var(--texto-2); }
+.recolher-tudo:hover:not(:disabled) { background: var(--texto); color: var(--fundo); }
+.recolher-tudo:disabled { opacity: 0.4; cursor: default; }
 .lista-passos { position: relative; flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 0 40px; border-top: 1px solid var(--linha); }
-.lista-passos .passo { padding: 10px 12px 10px 20px; grid-template-columns: 28px minmax(0, 1fr); }
-.lista-passos .passo-alvo { row-gap: 4px; cursor: pointer; }
-.lista-passos .passo .n { grid-row: 1 / span 3; display: flex; align-items: flex-start; padding-top: 2px; }
-.lista-passos .passo .n .forma { width: 9px; height: 9px; margin-top: 4px; }
-.lista-passos .passo .u { grid-column: 2; font: 400 calc(11.5px * var(--tipo))/1.35 var(--mono); color: var(--texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lista-passos .passo.curso .u { color: var(--texto-2); }
-.lista-passos .passo.feito .n, .lista-passos .passo.feito .t { color: var(--texto-2); }
+.lista-passos .passo { padding: 9px 12px 9px 20px; grid-template-columns: minmax(0, 1fr); }
+/* 01/11: a linha fechada é uma só — etapa · agente · descrição · duração —, com as colunas alinhadas de uma linha à outra. */
+.lista-passos .passo-alvo { grid-column: 1 / -1; display: grid; grid-template-columns: 84px 70px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; cursor: pointer; }
+.lista-passos .passo .etapa { display: inline-flex; align-items: center; gap: 6px; font: 700 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.12em; color: var(--texto-2); white-space: nowrap; }
+.lista-passos .passo .agente { font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lista-passos .passo .t { display: block; font: 500 calc(13px * var(--tipo))/1.35 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lista-passos .passo .ms { font: 400 calc(11.5px * var(--tipo))/1.2 var(--mono); color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.lista-passos .passo.feito .t { color: var(--texto-2); }
+.lista-passos .passo.pendente :is(.etapa, .agente, .t) { color: var(--texto-3); }
+.lista-passos .passo.curso :is(.etapa, .t, .ms) { color: var(--texto); }
+.lista-passos .passo.curso .etapa::after { content: ''; width: 6px; height: 6px; background: currentColor; animation: pulso 2.4s ease-in-out infinite; }
+.lista-passos .passo[data-alerta] .etapa { color: var(--sinal-vermelho); }
 .lista-passos .passo.aberto { background: var(--marca-mais); }
 .lista-passos .passo.chegou { animation: chega 1.6s var(--saida) both; }
-.lista-passos .passo .m .r:first-child { color: var(--texto-2); }
-.lista-passos .passo[data-ator="executor"] .m .r:first-child { color: var(--texto-3); }
+.passo-conteudo > .m { margin: 0 0 6px; }
+.passo-conteudo > .m .custo { margin-left: auto; font-variant-numeric: tabular-nums; }
+.passo-conteudo > .u { margin: 0 0 6px; font: 400 calc(11.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-2); overflow-wrap: anywhere; }
 .passo-conteudo { grid-column: 1 / -1; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--tracejado); min-width: 0; }
 .passo-conteudo .fase-teste { grid-column: auto; margin: 0 0 6px; }
 .passo-conteudo .fase-detalhe { grid-column: auto; margin: 0 0 6px; }

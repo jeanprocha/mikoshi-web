@@ -21,6 +21,8 @@ export type Passo = {
   nome: string
   /** Quem trabalha no passo: o condutor da perna, ou o dev (`executor`) numa fase. */
   ator: Ator
+  /** O momento da perna da Arquiteta (plano, triagem, revisao, fechamento); `null` nas outras e nas fases. */
+  momento: string | null
   tentativa: number
   estado: EstadoDoPasso
   inicio: string | null
@@ -49,7 +51,7 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
     const existente = porFase.get(n)
     if (existente) return existente
     const plano = planoDe(n)
-    const p: Passo = { id: `fase-${n}`, numero: n, nome: l.tipo === 'fase-inicio' ? l.nome : (plano?.nome ?? `Fase ${n}`), ator: 'executor', tentativa: l.tipo === 'fase-inicio' ? l.tentativa : (medidas[String(n)]?.tentativa ?? plano?.tentativa ?? 1), estado: 'curso', inicio: l.em ?? null, fim: null, ms: null, custoUsd: null, ultima: '', linhas: [], fase: plano, codigo: null }
+    const p: Passo = { id: `fase-${n}`, numero: n, nome: l.tipo === 'fase-inicio' ? l.nome : (plano?.nome ?? `Fase ${n}`), ator: 'executor', momento: null, tentativa: l.tipo === 'fase-inicio' ? l.tentativa : (medidas[String(n)]?.tentativa ?? plano?.tentativa ?? 1), estado: 'curso', inicio: l.em ?? null, fim: null, ms: null, custoUsd: null, ultima: '', linhas: [], fase: plano, codigo: null }
     porFase.set(n, p)
     passos.push(p)
     return p
@@ -57,7 +59,7 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
 
   for (const perna of pernasDe(linhas)) {
     const emCurso = perna.fim === null
-    const p: Passo = { id: `perna-${perna.abertura?.seq ?? 'unica'}`, numero: null, nome: nomeDaPerna(perna), ator: perna.papel, tentativa: 1, estado: emCurso ? 'curso' : 'feito', inicio: perna.inicio ?? null, fim: perna.fim, ms: duracaoDaPerna(perna, emCurso ? agora : null), custoUsd: perna.custoUsd, ultima: '', linhas: [], fase: null, codigo: null }
+    const p: Passo = { id: `perna-${perna.abertura?.seq ?? 'unica'}`, numero: null, nome: nomeDaPerna(perna), ator: perna.papel, momento: perna.momento, tentativa: 1, estado: emCurso ? 'curso' : 'feito', inicio: perna.inicio ?? null, fim: perna.fim, ms: duracaoDaPerna(perna, emCurso ? agora : null), custoUsd: perna.custoUsd, ultima: '', linhas: [], fase: null, codigo: null }
     passos.push(p)
     for (const l of perna.linhas) {
       const n = l.tipo === 'fase-inicio' || l.tipo === 'fase-fim' ? l.fase : temFase(l)
@@ -99,7 +101,7 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
   // As fases do plano que ainda não começaram, no fim, na ordem do plano.
   for (const f of [...fases].sort((a, b) => a.numero - b.numero)) {
     if (porFase.has(f.numero)) continue
-    ordenados.push({ id: `fase-${f.numero}`, numero: f.numero, nome: f.nome, ator: 'executor', tentativa: f.tentativa ?? 1, estado: f.estado === 'ok' ? 'feito' : f.estado === 'em-curso' ? 'curso' : 'pendente', inicio: f.emCursoDesde ?? null, fim: f.concluidaEm ?? null, ms: null, custoUsd: null, ultima: f.estado === 'ok' ? 'feita (sem registro na frequência)' : typeof f.comoProvar === 'string' && f.comoProvar.trim() ? `como provar: ${f.comoProvar.trim()}` : 'ainda não começou', linhas: [], fase: f, codigo: null })
+    ordenados.push({ id: `fase-${f.numero}`, numero: f.numero, nome: f.nome, ator: 'executor', momento: null, tentativa: f.tentativa ?? 1, estado: f.estado === 'ok' ? 'feito' : f.estado === 'em-curso' ? 'curso' : 'pendente', inicio: f.emCursoDesde ?? null, fim: f.concluidaEm ?? null, ms: null, custoUsd: null, ultima: f.estado === 'ok' ? 'feita (sem registro na frequência)' : typeof f.comoProvar === 'string' && f.comoProvar.trim() ? `como provar: ${f.comoProvar.trim()}` : 'ainda não começou', linhas: [], fase: f, codigo: null })
   }
   return ordenados
 }
@@ -108,4 +110,16 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
 export function resumoDosPassos(passos: readonly Passo[]): { fases: number; feitas: number; ms: number; emCurso: Passo | null } {
   const fases = passos.filter((p) => p.numero !== null)
   return { fases: fases.length, feitas: fases.filter((p) => p.estado === 'feito').length, ms: fases.reduce((s, p) => s + (p.ms ?? 0), 0), emCurso: [...passos].reverse().find((p) => p.estado === 'curso') ?? null }
+}
+
+// 01/11: a linha fechada começa pela etapa, no vocabulário do Jean (SPEC, PLAN, DEV 2, QA) — o ícone e o número sozinhos
+// não diziam o que era aquele trecho. A perna do techlead é a etapa DEV que contém as fases.
+const ETAPA_DO_PAPEL: Partial<Record<Ator, string>> = { po: 'SPEC', arquiteta: 'ARQUITETA', techlead: 'DEV', qa: 'QA', claude: 'CONVERSA' }
+const ETAPA_DA_ARQUITETA: Record<string, string> = { plano: 'PLAN', triagem: 'TRIAGEM', revisao: 'REVIEW', fechamento: 'FECHAMENTO' }
+
+/** "SPEC", "PLAN", "DEV 2", "TRIAGEM", "QA": a etapa do passo, a primeira coisa da linha fechada. */
+export function etapaDoPasso(p: Pick<Passo, 'numero' | 'ator' | 'momento'>): string {
+  if (p.numero !== null) return `DEV ${p.numero}`
+  if (p.ator === 'arquiteta' && p.momento) return ETAPA_DA_ARQUITETA[p.momento] ?? p.momento.toUpperCase()
+  return ETAPA_DO_PAPEL[p.ator] ?? p.ator.toUpperCase()
 }

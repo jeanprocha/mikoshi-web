@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type EventoCru, linhasDe, medidasDasFases } from '../compartilhado/linhas.ts'
-import { passosDe, resumoDosPassos } from '../compartilhado/passos.ts'
+import { etapaDoPasso, passosDe, resumoDosPassos } from '../compartilhado/passos.ts'
 import type { Fase } from '../compartilhado/tipos.ts'
 import { lerHistorico } from '../servidor/historico.ts'
 import { raizTemporaria, VENCIDAS } from './apoio.ts'
@@ -95,4 +95,15 @@ test('passos: a atividade das fixtures (JSONL da v1, sem evento agente) vira uma
   // Em ordem de hora.
   const inicios = passos.map((p) => (p.inicio ? Date.parse(p.inicio) : 0))
   assert.deepEqual(inicios, [...inicios].sort((a, b) => a - b))
+})
+
+test('etapaDoPasso: a etapa no vocabulário do Jean — SPEC, PLAN, DEV (o techlead), DEV n (a fase), QA; a Arquiteta pelo momento', () => {
+  seq = 0
+  const linhas = linhasDe(EVENTOS)
+  const passos = passosDe(linhas, FASES, medidasDasFases(linhas), T0 + 200_000)
+  assert.deepEqual(passos.map(etapaDoPasso), ['SPEC', 'PLAN', 'DEV', 'DEV 1', 'QA', 'DEV 2'])
+  assert.equal(etapaDoPasso({ numero: null, ator: 'arquiteta', momento: 'triagem' }), 'TRIAGEM')
+  assert.equal(etapaDoPasso({ numero: null, ator: 'arquiteta', momento: 'revisao' }), 'REVIEW')
+  assert.equal(etapaDoPasso({ numero: null, ator: 'arquiteta', momento: 'fechamento' }), 'FECHAMENTO')
+  assert.equal(etapaDoPasso({ numero: null, ator: 'arquiteta', momento: null }), 'ARQUITETA')
 })

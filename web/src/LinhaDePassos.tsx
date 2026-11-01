@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { origemDaFase, padroesDaFase, testeDecididoDe, verificacaoDaFase } from '../../compartilhado/agentes.ts'
 import type { Linha } from '../../compartilhado/linhas.ts'
 import type { Passo } from '../../compartilhado/passos.ts'
-import { resumoDosPassos } from '../../compartilhado/passos.ts'
+import { etapaDoPasso, resumoDosPassos } from '../../compartilhado/passos.ts'
 import { blocosDe, fasesEmCurso } from '../../compartilhado/pernas.ts'
 import type { TesteDecidido } from '../../compartilhado/tipos.ts'
 import type { Conexao } from './dados.ts'
@@ -54,6 +54,7 @@ export function LinhaDePassos(p: {
     }
   }, [emCurso])
   const fasesCorrendo = p.ativa ? fasesEmCurso(p.linhas) : new Set<number>()
+  const algumAberto = p.passos.some((x) => abertos[x.id])
 
   return (
     <nav className="passos" aria-label="Status e linha de passos">
@@ -81,7 +82,13 @@ export function LinhaDePassos(p: {
       )}
       <div className="rota-cab">
         <h2>Linha de passos</h2>
-        <span title="Fases feitas de todas as do plano, e o tempo somado delas">{resumo.fases ? `${resumo.feitas}/${resumo.fases} fases · ${relogio(resumo.ms)}` : `${p.passos.length} ${p.passos.length === 1 ? 'passo' : 'passos'}`}</span>
+        <div className="rota-cab-acoes">
+          <span title="Fases feitas de todas as do plano, e o tempo somado delas">{resumo.fases ? `${resumo.feitas}/${resumo.fases} fases · ${relogio(resumo.ms)}` : `${p.passos.length} ${p.passos.length === 1 ? 'passo' : 'passos'}`}</span>
+          {/* 01/11: com várias fases abertas a lista fica longa; um clique fecha todas. A em curso só reabre sozinha quando a bola mudar de mão. */}
+          <button className="recolher-tudo" disabled={!algumAberto} onClick={() => setAbertos({})} title="Recolher todas as fases abertas">
+            recolher
+          </button>
+        </div>
       </div>
       {p.passos.length === 0 && <p className="rota-vazia">Os passos aparecem aqui quando a Arquiteta começar; as fases, quando ela definir o plano.</p>}
       <ReferenciaDoTeste.Provider value={p.referenciaDoTeste}>
@@ -105,52 +112,57 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
   const teste = f ? testeDecididoDe(f.testeDecidido) : null
   const estado = x.numero !== null && x.estado === 'feito' ? (x.codigo === 0 ? 'passou' : x.codigo !== null ? 'teste falhou' : 'feito') : ESTADO[x.estado]
   const chegou = x.linhas.some((l) => l.seq >= desdeVivo)
+  const descricao = x.numero !== null ? x.nome : x.ultima
+  const alerta = (x.numero !== null && x.codigo !== null && x.codigo !== 0) || !!verificacao?.nova_falha
   return (
-    <li className={`passo ${x.estado}${aberto ? ' aberto' : ''}${chegou ? ' chegou' : ''}`} aria-current={x.estado === 'curso' ? 'step' : undefined} data-ator={x.ator}>
+    <li className={`passo ${x.estado}${aberto ? ' aberto' : ''}${chegou ? ' chegou' : ''}`} aria-current={x.estado === 'curso' ? 'step' : undefined} data-ator={x.ator} data-alerta={alerta || undefined}>
+      {/* 01/11: fechada, a linha é uma só — etapa · agente · descrição · duração; o resto (repositório, modelo, estado, custo,
+          tentativa) vai para dentro, ao abrir. A descrição da fase é o nome dela; a da perna, o que ela fez por último. */}
       <button className="passo-alvo" aria-expanded={aberto} onClick={aoAlternar} title={aberto ? 'Recolher este passo' : `Abrir o que aconteceu ${x.numero !== null ? `na fase ${x.numero}` : `com ${ATOR[x.ator]}`}`}>
-        <span className="n">{x.numero !== null ? x.numero : <i className={`forma ${x.ator}`} aria-hidden="true" />}</span>
-        <span className="t" title={f && typeof f.comoProvar === 'string' && f.comoProvar.trim() ? `Como provar: ${f.comoProvar.trim()}` : undefined}>
-          {x.nome}
+        <span className="etapa">{etapaDoPasso(x)}</span>
+        <span className="agente">{ATOR[x.ator]}</span>
+        <span className="t" title={descricao}>
+          {descricao}
         </span>
-        <span className="m">
-          <span className="r">{ATOR[x.ator]}</span>
-          {f && typeof f.repositorio === 'string' && <span className="r">{f.repositorio}</span>}
-          {f?.tipo === 'ambiente' && (
-            <span className="r" title="Fase de ambiente: sem executor, a Arquiteta (ou você com ela) faz no servidor">
-              ambiente
-            </span>
-          )}
-          {f?.modelo && <span className="r">{modeloCurto(f.modelo)}</span>}
-          <span className="e">{estado}</span>
-          {x.tentativa > 1 && (
-            <span className="tag" title={`Tentativa ${x.tentativa}: a fase foi refeita`}>
-              T{x.tentativa}
-            </span>
-          )}
-          {f && typeof f.acrescentadaEm === 'string' && (
-            <span className="tag" title="Acrescentada depois do plano">
-              +
-            </span>
-          )}
-          {origem && (
-            <span className="tag origem" title={ORIGEM[origem].dica}>
-              {ORIGEM[origem].rotulo}
-            </span>
-          )}
-          {verificacao?.nova_falha && (
-            <span className="tag falha-nova" title={verificacao.resumo}>
-              falha nova
-            </span>
-          )}
-          <span className="ms" title={x.custoUsd !== null ? `Tempo · custo (${usd(x.custoUsd)})` : 'Tempo'}>
-            {x.ms !== null ? relogio(x.ms) : '—'}
-            {x.custoUsd !== null && ` · ${usd(x.custoUsd)}`}
-          </span>
+        <span className="ms" title={x.custoUsd !== null ? `Tempo (custo ${usd(x.custoUsd)})` : 'Tempo'}>
+          {x.ms !== null ? relogio(x.ms) : '—'}
         </span>
-        <span className="u">{x.ultima}</span>
       </button>
       {aberto && (
         <div className="passo-conteudo">
+          <p className="m">
+            {f && typeof f.repositorio === 'string' && <span className="r">{f.repositorio}</span>}
+            {f?.tipo === 'ambiente' && (
+              <span className="r" title="Fase de ambiente: sem executor, a Arquiteta (ou você com ela) faz no servidor">
+                ambiente
+              </span>
+            )}
+            {f?.modelo && <span className="r">{modeloCurto(f.modelo)}</span>}
+            <span className="e">{estado}</span>
+            {x.tentativa > 1 && (
+              <span className="tag" title={`Tentativa ${x.tentativa}: a fase foi refeita`}>
+                T{x.tentativa}
+              </span>
+            )}
+            {f && typeof f.acrescentadaEm === 'string' && (
+              <span className="tag" title="Acrescentada depois do plano">
+                +
+              </span>
+            )}
+            {origem && (
+              <span className="tag origem" title={ORIGEM[origem].dica}>
+                {ORIGEM[origem].rotulo}
+              </span>
+            )}
+            {verificacao?.nova_falha && (
+              <span className="tag falha-nova" title={verificacao.resumo}>
+                falha nova
+              </span>
+            )}
+            {x.custoUsd !== null && <span className="custo">{usd(x.custoUsd)}</span>}
+          </p>
+          {x.numero !== null && <p className="u">{x.ultima}</p>}
+          {x.estado !== 'pendente' && f && typeof f.comoProvar === 'string' && f.comoProvar.trim() && <p className="u">como provar: {f.comoProvar.trim()}</p>}
           {teste && <TesteDaFase teste={teste} />}
           {(padroes.length > 0 || verificacao) && <DetalheDaFase padroes={padroes} verificacao={verificacao} />}
           {diff !== null && (
