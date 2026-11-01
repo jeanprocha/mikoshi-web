@@ -26,7 +26,22 @@ export const ReferenciaDoTeste = createContext<string | null>(null)
 /** 31/10: a Frequência da Conversa lê como chat — a fala do Claude à esquerda, a do Jean à direita, copiar e a hora embaixo. Guarda a chave, para achar os anexos. */
 const ModoChat = createContext<{ chave: string } | null>(null)
 
-const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
+/** 01/11: cada bloco de código ganha o próprio copiar (o texto do bloco, sem a fala em volta). */
+function BlocoDeCodigo({ children }: { children?: ReactNode }) {
+  const pre = useRef<HTMLPreElement>(null)
+  return (
+    <div className="bloco-codigo">
+      <pre ref={pre}>{children}</pre>
+      <BotaoCopiar texto={() => pre.current?.textContent ?? ''} rotulo="o bloco" />
+    </div>
+  )
+}
+
+const md = (t: string) => (
+  <Markdown remarkPlugins={[remarkGfm]} components={{ pre: ({ children }) => <BlocoDeCodigo>{children}</BlocoDeCodigo> }}>
+    {t}
+  </Markdown>
+)
 
 export type PropsFrequencia = {
   linhas: readonly Linha[]
@@ -218,10 +233,11 @@ export function BlocoMecanico({ linhas, passos, desdeVivo, perguntaAberta, emCur
   )
 }
 
-/** O botão de copiar uma mensagem: o texto vai para a área de transferência e o botão diz "copiado" por um instante. */
-function BotaoCopiar({ texto }: { texto: string }) {
+/** O botão de copiar uma mensagem (ou um bloco dela): o texto vai para a área de transferência e o botão diz "copiado" por um instante. */
+function BotaoCopiar({ texto: deOnde, rotulo = 'a mensagem' }: { texto: string | (() => string); rotulo?: string }) {
   const [copiado, setCopiado] = useState(false)
   async function copiar() {
+    const texto = typeof deOnde === 'function' ? deOnde() : deOnde
     try {
       await navigator.clipboard.writeText(texto)
     } catch {
@@ -239,7 +255,7 @@ function BotaoCopiar({ texto }: { texto: string }) {
     setTimeout(() => setCopiado(false), 1600)
   }
   return (
-    <button type="button" className="msg-copiar" data-copiado={copiado || undefined} onClick={() => void copiar()} aria-label={copiado ? 'Mensagem copiada' : 'Copiar a mensagem'} title={copiado ? 'Copiado' : 'Copiar a mensagem'}>
+    <button type="button" className="msg-copiar" data-copiado={copiado || undefined} onClick={() => void copiar()} aria-label={copiado ? 'Copiado' : `Copiar ${rotulo}`} title={copiado ? 'Copiado' : `Copiar ${rotulo}`}>
       {copiado ? (
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <path d="M3 8.5l3.2 3.2L13 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
