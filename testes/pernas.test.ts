@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type EventoCru, linhasDe } from '../compartilhado/linhas.ts'
-import { agoraDe, atorDaLinha, blocosDe, descricaoDaLinha, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, pernasDe, rotuloDaSessaoNova } from '../compartilhado/pernas.ts'
+import { agoraDoChat, atorDaLinha, blocosDe, descricaoDaLinha, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, pernasDe, rotuloDaSessaoNova } from '../compartilhado/pernas.ts'
 import { lerHistorico } from '../servidor/historico.ts'
 import { EM_FECHAMENTO, raizTemporaria, VENCIDAS } from './apoio.ts'
 
@@ -162,14 +162,17 @@ test('fasesEmCurso: começou e não terminou', () => {
   assert.deepEqual([...fasesEmCurso(aberta)], [1])
 })
 
-test('agoraDe e descricaoDaLinha: a perna em curso e o último passo numa frase', () => {
-  const agora = agoraDe(pernasDe(linhasDe(EVENTOS)))!
-  assert.equal(agora.perna.papel, 'qa')
-  assert.equal(agora.fazendo, 'Provo C1 pela tela.')
-  assert.equal(agora.desde, agora.ultima?.em)
-  const recem = agoraDe(pernasDe(linhasDe([ev(0, 'agente', { papel: 'techlead', motivo: 'troca' })])))!
-  assert.deepEqual([recem.ultima, recem.fazendo, recem.desde], [null, 'acabou de receber a bola', recem.perna.inicio])
-  assert.equal(agoraDe([]), null)
+test('agoraDoChat e descricaoDaLinha: o passo da vez numa frase e desde quando', () => {
+  const t = (s: number) => new Date(T0 + s * 1000).toISOString()
+  assert.equal(agoraDoChat([]), null)
+  // A ferramenta que roda: o relógio conta do começo dela, não do começo do grupo.
+  const rodando = linhasDe([ev(0, 'texto', { ator: 'jean', texto: 'oi' }), ev(2, 'ferramenta-inicio', { ator: 'claude', toolUseId: 'a', nome: 'Read', input: { file_path: 'x.md' } }), ev(5, 'ferramenta-fim', { toolUseId: 'a', ok: true, ms: 1000 }), ev(7, 'ferramenta-inicio', { ator: 'claude', toolUseId: 'b', nome: 'Bash', input: { command: 'cat y.md' } })])
+  assert.deepEqual(agoraDoChat(rodando), { fazendo: 'Bash cat y.md', desde: t(7) })
+  // A ferramenta já voltou: pensando, desde o fim dela.
+  const voltou = linhasDe([ev(2, 'ferramenta-inicio', { ator: 'claude', toolUseId: 'c', nome: 'Read', input: { file_path: 'x.md' } }), ev(5, 'ferramenta-fim', { toolUseId: 'c', ok: true, ms: 3000 })])
+  assert.deepEqual(agoraDoChat(voltou), { fazendo: 'pensando', desde: t(5) })
+  assert.deepEqual(agoraDoChat(linhasDe([ev(9, 'texto', { ator: 'jean', texto: 'faz isso' })])), { fazendo: 'lendo a sua mensagem', desde: t(9) })
+  assert.deepEqual(agoraDoChat(linhasDe([ev(9, 'texto', { ator: 'claude', texto: 'Vou ler.' })])), { fazendo: 'pensando', desde: t(9) })
 
   const ls = linhasDe(EVENTOS)
   const por = (tipo: string) => ls.find((l) => l.tipo === tipo)!

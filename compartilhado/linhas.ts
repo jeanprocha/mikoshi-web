@@ -41,7 +41,7 @@ export type EventoCru = { seq: number; event: string; em?: string; [campo: strin
  * Um item do agrupamento `ferramentas`. E2: `toolUseId` liga o `ferramenta-fim` ao início, e o fim preenche `ok` (deu certo),
  * `ms` (quanto demorou) e `resumo` (o começo da saída). Ausentes enquanto a ferramenta roda, ou quando a ponte não os grava.
  */
-export type ItemDeFerramenta = { nome: string; alvo: string; toolUseId?: string; ok?: boolean; ms?: number | null; resumo?: string }
+export type ItemDeFerramenta = { nome: string; alvo: string; toolUseId?: string; ok?: boolean; ms?: number | null; resumo?: string; /** 31/10: quando a ferramenta começou — o relógio do status no fim do chat conta deste passo, não do começo do grupo. */ em?: string }
 
 /** A linha `permissao` (E2, §5 do desenho): pedida (cartão aberto), liberada ou negada. */
 export type EstadoDaPermissao = 'pedida' | 'liberada' | 'negada'
@@ -400,7 +400,7 @@ export class Normalizador {
       // A ponte diz quem agiu desde 2026-10-22 (`ator`); sem isso, vale a inferência de antes.
       const quem: Ator = atorDoEvento(e) ?? (this.ator === 'arquiteta' ? 'revisor' : this.ator)
       const toolUseId = typeof e.toolUseId === 'string' && e.toolUseId ? e.toolUseId : null
-      const item: ItemDeFerramenta = { nome, alvo: alvoDe(nome, e.input as Record<string, unknown>, e.resumo), ...(toolUseId ? { toolUseId } : {}) }
+      const item: ItemDeFerramenta = { nome, alvo: alvoDe(nome, e.input as Record<string, unknown>, e.resumo), ...(toolUseId ? { toolUseId } : {}), ...(e.em ? { em: e.em } : {}) }
       const g = this.grupo >= 0 ? this.ls[this.grupo] : undefined
       if (g && g.tipo === 'ferramentas' && g.ator === quem && g.fase === this.fase) {
         this.trocar(this.grupo, { ...g, itens: [...g.itens, item] })

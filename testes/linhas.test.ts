@@ -360,7 +360,9 @@ test('E2: o turno real da fixture cp-laboratorio vira as linhas da Conversa: cla
   assert.ok(write?.tipo === 'ferramentas' && write.itens[0]?.alvo === '/home/jean/claude/laboratorio/resumo.md' && write.itens[0].ok === true)
   // Antes do fim, o item não tem ok/ms/resumo (a tela mostra "rodando"); o da Arquiteta (sem toolUseId) fica como sempre foi.
   const aberto = linhasDe([ev('ferramenta-inicio', { ator: 'claude', toolUseId: 't9', nome: 'Bash', input: { command: 'sleep 9' } }), ev('ferramenta-inicio', { nome: 'Read', input: { file_path: 'x' } })])
-  assert.deepEqual(aberto.map((l) => l.tipo === 'ferramentas' && l.itens), [[{ nome: 'Bash', alvo: 'sleep 9', toolUseId: 't9' }], [{ nome: 'Read', alvo: 'x' }]])
+  assert.deepEqual(aberto.map((l) => l.tipo === 'ferramentas' && l.itens.map(({ em: _, ...resto }) => resto)), [[{ nome: 'Bash', alvo: 'sleep 9', toolUseId: 't9' }], [{ nome: 'Read', alvo: 'x' }]])
+  // Cada item guarda quando começou (o relógio do status no fim do chat).
+  assert.ok(aberto.every((l) => l.tipo === 'ferramentas' && l.itens.every((i) => i.em === l.em)))
   // Os cartões: a pergunta do AskUserQuestion e a permissão do Write, com o ator claude.
   const p1 = ls[6]
   assert.ok(p1?.tipo === 'pergunta' && p1.ator === 'claude' && p1.perguntaId === '1761858014300' && p1.opcoes.length === 3 && !p1.gate)

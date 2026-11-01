@@ -7,15 +7,15 @@
 // perna (evento `agente`) é uma seção com cabeçalho fixo ao rolar — papel,
 // modelo, hora, duração, custo, como a sessão nasceu —, os marcos ficam à
 // vista e o mecânico (ferramentas, verificação, narração do dev) recolhe em
-// "N passos mecânicos · ver". A barra AGORA, fixa abaixo da rolagem (desde
-// 28/10: é a linha da vez da frequência), diz a perna em curso, o último passo
-// e o que espera do Jean.
+// "N passos mecânicos · ver". 31/10: a barra AGORA, que ficava fora da
+// rolagem, saiu; o passo da vez e o relógio dele são a última linha do chat
+// enquanto o turno corre (StatusDoTurno).
 
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
-import { agoraDe, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
+import { agoraDoChat, type AgoraDoChat, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
 import { ATOR, dataExata, dur, haTempo, hora, modeloCurto, plural, relogio, rotuloDoContexto, tamanhoCurto, urlDoAnexo, usd } from './formatos.ts'
 import { type AnexoVisivel, VisorDeAnexo } from './VisorDeAnexo.tsx'
 import { LinkDaRegua } from './Teste.tsx'
@@ -33,14 +33,14 @@ export type PropsFrequencia = {
   fase: number | null
   desdeVivo: number
   perguntaAberta: string | null
-  /** O nome do pedido aberto ("SPEC para aprovar"), para a barra AGORA dizer o que espera do Jean. */
+  /** O nome do pedido aberto ("SPEC para aprovar"), para o status do turno dizer o que espera do Jean. */
   pedido: string | null
   estado: string
   /** "tudo": o mecânico aparece em linha; sem ele, recolhido por corrida em "N passos mecânicos". */
   detalhes: boolean
   alertaDeCadeia?: string
   agora: number
-  /** A atividade está viva (sessão conduzindo): os relógios da perna e da fase em curso correm, e a barra AGORA aparece. */
+  /** A atividade está viva (sessão conduzindo): os relógios da perna e da fase em curso correm, e o status do turno aparece no fim. */
   ativa: boolean
   /** Os chips do filtro por papel; `null` = todos. */
   atores: ReadonlySet<Ator> | null
@@ -61,7 +61,7 @@ export function Frequencia(props: PropsFrequencia) {
   // Olhando uma fase, o mecânico dela interessa (é o trabalho daquela fase): vale "tudo".
   const tudo = props.detalhes || props.fase !== null
   const total = pernas.reduce((s, p) => s + p.linhas.length, 0)
-  const agora = props.ativa ? agoraDe(todas) : null
+  const status = props.ativa ? agoraDoChat(props.linhas) : null
 
   useEffect(() => {
     const c = caixa.current
@@ -73,7 +73,7 @@ export function Frequencia(props: PropsFrequencia) {
   useLayoutEffect(() => {
     const c = caixa.current
     if (c && props.fase === null && noFim.current) c.scrollTop = c.scrollHeight
-  }, [total, props.fase])
+  }, [total, props.fase, !!status])
   useLayoutEffect(() => {
     const c = caixa.current
     if (c && props.fase !== null) c.scrollTop = 0
@@ -106,37 +106,27 @@ export function Frequencia(props: PropsFrequencia) {
             <Secao key={p.abertura?.id ?? 'legado'} perna={p} primeira={i === 0} emCursoDaPerna={i === pernas.length - 1 && p.fim === null && props.ativa} tudo={tudo} fasesEmCurso={emCurso} agora={props.agora} desdeVivo={props.desdeVivo} perguntaAberta={props.perguntaAberta} />
           ))
         )}
+        {status && <StatusDoTurno status={status} relogio={props.agora} pedido={props.pedido} />}
       </div>
-      {agora && <BarraAgora agora={agora} relogio={props.agora} pedido={props.pedido} />}
       </ModoChat.Provider>
     </ReferenciaDoTeste.Provider>
   )
 }
 
 /**
- * A barra AGORA, fixa abaixo da rolagem (a linha da vez): a perna em curso, o que ela está fazendo (último passo ou marco), há quanto
- * tempo, e o que espera do Jean quando há pedido aberto. `aria-live`: o estado existe em texto, não só na posição.
+ * 31/10: o status do turno, a última linha do chat enquanto o Claude trabalha — o passo da vez (a ferramenta que roda,
+ * "pensando", "lendo a sua mensagem") e há quanto tempo, com o relógio andando. Some quando o turno acaba; o que ficou
+ * é o bloco "Claude · N passos" de sempre. Só o passo é anunciado (`aria-live`); o relógio, que muda a cada segundo, não.
  */
-function BarraAgora({ agora, relogio: tique, pedido }: { agora: NonNullable<ReturnType<typeof agoraDe>>; relogio: number; pedido: string | null }) {
-  const p = agora.perna
-  const ha = agora.desde ? Math.max(0, tique - Date.parse(agora.desde)) : null
-  // O último passo pode ser do dev ou do revisor trabalhando para a perna: diz quem, para não parecer que foi quem conduz.
-  const u = agora.ultima
-  const quem = u && 'ator' in u && u.ator !== p.papel ? `${ATOR[u.ator]}: ` : ''
+function StatusDoTurno({ status, relogio: tique, pedido }: { status: AgoraDoChat; relogio: number; pedido: string | null }) {
+  const ha = status.desde ? Math.max(0, tique - Date.parse(status.desde)) : null
   return (
-    <div className="agora" aria-live="polite" aria-label="Agora">
-      <span className="agora-rotulo">Agora</span>
-      <span className="agora-perna">
-        <i className={`forma ${p.papel}`} aria-hidden="true" />
-        <strong>{nomeDaPerna(p)}</strong>
-        {p.modelo && <span className="pm">{modeloCurto(p.modelo)}</span>}
+    <div className="status-do-turno" aria-label="O Claude está trabalhando">
+      <i className="status-ponto" aria-hidden="true" />
+      <span className="status-fazendo" aria-live="polite" title={status.fazendo}>
+        {pedido ? `espera você · ${pedido}` : status.fazendo}
       </span>
-      <span className="agora-fazendo" title={`${quem}${agora.fazendo}`}>
-        {quem}
-        {agora.fazendo}
-      </span>
-      {ha !== null && <span className="agora-ha">há {dur(ha)}</span>}
-      {pedido && <span className="agora-espera">espera você · {pedido}</span>}
+      {ha !== null && <span className="status-ha">há {dur(ha)}</span>}
     </div>
   )
 }

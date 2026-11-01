@@ -220,7 +220,7 @@ const curta = (s: string, n: number) => {
 }
 
 /**
- * O que a perna está fazendo, numa frase curta para a barra AGORA: a última ferramenta ou o último marco. Texto puro
+ * O que a perna está fazendo, numa frase curta (a Linha de passos, o status do chat): a última ferramenta ou o último marco. Texto puro
  * (sem markdown), porque a barra é uma linha só.
  */
 export function descricaoDaLinha(l: Linha): string {
@@ -260,20 +260,27 @@ export function descricaoDaLinha(l: Linha): string {
   }
 }
 
-export type Agora = {
-  perna: Perna
-  /** A última linha da perna, ou `null` se ela acabou de abrir. */
-  ultima: Linha | null
-  /** A frase do que está fazendo. */
-  fazendo: string
-  /** Desde quando (o `em` da última linha, ou o da abertura). */
-  desde: string | undefined
-}
+/** O status do turno em curso no fim do chat (31/10): o passo da vez numa frase e desde quando ele começou. */
+export type AgoraDoChat = { fazendo: string; desde: string | undefined }
 
-/** O AGORA: a perna em curso e o último passo dela. `null` sem perna. */
-export function agoraDe(pernas: readonly Perna[]): Agora | null {
-  const perna = pernas.at(-1)
-  if (!perna) return null
-  const ultima = perna.linhas.at(-1) ?? null
-  return { perna, ultima, fazendo: ultima ? descricaoDaLinha(ultima) : 'acabou de receber a bola', desde: ultima?.em ?? perna.inicio }
+/**
+ * 31/10 (Conversa): o que o Claude está fazendo agora, lido da última linha — a ferramenta que roda (o relógio conta do
+ * começo dela, não do grupo), "pensando" depois de uma ferramenta que já voltou ou de uma fala dele, "lendo" depois da
+ * mensagem do Jean. `null` sem linha nenhuma. Substitui a barra AGORA, que ficava fora da conversa.
+ */
+export function agoraDoChat(linhas: readonly Linha[]): AgoraDoChat | null {
+  const l = linhas.at(-1)
+  if (!l) return null
+  if (l.tipo === 'ferramentas') {
+    const i = l.itens.at(-1)
+    if (!i) return { fazendo: 'pensando', desde: l.em }
+    const inicio = i.em ?? l.em
+    if (i.ok === undefined) return { fazendo: `${i.nome}${i.alvo ? ` ${i.alvo}` : ''}`, desde: inicio }
+    // A ferramenta voltou e a próxima ainda não começou: o modelo está decidindo o passo seguinte.
+    const fim = inicio && i.ms != null ? new Date(Date.parse(inicio) + i.ms).toISOString() : inicio
+    return { fazendo: 'pensando', desde: fim }
+  }
+  if (l.tipo === 'fala') return { fazendo: l.ator === 'jean' ? 'lendo a sua mensagem' : 'pensando', desde: l.em }
+  if (l.tipo === 'permissao' && l.estado === 'pedida') return { fazendo: `espera a sua permissão · ${l.toolName}`, desde: l.em }
+  return { fazendo: descricaoDaLinha(l), desde: l.em }
 }
