@@ -516,7 +516,17 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .indice button.grupo-indice:hover { border-color: var(--texto); }
 .indice button.grupo-indice .n { margin-left: 7px; padding: 0 5px; border: 1px solid currentColor; font-size: max(var(--tipo-min), calc(10.5px * var(--tipo))); }
 .indice button.grupo-indice[aria-expanded="true"] { border-style: solid; color: var(--texto); }
-.indice .grupo-abas { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0 6px 12px; border-left: 1px solid var(--linha); }
+.indice button.grupo-indice[aria-expanded="true"] .n { background: var(--texto); border-color: var(--texto); color: var(--fundo); }
+/* 01/11: o grupo aberto numa faixa abaixo das abas: o nome do grupo em cima e uma linha por fase, com o rótulo à esquerda e os
+   documentos dela em seguida; o fio à esquerda liga a faixa ao índice. */
+.indice .grupo-painel { flex-basis: 100%; display: grid; gap: 6px; margin-top: 8px; padding: 10px 0 4px 14px; border-left: 1px solid var(--linha-forte); }
+.grupo-painel-cab { font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--texto-2); margin-bottom: 2px; }
+.grupo-painel-cab span { margin-left: 6px; font: 400 max(var(--tipo-min), calc(10.5px * var(--tipo))) var(--mono); letter-spacing: 0; color: var(--texto-3); }
+.grupo-linha { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 10px; align-items: center; }
+.grupo-linha.sem-rotulo { grid-template-columns: minmax(0, 1fr); }
+.grupo-linha .rotulo { font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-3); white-space: nowrap; }
+.grupo-linha .itens { display: flex; flex-wrap: wrap; gap: 4px; }
+.grupo-linha .itens button { padding: 5px 8px; }
 .leitor { flex: 1; overflow: auto; padding: 20px 26px 48px; view-transition-name: leitor; }
 .leitor .meta { font: 400 max(var(--tipo-min), calc(11px * var(--tipo))) var(--mono); color: var(--texto-3); margin-bottom: 14px; display: flex; gap: 12px; }
 .doc { font-size: calc(15px * var(--tipo)); line-height: 1.6; max-width: 72ch; }

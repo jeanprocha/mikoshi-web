@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { caminhoValido, LIMITE_BYTES, lerDocumento, listarDocumentos } from '../servidor/documentos.ts'
-import { nomeDoDocumento, secoesDoPrompt } from '../web/src/diff.ts'
+import { linhasDoGrupo, nomeDoDocumento, secoesDoPrompt } from '../web/src/diff.ts'
 import { EM_FECHAMENTO, EM_QA, EM_TRIAGEM, raizTemporaria, VENCIDAS } from './apoio.ts'
 
 const raiz = raizTemporaria()
@@ -126,4 +126,20 @@ test('29/10: o índice da gaveta agrupa fases, dados, prompts e pacotes do dev; 
 
 test('29/10: o resumo da fase tem nome legível', () => {
   assert.equal(nomeDoDocumento('fases/fase-12.resumo.md'), 'Fase 12 · resumo')
+})
+
+test('linhasDoGrupo: o grupo aberto em linhas por fase, em ordem, sem repetir a fase no nome; o que não é de fase numa linha sem rótulo', () => {
+  assert.deepEqual(linhasDoGrupo(['prompts/dev-fase-2-t1.md', 'prompts/dev-fase-1-t1.md', 'prompts/dev-fase-1-t2.md', 'prompts/dev-fase-10-t1.md']), [
+    { rotulo: 'Fase 1', itens: [{ caminho: 'prompts/dev-fase-1-t1.md', nome: 't1' }, { caminho: 'prompts/dev-fase-1-t2.md', nome: 't2' }] },
+    { rotulo: 'Fase 2', itens: [{ caminho: 'prompts/dev-fase-2-t1.md', nome: 't1' }] },
+    { rotulo: 'Fase 10', itens: [{ caminho: 'prompts/dev-fase-10-t1.md', nome: 't1' }] }
+  ])
+  assert.deepEqual(
+    linhasDoGrupo(['fases/fase-1.diff', 'fases/fase-1.resumo.md', 'fases/review-1.md']).map((l) => [l.rotulo, l.itens.map((i) => i.nome)]),
+    [['Fase 1', ['diff', 'resumo', 'review']]]
+  )
+  const prompts = linhasDoGrupo(['prompts/01-po.md', 'prompts/02-arquiteta-plano.md'])
+  assert.equal(prompts.length, 1)
+  assert.equal(prompts[0]!.rotulo, null)
+  assert.ok(prompts[0]!.itens.every((i) => !i.nome.startsWith('Prompt')))
 })

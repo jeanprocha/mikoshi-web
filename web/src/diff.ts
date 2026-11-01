@@ -93,6 +93,31 @@ export function grupoDoDocumento(caminho: string): GrupoDoIndice {
   return 'principal'
 }
 
+/**
+ * 01/11: os documentos de um grupo aberto, em linhas. O que é de uma fase vai à linha dela ("Fase 2": diff, resumo, review;
+ * "Fase 1": t1, t2 nos pacotes do dev), em ordem de fase, e o nome perde o que a linha já diz; o que não é de fase (prompts
+ * da condução, dados) fica numa linha sem rótulo. Antes eram 30 abas soltas repetindo "Pacote do dev · fase N".
+ */
+export type LinhaDoGrupo = { rotulo: string | null; itens: { caminho: string; nome: string }[] }
+export function linhasDoGrupo(caminhos: readonly string[]): LinhaDoGrupo[] {
+  const porFase = new Map<number, LinhaDoGrupo>()
+  const soltos: LinhaDoGrupo = { rotulo: null, itens: [] }
+  for (const caminho of caminhos) {
+    const nome = nomeDoDocumento(caminho)
+    const m = /^(?:Fase|Pacote do dev · fase) (\d+)(?: · (.+))?$/.exec(nome)
+    if (!m) {
+      soltos.itens.push({ caminho, nome: nome.replace(/^Prompt (?=\d)/, '').replace(/^Prompt · /, '') })
+      continue
+    }
+    const n = Number(m[1])
+    const linha = porFase.get(n) ?? { rotulo: `Fase ${n}`, itens: [] }
+    porFase.set(n, linha)
+    linha.itens.push({ caminho, nome: m[2] ?? (nome.startsWith('Pacote') ? 'pacote' : nome) })
+  }
+  const fases = [...porFase.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => l)
+  return soltos.itens.length ? [soltos, ...fases] : fases
+}
+
 /** Nome legível de um documento da pasta da atividade. */
 export function nomeDoDocumento(caminho: string): string {
   const m = /^fases\/(fase|review)-(\d+)\.\w+$/.exec(caminho)
