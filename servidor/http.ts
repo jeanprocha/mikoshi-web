@@ -40,6 +40,7 @@ import { mandarRecado, pedirCancelamento } from './recado.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
 import { type CriadorDePty, criadorDePtyDeVerdade, LIMITE_ENTRADA, pastaDosTerminais, recusaDoTerminal, Terminais } from './terminal.ts'
 import { criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, listarChatsPrincipais, reabrirChatPrincipal, renomearChatPrincipal } from './conversa.ts'
+import { acompanhamentoAberto, acompanharAtividades, ligarAcompanhamento } from './acompanhamento.ts'
 import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, guardarAnexo, lerAnexo, LIMITE_ANEXO, historicoDaConversa, nascerConversaDaAtividade, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo, varrerConversasDeAtividades } from './conversa.ts'
 
 const VERSAO = '0.1.0'
@@ -87,6 +88,8 @@ export type OpcoesSse = {
   vivaMs?: number
   /** §11 R4: a cada quanto parar as conversas de atividades já fechadas; 0 desliga (testes). */
   varreduraMs?: number
+  /** 02/11: a cada quanto o acompanhamento lê as atividades e avisa a conversa delas; 0 desliga (testes). */
+  acompanhamentoMs?: number
   /** 31/10: quem abre os shells do terminal. Ausente: o ajudante de PTY de verdade onde há (a VPS); `null` explícito = nenhum (503). */
   terminal?: CriadorDePty | null
   /** O que cada terminal guarda de saída para quem reconecta (o teste o encolhe). */
@@ -396,6 +399,8 @@ async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse,
   if (r.slug && !corpo.teste && typeof corpo.pedido === 'string') {
     const n = await nascerConversaDaAtividade(cfg.raiz, r.slug, corpo.pedido, systemd)
     if (n.ok) {
+      // 02/11: a conversa acompanha a atividade dela a partir do nascimento (servidor/acompanhamento.ts).
+      ligarAcompanhamento(cfg.raiz, r.slug)
       conversa = { chave: n.chave, subiu: n.subiu }
       console.log(`[mikoshi-web] ${apelido}: a conversa da atividade ${r.slug} nasceu${n.subiu ? '' : ' (a unidade NÃO subiu)'}`)
     }
@@ -874,10 +879,25 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const varrer = op.varreduraMs ?? 300_000
   if (varrer > 0 && systemd) {
     const t = setInterval(() => {
-      varrerConversasDeAtividades(cfg.raiz, systemd)
+      varrerConversasDeAtividades(cfg.raiz, systemd, (chave) => acompanhamentoAberto(cfg.raiz, chave))
         .then((paradas) => paradas.forEach((c) => console.log(`[mikoshi-web] conversa ${c} parada: a atividade fechou`)))
         .catch((err: unknown) => console.error('[mikoshi-web] varredura das conversas falhou', err))
     }, varrer)
+    t.unref()
+    servidor.on('close', () => clearInterval(t))
+  }
+  // 02/11: o acompanhamento — os avisos da atividade (ok pedido, pergunta, erro, decisão, andamento) na conversa dela.
+  const acompanhar = op.acompanhamentoMs ?? 30_000
+  if (acompanhar > 0 && systemd) {
+    let rodando = false
+    const t = setInterval(() => {
+      if (rodando) return
+      rodando = true
+      acompanharAtividades(cfg.raiz, systemd)
+        .then((avisadas) => avisadas.forEach((c) => console.log(`[mikoshi-web] acompanhamento: aviso na conversa ${c}`)))
+        .catch((err: unknown) => console.error('[mikoshi-web] acompanhamento falhou', err))
+        .finally(() => (rodando = false))
+    }, acompanhar)
     t.unref()
     servidor.on('close', () => clearInterval(t))
   }

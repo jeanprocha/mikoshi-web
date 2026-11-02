@@ -54,7 +54,7 @@ export type AnexoDaFala = { nome: string; tipo: string; tamanho: number; arquivo
 
 type Base = { id: string; seq: number; em?: string }
 export type Linha =
-  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean; /** §11: a etiqueta de contexto da mensagem do Jean na conversa principal (em que tela ele estava). */ contexto?: ContextoDaConversa; /** 31/10: o que o Jean anexou à mensagem (print, texto colado, arquivo). */ anexos?: AnexoDaFala[] })
+  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean; /** §11: a etiqueta de contexto da mensagem do Jean na conversa principal (em que tela ele estava). */ contexto?: ContextoDaConversa; /** 31/10: o que o Jean anexou à mensagem (print, texto colado, arquivo). */ anexos?: AnexoDaFala[]; /** 02/11: a fala não é do Jean: é o aviso do acompanhamento da atividade (servidor/acompanhamento.ts) que a fila entregou. */ aviso?: true })
   | (Base & { tipo: 'ferramentas'; ator: Ator; fase: number | null; itens: ItemDeFerramenta[] })
   /**
    * E2: uma permissão da Conversa. Nasce `pedida` no `permissao-pedida` (o cartão está aberto) e vira `liberada`/`negada` no
@@ -482,8 +482,9 @@ export class Normalizador {
       const texto = String(e.texto ?? '').trim()
       const contexto = quem === 'jean' ? contextoDe(e.contexto) : null
       const anexos = quem === 'jean' ? anexosDe(e.anexos) : []
+      const aviso = quem === 'jean' && e.origem === 'acompanhamento'
       // Uma mensagem só com o print não tem texto, mas é uma fala.
-      if (texto || anexos.length) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto, marco: tipo === 'marco' || tipo === 'achado', ...(contexto ? { contexto } : {}), ...(anexos.length ? { anexos } : {}) })
+      if (texto || anexos.length) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto, marco: tipo === 'marco' || tipo === 'achado', ...(contexto ? { contexto } : {}), ...(anexos.length ? { anexos } : {}), ...(aviso ? { aviso: true as const } : {}) })
       return
     }
     if (e.event === 'fase-fim') {

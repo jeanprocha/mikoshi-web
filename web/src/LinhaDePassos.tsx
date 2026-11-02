@@ -2,7 +2,7 @@
 // Frequência e da Rota. Em cima o status da atividade (a bolinha) e o aviso do pedido que espera o Jean; embaixo a lista:
 // uma linha por perna (quem conduz) e uma por fase (o dev), com número, nome, quem, estado, a última ação, o tempo e o
 // custo. Clicar abre a linha e mostra o que a Frequência mostrava daquele trecho — mais o teste decidido, o diff e a
-// verificação da fase. A linha em curso abre sozinha quando a bola muda de mão; o resto é o Jean quem abre.
+// verificação da fase. Toda linha nasce fechada (02/11, pedido do Jean): só ele abre; a em curso só ganha a marca e a rolagem.
 
 import { useEffect, useRef, useState } from 'react'
 import { origemDaFase, padroesDaFase, testeDecididoDe, verificacaoDaFase } from '../../compartilhado/agentes.ts'
@@ -34,15 +34,8 @@ export function LinhaDePassos(p: {
 }) {
   const resumo = resumoDosPassos(p.passos)
   const emCurso = resumo.emCurso?.id ?? null
-  // O que o Jean abriu ou fechou com a mão; a linha em curso abre sozinha quando muda.
+  // O que o Jean abriu ou fechou com a mão. 02/11: a em curso não abre mais sozinha — a lista inteira nasce recolhida.
   const [abertos, setAbertos] = useState<Record<string, boolean>>({})
-  const ultimoEmCurso = useRef<string | null>(null)
-  useEffect(() => {
-    if (emCurso && emCurso !== ultimoEmCurso.current) {
-      ultimoEmCurso.current = emCurso
-      setAbertos((a) => ({ ...a, [emCurso]: true }))
-    }
-  }, [emCurso])
   const lista = useRef<HTMLOListElement>(null)
   useEffect(() => {
     const caixa = lista.current
@@ -84,7 +77,7 @@ export function LinhaDePassos(p: {
         <h2>Linha de passos</h2>
         <div className="rota-cab-acoes">
           <span title="Fases feitas de todas as do plano, e o tempo somado delas">{resumo.fases ? `${resumo.feitas}/${resumo.fases} fases · ${relogio(resumo.ms)}` : `${p.passos.length} ${p.passos.length === 1 ? 'passo' : 'passos'}`}</span>
-          {/* 01/11: com várias fases abertas a lista fica longa; um clique fecha todas. A em curso só reabre sozinha quando a bola mudar de mão. */}
+          {/* 01/11: com várias fases abertas a lista fica longa; um clique fecha todas. */}
           <button className="recolher-tudo" disabled={!algumAberto} onClick={() => setAbertos({})} title="Recolher todas as fases abertas">
             recolher
           </button>

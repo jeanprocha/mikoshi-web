@@ -10,7 +10,7 @@
 //   sessoes/cp-<a>.pergunta.json    o cartão aberto (natureza `permissao` ou `pergunta`)
 //   sessoes/cp-<a>.resposta.json    a resposta do Jean `{id, texto, aprovado}` (a ponte apaga ao consumir)
 //   sessoes/cp-<a>.interromper      sentinela: existir corta o turno
-//   conversas/<a>/entrada.jsonl     a FILA: uma linha `{em, texto, contexto?}` por mensagem do Jean (append de uma linha)
+//   conversas/<a>/entrada.jsonl     a FILA: uma linha `{em, texto, contexto?, origem?}` por mensagem do Jean ou aviso do acompanhamento
 //   conversas/<a>/sessao.json       `{sessionId, modelo, model, criadaEm, retomadaEm}`; apagar = "nova conversa"
 //   conversas/<a>/modelo.json       `{modelo}`: vale no próximo início do processo
 //   conversas/<a>/permissoes.json   `{lembradas: string[]}` (só leitura aqui)
@@ -208,7 +208,8 @@ export class ResumoDaConversa {
         if (typeof ev.turnoEmCurso === 'boolean') this.turnoEmCurso = ev.turnoEmCurso
         break
       case 'texto':
-        if (ev.ator === 'jean' && typeof ev.em === 'string') this.ultimaMensagemEm = ev.em
+        // O aviso do acompanhamento passa pela fila como se fosse do Jean, mas não é ele falando.
+        if (ev.ator === 'jean' && !ev.origem && typeof ev.em === 'string') this.ultimaMensagemEm = ev.em
         break
       case 'uso': {
         const custo = custoDoUso(ev)
@@ -618,11 +619,18 @@ export function primeiraMensagemDaAtividade(o: { slug: string; titulo: string; a
       .map((l) => `> ${l}`)
       .join('\n'),
     '',
-    // 01/11: o chat não narra a atividade. Nascia com "leia a pasta e diga o que vai acompanhar" e o Claude saía lendo, resumindo
-    // e até perguntando sobre a atividade por conta própria; o andamento dela é da Linha de passos, ao lado. O chat é do Jean.
-    'Isto é só o contexto: não faça nada agora. Não leia a pasta, não rode ferramentas, não resuma a atividade e não pergunte nada; responda apenas "Contexto recebido." e espere.',
+    // 01/11 o chat não narrava a atividade (nascia lendo e resumindo por conta própria; o andamento ficou com a Linha de passos).
+    // 02/11 o Jean pediu o acompanhamento por cima: quem dá a deixa é o servidor (servidor/acompanhamento.ts), em avisos; entre
+    // um aviso e outro o chat continua quieto.
+    'Isto é só o contexto: não faça nada agora. Não leia a pasta nem rode ferramentas; responda apenas "Contexto recebido." e espere.',
     '',
-    'Esta conversa é para o que o Jean pedir: questionar, verificar, investigar. Você não conduz a atividade, não responde os cartões da Arquiteta e não acompanha nem narra o andamento dela por conta própria — o andamento está na Linha de passos, ao lado desta conversa. Só leia a pasta ou o código quando o pedido do Jean precisar.'
+    'Daqui em diante você ACOMPANHA esta atividade para o Jean, por cima — o passo a passo está na Linha de passos, ao lado. A Mikoshi vai mandar aqui mensagens que começam com "Aviso do acompanhamento": um ok pedido (SPEC, plano, merge), uma pergunta, algo que deu errado, uma decisão tomada, o andamento, a conclusão. A cada aviso:',
+    '- leia o que precisar para avaliar de verdade (no ok da SPEC, a SPEC.md; no do plano, o PLAN.md e as fases; num erro, a fase, o diff e a saída do teste; numa pergunta, o contexto dela);',
+    '- responda curto, nesta ordem: **O que aconteceu** (uma ou duas frases), **Avaliação** (está bom? o que preocupa?), **Ação recomendada** (o que o Jean faz e onde: aprovar ou devolver no cartão da gaveta, mandar um recado à Arquiteta, só esperar) e, quando a ação pede texto, **Mensagem pronta** num bloco para ele copiar;',
+    '- andamento que não pede nada dele: duas ou três linhas (onde está, o que vem, se tempo e custo estão normais) e "Nenhuma ação.";',
+    '- você não responde os cartões nem fala com a Arquiteta: quem age é o Jean.',
+    '',
+    'Fora dos avisos, a conversa é para o que o Jean pedir: questionar, verificar, investigar. Você não conduz a atividade.'
   ].join('\n')
 }
 
@@ -644,11 +652,23 @@ export async function nascerConversaDaAtividade(raiz: string, slug: string, pedi
   return { ok: true, chave, subiu }
 }
 
+/** A fila tem linha que a ponte ainda não leu (o `entrada.offset` dela atrás do tamanho de `entrada.jsonl`). */
+function filaPorLer(raiz: string, chave: string): boolean {
+  const arq = arquivosDaConversa(raiz, chave)
+  try {
+    const tamanho = statSync(arq.entrada).size
+    const offset = Number(lerJson<{ offset?: unknown }>(join(arq.base, 'entrada.offset'))?.offset) || 0
+    return offset < tamanho
+  } catch {
+    return false
+  }
+}
+
 /**
  * A varredura (R4: "parada quando a atividade fecha"): para a unidade de cada conversa `ca-<slug>` cuja atividade já está no
  * backlog. Uma mensagem nova do Jean a sobe de novo (`enviarMensagem`), então parar é só não gastar. Devolve as chaves paradas.
  */
-export async function varrerConversasDeAtividades(raiz: string, executor: ExecutorSystemd | null): Promise<string[]> {
+export async function varrerConversasDeAtividades(raiz: string, executor: ExecutorSystemd | null, manter: (chave: string) => boolean = () => false): Promise<string[]> {
   if (!executor) return []
   const pasta = join(raiz, 'mikoshi-ponte', 'conversas')
   if (!existsSync(pasta)) return []
@@ -657,6 +677,9 @@ export async function varrerConversasDeAtividades(raiz: string, executor: Execut
     if (!nome.startsWith('ca-')) continue
     const slug = nome.slice(3)
     if (existsSync(join(raiz, 'atividades', slug, 'atividade.json')) || !existsSync(join(raiz, 'backlog', slug, 'atividade.json'))) continue
+    // 02/11: o aviso da conclusão ainda não saiu (`manter`: o acompanhamento), está na fila sem ser lido ou o Claude ainda o
+    // responde — parar agora o cortaria. O tique seguinte da varredura para.
+    if (manter(nome) || filaPorLer(raiz, nome) || resumoDoArquivo(raiz, nome).turnoEmCurso) continue
     const unidade = unidadeDaConversa(nome)
     if (!(await executor('is-active', unidade))) continue
     if (await executor('stop', unidade)) paradas.push(nome)

@@ -276,6 +276,7 @@ function BotaoCopiar({ texto: deOnde, rotulo = 'a mensagem' }: { texto: string |
  * embaixo do texto, a imagem como miniatura que abre inteira.
  */
 function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string; agora: number }) {
+  if (l.aviso) return <AvisoDoAcompanhamento l={l} nova={nova} agora={agora} />
   const jean = l.ator === 'jean'
   const [visto, setVisto] = useState<AnexoVisivel | null>(null)
   return (
@@ -307,6 +308,31 @@ function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: '
         </div>
       </div>
       {visto && <VisorDeAnexo anexo={visto} aoFechar={() => setVisto(null)} />}
+    </li>
+  )
+}
+
+/**
+ * 02/11: o aviso do acompanhamento (o servidor junta o que aconteceu na atividade e manda à conversa) não é balão do Jean: é uma
+ * faixa de largura inteira, com o rótulo do que traz — vermelha quando algo deu errado, amarela quando pede o Jean —, e os itens
+ * embaixo. A resposta do Claude (a avaliação e a ação recomendada) vem logo depois, como fala comum.
+ */
+function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; agora: number }) {
+  const [cabeca = '', ...resto] = l.texto.split('\n')
+  const tipos = cabeca.replace(/^Aviso do acompanhamento:\s*/, '').replace(/\.$/, '')
+  const nivel = /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta/.test(tipos) ? 'pede' : null
+  return (
+    <li className={`msg-linha do-aviso${nova ? ' chegou' : ''}`} data-nivel={nivel ?? undefined}>
+      <div className="msg-aviso">
+        <div className="aviso-cab">
+          <span className="aviso-rotulo">Acompanhamento</span>
+          <span className="aviso-tipos">{tipos}</span>
+          <time dateTime={l.em} title={dataExata(l.em)}>
+            {haTempo(l.em, agora)}
+          </time>
+        </div>
+        <div className="fala">{md(resto.join('\n').trim())}</div>
+      </div>
     </li>
   )
 }

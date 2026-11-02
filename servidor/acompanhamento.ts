@@ -1,0 +1,108 @@
+// 02/11 (pedido do Jean): a conversa da atividade acompanha a atividade. A cada tique o servidor lê o histórico de cada
+// atividade acompanhada, tira os fatos (compartilhado/avisos.ts: um ok pedido, uma pergunta, algo que deu errado, uma decisão,
+// o andamento) e, quando é hora, grava UM aviso na fila da conversa (`entrada.jsonl`, com `origem: 'acompanhamento'`) — o
+// Claude da atividade lê, avalia e responde com a ação recomendada. Ele não responde os cartões: diz ao Jean o que fazer.
+//
+// Só é acompanhada a conversa que tem `conversas/ca-<slug>/acompanhamento.json` (o estado do tique), gravado quando ela nasce
+// com a atividade: as conversas de antes ficam como estavam. Quando a atividade sai de `atividades/` e não sobra nada a avisar,
+// o estado ganha `encerrado` e o tique a esquece.
+
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { type EstadoDoAcompanhamento, type Fato, fatoDaPergunta, fatosDasLinhas, textoDoAviso, tique } from '../compartilhado/avisos.ts'
+import { linhasDe } from '../compartilhado/linhas.ts'
+import { lerAtividade, perguntasAbertas } from './atividades.ts'
+import { arquivosDaConversa, type ExecutorSystemd, unidadeDaConversa } from './conversa.ts'
+import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
+
+export const ARQUIVO_DO_ACOMPANHAMENTO = 'acompanhamento.json'
+export const ORIGEM_DO_AVISO = 'acompanhamento'
+
+type Estado = EstadoDoAcompanhamento & { encerrado?: boolean }
+
+const arquivoDoEstado = (raiz: string, chave: string) => join(arquivosDaConversa(raiz, chave).base, ARQUIVO_DO_ACOMPANHAMENTO)
+
+function lerEstado(raiz: string, chave: string): Estado | null {
+  try {
+    const e = JSON.parse(readFileSync(arquivoDoEstado(raiz, chave), 'utf8')) as Estado
+    return typeof e.desde === 'string' && Array.isArray(e.vistos) && Array.isArray(e.pendentes) ? e : null
+  } catch {
+    return null
+  }
+}
+
+function gravarEstado(raiz: string, chave: string, e: Estado) {
+  writeFileSync(arquivoDoEstado(raiz, chave), JSON.stringify(e), 'utf8')
+}
+
+/** Liga o acompanhamento da conversa `ca-<slug>` a partir de agora (o que aconteceu antes não é notícia). Chamado quando ela nasce. */
+export function ligarAcompanhamento(raiz: string, slug: string, agora = new Date()) {
+  const chave = `ca-${slug}`
+  mkdirSync(arquivosDaConversa(raiz, chave).base, { recursive: true })
+  if (!lerEstado(raiz, chave)) gravarEstado(raiz, chave, { desde: agora.toISOString(), vistos: [], pendentes: [], ultimoEnvio: null })
+}
+
+/** O acompanhamento ainda tem o que fazer nesta conversa (a varredura não a para enquanto for assim). */
+export function acompanhamentoAberto(raiz: string, chave: string): boolean {
+  const e = lerEstado(raiz, chave)
+  return !!e && !e.encerrado
+}
+
+/** Os fatos das linhas, guardados pela marca do arquivo de histórico: reler o jsonl do projeto a cada tique, só quando ele cresceu. */
+const cache = new Map<string, { marca: string; fatos: Fato[] }>()
+
+function fatosDaAtividade(raiz: string, slug: string, desde: string, pasta: string | null): { fatos: Fato[]; viva: boolean } | null {
+  const fonte = fonteDoHistorico(raiz, slug)
+  if (!fonte) return null
+  let marca = fonte.arquivo
+  try {
+    const s = statSync(fonte.arquivo)
+    marca = `${fonte.arquivo}:${s.size}:${s.mtimeMs}`
+  } catch {
+    // sem arquivo ainda: nenhum fato
+  }
+  const guardado = cache.get(slug)
+  if (guardado && guardado.marca === marca) return { fatos: guardado.fatos, viva: fonte.vivo }
+  const t = eventosDaAtividade(raiz, slug)
+  const fases = pasta ? (lerAtividade(pasta)?.fases ?? []) : []
+  const fatos = fatosDasLinhas(linhasDe(t?.eventos ?? [], new Map(fases.map((f) => [f.numero, f.nome]))), desde)
+  cache.set(slug, { marca, fatos })
+  return { fatos, viva: fonte.vivo }
+}
+
+/**
+ * Um tique em todas as conversas acompanhadas. Devolve as chaves que receberam aviso. Sem executor (fora da VPS) não faz nada:
+ * o aviso ficaria na fila sem ninguém para lê-lo.
+ */
+export async function acompanharAtividades(raiz: string, executor: ExecutorSystemd | null, agora = () => new Date()): Promise<string[]> {
+  if (!executor) return []
+  const pasta = join(raiz, 'mikoshi-ponte', 'conversas')
+  if (!existsSync(pasta)) return []
+  const chaves = readdirSync(pasta).filter((n) => n.startsWith('ca-') && acompanhamentoAberto(raiz, n))
+  if (!chaves.length) return []
+  const abertas = perguntasAbertas(raiz)
+  const avisadas: string[] = []
+  for (const chave of chaves) {
+    const slug = chave.slice(3)
+    const estado = lerEstado(raiz, chave)!
+    const ondeMora = [join(raiz, 'atividades', slug), join(raiz, 'backlog', slug)].find((p) => existsSync(join(p, 'atividade.json'))) ?? null
+    const lido = ondeMora ? fatosDaAtividade(raiz, slug, estado.desde, ondeMora) : null
+    if (!lido) {
+      // A atividade sumiu (apagada à mão): nada mais a acompanhar.
+      gravarEstado(raiz, chave, { ...estado, encerrado: true })
+      continue
+    }
+    const pergunta = lido.viva ? (abertas.find((a) => a.slug === slug)?.pergunta ?? null) : null
+    const fatos = pergunta ? [...lido.fatos, fatoDaPergunta(pergunta)] : lido.fatos
+    const r = tique(estado, fatos, pergunta?.id ?? null, agora())
+    if (r.enviar) {
+      const arq = arquivosDaConversa(raiz, chave)
+      appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto: textoDoAviso(r.enviar), origem: ORIGEM_DO_AVISO }) + '\n', 'utf8')
+      if (!(await executor('is-active', unidadeDaConversa(chave)))) await executor('start', unidadeDaConversa(chave))
+      avisadas.push(chave)
+    }
+    // Fechada e sem nada na fila: o último aviso (a conclusão) já saiu.
+    gravarEstado(raiz, chave, { ...r.estado, ...(!lido.viva && !r.estado.pendentes.length ? { encerrado: true } : {}) })
+  }
+  return avisadas
+}
