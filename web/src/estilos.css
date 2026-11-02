@@ -1711,6 +1711,22 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .msg-aviso .fala { border: 0; padding: 0; font-size: calc(13px * var(--tipo)); color: var(--texto-2); overflow-wrap: anywhere; }
 .msg-aviso .fala ul { margin: 0; padding-left: 16px; }
 .msg-aviso .fala li + li { margin-top: 3px; }
+.msg-linha.do-aviso[data-nivel="nota"] { padding-top: 4px; }
+.msg-linha.do-aviso[data-nivel="nota"] .msg-aviso { border-left-style: dashed; }
+.msg-linha.do-aviso[data-nivel="nota"] .aviso-rotulo { color: var(--texto-3); }
+/* Itens 5 e 6 (02/11): a ação recomendada da Conversa numa faixa própria (régua amarela, a cor do que pede o Jean), com os botões
+   do marcador acao dentro dela. */
+.msg .fala .acao-recomendada { margin: 10px -13px; padding: 8px 13px 10px; border-left: 2px solid var(--sinal-amarelo); background: var(--superficie); }
+.msg .fala .acao-recomendada:last-child { margin-bottom: -9px; }
+.msg .fala .acao-recomendada > :first-child { margin-top: 0; }
+.msg .fala .acao-recomendada > :last-child { margin-bottom: 0; }
+.acao-recomendada .botao.principal { background: var(--pede-acao); color: var(--pede-acao-tinta); border-color: var(--pede-acao); }
+.acao-recomendada .botao { padding: 8px 12px; }
+.acao-botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.acao-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.acao-feita { font: 400 max(var(--tipo-min), calc(11.5px * var(--tipo)))/1.3 var(--mono); color: var(--texto-2); border: 1px solid var(--linha-forte); padding: 5px 9px; }
+.acao-confirmar { display: grid; gap: 8px; flex-basis: 100%; padding: 8px 10px; border: 1px solid var(--sinal-amarelo); }
+.acao-confirmar-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* A caixa: um bloco com borda — os anexos em cima, o texto, e a linha de Anexar / aviso / Enviar. */
 .caixa-bloco { border: 1px solid var(--linha-forte); background: var(--fundo); display: grid; transition: border-color var(--rapido); }

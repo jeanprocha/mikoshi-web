@@ -1,0 +1,130 @@
+// 02/11 (lote do acompanhamento e dos cartões): o cartão aberto da atividade descrito por quem NÃO está na dock — o aviso do
+// acompanhamento (que diz à Conversa quais botões existem) e o botão de ação no chat (que responde o cartão pelo mesmo caminho da
+// dock). Um lugar só, puro, para os dois dizerem a mesma coisa: os rótulos exatos, o que cada um grava e quando confirmar.
+//
+// O caso de 02/11 que motivou: a Conversa recomendou "colar no cartão" um texto num cartão que só tinha botões, não sabia que
+// "Aprovar" com comentário é um ok, e um "Aprovar" com "Ajuste antes do merge: …" fez o merge de verdade.
+
+import { naturezaDoPedido } from './pedido.ts'
+import { opcoesDe } from './opcoes.ts'
+import { rotulosDoGate } from './gate.ts'
+import { alvoDoGate, type AlvoDoGate, ehGate, type Pergunta } from './tipos.ts'
+
+/** O corpo que a dock manda a `POST /api/atividades/<slug>/responder` (o mesmo `CorpoResposta` da web). */
+export type CorpoDoCartao =
+  | { tipo: 'gate'; perguntaId: string; decisao: 'aprovar' | 'reprovar'; comentario: string }
+  | { tipo: 'pergunta'; perguntaId: string; opcao: string; texto: string }
+
+export type BotaoDoCartao = { rotulo: string; /** Devolver sem dizer o que mudar é recusado pelo servidor. */ exigeComentario: boolean }
+
+/** Os rótulos que o marcador e o aviso usam nos oks: os mesmos para SPEC, plano, merge e conclusão. */
+export const APROVAR = 'Aprovar'
+export const DEVOLVER = 'Devolver com comentário'
+
+const fundidaDe = (p: Pergunta) => alvoDoGate(p.tipo) === 'plano' && !!p.spec
+
+/** Os botões do cartão, com os rótulos exatos: num ok, Aprovar e Devolver com comentário; numa pergunta, as opções dela. */
+export function botoesDoCartao(p: Pergunta): BotaoDoCartao[] {
+  if (ehGate(p.tipo)) return [{ rotulo: APROVAR, exigeComentario: false }, { rotulo: DEVOLVER, exigeComentario: true }]
+  return opcoesDe(p.opcoes).map((o) => ({ rotulo: o.rotulo, exigeComentario: false }))
+}
+
+/**
+ * O botão pelo rótulo. Nos oks também vale o rótulo que a dock mostra ("Fazer o merge", "Aprovar plano", "Aprovar SPEC e
+ * plano"…): a Conversa pode ter lido o cartão na tela. Rótulo que o cartão não tem é `null` (no chat: sem botão).
+ */
+export function botaoPorRotulo(p: Pergunta, rotulo: string): BotaoDoCartao | null {
+  const r = rotulo.trim()
+  const botoes = botoesDoCartao(p)
+  const exato = botoes.find((b) => b.rotulo === r)
+  if (exato) return exato
+  if (ehGate(p.tipo) && r === rotulosDoGate({ alvo: alvoDoGate(p.tipo), fundida: fundidaDe(p), comTexto: false }).aprovar) return botoes[0]!
+  return null
+}
+
+/** O corpo que o clique grava — o mesmo que a dock gravaria com aquele botão e aquele comentário. `null`: rótulo que o cartão não tem. */
+export function corpoDoBotao(p: Pergunta, rotulo: string, comentario = ''): CorpoDoCartao | null {
+  const b = botaoPorRotulo(p, rotulo)
+  if (!b) return null
+  const texto = comentario.trim()
+  if (ehGate(p.tipo)) return { tipo: 'gate', perguntaId: p.id, decisao: b.rotulo === APROVAR ? 'aprovar' : 'reprovar', comentario: texto }
+  return { tipo: 'pergunta', perguntaId: p.id, opcao: b.rotulo, texto }
+}
+
+const ATO_DO_APROVAR: Record<AlvoDoGate, string> = { spec: 'aprova a SPEC', plano: 'segue o plano', merge: 'faz o merge', conclusao: 'conclui a atividade' }
+
+/**
+ * Item 1: aprovar um ok com comentário preenchido pede confirmação — o comentário vai só como observação, e quem pede mudança
+ * devolve. `null` sem comentário ou fora de um ok.
+ */
+export function confirmacaoDoAprovar(p: Pergunta, comentario: string): string | null {
+  if (!ehGate(p.tipo) || !comentario.trim()) return null
+  const ato = fundidaDe(p) ? 'aprova a SPEC e segue o plano' : ATO_DO_APROVAR[alvoDoGate(p.tipo)]
+  return `Você escreveu um comentário. Aprovar ${ato} agora; o comentário vai só como observação. Se ele pede mudança, use Devolver.`
+}
+
+/**
+ * Item 6: o que o botão do chat pergunta antes de gravar. Ok com comentário: a confirmação do item 1. Merge e plano sem
+ * comentário: a pergunta curta do ato ("Fazer o merge agora?"). O resto vai direto.
+ */
+export function confirmacaoDoChat(p: Pergunta, rotulo: string, comentario = ''): string | null {
+  const b = botaoPorRotulo(p, rotulo)
+  if (!b || !ehGate(p.tipo) || b.rotulo !== APROVAR) return null
+  const doComentario = confirmacaoDoAprovar(p, comentario)
+  if (doComentario) return doComentario
+  if (p.tipo === 'gate-merge') return 'Fazer o merge agora?'
+  if (p.tipo === 'gate-plano') return fundidaDe(p) ? 'Aprovar a SPEC e seguir o plano agora?' : 'Seguir o plano agora?'
+  return null
+}
+
+/**
+ * Item 2: o cartão aberto como o aviso do acompanhamento o descreve à Conversa — id, tipo, natureza, os botões exatos e o
+ * texto livre — para ela recomendar um clique que existe e, se quiser, montar o marcador `acao`.
+ */
+export function descricaoDoCartao(p: Pergunta): string {
+  const { rotulo } = naturezaDoPedido(p)
+  const botoes = botoesDoCartao(p)
+  const lista = botoes.length ? botoes.map((b) => `"${b.rotulo}"`).join(' | ') : 'nenhum (só texto livre)'
+  const livre = ehGate(p.tipo)
+    ? `comentário opcional no "${APROVAR}" (vai só como observação: o ok VALE — ${p.tipo === 'gate-merge' ? 'o merge é feito' : 'a atividade segue'}), obrigatório no "${DEVOLVER}" (é o que manda refazer)`
+    : botoes.length
+      ? 'texto livre aceito: complementa a opção escolhida, ou vai sozinho no lugar dela'
+      : 'texto livre: é a resposta'
+  return `Cartão aberto: id \`${p.id}\` · tipo ${p.tipo} · ${rotulo} · botões: ${lista} · ${livre}.`
+}
+
+// ------------------------------------------------------------------ o marcador `acao` e a seção da ação recomendada (chat)
+
+/** Item 6: o que a Conversa pede para virar botão — `{"cartao": id, "resposta": rótulo exato, "comentario"?}` num bloco ```acao. */
+export type AcaoDoChat = { cartao: string; resposta: string; comentario: string }
+
+const BLOCO_ACAO = /```acao[^\S\n]*\n([\s\S]*?)\n?```[^\S\n]*\n?/g
+
+/** Tira os blocos ```acao da fala (a tela não mostra o JSON cru) e devolve os válidos. Bloco que não é o JSON esperado some e não vira botão. */
+export function separarAcoes(texto: string): { texto: string; acoes: AcaoDoChat[] } {
+  const acoes: AcaoDoChat[] = []
+  const limpo = texto.replace(BLOCO_ACAO, (_, corpo: string) => {
+    try {
+      const j = JSON.parse(corpo) as Record<string, unknown>
+      if (typeof j.cartao === 'string' && j.cartao.trim() && typeof j.resposta === 'string' && j.resposta.trim())
+        acoes.push({ cartao: j.cartao.trim(), resposta: j.resposta.trim(), comentario: typeof j.comentario === 'string' ? j.comentario.trim() : '' })
+    } catch {
+      // JSON torto: sem botão
+    }
+    return ''
+  })
+  return { texto: acoes.length || limpo !== texto ? limpo.replace(/\n{3,}/g, '\n\n').trim() : texto, acoes }
+}
+
+/**
+ * Item 5: a seção "Ação recomendada" da resposta — o título `## Ação recomendada` (o formato combinado) ou o parágrafo que
+ * começa com **Ação recomendada** — até o próximo título `## ` ou o fim. `null` quando a fala não tem a seção.
+ */
+export function secaoDaAcao(texto: string): { antes: string; acao: string; depois: string } | null {
+  const m = /^(?:#{1,3}\s*Ação recomendada\b.*|\*\*Ação recomendada\b.*)$/im.exec(texto)
+  if (!m) return null
+  const resto = texto.slice(m.index)
+  const fim = /\n#{1,3}\s/.exec(resto.slice(m[0].length))
+  const corte = fim ? m[0].length + fim.index : resto.length
+  return { antes: texto.slice(0, m.index).trim(), acao: resto.slice(0, corte).trim(), depois: resto.slice(corte).trim() }
+}

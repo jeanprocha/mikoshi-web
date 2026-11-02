@@ -11,6 +11,7 @@
 import { useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { confirmacaoDoAprovar } from '../../compartilhado/cartao.ts'
 import { rotulosDoGate } from '../../compartilhado/gate.ts'
 import { BLOCO_DA_DOCUMENTACAO, type DocumentacaoDoCartao, extrairDocumentacaoDoMerge } from '../../compartilhado/merge.ts'
 import { opcoesDe } from '../../compartilhado/opcoes.ts'
@@ -70,6 +71,8 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
   // 21/10: o Jean colou de novo, no ok do plano, o texto da resposta anterior e isso virou uma devolução (uma volta a mais
   // da Arquiteta). Texto igual ou quase igual à última resposta pede confirmação antes de ir.
   const [repete, setRepete] = useState<{ corpo: CorpoResposta; como: 'igual' | 'parecida' } | null>(null)
+  // 02/11: a confirmação do "Aprovar" com comentário (compartilhado/cartao.ts); `null` quando não há o que confirmar.
+  const [confirmar, setConfirmar] = useState<string | null>(null)
   const ocupado = estado.fase === 'enviando' || estado.fase === 'entregue'
   const comTexto = texto.trim() !== ''
   const rotulos = rotulosDoGate({ alvo, fundida, comTexto })
@@ -81,7 +84,11 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
   const decisoesTexto = typeof cruas === 'string' && cruas.trim() && !pergunta.texto.includes(cruas.trim().slice(0, 80)) ? cruas : null
 
   /** O ok (aprovar ou devolver): se o texto repete a resposta anterior, mostra o aviso em vez de mandar. */
-  function decidir(decisao: 'aprovar' | 'reprovar') {
+  function decidir(decisao: 'aprovar' | 'reprovar', confirmado = false) {
+    // 02/11: "Aprovar" com "Ajuste antes do merge: …" no campo fez o merge de verdade. Aprovar com comentário pergunta antes.
+    const aviso = decisao === 'aprovar' && !confirmado ? confirmacaoDoAprovar(pergunta, texto) : null
+    if (aviso) return setConfirmar(aviso)
+    setConfirmar(null)
     // As respostas às perguntas da SPEC vão junto, aprovando ou devolvendo: são um clique a menos em série (item 15).
     const respostas = perguntasDaSpec.length ? respostasDaSpec(escolhas) : {}
     const corpo: CorpoResposta = { tipo: 'gate', perguntaId: pergunta.id, decisao, comentario: texto, ...(Object.keys(respostas).length ? { respostas } : {}) }
@@ -197,7 +204,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
             className="comentario"
             value={texto}
             disabled={ocupado}
-            onChange={(e) => (setTexto(e.target.value), setRepete(null))}
+            onChange={(e) => (setTexto(e.target.value), setRepete(null), setConfirmar(null))}
             placeholder={
               semMerge
                 ? 'Rodada de teste: sem merge. Para devolver, diga o que falta.'
@@ -220,11 +227,11 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
             <>
               {/* Com texto no campo, o principal aprova E leva o texto; o outro devolve para refazer (2026-10-24). */}
               {!semMerge && (
-                <button className="botao principal" disabled={ocupado || repete !== null} title={rotulos.dicaAprovar} onClick={() => decidir('aprovar')}>
+                <button className="botao principal" disabled={ocupado || repete !== null || confirmar !== null} title={rotulos.dicaAprovar} onClick={() => decidir('aprovar')}>
                   {rotulos.aprovar}
                 </button>
               )}
-              <button className="botao" disabled={ocupado || repete !== null || !comTexto} onClick={() => decidir('reprovar')} title={rotulos.dicaDevolver}>
+              <button className="botao" disabled={ocupado || repete !== null || confirmar !== null || !comTexto} onClick={() => decidir('reprovar')} title={rotulos.dicaDevolver}>
                 {rotulos.devolver}
               </button>
             </>
@@ -236,6 +243,21 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
           {estado.fase === 'enviando' && <span className="situacao">Enviando…</span>}
           {estado.fase === 'entregue' && <span className="situacao">Entregue. Esperando a Arquiteta ler.</span>}
         </div>
+        {confirmar && (
+          <div className="repeticao" role="alert">
+            <p>
+              <b>{confirmar}</b>
+            </p>
+            <div className="acoes">
+              <button className="botao" onClick={() => decidir('aprovar', true)}>
+                Aprovar mesmo assim
+              </button>
+              <button className="botao principal" onClick={() => decidir('reprovar')}>
+                Devolver com este comentário
+              </button>
+            </div>
+          </div>
+        )}
         {repete && anterior && (
           <div className="repeticao" role="alert">
             <p>

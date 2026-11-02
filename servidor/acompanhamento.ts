@@ -8,10 +8,10 @@
 // o estado ganha `encerrado` e o tique a esquece.
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { type EstadoDoAcompanhamento, type Fato, fatoDaPergunta, fatosDasLinhas, textoDoAviso, tique } from '../compartilhado/avisos.ts'
+import { dirname, join } from 'node:path'
+import { type EstadoDoAcompanhamento, type Fato, fatoDaPergunta, fatosDasLinhas, fatosDoDetalhe, textoDaAnotacao, textoDoAviso, tique } from '../compartilhado/avisos.ts'
 import { linhasDe } from '../compartilhado/linhas.ts'
-import { lerAtividade, perguntasAbertas } from './atividades.ts'
+import { detalhe, lerAtividade } from './atividades.ts'
 import { arquivosDaConversa, type ExecutorSystemd, unidadeDaConversa } from './conversa.ts'
 import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
 
@@ -80,7 +80,7 @@ export async function acompanharAtividades(raiz: string, executor: ExecutorSyste
   if (!existsSync(pasta)) return []
   const chaves = readdirSync(pasta).filter((n) => n.startsWith('ca-') && acompanhamentoAberto(raiz, n))
   if (!chaves.length) return []
-  const abertas = perguntasAbertas(raiz)
+
   const avisadas: string[] = []
   for (const chave of chaves) {
     const slug = chave.slice(3)
@@ -92,13 +92,22 @@ export async function acompanharAtividades(raiz: string, executor: ExecutorSyste
       gravarEstado(raiz, chave, { ...estado, encerrado: true })
       continue
     }
-    const pergunta = lido.viva ? (abertas.find((a) => a.slug === slug)?.pergunta ?? null) : null
-    const fatos = pergunta ? [...lido.fatos, fatoDaPergunta(pergunta)] : lido.fatos
+    // C2: o veredito da QA, as fases acrescentadas e a triagem vêm dos arquivos da atividade; a pergunta aberta também.
+    const d = detalhe(raiz, slug)
+    const pergunta = lido.viva ? (d?.pergunta ?? null) : null
+    const fatos = [...lido.fatos, ...(d ? fatosDoDetalhe({ fases: d.atividade.fases, qa: d.qa, triagem: d.triagem }, estado.desde) : []), ...(pergunta ? [fatoDaPergunta(pergunta)] : [])]
     const r = tique(estado, fatos, pergunta?.id ?? null, agora())
+    const arq = arquivosDaConversa(raiz, chave)
     if (r.enviar) {
-      const arq = arquivosDaConversa(raiz, chave)
-      appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto: textoDoAviso(r.enviar), origem: ORIGEM_DO_AVISO }) + '\n', 'utf8')
+      appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto: textoDoAviso(r.enviar.fatos, r.enviar.anotados), origem: ORIGEM_DO_AVISO }) + '\n', 'utf8')
       if (!(await executor('is-active', unidadeDaConversa(chave)))) await executor('start', unidadeDaConversa(chave))
+      avisadas.push(chave)
+    }
+    // C3: nada pede avaliação — a anotação vai direto ao transcrito da conversa (uma linha de sistema que a tela mostra), sem
+    // passar pela fila: o modelo não acorda. Uma linha por append, como a ponte escreve (O_APPEND não intercala linhas).
+    if (r.anotar) {
+      mkdirSync(dirname(arq.jsonl), { recursive: true })
+      appendFileSync(arq.jsonl, JSON.stringify({ em: agora().toISOString(), event: 'anotacao', origem: ORIGEM_DO_AVISO, texto: textoDaAnotacao(r.anotar) }) + '\n', 'utf8')
       avisadas.push(chave)
     }
     // Fechada e sem nada na fila: o último aviso (a conclusão) já saiu.

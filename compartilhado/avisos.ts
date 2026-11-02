@@ -4,11 +4,19 @@
 // recomendada. Aqui fica a regra, pura: o que vira fato, o que é urgente e quando juntar. O servidor só lê os arquivos e grava a
 // fila (servidor/acompanhamento.ts).
 
+import { origemDaFase } from './agentes.ts'
+import { descricaoDoCartao } from './cartao.ts'
 import { type Linha } from './linhas.ts'
-import { opcoesDe } from './opcoes.ts'
-import { alvoDoGate, ehGate, type Pergunta } from './tipos.ts'
+import { alvoDoGate, ehGate, type Fase, type Pergunta, type Qa, type Triagem } from './tipos.ts'
 
-export type TipoDoFato = 'gate' | 'pergunta' | 'erro' | 'decisao' | 'andamento' | 'conclusao'
+/** `qa`, `triagem` e `correcao` (fase acrescentada pela QA, pelo review ou pela triagem) entraram no lote de 02/11 (C2). */
+export type TipoDoFato = 'gate' | 'pergunta' | 'erro' | 'qa' | 'triagem' | 'correcao' | 'decisao' | 'andamento' | 'conclusao'
+
+/**
+ * C3 (02/11): só o que pede avaliação acorda o modelo. Decisão e andamento sozinhos ficam ANOTADOS na conversa (uma linha de
+ * sistema, sem turno) e vão junto no próximo aviso que abrir turno — antes, cada resumo de andamento custava um turno do Opus.
+ */
+export const acordaOModelo = (f: Pick<Fato, 'tipo'>): boolean => f.tipo !== 'decisao' && f.tipo !== 'andamento'
 
 /** Uma coisa que aconteceu e o Jean deve saber. `chave` é estável entre leituras (o mesmo fato não avisa duas vezes). */
 export type Fato = { chave: string; tipo: TipoDoFato; texto: string; urgente: boolean }
@@ -23,8 +31,10 @@ export type EstadoDoAcompanhamento = {
   vistos: string[]
   /** Os fatos vistos e ainda não mandados. */
   pendentes: FatoVisto[]
-  /** O último aviso mandado; `null` antes do primeiro. */
+  /** O último aviso mandado (ou anotação feita); `null` antes do primeiro. */
   ultimoEnvio: string | null
+  /** C3: os fatos já anotados na conversa sem acordar o modelo, que vão junto no próximo aviso. Estado de antes de 02/11 não tem. */
+  anotados?: FatoVisto[]
 }
 
 /** O que cair junto de um urgente em até 1 minuto vai no mesmo aviso (uma fase que falha costuma trazer o review e a troca de agente). */
@@ -37,7 +47,8 @@ const PAPEL: Record<string, string> = { arquiteta: 'a Arquiteta', po: 'a PO', te
 
 const curto = (s: string, n: number): string => {
   // O resumo de uma fase vem em markdown (negrito, títulos, listas): no item do aviso vira texto corrido.
-  const t = s.replace(/\*\*|__|^#+\s*/gm, '').replace(/\s+/g, ' ').trim()
+  // Bloco de código vira código em linha: três crases soltas no meio da frase quebrariam o markdown do aviso.
+  const t = s.replace(/```[a-z]*/g, '`').replace(/\*\*|__|^#+\s*/gm, '').replace(/\s+/g, ' ').trim()
   return t.length > n ? `${t.slice(0, n - 1)}…` : t
 }
 
@@ -45,15 +56,18 @@ const dinheiro = (v: number | null): string => (v === null ? '' : `US$ ${v.toFix
 
 const minutos = (ms: number | null): string => (ms === null ? '' : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`)
 
-/** A pergunta aberta da atividade (o `.pergunta.json` do projeto) como fato: um gate ou uma pergunta, sempre urgente. */
+/**
+ * A pergunta aberta da atividade (o `.pergunta.json` do projeto) como fato: um gate ou uma pergunta, sempre urgente. C1 (02/11):
+ * leva o cartão como ele é — id, tipo, natureza, os botões exatos e o que o texto livre faz —, para a Conversa recomendar um
+ * clique que existe (ela recomendou "colar no cartão" num cartão que só tinha botões).
+ */
 export function fatoDaPergunta(p: Pergunta): Fato {
-  const opcoes = opcoesDe(p.opcoes).map((o) => o.rotulo)
   const quem = p.ator && PAPEL[p.ator] ? PAPEL[p.ator] : 'a Arquiteta'
   const partes = [
     ehGate(p.tipo) ? `${quem} pede ${ROTULO_DO_GATE[alvoDoGate(p.tipo)]}.` : `${quem} pergunta.`,
     p.texto.trim() ? `Texto: "${curto(p.texto, 700)}"` : '',
-    opcoes.length ? `Opções: ${opcoes.join(' | ')}.` : '',
-    p.recomendacao ? `Recomendação de quem perguntou: ${p.recomendacao}.` : ''
+    p.recomendacao ? `Recomendação de quem perguntou: ${p.recomendacao}.` : '',
+    descricaoDoCartao(p)
   ]
   return { chave: `pergunta:${p.id}`, tipo: ehGate(p.tipo) ? 'gate' : 'pergunta', texto: partes.filter(Boolean).join(' '), urgente: true }
 }
@@ -111,7 +125,8 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
       }
       case 'fala':
         // As falas-marco de quem conduz são as decisões dele ao longo do caminho (triagem, replanejamento, achado).
-        if (l.marco && l.ator !== 'jean' && l.ator !== 'claude') r.push({ chave: `marco:${l.em}`, tipo: 'decisao', urgente: false, texto: `${PAPEL[l.ator] ?? l.ator}: ${curto(l.texto, 400)}` })
+        // O veredito da QA e a triagem chegam por inteiro pelos arquivos (`fatosDoDetalhe`): a frase-marco deles repetiria.
+        if (l.marco && l.ator !== 'jean' && l.ator !== 'claude' && !MARCO_DO_DETALHE.test(l.texto)) r.push({ chave: `marco:${l.em}`, tipo: 'decisao', urgente: false, texto: `${PAPEL[l.ator] ?? l.ator}: ${curto(l.texto, 400)}` })
         break
       case 'rodada-de-teste':
         r.push({ chave: `rodada:${l.em}`, tipo: 'andamento', urgente: false, texto: `rodada de teste medida${l.placar ? `: ${l.placar.ok} de ${l.placar.total} no gabarito` : ''}.` })
@@ -124,45 +139,103 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
   return r
 }
 
+/** As frases-marco (compartilhado/linhas.ts) dos eventos que `fatosDoDetalhe` já conta pelos arquivos. */
+const MARCO_DO_DETALHE = /^(Veredito da QA|Pediu triagem|Respondeu a triagem)\b/
+
+const RESULTADO_DO_CRITERIO: Record<string, string> = { passou: 'passou', falhou: 'FALHOU', 'nao-testavel-aqui': 'não testável aqui' }
+const QUEM_ACRESCENTOU: Record<string, string> = { qa: 'a QA', review: 'o review final', triagem: 'a triagem' }
+
+/**
+ * C2 (02/11): o que os arquivos da atividade dizem e o histórico só resume — o veredito da QA por critério (`qa.json`), as fases
+ * que a QA, o review e a triagem acrescentaram (as "Corrigir Cn", com `origem` no atividade.json) e a triagem, pedido e
+ * resposta (`triagem.json`). Tudo acorda o modelo: cada um muda o rumo da atividade.
+ */
+export function fatosDoDetalhe(d: { fases?: readonly Fase[]; qa?: Qa | null; triagem?: Triagem | null }, desde: string): Fato[] {
+  const r: Fato[] = []
+  const novo = (em: string | undefined) => !em || em >= desde
+  const qa = d.qa
+  if (qa && novo(qa.em)) {
+    const criterios = qa.criterios
+      .map((c) => {
+        const res = RESULTADO_DO_CRITERIO[c.resultado] ?? c.resultado
+        const pq = c.resultado === 'passou' ? '' : [c.oQueVi && `viu: ${curto(c.oQueVi, 160)}`, c.esperava && `esperava: ${curto(c.esperava, 160)}`, c.porque && curto(c.porque, 160)].filter(Boolean).join('; ')
+        return `${c.id} ${res}${pq ? ` (${pq})` : ''}`
+      })
+      .join('; ')
+    r.push({ chave: `qa:${qa.rodada}:${qa.veredito}:${qa.provados}`, tipo: 'qa', urgente: true, texto: `veredito da QA (rodada ${qa.rodada}): ${qa.veredito === 'aprovado' ? 'APROVADO' : 'REPROVADO'} — ${qa.provados} de ${qa.total} critérios provados.${criterios ? ` Por critério: ${criterios}.` : ''}` })
+  }
+  for (const f of d.fases ?? []) {
+    const origem = origemDaFase(f.origem)
+    if (!origem || !QUEM_ACRESCENTOU[origem]) continue
+    r.push({ chave: `fase-acrescentada:${f.numero}`, tipo: 'correcao', urgente: true, texto: `${QUEM_ACRESCENTOU[origem]} acrescentou a fase ${f.numero}: ${curto(f.nome, 160)}.` })
+  }
+  const t = d.triagem
+  if (t && novo(t.em)) {
+    r.push({ chave: `triagem:${t.id}`, tipo: 'triagem', urgente: true, texto: `o techlead pediu TRIAGEM à Arquiteta${t.fase !== null ? ` na fase ${t.fase}` : ''}${t.bloqueia ? ' (bloqueia um critério)' : ''}: ${curto(t.motivo, 400)}` })
+    if (t.resposta)
+      r.push({ chave: `triagem:${t.id}:resposta`, tipo: 'triagem', urgente: true, texto: `a Arquiteta respondeu a triagem: ${t.resposta.decisao}${t.resposta.fases.length ? ` (fases ${t.resposta.fases.join(', ')})` : ''}${t.resposta.pendencias.length ? ` (pendências ${t.resposta.pendencias.join(', ')})` : ''}${t.resposta.texto.trim() ? `: ${curto(t.resposta.texto, 400)}` : '.'}` })
+  }
+  return r
+}
+
 /**
  * Um tique: junta os fatos novos aos pendentes e decide se é hora de mandar. Urgente sai quando ninguém novo chegou há
  * `JUNTAR_MS`; o resto, quando também passaram `RESUMO_MS` desde o último aviso. Uma pergunta que já não está aberta (o Jean
  * respondeu antes do aviso sair) cai da fila: a resposta dela vira a decisão. Devolve o estado novo e o que mandar (ou `null`).
  */
-export function tique(estado: EstadoDoAcompanhamento, fatos: readonly Fato[], aberta: string | null, agora: Date): { estado: EstadoDoAcompanhamento; enviar: FatoVisto[] | null } {
+export function tique(
+  estado: EstadoDoAcompanhamento,
+  fatos: readonly Fato[],
+  aberta: string | null,
+  agora: Date
+): { estado: EstadoDoAcompanhamento; /** O aviso que abre turno: os fatos novos e os anotados antes (C3), que vão junto. */ enviar: { fatos: FatoVisto[]; anotados: FatoVisto[] } | null; /** C3: hora de mandar, mas nada pede avaliação — só anotar. */ anotar: FatoVisto[] | null } {
   const vistos = new Set(estado.vistos)
   const visto = agora.toISOString()
   const novos = fatos.filter((f) => !vistos.has(f.chave)).map((f) => ({ ...f, visto }))
   for (const f of novos) vistos.add(f.chave)
   const pendentes = [...estado.pendentes, ...novos].filter((f) => !f.chave.startsWith('pergunta:') || f.chave === `pergunta:${aberta}`)
-  const proximo: EstadoDoAcompanhamento = { ...estado, vistos: [...vistos], pendentes }
-  if (!pendentes.length) return { estado: proximo, enviar: null }
+  const anotados = estado.anotados ?? []
+  const proximo: EstadoDoAcompanhamento = { ...estado, vistos: [...vistos], pendentes, anotados }
+  if (!pendentes.length) return { estado: proximo, enviar: null, anotar: null }
   const t = agora.getTime()
   const ultimoVisto = Math.max(...pendentes.map((f) => Date.parse(f.visto)))
   const calmo = t - ultimoVisto >= JUNTAR_MS
   const urgente = pendentes.some((f) => f.urgente)
   const desdeOUltimo = t - Date.parse(estado.ultimoEnvio ?? estado.desde)
-  if (calmo && (urgente || desdeOUltimo >= RESUMO_MS)) return { estado: { ...proximo, pendentes: [], ultimoEnvio: visto }, enviar: pendentes }
-  return { estado: proximo, enviar: null }
+  if (!calmo || !(urgente || desdeOUltimo >= RESUMO_MS)) return { estado: proximo, enviar: null, anotar: null }
+  if (pendentes.some(acordaOModelo)) return { estado: { ...proximo, pendentes: [], anotados: [], ultimoEnvio: visto }, enviar: { fatos: pendentes, anotados }, anotar: null }
+  return { estado: { ...proximo, pendentes: [], anotados: [...anotados, ...pendentes], ultimoEnvio: visto }, enviar: null, anotar: pendentes }
 }
 
-const ROTULO_DO_TIPO: Record<TipoDoFato, string> = { gate: 'PEDE SEU OK', pergunta: 'PERGUNTA', erro: 'ALGO DEU ERRADO', decisao: 'DECISÃO', andamento: 'ANDAMENTO', conclusao: 'CONCLUSÃO' }
-const ORDEM: TipoDoFato[] = ['gate', 'pergunta', 'erro', 'conclusao', 'decisao', 'andamento']
+const ROTULO_DO_TIPO: Record<TipoDoFato, string> = { gate: 'PEDE SEU OK', pergunta: 'PERGUNTA', erro: 'ALGO DEU ERRADO', qa: 'QA', triagem: 'TRIAGEM', correcao: 'FASE ACRESCENTADA', decisao: 'DECISÃO', andamento: 'ANDAMENTO', conclusao: 'CONCLUSÃO' }
+const ORDEM: TipoDoFato[] = ['gate', 'pergunta', 'erro', 'qa', 'triagem', 'correcao', 'conclusao', 'decisao', 'andamento']
 
-/** O texto do aviso que entra na conversa: a primeira linha é o cabeçalho (a tela o mostra na faixa), depois um item por fato, do mais urgente ao andamento. */
-export function textoDoAviso(fatos: readonly Fato[]): string {
-  // Dez minutos de uma atividade animada são muitas falas-marco: o urgente vai inteiro; do resto, só os últimos (é a visão por cima).
+/** Os itens de uma lista de fatos: o urgente inteiro; do resto, só os últimos `TETO_DO_RESTO` (é a visão por cima). */
+function itens(fatos: readonly Fato[]): { linhas: string[]; tipos: TipoDoFato[] } {
+  // Dez minutos de uma atividade animada são muitas falas-marco.
   const resto = fatos.filter((f) => !f.urgente)
   const cortados = Math.max(0, resto.length - TETO_DO_RESTO)
-  const ficam = [...fatos.filter((f) => f.urgente), ...resto.slice(cortados)]
-  const ordenados = ficam.sort((a, b) => ORDEM.indexOf(a.tipo) - ORDEM.indexOf(b.tipo))
-  const tipos = [...new Set(ordenados.map((f) => f.tipo))]
-  return [
-    `Aviso do acompanhamento: ${tipos.map((t) => ROTULO_DO_TIPO[t].toLowerCase()).join(', ')}.`,
-    '',
-    ...ordenados.map((f) => `- **${ROTULO_DO_TIPO[f.tipo]}** — ${f.texto}`),
-    ...(cortados ? [`- (mais ${cortados} de andamento e decisões antes destes: estão na Linha de passos)`] : [])
-  ].join('\n')
+  const ordenados = [...fatos.filter((f) => f.urgente), ...resto.slice(cortados)].sort((a, b) => ORDEM.indexOf(a.tipo) - ORDEM.indexOf(b.tipo))
+  return {
+    linhas: [...ordenados.map((f) => `- **${ROTULO_DO_TIPO[f.tipo]}** — ${f.texto}`), ...(cortados ? [`- (mais ${cortados} de andamento e decisões antes destes: estão na Linha de passos)`] : [])],
+    tipos: [...new Set(ordenados.map((f) => f.tipo))]
+  }
+}
+
+/**
+ * O texto do aviso que entra na conversa e abre turno: a primeira linha é o cabeçalho (a tela o mostra na faixa), depois um item
+ * por fato, do mais urgente ao andamento. C3: o que foi só anotado desde o último aviso vem no fim, para o modelo ter o caminho.
+ */
+export function textoDoAviso(fatos: readonly Fato[], anotados: readonly Fato[] = []): string {
+  const { linhas, tipos } = itens(fatos)
+  const antes = anotados.length ? itens(anotados).linhas : []
+  return [`Aviso do acompanhamento: ${tipos.map((t) => ROTULO_DO_TIPO[t].toLowerCase()).join(', ')}.`, '', ...linhas, ...(antes.length ? ['', 'Anotado antes, sem pedir avaliação (já está na conversa):', ...antes] : [])].join('\n')
+}
+
+/** C3: a anotação — o mesmo formato do aviso, com o cabeçalho que a tela reconhece como linha de sistema (não abre turno). */
+export function textoDaAnotacao(fatos: readonly Fato[]): string {
+  const { linhas, tipos } = itens(fatos)
+  return [`Anotado pelo acompanhamento: ${tipos.map((t) => ROTULO_DO_TIPO[t].toLowerCase()).join(', ')}.`, '', ...linhas].join('\n')
 }
 
 /** Quantos fatos não urgentes cabem num aviso. */

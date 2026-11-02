@@ -54,7 +54,7 @@ export type AnexoDaFala = { nome: string; tipo: string; tamanho: number; arquivo
 
 type Base = { id: string; seq: number; em?: string }
 export type Linha =
-  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean; /** §11: a etiqueta de contexto da mensagem do Jean na conversa principal (em que tela ele estava). */ contexto?: ContextoDaConversa; /** 31/10: o que o Jean anexou à mensagem (print, texto colado, arquivo). */ anexos?: AnexoDaFala[]; /** 02/11: a fala não é do Jean: é o aviso do acompanhamento da atividade (servidor/acompanhamento.ts) que a fila entregou. */ aviso?: true })
+  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean; /** §11: a etiqueta de contexto da mensagem do Jean na conversa principal (em que tela ele estava). */ contexto?: ContextoDaConversa; /** 31/10: o que o Jean anexou à mensagem (print, texto colado, arquivo). */ anexos?: AnexoDaFala[]; /** 02/11: a fala não é do Jean: é o aviso do acompanhamento da atividade (servidor/acompanhamento.ts) que a fila entregou. */ aviso?: true; /** C3 (02/11): o aviso só ANOTADO — decisão e andamento que não acordaram o modelo; não abriu turno. */ anotado?: true })
   | (Base & { tipo: 'ferramentas'; ator: Ator; fase: number | null; itens: ItemDeFerramenta[] })
   /**
    * E2: uma permissão da Conversa. Nasce `pedida` no `permissao-pedida` (o cartão está aberto) e vira `liberada`/`negada` no
@@ -472,6 +472,13 @@ export class Normalizador {
       this.grupo = -1
       const mensagem = str(e.mensagem).trim()
       if (mensagem) this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: 'claude', fase: null, texto: `erro: ${curta(mensagem, 400)}`, falha: true })
+      return
+    }
+    // C3 (02/11): o acompanhamento anotou direto no transcrito (sem passar pela fila): uma linha de sistema, sem turno.
+    if (e.event === 'anotacao') {
+      this.grupo = -1
+      const texto = String(e.texto ?? '').trim()
+      if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: 'jean', fase: this.fase, texto, marco: false, aviso: true, anotado: true })
       return
     }
     if (e.event === 'texto') {

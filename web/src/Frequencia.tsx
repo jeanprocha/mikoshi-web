@@ -14,7 +14,10 @@
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, secaoDaAcao, separarAcoes } from '../../compartilhado/cartao.ts'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
+import { ehGate, type Pergunta } from '../../compartilhado/tipos.ts'
+import { responder } from './dados.ts'
 import { agoraDoChat, type AgoraDoChat, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
 import { ATOR, dataExata, dur, haTempo, hora, modeloCurto, plural, relogio, rotuloDoContexto, tamanhoCurto, urlDoAnexo, usd } from './formatos.ts'
 import { type AnexoVisivel, VisorDeAnexo } from './VisorDeAnexo.tsx'
@@ -36,6 +39,13 @@ function BlocoDeCodigo({ children }: { children?: ReactNode }) {
     </div>
   )
 }
+
+/**
+ * Item 6 (02/11): o cartão aberto da atividade, para o botão de ação do chat responder pelo MESMO caminho da dock. Só a tela da
+ * atividade o fornece; fora dela (o chat principal) o marcador não vira botão.
+ */
+export type CartaoNaConversa = { slug: string; pergunta: Pergunta | null; /** Rodada de teste: o merge não tem aprovar (a dock também não oferece). */ teste: boolean; aoResponder?: () => void }
+export const CartaoDaConversa = createContext<CartaoNaConversa | null>(null)
 
 const md = (t: string) => (
   <Markdown remarkPlugins={[remarkGfm]} components={{ pre: ({ children }) => <BlocoDeCodigo>{children}</BlocoDeCodigo> }}>
@@ -276,13 +286,15 @@ function BotaoCopiar({ texto: deOnde, rotulo = 'a mensagem' }: { texto: string |
  * embaixo do texto, a imagem como miniatura que abre inteira.
  */
 function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string; agora: number }) {
+  const [visto, setVisto] = useState<AnexoVisivel | null>(null)
   if (l.aviso) return <AvisoDoAcompanhamento l={l} nova={nova} agora={agora} />
   const jean = l.ator === 'jean'
-  const [visto, setVisto] = useState<AnexoVisivel | null>(null)
+  // Itens 5 e 6 (02/11): na fala do Claude o marcador ```acao sai do texto (vira botão) e a ação recomendada ganha a faixa.
+  const { texto, acoes } = jean ? { texto: l.texto, acoes: [] } : separarAcoes(l.texto)
   return (
     <li className={`msg-linha ${jean ? 'do-jean' : 'do-claude'}${nova ? ' chegou' : ''}`}>
       <div className="msg">
-        {l.texto && <div className={`fala${l.marco ? ' marco' : ''}`}>{md(l.texto)}</div>}
+        {texto && <div className={`fala${l.marco ? ' marco' : ''}`}>{jean ? md(texto) : <FalaComAcao texto={texto} acoes={acoes} />}</div>}
         {l.anexos && l.anexos.length > 0 && (
           <ul className="msg-anexos" aria-label="Anexos">
             {l.anexos.map((a) => (
@@ -301,7 +313,7 @@ function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: '
               {rotuloDoContexto(l.contexto)}
             </span>
           )}
-          {l.texto && <BotaoCopiar texto={l.texto} />}
+          {texto && <BotaoCopiar texto={texto} />}
           <time dateTime={l.em} title={dataExata(l.em)}>
             {haTempo(l.em, agora)}
           </time>
@@ -319,13 +331,14 @@ function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: '
  */
 function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; agora: number }) {
   const [cabeca = '', ...resto] = l.texto.split('\n')
-  const tipos = cabeca.replace(/^Aviso do acompanhamento:\s*/, '').replace(/\.$/, '')
-  const nivel = /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta/.test(tipos) ? 'pede' : null
+  const tipos = cabeca.replace(/^(?:Aviso do|Anotado pelo) acompanhamento:\s*/, '').replace(/\.$/, '')
+  // C3: a anotação (decisão e andamento que não acordaram o modelo) é linha de sistema: régua neutra, rótulo "Anotado".
+  const nivel = l.anotado ? 'nota' : /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta/.test(tipos) ? 'pede' : null
   return (
     <li className={`msg-linha do-aviso${nova ? ' chegou' : ''}`} data-nivel={nivel ?? undefined}>
       <div className="msg-aviso">
         <div className="aviso-cab">
-          <span className="aviso-rotulo">Acompanhamento</span>
+          <span className="aviso-rotulo">{l.anotado ? 'Anotado · sem ação' : 'Acompanhamento'}</span>
           <span className="aviso-tipos">{tipos}</span>
           <time dateTime={l.em} title={dataExata(l.em)}>
             {haTempo(l.em, agora)}
@@ -334,6 +347,117 @@ function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: '
         <div className="fala">{md(resto.join('\n').trim())}</div>
       </div>
     </li>
+  )
+}
+
+/**
+ * Item 5: a fala do Claude com a seção "Ação recomendada" numa faixa própria; item 6: os botões do marcador ```acao dentro dela
+ * (ou no fim, numa faixa só deles, quando a fala não tem a seção).
+ */
+function FalaComAcao({ texto, acoes }: { texto: string; acoes: AcaoDoChat[] }) {
+  const secao = secaoDaAcao(texto)
+  const botoes = acoes.length > 0 && (
+    <div className="acao-botoes">
+      {acoes.map((a, i) => (
+        <BotaoDaAcao key={`${a.cartao}-${a.resposta}-${i}`} acao={a} />
+      ))}
+    </div>
+  )
+  if (!secao)
+    return (
+      <>
+        {md(texto)}
+        {botoes && <div className="acao-recomendada">{botoes}</div>}
+      </>
+    )
+  return (
+    <>
+      {secao.antes && md(secao.antes)}
+      <div className="acao-recomendada">
+        {md(secao.acao)}
+        {botoes}
+      </div>
+      {secao.depois && md(secao.depois)}
+    </>
+  )
+}
+
+type EstadoDoBotao = { fase: 'pronto' } | { fase: 'confirmar'; texto: string } | { fase: 'enviando' } | { fase: 'respondido'; rotulo: string } | { fase: 'erro'; mensagem: string }
+
+/**
+ * Item 6: o botão que responde o cartão da dock pelo mesmo caminho dela (`responder`, o mesmo corpo). Só com o cartão daquele id
+ * ainda aberto; rótulo que o cartão não tem não vira botão; merge e plano confirmam antes; depois do clique, "Respondido".
+ */
+function BotaoDaAcao({ acao }: { acao: AcaoDoChat }) {
+  const ctx = useContext(CartaoDaConversa)
+  const [estado, setEstado] = useState<EstadoDoBotao>({ fase: 'pronto' })
+  if (!ctx) return null
+  if (estado.fase === 'respondido') return <span className="acao-feita">Respondido: {estado.rotulo}</span>
+  const p = ctx.pergunta
+  if (!p || p.id !== acao.cartao)
+    return (
+      <button type="button" className="botao" disabled title="O cartão deste marcador não está mais aberto">
+        {acao.resposta} · o cartão já foi respondido
+      </button>
+    )
+  const botao = botaoPorRotulo(p, acao.resposta)
+  // Rótulo que o cartão não tem, devolver sem dizer o que mudar ou aprovar o merge numa rodada de teste: sem botão.
+  if (!botao || (botao.exigeComentario && !acao.comentario) || (ctx.teste && p.tipo === 'gate-merge' && botao.rotulo === APROVAR)) return null
+  const pergunta = p
+  const cartao = ctx
+  async function gravar(rotulo: string) {
+    const corpo = corpoDoBotao(pergunta, rotulo, acao.comentario)
+    if (!corpo) return
+    setEstado({ fase: 'enviando' })
+    const r = await responder(cartao.slug, corpo)
+    if (!r.ok) return setEstado({ fase: 'erro', mensagem: r.mensagem })
+    setEstado({ fase: 'respondido', rotulo })
+    cartao.aoResponder?.()
+  }
+  function clicar() {
+    const texto = confirmacaoDoChat(pergunta, acao.resposta, acao.comentario)
+    if (texto) return setEstado({ fase: 'confirmar', texto })
+    void gravar(acao.resposta)
+  }
+  const comComentario = ehGate(p.tipo) && botao.rotulo === APROVAR && !!acao.comentario
+  return (
+    <span className="acao-item">
+      <button type="button" className="botao principal" disabled={estado.fase === 'enviando' || estado.fase === 'confirmar'} onClick={clicar} title={acao.comentario ? `Com o comentário: ${acao.comentario}` : undefined}>
+        {acao.resposta}
+      </button>
+      {estado.fase === 'enviando' && <span className="situacao">Enviando…</span>}
+      {estado.fase === 'erro' && (
+        <span className="recusa" role="alert">
+          {estado.mensagem}
+        </span>
+      )}
+      {estado.fase === 'confirmar' && (
+        <span className="acao-confirmar" role="alert">
+          <b>{estado.texto}</b>
+          <span className="acao-confirmar-botoes">
+            {comComentario ? (
+              <>
+                <button type="button" className="botao" onClick={() => void gravar(APROVAR)}>
+                  Aprovar mesmo assim
+                </button>
+                <button type="button" className="botao principal" onClick={() => void gravar(DEVOLVER)}>
+                  Devolver com este comentário
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="botao principal" onClick={() => void gravar(acao.resposta)}>
+                  Sim
+                </button>
+                <button type="button" className="botao" onClick={() => setEstado({ fase: 'pronto' })}>
+                  Cancelar
+                </button>
+              </>
+            )}
+          </span>
+        </span>
+      )}
+    </span>
   )
 }
 

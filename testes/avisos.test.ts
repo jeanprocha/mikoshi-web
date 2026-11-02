@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type EstadoDoAcompanhamento, fatoDaPergunta, fatosDasLinhas, JUNTAR_MS, RESUMO_MS, textoDoAviso, tique } from '../compartilhado/avisos.ts'
+import { acordaOModelo, type EstadoDoAcompanhamento, fatoDaPergunta, fatosDasLinhas, fatosDoDetalhe, JUNTAR_MS, RESUMO_MS, textoDaAnotacao, textoDoAviso, tique } from '../compartilhado/avisos.ts'
 import { type EventoCru, linhasDe } from '../compartilhado/linhas.ts'
 
 // 02/11: o acompanhamento da conversa da atividade — o que vira fato, o que é urgente e quando o aviso sai.
@@ -45,12 +45,63 @@ test('fatosDasLinhas: só o que importa por cima, com o urgente marcado; o que v
   assert.deepEqual(fatosDasLinhas(linhasDe(EVENTOS, NOMES), em(5)).map((f) => f.chave), fatos.map((f) => f.chave))
 })
 
-test('fatoDaPergunta: o gate diz o ok pedido, as opções e a recomendação', () => {
-  const g = fatoDaPergunta({ id: 'p9', tipo: 'gate-plano', texto: 'Plano com 3 fases.', ator: 'arquiteta', opcoes: [{ rotulo: 'Aprovar' }, { rotulo: 'Devolver' }], recomendacao: 'Aprovar' })
+test('fatoDaPergunta (C1): o ok pedido, a recomendação e o cartão — id, tipo, natureza, botões exatos e o que o texto faz', () => {
+  const g = fatoDaPergunta({ id: 'p9', tipo: 'gate-merge', texto: 'Merge na base.', ator: 'arquiteta', recomendacao: 'Aprovar' })
   assert.equal(g.tipo, 'gate')
   assert.equal(g.chave, 'pergunta:p9')
-  assert.match(g.texto, /a Arquiteta pede o ok do plano\. Texto: "Plano com 3 fases\." Opções: Aprovar \| Devolver\. Recomendação de quem perguntou: Aprovar\./)
-  assert.equal(fatoDaPergunta({ id: 'p1', tipo: 'pergunta', texto: 'Qual banco?', ator: 'techlead' }).tipo, 'pergunta')
+  assert.equal(
+    g.texto,
+    'a Arquiteta pede o ok do merge. Texto: "Merge na base." Recomendação de quem perguntou: Aprovar. Cartão aberto: id `p9` · tipo gate-merge · Aprovação · merge na base · botões: "Aprovar" | "Devolver com comentário" · comentário opcional no "Aprovar" (vai só como observação: o ok VALE — o merge é feito), obrigatório no "Devolver com comentário" (é o que manda refazer).'
+  )
+  const cmd = fatoDaPergunta({ id: 'c1', tipo: 'pergunta', texto: 'PLANO DE PUBLICAÇÃO em "homologacao"', ator: 'techlead', opcoes: [{ rotulo: 'Executar o plano' }, { rotulo: 'Não executar' }] })
+  assert.equal(cmd.tipo, 'pergunta')
+  assert.match(cmd.texto, /Cartão aberto: id `c1` · tipo pergunta · Permissão · plano de publicação · botões: "Executar o plano" \| "Não executar" · texto livre aceito/)
+  assert.match(fatoDaPergunta({ id: 'r1', tipo: 'pergunta', texto: 'Rode você.', opcoes: [{ rotulo: 'Rodei' }, { rotulo: 'Ainda não' }] }).texto, /Confirmação · comando seu no servidor · botões: "Rodei" \| "Ainda não"/)
+  assert.match(fatoDaPergunta({ id: 'q1', tipo: 'pergunta', texto: 'Qual banco?' }).texto, /botões: nenhum \(só texto livre\) · texto livre: é a resposta/)
+})
+
+test('fatosDoDetalhe (C2): a QA por critério, as fases que a QA/o review/a triagem acrescentaram e a triagem, pedido e resposta', () => {
+  const fatos = fatosDoDetalhe(
+    {
+      qa: { rodada: 1, em: em(30), veredito: 'reprovado', provados: 1, total: 2, notas: [], criterios: [{ id: 'C1', resultado: 'passou' }, { id: 'C2', resultado: 'falhou', oQueVi: 'lista vazia', esperava: 'três clientes' }] },
+      fases: [
+        { numero: 1, nome: 'Rota', estado: 'ok' },
+        { numero: 4, nome: 'Corrigir C2', estado: 'pendente', origem: 'qa' },
+        { numero: 5, nome: 'Achado do review', estado: 'pendente', origem: 'review' },
+        { numero: 6, nome: 'Correção própria', estado: 'pendente', origem: 'techlead' }
+      ],
+      triagem: { id: 't-1', em: em(40), motivo: 'a SPEC não diz o formato', fase: 3, bloqueia: true, achados: [], resposta: { decisao: 'fase', fases: [7], pendencias: [], texto: 'abro a fase 7' } }
+    },
+    em(5)
+  )
+  assert.deepEqual(
+    fatos.map((f) => [f.chave, f.tipo, f.urgente]),
+    [
+      ['qa:1:reprovado:1', 'qa', true],
+      ['fase-acrescentada:4', 'correcao', true],
+      ['fase-acrescentada:5', 'correcao', true],
+      ['triagem:t-1', 'triagem', true],
+      ['triagem:t-1:resposta', 'triagem', true]
+    ],
+    'a correção própria do techlead não entra: ela já é decisão pelo histórico'
+  )
+  assert.equal(fatos[0]!.texto, 'veredito da QA (rodada 1): REPROVADO — 1 de 2 critérios provados. Por critério: C1 passou; C2 FALHOU (viu: lista vazia; esperava: três clientes).')
+  assert.equal(fatos[1]!.texto, 'a QA acrescentou a fase 4: Corrigir C2.')
+  assert.match(fatos[3]!.texto, /pediu TRIAGEM à Arquiteta na fase 3 \(bloqueia um critério\): a SPEC não diz o formato/)
+  assert.equal(fatos[4]!.texto, 'a Arquiteta respondeu a triagem: fase (fases 7): abro a fase 7')
+  assert.deepEqual(fatosDoDetalhe({ qa: { rodada: 1, em: em(1), veredito: 'aprovado', provados: 1, total: 1, notas: [], criterios: [] } }, em(5)), [], 'QA de antes do acompanhamento não é notícia')
+  // As frases-marco do veredito e da triagem (o histórico) não repetem o que os arquivos já contam.
+  const marcos = fatosDasLinhas(linhasDe([ev(50, 'qa-veredito', { veredito: 'reprovado', provados: 1, total: 2 }), ev(51, 'triagem-pedida', { ator: 'techlead', motivo: 'x' })]), em(5))
+  assert.deepEqual(marcos, [])
+})
+
+test('textoDaAnotacao e textoDoAviso com anotados (C3)', () => {
+  const andou = { chave: 'a', tipo: 'andamento' as const, texto: 'qa assumiu.', urgente: false }
+  assert.equal(textoDaAnotacao([andou]), 'Anotado pelo acompanhamento: andamento.\n\n- **ANDAMENTO** — qa assumiu.')
+  assert.equal(textoDoAviso([{ chave: 'b', tipo: 'qa', texto: 'reprovado.', urgente: true }], [andou]), 'Aviso do acompanhamento: qa.\n\n- **QA** — reprovado.\n\nAnotado antes, sem pedir avaliação (já está na conversa):\n- **ANDAMENTO** — qa assumiu.')
+  // O evento `anotacao` que o servidor grava no transcrito é fala de aviso ANOTADA (linha de sistema).
+  const [l] = linhasDe([{ seq: 0, event: 'anotacao', origem: 'acompanhamento', texto: 'Anotado pelo acompanhamento: andamento.', em: em(3) }])
+  assert.ok(l?.tipo === 'fala' && l.aviso === true && l.anotado === true)
 })
 
 const inicio = (): EstadoDoAcompanhamento => ({ desde: em(0), vistos: [], pendentes: [], ultimoEnvio: null })
@@ -64,19 +115,30 @@ test('tique: o urgente espera 1 minuto sem novidade e sai junto com o que caiu p
   r = tique(r.estado, [erro, andou], null, depois(30_000))
   assert.equal(r.enviar, null, 'chegou coisa nova: espera mais um minuto')
   r = tique(r.estado, [erro, andou], null, depois(30_000 + JUNTAR_MS))
-  assert.deepEqual(r.enviar?.map((f) => f.chave), ['fase-fim:1', 'agente:x'])
+  assert.deepEqual(r.enviar?.fatos.map((f) => f.chave), ['fase-fim:1', 'agente:x'])
   // Mandado, não volta.
   r = tique(r.estado, [erro, andou], null, depois(30_000 + JUNTAR_MS * 3))
   assert.equal(r.enviar, null)
 })
 
-test('tique: o andamento sozinho espera 10 minutos desde o último aviso', () => {
+test('tique (C3): o andamento sozinho espera 10 minutos e é só ANOTADO; vai junto no próximo aviso que abre turno', () => {
   const andou = { chave: 'agente:x', tipo: 'andamento' as const, texto: 'qa assumiu', urgente: false }
-  let r = tique(inicio(), [andou], null, depois(1_000))
-  r = tique(r.estado, [andou], null, depois(5 * 60_000))
-  assert.equal(r.enviar, null)
-  r = tique(r.estado, [andou], null, depois(RESUMO_MS))
-  assert.equal(r.enviar?.length, 1)
+  const decidiu = { chave: 'marco:y', tipo: 'decisao' as const, texto: 'techlead dividiu em 2', urgente: false }
+  let r = tique(inicio(), [andou, decidiu], null, depois(1_000))
+  r = tique(r.estado, [andou, decidiu], null, depois(5 * 60_000))
+  assert.equal(r.anotar, null)
+  r = tique(r.estado, [andou, decidiu], null, depois(RESUMO_MS))
+  assert.equal(r.enviar, null, 'decisão e andamento não acordam o modelo')
+  assert.deepEqual(r.anotar?.map((f) => f.chave), ['agente:x', 'marco:y'])
+  assert.equal(r.estado.anotados?.length, 2)
+  const qa = { chave: 'qa:1', tipo: 'qa' as const, texto: 'reprovado', urgente: true }
+  r = tique(r.estado, [andou, decidiu, qa], null, depois(RESUMO_MS + 1_000))
+  r = tique(r.estado, [andou, decidiu, qa], null, depois(RESUMO_MS + 1_000 + JUNTAR_MS))
+  assert.deepEqual(r.enviar?.fatos.map((f) => f.chave), ['qa:1'])
+  assert.deepEqual(r.enviar?.anotados.map((f) => f.chave), ['agente:x', 'marco:y'], 'o anotado vai junto')
+  assert.deepEqual(r.estado.anotados, [])
+  assert.equal(acordaOModelo({ tipo: 'erro' }), true)
+  assert.equal(acordaOModelo({ tipo: 'andamento' }), false)
 })
 
 test('tique: a pergunta respondida antes do aviso sair cai da fila', () => {

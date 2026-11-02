@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { JUNTAR_MS } from '../compartilhado/avisos.ts'
 import { acompanhamentoAberto, acompanharAtividades, ligarAcompanhamento } from '../servidor/acompanhamento.ts'
 import { arquivosDaConversa, type ExecutorSystemd } from '../servidor/conversa.ts'
-import { DEMO, LAB, raizTemporaria } from './apoio.ts'
+import { DEMO, DKT, LAB, raizTemporaria } from './apoio.ts'
 
 // 02/11: o acompanhamento grava o aviso na fila da conversa da atividade e sobe a unidade; só acompanha quem foi ligado.
 
@@ -48,4 +48,21 @@ test('acompanharAtividades: o gate aberto e o histórico saem num aviso só, dep
   assert.equal(linhasDaFila(raiz, `ca-${DEMO}`).length, 1)
   assert.ok(acompanhamentoAberto(raiz, `ca-${DEMO}`), 'a atividade segue viva: o acompanhamento também')
   assert.deepEqual(await acompanharAtividades(raiz, null), [], 'sem systemd ninguém leria o aviso')
+})
+
+test('acompanharAtividades (C3): só andamento é ANOTADO no transcrito da conversa — sem fila e sem subir a unidade', async () => {
+  const raiz = raizTemporaria()
+  const sd = systemdFalso()
+  const chave = `ca-${DKT}`
+  ligarAcompanhamento(raiz, DKT)
+  // Um andamento já visto há tempo, e nada novo do histórico (desde no futuro): é hora de mandar, e nada pede avaliação.
+  const estado = arquivosDaConversa(raiz, chave).base + '/acompanhamento.json'
+  writeFileSync(estado, JSON.stringify({ desde: '2099-01-01T00:00:00Z', vistos: ['agente:x'], pendentes: [{ chave: 'agente:x', tipo: 'andamento', texto: 'a QA assumiu.', urgente: false, visto: '2026-11-02T10:00:00Z' }], ultimoEnvio: null }))
+  assert.deepEqual(await acompanharAtividades(raiz, sd.exec, () => new Date('2099-01-02T00:00:00Z')), [chave])
+  const transcrito = readFileSync(arquivosDaConversa(raiz, chave).jsonl, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { event: string; texto: string })
+  assert.deepEqual(transcrito.map((e) => e.event), ['anotacao'])
+  assert.equal(transcrito[0]!.texto, 'Anotado pelo acompanhamento: andamento.\n\n- **ANDAMENTO** — a QA assumiu.')
+  assert.ok(!existsSync(arquivosDaConversa(raiz, chave).entrada), 'a fila não recebe nada: o modelo não acorda')
+  assert.equal(sd.chamadas.length, 0)
+  assert.equal((JSON.parse(readFileSync(estado, 'utf8')) as { anotados: unknown[] }).anotados.length, 1, 'fica guardado para ir junto no próximo aviso')
 })

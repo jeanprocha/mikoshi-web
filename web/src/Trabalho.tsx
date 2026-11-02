@@ -17,6 +17,7 @@ import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
 import { BotaoVpn } from './BotaoVpn.tsx'
 import { Conversa } from './Conversa.tsx'
 import { Dividido } from './Dividido.tsx'
+import { CartaoDaConversa, type CartaoNaConversa } from './Frequencia.tsx'
 import { LinhaDePassos } from './LinhaDePassos.tsx'
 import { quemDoPedido } from '../../compartilhado/pedido.ts'
 import { rotuloDoPedido } from './Pedido.tsx'
@@ -105,6 +106,8 @@ export function Trabalho(p: Props) {
   const r = detalhe.resumo
   const a = detalhe.atividade
   const pergunta = detalhe.pergunta
+  // Item 6 (02/11): o cartão aberto chega ao chat, para o botão do marcador `acao` responder pelo mesmo caminho da dock.
+  const cartaoNaConversa = useMemo<CartaoNaConversa>(() => ({ slug: r.slug, pergunta, teste: !!r.teste, aoResponder: p.aoMudar }), [r.slug, pergunta, r.teste, p.aoMudar])
   const medidas = medidasDasFases(linhas)
   const inicio = linhas.find((l) => l.em)?.em ?? a.criadaEm
   const fim = a.concluidaEm ? Date.parse(a.concluidaEm) : r.local === 'atividades' && r.estado !== 'registrada' ? agora : null
@@ -196,7 +199,7 @@ export function Trabalho(p: Props) {
       {r.estado === 'registrada' && r.local === 'atividades' && <AcoesDaRegistrada key={r.slug} slug={r.slug} apelido={r.apelido} titulo={r.titulo} arquiteta={p.arquiteta} aoAbrir={p.aoAbrirAtividade} aoMudar={p.aoMudar} />}
 
       {/* §11 R5: meio a meio — a Conversa da atividade à esquerda, a Linha de passos à direita. */}
-      <Dividido className="corpo" rotulo="Passos" esquerda={<Conversa chave={`ca-${r.slug}`} dados={p.conversa} contexto={null} titulo="Conversa da atividade" descricao="Claude Code na pasta do projeto, com a pasta desta atividade à vista. Nasceu com ela." agora={agora} aoMudar={p.aoMudar} vazio={{ titulo: 'A conversa desta atividade ainda não começou.', texto: 'Escreva embaixo: a sessão sobe na VPS, na pasta do projeto, lendo a pasta desta atividade. Ela acompanha e explica; quem conduz é a Arquiteta.' }} />} direita={<LinhaDePassos passos={passos} sinal={sinalDaAtividade(detalhe, medidas, p.arquiteta, p.falhou)} agora={agora} conexao={p.conexao} pedido={pergunta ? rotuloDoPedido(pergunta, quemDoPedido(pergunta, linhas)) : null} aoAbrirPedido={() => p.aoChamarPasta('@pedido')} perguntaAberta={pergunta?.id ?? null} linhas={linhas} desdeVivo={p.desdeVivo} ativa={ativa} referenciaDoTeste={r.teste?.referencia ?? null} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />} />
+      <Dividido className="corpo" rotulo="Passos" esquerda={<CartaoDaConversa.Provider value={cartaoNaConversa}><Conversa chave={`ca-${r.slug}`} dados={p.conversa} contexto={null} titulo="Conversa da atividade" descricao="Claude Code na pasta do projeto, com a pasta desta atividade à vista. Nasceu com ela." agora={agora} aoMudar={p.aoMudar} vazio={{ titulo: 'A conversa desta atividade ainda não começou.', texto: 'Escreva embaixo: a sessão sobe na VPS, na pasta do projeto, lendo a pasta desta atividade. Ela acompanha e explica; quem conduz é a Arquiteta.' }} /></CartaoDaConversa.Provider>} direita={<LinhaDePassos passos={passos} sinal={sinalDaAtividade(detalhe, medidas, p.arquiteta, p.falhou)} agora={agora} conexao={p.conexao} pedido={pergunta ? rotuloDoPedido(pergunta, quemDoPedido(pergunta, linhas)) : null} aoAbrirPedido={() => p.aoChamarPasta('@pedido')} perguntaAberta={pergunta?.id ?? null} linhas={linhas} desdeVivo={p.desdeVivo} ativa={ativa} referenciaDoTeste={r.teste?.referencia ?? null} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />} />
     </main>
   )
 }

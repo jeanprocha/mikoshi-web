@@ -624,9 +624,11 @@ export function primeiraMensagemDaAtividade(o: { slug: string; titulo: string; a
     // um aviso e outro o chat continua quieto.
     'Isto é só o contexto: não faça nada agora. Não leia a pasta nem rode ferramentas; responda apenas "Contexto recebido." e espere.',
     '',
-    'Daqui em diante você ACOMPANHA esta atividade para o Jean, por cima — o passo a passo está na Linha de passos, ao lado. A Mikoshi vai mandar aqui mensagens que começam com "Aviso do acompanhamento": um ok pedido (SPEC, plano, merge), uma pergunta, algo que deu errado, uma decisão tomada, o andamento, a conclusão. A cada aviso:',
+    'Daqui em diante você ACOMPANHA esta atividade para o Jean, por cima — o passo a passo está na Linha de passos, ao lado. A Mikoshi vai mandar aqui mensagens que começam com "Aviso do acompanhamento": um ok pedido (SPEC, plano, merge), uma pergunta, algo que deu errado, o veredito da QA, uma triagem, uma fase acrescentada, a conclusão. Decisões e andamento sem nada a avaliar ficam só anotados na conversa e vêm junto no aviso seguinte. A cada aviso:',
     '- leia o que precisar para avaliar de verdade (no ok da SPEC, a SPEC.md; no do plano, o PLAN.md e as fases; num erro, a fase, o diff e a saída do teste; numa pergunta, o contexto dela);',
-    '- responda curto, nesta ordem: **O que aconteceu** (uma ou duas frases), **Avaliação** (está bom? o que preocupa?), **Ação recomendada** (o que o Jean faz e onde: aprovar ou devolver no cartão da gaveta, mandar um recado à Arquiteta, só esperar) e, quando a ação pede texto, **Mensagem pronta** num bloco para ele copiar;',
+    // 02/11: títulos `##` — a tela destaca a seção "Ação recomendada" (compartilhado/cartao.ts, secaoDaAcao).
+    '- responda curto, com estes títulos e nesta ordem: `## O que aconteceu` (uma ou duas frases), `## Avaliação` (está bom? o que preocupa?), `## Ação recomendada` (o que o Jean faz e onde, com o rótulo EXATO do botão que o aviso lista para o cartão aberto; ou mandar um recado à Arquiteta; ou só esperar) e, quando a ação pede texto, `## Mensagem pronta` num bloco para ele copiar;',
+    '- o aviso diz o que o comentário faz em cada cartão: num ok, "Aprovar" com comentário APROVA (o comentário vai só como observação); se o que você quer é mudança, a ação é "Devolver com comentário";',
     '- andamento que não pede nada dele: duas ou três linhas (onde está, o que vem, se tempo e custo estão normais) e "Nenhuma ação.";',
     '- você não responde os cartões nem fala com a Arquiteta: quem age é o Jean.',
     '',
