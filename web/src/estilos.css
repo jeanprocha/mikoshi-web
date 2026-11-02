@@ -2065,3 +2065,6 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .pedido .spec-alternar { justify-self: start; margin-top: 4px; }
 .pedido .spec-detalhe { justify-self: start; padding: 0; border: 0; background: none; cursor: pointer; font: 500 max(var(--tipo-min), calc(11.5px * var(--tipo)))/1.2 var(--mono); color: var(--pede-tinta-2); text-decoration: underline; text-underline-offset: 3px; }
 .pedido .spec-detalhe:hover { color: var(--pede-tinta); }
+/* 02/11: a versão compacta dos cartões da dock (plano, pergunta, permissão, merge). */
+.pedido-resumo { display: grid; gap: 12px; }
+.pedido .merge-repos.compacto li { padding-bottom: 0; }

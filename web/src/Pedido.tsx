@@ -8,7 +8,7 @@
 // lado, a recomendada vem cheia, e o campo "outro" responde livre ou completa
 // a opção escolhida.
 
-import { useState } from 'react'
+import { type ReactElement, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { confirmacaoDoAprovar } from '../../compartilhado/cartao.ts'
@@ -82,6 +82,22 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
   const cruas = pergunta.decisoes
   const decisoes = Array.isArray(cruas) ? cruas.map(String) : []
   const decisoesTexto = typeof cruas === 'string' && cruas.trim() && !pergunta.texto.includes(cruas.trim().slice(0, 80)) ? cruas : null
+  // 02/11: a versão compacta do cartão (null quando o cartão já é curto, ou é a SPEC, que tem a própria) e o botão que abre o completo.
+  const [completo, setCompleto] = useState(false)
+  const resumo =
+    alvo === 'spec' && spec
+      ? null
+      : resumoDoPedido({
+          refino,
+          texto: pergunta.texto,
+          repos,
+          qa: qa ?? null,
+          slug,
+          spec: fundida ? spec : null,
+          decisoes: decisoesTexto ? [decisoesTexto] : decisoes,
+          temOpcoes: !gate && opcoes.length > 0,
+          opcoesComPorque: opcoes.some((o) => !!o.porque)
+        })
 
   /** O ok (aprovar ou devolver): se o texto repete a resposta anterior, mostra o aviso em vez de mandar. */
   function decidir(decisao: 'aprovar' | 'reprovar', confirmado = false) {
@@ -136,7 +152,11 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
         {/* O texto do cartão numa caixa só: na gaveta é ela que rola, e o pé (campo e botões) fica fixo embaixo, à vista. */}
         <div className="pedido-conteudo">
         {refino.titulo && <h3 className="pedido-titulo">{refino.titulo}</h3>}
-        {repos.length > 0 ? (
+        {/* 02/11 (pedido do Jean): todo cartão chega compacto — só o que ele lê, decide ou concorda; "Ver completo" mostra o resto.
+            A SPEC tem a versão compacta própria (PedidoDeSpec), com o botão dela. */}
+        {resumo && !completo ? (
+          resumo
+        ) : repos.length > 0 ? (
           <PedidoDeMerge slug={slug} texto={pergunta.texto} repos={repos} qa={qa ?? null} documentos={documentos} aoAbrirDocumento={aoAbrirDocumento} />
         ) : alvo === 'spec' && spec ? (
           <PedidoDeSpec spec={spec} escolhas={escolhas} aoEscolher={escolher} ocupado={ocupado} />
@@ -156,8 +176,8 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
         {/* O ok do plano (também o fundido com a SPEC) mostra com que modelo a QA vai provar: é uma decisão da Arquiteta que o Jean confirma ao aprovar. */}
         {alvo === 'plano' && gate && modeloDaQa && <QaDoPlano modelo={modeloDaQa} />}
 
-        {gate && decisoesTexto && <div className="texto">{md(decisoesTexto)}</div>}
-        {gate && decisoes.length > 0 && (
+        {gate && decisoesTexto && (!resumo || completo) && <div className="texto">{md(decisoesTexto)}</div>}
+        {gate && decisoes.length > 0 && (!resumo || completo) && (
           <div>
             <div className="quem">Decidiu sem você</div>
             <ul className="decisoes">
@@ -178,15 +198,21 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
                     {o.rotulo}
                     {rec && <span className="rec">recomendada</span>}
                   </strong>
-                  {o.porque && <span className="porque">{o.porque}</span>}
+                  {o.porque && (completo || !resumo) && <span className="porque">{o.porque}</span>}
                 </button>
               )
             })}
           </div>
         )}
 
+        {resumo && (
+          <button type="button" className="botao spec-alternar" aria-expanded={completo} onClick={() => setCompleto((c) => !c)}>
+            {completo ? 'Ver resumo' : 'Ver completo'}
+          </button>
+        )}
+
         {/* O registro inteiro, recolhido: o que a ponte mandou, palavra por palavra. Só existe quando o destaque deixou algo de fora. */}
-        {refino.registro && (
+        {refino.registro && (completo || !resumo) && (
           <details className="registro">
             <summary>Registro completo</summary>
             <div className="texto">{md(refino.registro)}</div>
@@ -578,6 +604,132 @@ function ContratoDaSpecNoCartao({ contrato }: { contrato: ContratoDaSpec }) {
       ) : (
         <p className="spec-vazio">Não muda nada que outro repositório use.</p>
       )}
+    </div>
+  )
+}
+
+/** Quanto texto um cartão pode ter para já ser "compacto" (sem versão resumida nem botão). */
+const TETO_DO_CARTAO_CURTO = 600
+
+/** O começo de um markdown: o primeiro parágrafo inteiro quando cabe em `teto`; senão a primeira frase dele. */
+function comecoDoTexto(markdown: string, teto = 420): string {
+  const primeiro = markdown.trim().split(/\n\s*\n/)[0] ?? ''
+  return primeiro.length <= teto ? primeiro : primeiraFrase(primeiro, teto)
+}
+
+/** As decisões numa lista curta: cada linha (ou item "- ") vira uma frase só; no máximo `max`. */
+function decisoesCurtas(decisoes: string[], max = 6): string[] {
+  const itens = decisoes
+    .flatMap((d) => d.split(/\n+/))
+    .map((l) => l.replace(/^\s*(?:[-*]|\d+\.)\s+/, '').trim())
+    .filter((l) => l && !/^nada\.?$/i.test(l))
+  return itens.slice(0, max).map((l) => primeiraFrase(l, 200))
+}
+
+/**
+ * 02/11 (pedido do Jean): a versão compacta de um cartão da dock — só o que ele precisa ler, decidir ou concordar. `null` quando o
+ * cartão já é curto (não vale um botão) ou não tem forma conhecida. A completa continua sendo a de sempre, atrás de "Ver completo".
+ */
+function resumoDoPedido(a: { refino: Refino; texto: string; repos: RepositorioDoMerge[]; qa: Qa | null; slug: string; spec: SpecDoGate | null; decisoes: string[]; temOpcoes: boolean; opcoesComPorque: boolean }): ReactElement | null {
+  const { refino, texto } = a
+  // O merge: o que entra em cada base numa linha, a QA numa linha, quantos documentos da base da verdade, e o preview (é ação).
+  if (a.repos.length) {
+    const preview = LINHA_PREVIEW.exec(texto)
+    const verdade = /\*\*Base da verdade:\*\*[^\n]*\n((?:- [^\n]*\n?)+)/.exec(texto)?.[1]?.split('\n').filter((l) => l.startsWith('- ')).length ?? 0
+    const resultado = /\*\*Resultado:\*\*\s*([\s\S]+)$/.exec(texto)?.[1] ?? ''
+    return (
+      <div className="pedido-resumo">
+        {resultado.trim() && (
+          <div>
+            <div className="quem">O que entrega</div>
+            <div className="texto">{md(primeiraFrase(resultado, 320))}</div>
+          </div>
+        )}
+        <ul className="merge-repos compacto">
+          {a.repos.map((r) => (
+            <li key={r.nome}>
+              <div className="merge-cab">
+                <strong>{r.nome}</strong>
+                <code>
+                  {r.branch} → {r.base}
+                </code>
+                <span>{r.commits.length === 1 ? '1 commit' : `${r.commits.length} commits`}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="spec-resumo">
+          {a.qa && <span className={a.qa.veredito === 'aprovado' ? undefined : 'atencao'}>{`QA ${a.qa.veredito === 'aprovado' ? 'aprovada' : 'reprovada'}: ${a.qa.provados} de ${a.qa.total} provados`}</span>}
+          {verdade > 0 && <span className="atencao">{verdade === 1 ? '1 documento da base da verdade' : `${verdade} documentos da base da verdade`}</span>}
+        </p>
+        {preview && <PreviewDoMerge slug={a.slug} url={preview[1]!} nota={preview[2]!.replace(/^\s*—\s*/, '')} />}
+      </div>
+    )
+  }
+  // O plano: as fases pelo nome (o teste de cada uma fica no completo) e o que a Arquiteta decidiu, uma frase por decisão.
+  const fases = refino.blocos.find((b): b is Extract<Bloco, { tipo: 'fases' }> => b.tipo === 'fases')
+  if (fases) {
+    const porque = refino.blocos.find((b): b is Extract<Bloco, { tipo: 'porque' }> => b.tipo === 'porque')
+    const decisoes = decisoesCurtas(porque ? [porque.texto] : a.decisoes)
+    return (
+      <div className="pedido-resumo">
+        {a.spec && (
+          <div>
+            <div className="quem">A SPEC vai junto</div>
+            <div className="texto">{md(primeiraFrase(a.spec.objetivo || '', 280))}</div>
+          </div>
+        )}
+        <div>
+          <div className="quem">{fases.itens.length === 1 ? '1 fase' : `${fases.itens.length} fases`}</div>
+          <ol className="passos">
+            {fases.itens.map((f) => (
+              <li key={f.numero} value={f.numero}>
+                {f.nome}
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="spec-decisoes">
+          <div className="quem">Decidiu sem você — confirme ou devolva</div>
+          {decisoes.length ? (
+            <ul className="decisoes">
+              {decisoes.map((d, i) => (
+                <li key={i}>{md(d)}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="spec-vazio">Nada: o plano é o que a SPEC pediu.</p>
+          )}
+        </div>
+      </div>
+    )
+  }
+  // Permissão e confirmação: o comando, o envio ou os passos ficam (é o que se aprova); o porquê vira uma frase e as conferências, a conta.
+  if (refino.natureza === 'permissao' || refino.natureza === 'confirmacao') {
+    const porque = refino.blocos.find((b): b is Extract<Bloco, { tipo: 'porque' }> => b.tipo === 'porque')
+    const passos = refino.blocos.find((b): b is Extract<Bloco, { tipo: 'passos' }> => b.tipo === 'passos')
+    const grande = (porque?.texto.length ?? 0) > 240 || (passos?.conferencias.length ?? 0) > 0
+    if (!grande) return null
+    const blocos = refino.blocos.filter((b) => b.tipo !== 'porque').map((b) => (b.tipo === 'passos' ? { ...b, conferencias: [] } : b))
+    return (
+      <div className="pedido-resumo">
+        <Destaque blocos={blocos} />
+        {porque && (
+          <div className="bloco-porque">
+            <div className="quem">Por quê</div>
+            <div className="texto">{md(primeiraFrase(porque.texto, 260))}</div>
+          </div>
+        )}
+        {passos && passos.conferencias.length > 0 && <p className="spec-resumo"><span>{passos.conferencias.length === 1 ? '1 conferência depois' : `${passos.conferencias.length} conferências depois`}</span></p>}
+      </div>
+    )
+  }
+  // Pergunta, ok sem forma conhecida, conclusão: o começo do texto, quando o texto é longo (ou as opções têm porquê a esconder).
+  const markdown = refino.blocos[0]?.tipo === 'texto' ? refino.blocos[0].markdown : texto
+  if (markdown.length <= TETO_DO_CARTAO_CURTO && !(a.temOpcoes && a.opcoesComPorque)) return null
+  return (
+    <div className="pedido-resumo">
+      <div className="texto">{md(comecoDoTexto(markdown))}</div>
     </div>
   )
 }
