@@ -177,8 +177,8 @@ function Leitor({ c }: { c: Conteudo }) {
         {meta}
         <div className="diff">
           <div className="meta">
-            <span>+{r.mais}</span>
-            <span>−{r.menos}</span>
+            <span className="mais">+{r.mais}</span>
+            <span className="menos">−{r.menos}</span>
             <span>
               {r.arquivos} {r.arquivos === 1 ? 'arquivo' : 'arquivos'}
             </span>

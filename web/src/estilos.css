@@ -542,12 +542,22 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .doc blockquote { margin: 0; padding-left: 12px; border-left: 1px solid var(--linha-forte); color: var(--texto-2); }
 .diff { font: calc(12px * var(--tipo))/1.55 var(--mono); }
 .diff .arq { position: sticky; top: -20px; background: var(--gaveta); border-bottom: 1px solid var(--texto); font: 600 calc(13px * var(--tipo)) var(--cond); letter-spacing: 0.06em; padding: 8px 0 4px; margin: 14px 0 0; }
-.diff .trecho { color: var(--texto-3); padding: 6px 0 2px; }
-.diff .l { display: grid; grid-template-columns: 38px 16px 1fr; white-space: pre-wrap; word-break: break-word; }
+/* O diff é a exceção à tela só de sinais (pedido do Jean, 2026-11-02): verde o que entrou, vermelho o que saiu. O fundo
+   é o sinal bem diluído e a borda à esquerda o sinal cheio, para o texto seguir legível; o que saiu não é riscado. */
+.diff { --diff-mais: var(--sinal-verde); --diff-menos: var(--sinal-vermelho); }
+.diff > .meta .mais { color: var(--diff-mais); }
+.diff > .meta .menos { color: var(--diff-menos); }
+.diff .trecho { color: var(--texto-3); padding: 8px 0 2px 54px; font-size: calc(11px * var(--tipo)); border-top: 1px dashed var(--linha); margin-top: 6px; }
+.diff .arq + .trecho { border-top: 0; margin-top: 0; }
+.diff .l { display: grid; grid-template-columns: 38px 16px 1fr; white-space: pre-wrap; word-break: break-word; box-shadow: inset 2px 0 0 transparent; }
 .diff .l i { font-style: normal; color: var(--texto-3); text-align: right; padding-right: 6px; user-select: none; }
-.diff .l b { font-weight: 500; }
-.diff .l.mais { background: var(--marca-mais); }
-.diff .l.menos span { text-decoration: line-through; color: var(--texto-3); }
+.diff .l b { font-weight: 600; text-align: center; user-select: none; }
+.diff .l.ctx span { color: var(--texto-2); }
+.diff .l.mais { background: color-mix(in oklch, var(--diff-mais) 12%, transparent); box-shadow: inset 2px 0 0 var(--diff-mais); }
+.diff .l.mais b, .diff .l.mais i { color: var(--diff-mais); }
+.diff .l.menos { background: color-mix(in oklch, var(--diff-menos) 13%, transparent); box-shadow: inset 2px 0 0 var(--diff-menos); }
+.diff .l.menos b, .diff .l.menos i { color: var(--diff-menos); }
+.diff .l.menos span { color: color-mix(in oklch, var(--texto) 88%, var(--diff-menos)); }
 
 @keyframes pulso { 50% { opacity: 0.3; } }
 ::view-transition-group(*) { animation-duration: var(--medio); animation-timing-function: var(--saida); }
