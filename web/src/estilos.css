@@ -2056,3 +2056,12 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
   .troca-lado button { min-height: 52px; font: 600 calc(14px * var(--tipo))/1 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-3); border-top: 2px solid transparent; }
   .troca-lado button[aria-pressed="true"] { color: var(--texto); border-top-color: var(--texto); background: var(--superficie); }
 }
+
+/* 02/11 (pedido do Jean): a SPEC compacta — o objetivo, o que decidir e uma linha com a forma do resto; o botão abre a completa. */
+.spec-compacta { display: grid; gap: 12px; }
+.pedido .spec-resumo { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; font: 500 max(var(--tipo-min), calc(11.5px * var(--tipo)))/1.2 var(--mono); color: var(--pede-tinta-2); }
+.pedido .spec-resumo span { padding: 3px 6px; border: 1px solid var(--pede-regua); }
+.pedido .spec-resumo span.atencao { border-color: var(--pede-tinta); color: var(--pede-tinta); }
+.pedido .spec-alternar { justify-self: start; margin-top: 4px; }
+.pedido .spec-detalhe { justify-self: start; padding: 0; border: 0; background: none; cursor: pointer; font: 500 max(var(--tipo-min), calc(11.5px * var(--tipo)))/1.2 var(--mono); color: var(--pede-tinta-2); text-decoration: underline; text-underline-offset: 3px; }
+.pedido .spec-detalhe:hover { color: var(--pede-tinta); }

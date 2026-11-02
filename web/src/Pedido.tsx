@@ -582,13 +582,83 @@ function ContratoDaSpecNoCartao({ contrato }: { contrato: ContratoDaSpec }) {
   )
 }
 
+/** A primeira frase de um texto (a decisão sem o porquê, o objetivo sem o contexto), até `teto` caracteres. */
+export function primeiraFrase(texto: string, teto = 220): string {
+  const limpo = texto.replace(/\s+/g, ' ').trim()
+  // O rótulo da PO ("D1. ", "C3. ") não é fim de frase: fica na frente e o corte começa depois dele.
+  const rotulo = /^[A-Z]{1,2}\d+\.\s+/.exec(limpo)?.[0] ?? ''
+  const corpo = limpo.slice(rotulo.length)
+  const fim = corpo.search(/[.!?](\s|$)/)
+  const frase = rotulo + (fim > 0 ? corpo.slice(0, fim + 1) : corpo)
+  return frase.length > teto ? `${frase.slice(0, teto - 1).trimEnd()}…` : frase
+}
+
+/** "6 critérios: 2 tela · 1 API · 3 código" — a forma do que vai ser provado, sem os textos. */
+function contagemDosCriterios(spec: SpecDoGate): string {
+  const n = spec.criterios.length
+  const por = (p: ProvaPor) => spec.criterios.filter((c) => c.provaPor === p).length
+  const partes = (['tela', 'api', 'codigo'] as const).map((p) => [por(p), ROTULO_DA_PROVA[p]] as const).filter(([k]) => k > 0)
+  return `${n} ${n === 1 ? 'critério' : 'critérios'}${partes.length ? `: ${partes.map(([k, r]) => `${k} ${r}`).join(' · ')}` : ''}`
+}
+
+/**
+ * 02/11 (pedido do Jean): a SPEC chega compacta — só o que ele precisa ler, decidir ou concordar: o objetivo numa frase, as
+ * perguntas da PO, o que ela decidiu sozinha (a decisão, sem o porquê) e uma linha com a forma do resto. "Ver SPEC completa"
+ * abre tudo, como era. As perguntas ficam nas duas versões: a resposta vai no mesmo clique do ok.
+ */
+function PedidoDeSpec(props: { spec: SpecDoGate; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean }) {
+  const [completa, setCompleta] = useState(false)
+  const { spec } = props
+  const contrato = spec.contrato ? (spec.contrato.muda ? `contrato muda${spec.contrato.oQue ? `: ${primeiraFrase(spec.contrato.oQue, 90)}` : ''}` : 'contrato não muda') : null
+  const resumo = [contagemDosCriterios(spec), contrato, spec.fora.length ? `${spec.fora.length} ${spec.fora.length === 1 ? 'item fica' : 'itens ficam'} de fora` : null, spec.naoVerificado.length ? `${spec.naoVerificado.length} sem verificar` : null].filter((x): x is string => !!x)
+  return (
+    <>
+      {completa ? (
+        <PedidoDeSpecCompleto {...props} />
+      ) : (
+        <div className="spec-compacta">
+          {spec.objetivo && (
+            <div>
+              <div className="quem">O que vai ser feito</div>
+              <div className="texto">{md(primeiraFrase(spec.objetivo, 280))}</div>
+            </div>
+          )}
+          <div className="spec-decisoes">
+            <div className="quem">Decidiu sem você — confirme ou devolva</div>
+            {spec.decisoes.length ? (
+              <ul className="decisoes">
+                {spec.decisoes.map((d, i) => (
+                  <li key={i}>{md(primeiraFrase(d))}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="spec-vazio">Nada: a SPEC é o que você pediu.</p>
+            )}
+          </div>
+          {spec.perguntas && spec.perguntas.length > 0 && <PerguntasDaSpec perguntas={spec.perguntas} escolhas={props.escolhas} aoEscolher={props.aoEscolher} ocupado={props.ocupado} compacta />}
+          <p className="spec-resumo">
+            {resumo.map((r, i) => (
+              <span key={i} className={r.endsWith('sem verificar') ? 'atencao' : undefined}>
+                {r}
+              </span>
+            ))}
+          </p>
+        </div>
+      )}
+      <button type="button" className="botao spec-alternar" aria-expanded={completa} onClick={() => setCompleta((c) => !c)}>
+        {completa ? 'Ver resumo' : 'Ver SPEC completa'}
+      </button>
+    </>
+  )
+}
+
 /**
  * O corpo do ok da SPEC, antes do plano: o objetivo, o escopo (dentro e fora),
  * os critérios, o que a Arquiteta decidiu sem perguntar (em destaque: é o que
  * o Jean confirma ou troca), o discovery (o "não verificado" à vista, o que leu
  * recolhido) e, no fim, o pedido dele como escreveu.
  */
-function PedidoDeSpec({ spec, escolhas, aoEscolher, ocupado }: { spec: SpecDoGate; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean }) {
+function PedidoDeSpecCompleto({ spec, escolhas, aoEscolher, ocupado }: { spec: SpecDoGate; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean }) {
   // 30/10: o pedido original do Jean saiu daqui — ele o escreveu; fica no "Registro completo" do cartão.
   return (
     <>
@@ -630,7 +700,10 @@ function PedidoDeSpec({ spec, escolhas, aoEscolher, ocupado }: { spec: SpecDoGat
  * campo "outra resposta". A resposta vai no mesmo clique do ok — aprovar ou devolver —, não num cartão a mais depois.
  * Sem marcar nada e sem texto, a pergunta segue sem resposta, e a PO decide sozinha.
  */
-function PerguntasDaSpec({ perguntas, escolhas, aoEscolher, ocupado }: { perguntas: PerguntaDaSpec[]; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean }) {
+function PerguntasDaSpec({ perguntas, escolhas, aoEscolher, ocupado, compacta = false }: { perguntas: PerguntaDaSpec[]; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean; compacta?: boolean }) {
+  // 02/11: na SPEC compacta, a pergunta e as opções (a recomendada já marcada); o porquê de cada opção e o campo "outra resposta"
+  // só aparecem quando o Jean pede (ou quando já há texto escrito nele).
+  const [comDetalhe, setComDetalhe] = useState<Record<string, boolean>>({})
   return (
     <div className="spec-perguntas">
       <div className="quem">{perguntas.length === 1 ? 'A PO pergunta (responda aqui, no mesmo ok)' : `A PO pergunta (${perguntas.length}; responda aqui, no mesmo ok)`}</div>
@@ -650,16 +723,22 @@ function PerguntasDaSpec({ perguntas, escolhas, aoEscolher, ocupado }: { pergunt
                           {o.rotulo}
                           {o.rotulo === p.recomendacao && <span className="rec">recomendada</span>}
                         </strong>
-                        {o.porque && <span className="porque">{o.porque}</span>}
+                        {o.porque && (!compacta || comDetalhe[p.id]) && <span className="porque">{o.porque}</span>}
                       </span>
                     </label>
                   ))}
                 </div>
               )}
+              {compacta && !comDetalhe[p.id] && !e.outra ? (
+                <button type="button" className="spec-detalhe" onClick={() => setComDetalhe((d) => ({ ...d, [p.id]: true }))}>
+                  ver os porquês ou responder outra coisa
+                </button>
+              ) : (
               <label className="campo-texto">
                 <span>Outra resposta{p.opcoes.length ? ' (vale mais que a opção marcada)' : ''}</span>
                 <textarea className="comentario curta" value={e.outra} disabled={ocupado} maxLength={LIMITE_RESPOSTA_DA_SPEC} placeholder="Opcional." onChange={(ev) => aoEscolher(p.id, { outra: ev.target.value })} />
               </label>
+              )}
             </li>
           )
         })}
