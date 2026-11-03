@@ -12,7 +12,7 @@ import { agruparSubitens, etapaDoPasso, type GrupoDeSubitens, resumoDosPassos, s
 import { fasesEmCurso } from '../../compartilhado/pernas.ts'
 import type { TesteDecidido } from '../../compartilhado/tipos.ts'
 import type { Conexao } from './dados.ts'
-import { ATOR, dur, hora, modeloCurto, relogio, usd } from './formatos.ts'
+import { ATOR, dur, hora, modeloCurto, usd } from './formatos.ts'
 import { LinhaDaFrequencia, ReferenciaDoTeste } from './Frequencia.tsx'
 import type { Sinal } from './Trabalho.tsx'
 
@@ -57,7 +57,7 @@ export function LinhaDePassos(p: {
           <strong>{p.sinal.rotulo}</strong>
           {p.sinal.desde && (
             <span className="ea-tempo" title="Há quanto tempo a fase em curso roda">
-              {relogio(p.agora - Date.parse(p.sinal.desde))}
+              {dur(p.agora - Date.parse(p.sinal.desde))}
             </span>
           )}
         </div>
@@ -76,7 +76,7 @@ export function LinhaDePassos(p: {
       <div className="rota-cab">
         <h2>Linha de passos</h2>
         <div className="rota-cab-acoes">
-          <span title="Fases feitas de todas as do plano, e o tempo somado delas">{resumo.fases ? `${resumo.feitas}/${resumo.fases} fases · ${relogio(resumo.ms)}` : `${p.passos.length} ${p.passos.length === 1 ? 'passo' : 'passos'}`}</span>
+          <span title="Fases feitas de todas as do plano, e o tempo somado delas">{resumo.fases ? `${resumo.feitas}/${resumo.fases} fases · ${dur(resumo.ms)}` : `${p.passos.length} ${p.passos.length === 1 ? 'passo' : 'passos'}`}</span>
           {/* 01/11: com várias fases abertas a lista fica longa; um clique fecha todas. */}
           <button className="recolher-tudo" disabled={!algumAberto} onClick={() => setAbertos({})} title="Recolher todas as fases abertas">
             recolher
@@ -117,8 +117,9 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
         <span className="t" title={descricao}>
           {descricao}
         </span>
-        <span className="ms" title={x.custoUsd !== null ? `Tempo (custo ${usd(x.custoUsd)})` : 'Tempo'}>
-          {x.ms !== null ? relogio(x.ms) : '—'}
+        {/* 03/11 (pedido do Jean): duração com unidade — "00:44" se confundia com a hora dos subitens (17:21:29). */}
+        <span className="ms" title={x.custoUsd !== null ? `Tempo deste passo (custo ${usd(x.custoUsd)})` : 'Tempo deste passo'}>
+          {x.ms !== null ? dur(x.ms) : '—'}
         </span>
       </button>
       {aberto && (
@@ -152,7 +153,20 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
                 falha nova
               </span>
             )}
-            {x.custoUsd !== null && <span className="custo">{usd(x.custoUsd)}</span>}
+            {(x.ms !== null || x.custoUsd !== null) && (
+              <span className="medidas">
+                {x.ms !== null && (
+                  <span>
+                    <small>tempo</small> {dur(x.ms)}
+                  </span>
+                )}
+                {x.custoUsd !== null && (
+                  <span>
+                    <small>custo</small> {usd(x.custoUsd)}
+                  </span>
+                )}
+              </span>
+            )}
           </p>
           {x.numero !== null && <p className="u">{x.ultima}</p>}
           {x.estado !== 'pendente' && f && typeof f.comoProvar === 'string' && f.comoProvar.trim() && <p className="u">como provar: {f.comoProvar.trim()}</p>}

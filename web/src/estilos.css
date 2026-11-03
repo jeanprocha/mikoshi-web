@@ -1631,7 +1631,9 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .lista-passos .passo.aberto { background: var(--marca-mais); }
 .lista-passos .passo.chegou { animation: chega 1.6s var(--saida) both; }
 .passo-conteudo > .m { margin: 0 0 6px; }
-.passo-conteudo > .m .custo { margin-left: auto; font-variant-numeric: tabular-nums; }
+/* 03/11: o tempo e o custo do passo, cada um com o seu rótulo, à direita da linha de dados. */
+.passo-conteudo > .m .medidas { margin-left: auto; display: inline-flex; gap: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.passo-conteudo > .m .medidas small { font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-3); margin-right: 3px; }
 .passo-conteudo > .u { margin: 0 0 6px; font: 400 calc(11.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-2); overflow-wrap: anywhere; }
 /* 01/11: os subitens do passo aberto — agente · o que · hora —, recuados com um fio à esquerda para lerem como itens do passo. */
 .passo-itens { list-style: none; margin: 4px 0 0 6px; padding: 0 0 0 14px; border-left: 1px solid var(--linha-forte); }
