@@ -53,8 +53,6 @@ export function Conversa(p: {
   aoMudar?: () => void
   /** O que a frequência vazia diz. */
   vazio: { titulo: string; texto: string }
-  /** O botão "Nova" do rodapé (recomeçar a sessão). O chat principal não o tem: lá um chat novo é uma aba nova. */
-  permitirNova?: boolean
   /** Sem o cabeçalho (título e sessão): o chat principal o tem na linha das abas. */
   semCabecalho?: boolean
 }) {
@@ -64,7 +62,6 @@ export function Conversa(p: {
   const [enviando, setEnviando] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
   const [erroEnvio, setErroEnvio] = useState<string | null>(null)
-  const [confirmarNova, setConfirmarNova] = useState(false)
   const [anexos, setAnexos] = useState<AnexoNaCaixa[]>([])
   const [arrastando, setArrastando] = useState(false)
   const [visto, setVisto] = useState<AnexoVisivel | null>(null)
@@ -84,7 +81,6 @@ export function Conversa(p: {
     setTexto('')
     setAviso(null)
     setErroEnvio(null)
-    setConfirmarNova(false)
     setAnexos((antes) => {
       soltarPrevias(antes)
       return []
@@ -155,13 +151,6 @@ export function Conversa(p: {
     const r = await conversaApi.parar(chave)
     if (!r.ok) setErroEnvio(r.mensagem)
     else setAviso('Pedi para parar o turno; ela termina a ferramenta em curso e para.')
-  }
-  async function nova() {
-    setConfirmarNova(false)
-    const r = await conversaApi.nova(chave)
-    if (!r.ok) return setErroEnvio(r.mensagem)
-    setAviso('Conversa nova: a anterior ficou guardada na VPS; a sessão do Claude Code começa do zero.')
-    p.aoMudar?.()
   }
   async function trocarModelo(modelo: 'opus' | 'sonnet') {
     const r = await conversaApi.modelo(chave, modelo)
@@ -334,31 +323,14 @@ export function Conversa(p: {
             </div>
           </div>
 
-          {confirmarNova && (
-            <div className="conversa-nova">
-              <span>Começar do zero? A conversa atual fica guardada, mas o Claude não a lê mais.</span>
-              <button className="botao principal" onClick={() => void nova()}>
-                Sim, nova conversa
-              </button>
-              <button className="botao" onClick={() => setConfirmarNova(false)}>
-                Voltar
-              </button>
-            </div>
-          )}
-
-          {/* O rodapé: uma linha só. 03/11 (pedido do Jean): sem o estado ("De pé") e sem o custo de hoje; à esquerda as ações da
-              conversa, à direita — embaixo do Enviar — o anel do uso semanal do plano e o modelo. */}
+          {/* O rodapé: uma linha só. 03/11 (pedido do Jean): sem o estado ("De pé"), sem o custo de hoje e sem o "Nova" (recomeçar
+              a sessão); à esquerda o Parar, quando há turno, à direita — embaixo do Enviar — o anel do uso semanal e o modelo. */}
           {visto && <VisorDeAnexo anexo={visto} aoFechar={() => setVisto(null)} />}
 
           <footer className="conversa-rodape">
             {estado?.turnoEmCurso && (
               <button className="botao" onClick={() => void parar()} title="Corta o turno em curso: o Claude termina a ferramenta que está rodando e para">
                 Parar
-              </button>
-            )}
-            {p.permitirNova !== false && (
-              <button className="botao" onClick={() => setConfirmarNova((c) => !c)} disabled={!estado?.sessionId} title="Encerra esta sessão (ela fica guardada na VPS) e começa outra do zero">
-                Nova
               </button>
             )}
             <span className="rodape-direita">

@@ -1796,7 +1796,6 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 
 /* O rodapé: uma linha só, abaixo da caixa. */
 .conversa .conversa-caixa { gap: 0; }
-.conversa-nova { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--tracejado); }
 
 /* ------------------------------------------------ 31/10 à tarde (2): ajustes do chat */
 /* O copiar (ícone) e a hora só aparecem com o mouse por cima da mensagem, ou com o foco nela; sem mouse (toque), ficam à vista. */

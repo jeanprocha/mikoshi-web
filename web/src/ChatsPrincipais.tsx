@@ -147,7 +147,7 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
         )}
       </div>
       {ativa ? (
-        <Conversa key={ativa} chave={ativa} dados={dados} contexto={p.contexto} titulo="Chat principal" descricao="" semCabecalho agora={p.agora} permitirNova={false} vazio={{ titulo: 'Nada neste chat ainda.', texto: 'Escreva embaixo: a primeira mensagem abre uma sessão do Claude Code na VPS. Ela sabe em que tela você está.' }} />
+        <Conversa key={ativa} chave={ativa} dados={dados} contexto={p.contexto} titulo="Chat principal" descricao="" semCabecalho agora={p.agora} vazio={{ titulo: 'Nada neste chat ainda.', texto: 'Escreva embaixo: a primeira mensagem abre uma sessão do Claude Code na VPS. Ela sabe em que tela você está.' }} />
       ) : (
         <div className="vazio">
           <strong>Abrindo os chats…</strong>
