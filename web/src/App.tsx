@@ -2,8 +2,9 @@
 // ou a workstation aberta, com a barra de abas (Visão geral, uma por atividade,
 // e o "+") e o conteúdo da aba ativa. Uma workstation por vez.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { quemDoPedido } from '../../compartilhado/pedido.ts'
+import { loginExpirado, ouvirLogin } from './login.ts'
 import { ultimaRespostaDoJean } from '../../compartilhado/repeticao.ts'
 import { Abas } from './Abas.tsx'
 import { type Ativa, rotaDaWorkstation, useAbas } from './abas.ts'
@@ -193,6 +194,7 @@ export function App() {
 
   return (
     <>
+      <AvisoDeLogin />
       <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${terminalAberto ? ' terminal-aberto' : ''}${bancoAberto ? ' banco-aberto' : ''}${recolhida ? ' baia-recolhida' : ''}`} inert={gaveta.aberta || terminalAberto || bancoAberto}>
         <Baia
           lista={lista}
@@ -288,5 +290,24 @@ export function App() {
       />
       {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} quem={detalhe.pergunta ? quemDoPedido(detalhe.pergunta, linhas) : undefined} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
+  )
+}
+
+/**
+ * 03/11 (pedido do Jean): o login do Cloudflare expirou — a faixa no topo diz isso e oferece recarregar (o Access pede o login de
+ * novo e volta para a mesma tela). Antes, cada parte da tela mostrava o seu "não consegui falar com o servidor".
+ */
+function AvisoDeLogin() {
+  const expirou = useSyncExternalStore(ouvirLogin, loginExpirado)
+  if (!expirou) return null
+  return (
+    <div className="aviso-login" role="alert">
+      <span>
+        <b>O login do Cloudflare expirou.</b> O servidor da Mikoshi está no ar, mas nada do que você fizer agora chega até ele: recarregue a página e entre de novo. O que não foi entregue (uma mensagem, uma resposta a um cartão) precisa ser feito de novo.
+      </span>
+      <button type="button" className="botao" onClick={() => window.location.reload()}>
+        Recarregar
+      </button>
+    </div>
   )
 }

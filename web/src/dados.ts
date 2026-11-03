@@ -8,6 +8,7 @@ import type { Documento } from '../../compartilhado/tipos.ts'
 import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
 import { registrarNomes } from './formatos.ts'
 import type { PedidoDeTeste, Referencia, ReguaDaReferencia, ResumoDaRegua } from '../../compartilhado/teste.ts'
+import { semServidor } from './login.ts'
 
 export type Lista = { emCurso: Resumo[]; backlog: Resumo[] }
 /** `alertaDeCadeia`: o servidor só o manda para atividade registrada de uma cadeia longa de achados de review. */
@@ -228,7 +229,7 @@ export const conversaApi = {
       if (r.ok) return { ok: true, ...(j as { id: string; nome: string; tipo: string; tamanho: number }) }
       return { ok: false, erro: String(j.erro ?? r.status), mensagem: String(j.mensagem ?? 'O servidor recusou o anexo.') }
     } catch {
-      return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor.' }
+      return { ok: false, erro: 'rede', mensagem: semServidor() }
     }
   },
   parar: (chave: string) => escrever(`/api/conversas/${chave}/parar`, {}),
@@ -277,7 +278,7 @@ export const bancoApi = {
       if (r.ok) return { ok: true, ambientes: (j.ambientes as AmbienteDoConsole[]) ?? [], vpn: String(j.vpn ?? 'nenhuma') }
       return { ok: false, erro: String(j.erro ?? r.status), mensagem: String(j.mensagem ?? 'O servidor recusou.') }
     } catch {
-      return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor.' }
+      return { ok: false, erro: 'rede', mensagem: semServidor() }
     }
   },
   esquema: (apelido: string, prefixo: string) => escrever<{ tabelas: TabelaDoEsquema[]; rede: string[] }>(`/api/projetos/${apelido}/console-banco/esquema`, { prefixo }),
@@ -298,7 +299,7 @@ export const terminalApi = {
       if (r.ok) return { ok: true, disponivel: j.disponivel === true, terminais: Array.isArray(j.terminais) ? (j.terminais as ResumoDoTerminal[]) : [] }
       return { ok: false, erro: String(j.erro ?? r.status), mensagem: String(j.mensagem ?? 'O servidor recusou.') }
     } catch {
-      return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor.' }
+      return { ok: false, erro: 'rede', mensagem: semServidor() }
     }
   },
   criar: (colunas: number, linhas: number) => escrever<{ terminal: ResumoDoTerminal }>('/api/terminais', { colunas, linhas }),
@@ -333,7 +334,7 @@ export async function responder(slug: string, corpo: CorpoResposta, caminho = `/
     const j = (await r.json().catch(() => ({}))) as { erro?: string; mensagem?: string }
     return { ok: false, erro: j.erro ?? String(r.status), mensagem: j.mensagem ?? 'O servidor recusou a resposta.' }
   } catch {
-    return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor. A resposta não foi entregue.' }
+    return { ok: false, erro: 'rede', mensagem: semServidor('A resposta não foi entregue.') }
   }
 }
 
@@ -345,7 +346,7 @@ export async function derrubarPreview(slug: string): Promise<{ ok: true } | { ok
     const j = (await r.json().catch(() => ({}))) as { mensagem?: string }
     return { ok: false, mensagem: j.mensagem ?? 'O servidor recusou.' }
   } catch {
-    return { ok: false, mensagem: 'Não consegui falar com o servidor.' }
+    return { ok: false, mensagem: semServidor() }
   }
 }
 
@@ -387,7 +388,7 @@ export async function abrirAtividade(apelido: string, pedido: string, teste?: Pe
     if (r.ok) return { ok: true, em: j.em ?? new Date().toISOString(), onboarding: j.onboarding === true, slug: typeof j.slug === 'string' ? j.slug : null }
     return { ok: false, erro: j.erro ?? String(r.status), mensagem: j.mensagem ?? 'O servidor recusou o pedido.' }
   } catch {
-    return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor. O pedido não foi entregue.' }
+    return { ok: false, erro: 'rede', mensagem: semServidor('O pedido não foi entregue.') }
   }
 }
 
@@ -464,7 +465,7 @@ export async function escrever<T = Record<string, unknown>>(caminho: string, cor
     if (r.ok) return { ok: true, ...(j as T) }
     return { ok: false, erro: String(j.erro ?? r.status), mensagem: String(j.mensagem ?? 'O servidor recusou.') }
   } catch {
-    return { ok: false, erro: 'rede', mensagem: 'Não consegui falar com o servidor.' }
+    return { ok: false, erro: 'rede', mensagem: semServidor() }
   }
 }
 
@@ -475,7 +476,7 @@ export async function lerComChave<T>(caminho: string): Promise<{ ok: true; dados
     const j = await r.json().catch(() => ({}))
     return r.ok ? { ok: true, dados: j as T } : { ok: false, mensagem: String((j as { mensagem?: string }).mensagem ?? r.status) }
   } catch {
-    return { ok: false, mensagem: 'Não consegui falar com o servidor.' }
+    return { ok: false, mensagem: semServidor() }
   }
 }
 
