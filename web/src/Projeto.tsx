@@ -8,7 +8,7 @@ import { useState } from 'react'
 import type { Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Lista } from './dados.ts'
 import { Ficha, FichaCompacta, pede } from './Ficha.tsx'
-import { projeto as nomeDoProjeto, relativo, sigla } from './formatos.ts'
+import { projeto as nomeDoProjeto } from './formatos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
 import { Pedido } from './Pedido.tsx'
 import { ARQUITETA, NovaAtividade } from './NovaAtividade.tsx'
@@ -88,44 +88,36 @@ export function Projeto(p: {
 
   return (
     <main className="trabalho inicio pagina-projeto">
-      {/* 30/10 (pedido do Jean): a ficha do projeto é uma linha só — indicador, nome e pasta, e a régua de números à direita
-          (em curso, esperam você, concluídas, Arquiteta). Antes os campos eram filhos soltos e a regra da mesa (.cab) os
-          empurrava para uma segunda linha. */}
-      <header className="cab">
-        <div className="ficha-grande ficha-projeto" data-estado={registrado?.arquiteta === 'trabalhando' ? 'executando' : 'concluida'} data-arquiteta={registrado?.arquiteta}>
-          <div className="ind">
-            {sigla(apelido)}
-            <small>projeto</small>
-          </div>
-          <div className="titulo">
-            <h1>{nomeDoProjeto(apelido)}</h1>
-            <div className="sub">
-              <code>{registrado?.pasta ?? 'fora do registro de projetos'}</code>
-              {registrado?.ultimaEm && <span> · última atividade {relativo(registrado.ultimaEm, agora)}</span>}
-            </div>
-          </div>
-          <div className="kpis">
-            <div className="campo">
-              <span>Em curso</span>
-              <b>{lista ? emCurso.length : '—'}</b>
-            </div>
-            <div className="campo" data-pede={lista ? emCurso.some(pede) : undefined}>
-              <span>Esperam você</span>
-              <b>{lista ? emCurso.filter(pede).length : '—'}</b>
-            </div>
-            <div className="campo">
-              <span>Concluídas</span>
-              <b>{lista ? concluidas.length : '—'}</b>
-            </div>
-            <div className="campo">
-              <span>Arquiteta</span>
-              <b className="arq-estado">{registrado ? ARQUITETA[registrado.arquiteta] : '—'}</b>
-            </div>
-          </div>
-        </div>
-      </header>
-
       <div className="inicio-corpo">
+        {/* A ficha do projeto é uma linha só: o nome e a régua de números à direita (em curso, esperam você, concluídas,
+            Arquiteta). 02/11 (pedido do Jean): só o nome — sem a sigla e sem a pasta — e DENTRO do corpo, com a mesma largura dos
+            botões e das listas embaixo (antes o cabeçalho tinha margem própria e não alinhava). */}
+        <header className="cab">
+          <div className="ficha-grande ficha-projeto" data-estado={registrado?.arquiteta === 'trabalhando' ? 'executando' : 'concluida'} data-arquiteta={registrado?.arquiteta}>
+            <div className="titulo">
+              <h1>{nomeDoProjeto(apelido)}</h1>
+            </div>
+            <div className="kpis">
+              <div className="campo">
+                <span>Em curso</span>
+                <b>{lista ? emCurso.length : '—'}</b>
+              </div>
+              <div className="campo" data-pede={lista ? emCurso.some(pede) : undefined}>
+                <span>Esperam você</span>
+                <b>{lista ? emCurso.filter(pede).length : '—'}</b>
+              </div>
+              <div className="campo">
+                <span>Concluídas</span>
+                <b>{lista ? concluidas.length : '—'}</b>
+              </div>
+              <div className="campo">
+                <span>Arquiteta</span>
+                <b className="arq-estado">{registrado ? ARQUITETA[registrado.arquiteta] : '—'}</b>
+              </div>
+            </div>
+          </div>
+        </header>
+
         {registrado?.notas && <p className="proj-notas">{registrado.notas}</p>}
         <AvisoFalha falhou={registrado?.falhou ?? null} />
         {registrado?.perguntaSolta && (
@@ -197,11 +189,13 @@ export function AbaNova(p: {
   pedirNo: { apelido: string; vez: number } | null
   aoAbrir: (slug: string) => void
   aoMudar: () => void
+  aoCancelar: () => void
 }) {
+  // 02/11 (pedido do Jean): a aba usa o espaço todo — a caixa do pedido cresce até o pé da tela — e tem Cancelar.
   return (
     <main className="trabalho inicio aba-nova">
       <div className="inicio-corpo">
-        <NovaAtividade projetos={p.projetos} erro={p.erroProjetos} lista={p.lista} fixo={p.apelido} pedirNo={p.pedirNo} aoAbrir={p.aoAbrir} aoMudar={p.aoMudar} />
+        <NovaAtividade projetos={p.projetos} erro={p.erroProjetos} lista={p.lista} fixo={p.apelido} pedirNo={p.pedirNo} aoAbrir={p.aoAbrir} aoMudar={p.aoMudar} aoCancelar={p.aoCancelar} />
         <p className="vazio-baia proj-vazio">Quando a Arquiteta registrar a atividade, a aba dela abre sozinha.</p>
       </div>
     </main>

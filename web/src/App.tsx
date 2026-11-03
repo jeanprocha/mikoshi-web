@@ -251,7 +251,7 @@ export function App() {
                       falhou={projetos?.find((p) => p.apelido === rota.apelido)?.falhou ?? null}
                     />
                   ) : (
-                    <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} />
+                    <AbaNova apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} aoCancelar={() => ir({ tipo: 'projeto', apelido: rota.apelido })} />
                   )
                 }
               />

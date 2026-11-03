@@ -46,6 +46,8 @@ export function NovaAtividade(p: {
   pedirNo: { apelido: string; vez: number } | null
   aoAbrir: (slug: string) => void
   aoMudar: () => void
+  /** 02/11 (pedido do Jean): a aba "Nova atividade" tem Cancelar, que volta à página do projeto. Na home não há. */
+  aoCancelar?: () => void
 }) {
   const { projetos, lista } = p
   const [escolhido, setEscolhido] = useState<string | null>(p.fixo ?? null)
@@ -123,10 +125,20 @@ export function NovaAtividade(p: {
   // caixa: rótulo numa coluna à esquerda, campo fixo de 132px, tudo empilhado, e com teto de 1180px que não alinhava com
   // o cabeçalho nem com os projetos.
   const pronto = !!projetos && projetos.length > 0 && !(p.fixo && !atual)
-  const botao = (
+  const entregarBotao = (
     <button className="botao principal" disabled={!podeEntregar} onClick={() => void entregar()}>
       {modoTeste ? 'Abrir como teste' : 'Entregar à Arquiteta'}
     </button>
+  )
+  const botao = p.aoCancelar ? (
+    <div className="nova-botoes">
+      <button className="botao" disabled={envio.fase === 'enviando'} onClick={p.aoCancelar}>
+        Cancelar
+      </button>
+      {entregarBotao}
+    </div>
+  ) : (
+    entregarBotao
   )
   const situacao = (
     <>

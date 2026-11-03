@@ -149,7 +149,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* 30/10 (pedido do Jean): a ficha de PROJETO (Visão geral e home) — indicador, título e uma régua de números à direita, numa
    linha só. Antes os campos eram filhos soltos da grade e a regra da mesa (.cab .ficha-grande, três colunas) os empurrava para
    uma segunda linha: "Concluídas" caía debaixo do indicador. A régua (.kpis) é um filho só, com os campos lado a lado. */
-.cab .ficha-grande.ficha-projeto { grid-template-columns: 72px minmax(0, 1fr) auto; }
+/* 02/11 (pedido do Jean): sem a sigla — o nome e a régua. */
+.cab .ficha-grande.ficha-projeto { grid-template-columns: minmax(0, 1fr) auto; }
 .ficha-projeto > * { padding-top: 12px; padding-bottom: 12px; }
 .ficha-projeto .titulo { min-width: 0; align-self: center; }
 .ficha-projeto h1 { font-size: calc(24px * var(--tipo)); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -165,7 +166,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .ficha-projeto .arq-estado { padding: 3px 8px; border: 1px solid var(--r); }
 .ficha-projeto[data-arquiteta="trabalhando"] .arq-estado { background: var(--vivo); color: var(--vivo-tinta); border-color: transparent; }
 @media (max-width: 1100px) {
-  .cab .ficha-grande.ficha-projeto { grid-template-columns: 64px minmax(0, 1fr); }
+  .cab .ficha-grande.ficha-projeto { grid-template-columns: minmax(0, 1fr); }
   .ficha-projeto .kpis { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--r); }
   .ficha-projeto .kpis .campo { flex: 1 1 0; min-width: 0; padding: 10px 14px; }
   .ficha-projeto .kpis .campo:first-child { border-left: 0; }
@@ -905,6 +906,18 @@ button.marca:hover { opacity: 0.75; }
 .mostrar-mais + .mostrar-mais { margin-left: 8px; }
 .proj-vazio { margin: 22px 0 0 !important; }
 .aba-nova .inicio-corpo { padding-top: 10px; }
+/* 02/11 (pedido do Jean): a aba "Nova atividade" usa o espaço todo — o cartão vai até o pé, a caixa do pedido cresce para
+   preencher, e Cancelar e Entregar ficam juntos embaixo, à direita. A home continua com o compositor compacto. */
+.aba-nova .inicio-corpo { max-width: none; flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 22px; }
+.aba-nova .nova { flex: 1; min-height: 0; margin-top: 0; grid-template-rows: auto minmax(0, 1fr); }
+.aba-nova .nova .corpo { display: flex; flex-direction: column; min-height: 0; padding: 14px 18px 16px; }
+.aba-nova .nova-caixa { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; align-items: stretch; }
+.aba-nova .nova-caixa .campo-texto { display: flex; flex-direction: column; min-height: 0; }
+.aba-nova .pedido-novo { flex: 1; min-height: 200px; max-height: none; field-sizing: fixed; resize: none; }
+.aba-nova .nova-botoes { justify-self: end; }
+.aba-nova .proj-vazio { flex: none; }
+.nova-botoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.nova-botoes .botao { min-height: 44px; padding-left: 18px; padding-right: 18px; white-space: nowrap; }
 .projeto header .nome { text-align: left; }
 .projeto header .nome:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .acoes-projeto { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1183,7 +1196,10 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 
 /* A Visão geral: nova atividade e o atalho para a Configuração, lado a lado. */
 .proj-acoes { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; }
-.proj-acoes .ir-nova { margin-top: 0; width: min(420px, 100%); }
+/* 02/11 (pedido do Jean): os dois botões dividem a linha (ou empilham) na largura do cartão e das listas, sem sobra à direita. */
+.proj-acoes .ir-nova { margin-top: 0; width: auto; flex: 1 1 320px; }
+/* O cabeçalho mora dentro do corpo na página do projeto: a margem é a do corpo, e a grade sem a coluna vazia da mesa. */
+.pagina-projeto .cab { padding: 22px 0 0; grid-template-columns: minmax(0, 1fr); }
 .ir-config { border-style: solid; color: var(--texto-2); }
 .ir-config strong { color: var(--texto); }
 .ir-config:hover strong { color: var(--fundo); }
@@ -1665,11 +1681,13 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
    do projeto e a da home vão ao molde de tela estreita (os números embaixo do título). */
 .tela.dividido { flex: 1; min-height: 0; min-width: 0; }
 .tela.dividido > main.trabalho { min-width: 0; min-height: 0; overflow-y: auto; }
-.tela.dividido .cab .ficha-grande.ficha-projeto { grid-template-columns: 64px minmax(0, 1fr); }
+.tela.dividido .cab .ficha-grande.ficha-projeto { grid-template-columns: minmax(0, 1fr); }
 .tela.dividido .ficha-projeto .kpis { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--r); }
 .tela.dividido .ficha-projeto .kpis .campo { flex: 1 1 0; min-width: 0; padding: 10px 14px; }
 .tela.dividido .ficha-projeto .kpis .campo:first-child { border-left: 0; }
 .tela.dividido .cab, .tela.dividido .freq { padding-left: 24px; padding-right: 24px; }
+/* 02/11: na página do projeto o cabeçalho mora dentro do corpo, que já tem a margem: sem a de cá, ele alinha com os botões e as listas. */
+.tela.dividido .pagina-projeto .cab { padding-left: 0; padding-right: 0; }
 .tela.dividido .pedido, .tela.dividido .freq-cab { margin-left: 24px; margin-right: 24px; }
 @media (max-width: 1100px) {
   .tela.dividido { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
