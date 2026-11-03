@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
-import { apelidoDaChave, arquivosDaConversa, criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, renomearChatPrincipal, guardarAnexo, listarChatsPrincipais, MAX_CHATS_PRINCIPAIS, pastaDosAnexos, tipoDoAnexo, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
+import { apelidoDaChave, arquivosDaConversa, eventosDaConversa, criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, renomearChatPrincipal, guardarAnexo, listarChatsPrincipais, MAX_CHATS_PRINCIPAIS, pastaDosAnexos, tipoDoAnexo, chaveExiste, contextoValido, estadoDaConversa, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
 import { parsearLinha } from '../servidor/historico.ts'
 import { abrirSse, esperar, raizTemporaria } from './apoio.ts'
 
@@ -643,4 +643,19 @@ test('lista de chats: com ?todos=1 vêm os fechados; reabrir volta às abas; ren
   const semChave = await servidor(raiz, { autorizar: false, systemd: sd.exec })
   for (const acao of ['reabrir', 'renomear', 'excluir']) assert.equal((await postar(semChave, 'principal', acao, {})).status, 401, acao)
   assert.ok(renomearChatPrincipal)
+})
+
+test('a resposta do chat chega inteira (03/11: o pedido de 8 mil caracteres chegava cortado em 4000); saída de ferramenta segue cortada', () => {
+  const raiz = raizTemporaria()
+  const { jsonl } = arquivosDaConversa(raiz, 'principal')
+  mkdirSync(join(jsonl, '..'), { recursive: true })
+  const longo = `${'a'.repeat(8000)}FIM`
+  writeFileSync(jsonl, `${JSON.stringify({ em: '2026-11-03T03:23:43Z', event: 'texto', texto: longo })}\n${JSON.stringify({ em: '2026-11-03T03:24:00Z', event: 'ferramenta-fim', saida: longo })}\n`)
+  const [texto, ferramenta] = eventosDaConversa(raiz, 'principal')
+  assert.equal(texto?.texto, longo)
+  assert.equal(texto?._cortado, undefined)
+  assert.equal((ferramenta?.saida as string).length, 4000)
+  assert.deepEqual(ferramenta?._cortado, ['saida'])
+  // fora da conversa (histórico da atividade), nada muda: tudo corta em 4000
+  assert.equal((parsearLinha(JSON.stringify({ event: 'texto', texto: longo }), 0)?.texto as string).length, 4000)
 })

@@ -230,6 +230,9 @@ export class ResumoDaConversa {
   }
 }
 
+/** A resposta do chat (`texto`) chega inteira à tela: é o que o Jean copia (um pedido passa de 8 mil caracteres). Saída de ferramenta continua cortada. */
+const CAMPOS_INTEIROS = ["texto"] as const
+
 /** Todos os eventos do jsonl, com `seq` = número da linha (linha quebrada ou vazia não vira evento, mas conta no `seq`). */
 export function eventosDaConversa(raiz: string, chave: string): Evento[] {
   const arquivo = arquivosDaConversa(raiz, chave).jsonl
@@ -242,7 +245,7 @@ export function eventosDaConversa(raiz: string, chave: string): Evento[] {
   }
   const eventos: Evento[] = []
   conteudo.split('\n').forEach((linha, seq) => {
-    const ev = parsearLinha(linha, seq)
+    const ev = parsearLinha(linha, seq, { inteiros: CAMPOS_INTEIROS })
     if (ev) eventos.push(ev)
   })
   return eventos
@@ -732,7 +735,7 @@ export function seguirConversa(o: OpcoesFluxo): () => void {
     arquivo: arq.jsonl,
     intervaloMs: o.intervaloMs,
     aoLinha(linha, seq) {
-      const ev = parsearLinha(linha, seq)
+      const ev = parsearLinha(linha, seq, { inteiros: CAMPOS_INTEIROS })
       if (!ev) return
       resumo.empurrar(ev)
       if (seq >= desde) o.aoEvento(ev)

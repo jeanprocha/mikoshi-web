@@ -41,7 +41,7 @@ function cortar(valor: unknown, profundidade: number, cortados: string[], caminh
  * não é espaço para o `trim()`, então tira os nulos antes: a linha só de nulos fica `null`, e o evento que veio colado
  * atrás deles é recuperado em vez de sumir da tela.
  */
-export function parsearLinha(linha: string, seq: number): Evento | null {
+export function parsearLinha(linha: string, seq: number, opcoes: { inteiros?: readonly string[] } = {}): Evento | null {
   linha = linha.replace(/\0/g, '')
   if (!linha.trim()) return null
   let bruto: unknown
@@ -53,6 +53,14 @@ export function parsearLinha(linha: string, seq: number): Evento | null {
   if (!bruto || typeof bruto !== 'object' || typeof (bruto as { event?: unknown }).event !== 'string') return null
   const cortados: string[] = []
   const ev = cortar(bruto, 0, cortados, '') as Record<string, unknown>
+  // `inteiros`: campos do topo que não se cortam. 03/11: a resposta do chat que passava de 4000 caracteres chegava cortada
+  // na tela, e o Jean colou na Nova atividade um pedido sem o fim.
+  for (const campo of opcoes.inteiros ?? []) {
+    const original = (bruto as Record<string, unknown>)[campo]
+    if (typeof original !== 'string' || original.length <= LIMITE_TEXTO) continue
+    ev[campo] = original
+    cortados.splice(cortados.indexOf(campo), 1)
+  }
   return { ...ev, seq, ...(cortados.length ? { _cortado: cortados } : {}) } as Evento
 }
 
