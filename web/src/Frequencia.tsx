@@ -47,8 +47,14 @@ function BlocoDeCodigo({ children }: { children?: ReactNode }) {
 export type CartaoNaConversa = { slug: string; pergunta: Pergunta | null; /** Rodada de teste: o merge não tem aprovar (a dock também não oferece). */ teste: boolean; aoResponder?: () => void }
 export const CartaoDaConversa = createContext<CartaoNaConversa | null>(null)
 
+// 03/11: os componentes do markdown são FIXOS. Criados a cada render (uma função nova no `pre`), o React os via como outro
+// componente e remontava o bloco de código a cada tique do relógio da tela — a rolagem lateral do bloco voltava ao começo
+// enquanto o Jean deslizava.
+const PLUGINS = [remarkGfm]
+const COMPONENTES = { pre: ({ children }: { children?: ReactNode }) => <BlocoDeCodigo>{children}</BlocoDeCodigo> }
+
 const md = (t: string) => (
-  <Markdown remarkPlugins={[remarkGfm]} components={{ pre: ({ children }) => <BlocoDeCodigo>{children}</BlocoDeCodigo> }}>
+  <Markdown remarkPlugins={PLUGINS} components={COMPONENTES}>
     {t}
   </Markdown>
 )
