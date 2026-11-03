@@ -12,6 +12,7 @@ import { ultimaRespostaDoJean } from '../../compartilhado/repeticao.ts'
 import type { ContextoDaConversa } from '../../compartilhado/tipos.ts'
 import { conversaApi, type DadosDaConversa, type EstadoDaConversa } from './dados.ts'
 import { Frequencia } from './Frequencia.tsx'
+import { UsoDoPlano } from './UsoDoPlano.tsx'
 import { ATOR, hora, modeloCurto, projeto as nomeDoProjeto, relativo, rotuloDoContexto, tamanhoCurto, urlDoAnexo, usd } from './formatos.ts'
 import { Pedido } from './Pedido.tsx'
 import { type AnexoVisivel, VisorDeAnexo } from './VisorDeAnexo.tsx'
@@ -38,16 +39,6 @@ function tipoDoArquivo(f: File): string | null {
 const carimbo = () => hora(new Date().toISOString()).replace(/:/g, '')
 
 type AnexoNaCaixa = { chave: number; nome: string; tipo: string; tamanho: number; estado: 'enviando' | 'pronto' | 'erro'; id?: string; previa?: string; erro?: string }
-
-/** O que a faixa diz do estado da Conversa, em uma palavra, e a cor. */
-export function situacao(e: EstadoDaConversa | null): { rotulo: string; cor: 'cinza' | 'verde' | 'amarela' } {
-  if (!e) return { rotulo: '—', cor: 'cinza' }
-  if (e.perguntaAberta) return { rotulo: 'Espera você', cor: 'amarela' }
-  if (e.turnoEmCurso) return { rotulo: 'Trabalhando', cor: 'verde' }
-  if (e.viva) return { rotulo: 'De pé', cor: 'verde' }
-  if (e.viva === false) return { rotulo: e.sessionId ? 'Parada' : 'Ainda não começou', cor: 'cinza' }
-  return { rotulo: e.sessionId ? 'Sessão guardada' : 'Ainda não começou', cor: 'cinza' }
-}
 
 export function Conversa(p: {
   chave: string
@@ -82,7 +73,6 @@ export function Conversa(p: {
   const proximo = useRef(1)
   const colarPuro = useRef(false)
   const pergunta = estado?.perguntaAberta ?? null
-  const sit = situacao(estado)
   const anterior = useMemo(() => ultimaRespostaDoJean(linhas), [linhas])
   const subindo = anexos.some((a) => a.estado === 'enviando')
   const prontos = anexos.filter((a) => a.estado === 'pronto')
@@ -356,21 +346,11 @@ export function Conversa(p: {
             </div>
           )}
 
-          {/* O rodapé: uma linha só, com o estado, o custo de hoje, o modelo e as ações da conversa. */}
+          {/* O rodapé: uma linha só. 03/11 (pedido do Jean): sem o estado ("De pé") e sem o custo de hoje; à esquerda as ações da
+              conversa, à direita — embaixo do Enviar — o anel do uso semanal do plano e o modelo. */}
           {visto && <VisorDeAnexo anexo={visto} aoFechar={() => setVisto(null)} />}
 
           <footer className="conversa-rodape">
-            <span className="chip estado" data-cor={sit.cor} title={estado?.modeloEmUso ? `Sessão em ${modeloCurto(estado.modeloEmUso)}` : undefined}>
-              <i className="bolinha" aria-hidden="true" />
-              {sit.rotulo}
-            </span>
-            <span className="chip" title="Custo estimado de hoje (dia da VPS)">
-              {estado ? usd(estado.custoHojeUsd) : '—'} <small>hoje</small>
-            </span>
-            <select className="modelo-conversa" aria-label="Modelo da Conversa" value={estado?.modelo ?? 'opus'} onChange={(e) => void trocarModelo(e.target.value as 'opus' | 'sonnet')} disabled={!estado}>
-              <option value="opus">{modeloCurto('claude-opus-5')}</option>
-              <option value="sonnet">{modeloCurto('claude-sonnet-5')}</option>
-            </select>
             {estado?.turnoEmCurso && (
               <button className="botao" onClick={() => void parar()} title="Corta o turno em curso: o Claude termina a ferramenta que está rodando e para">
                 Parar
@@ -381,6 +361,13 @@ export function Conversa(p: {
                 Nova
               </button>
             )}
+            <span className="rodape-direita">
+              <UsoDoPlano agora={agora} />
+              <select className="modelo-conversa" aria-label="Modelo da Conversa" title={estado?.modeloEmUso ? `Sessão em ${modeloCurto(estado.modeloEmUso)}` : undefined} value={estado?.modelo ?? 'opus'} onChange={(e) => void trocarModelo(e.target.value as 'opus' | 'sonnet')} disabled={!estado}>
+                <option value="opus">{modeloCurto('claude-opus-5')}</option>
+                <option value="sonnet">{modeloCurto('claude-sonnet-5')}</option>
+              </select>
+            </span>
           </footer>
         </div>
       </div>

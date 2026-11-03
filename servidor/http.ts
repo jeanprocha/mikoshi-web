@@ -41,6 +41,7 @@ import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview
 import { type CriadorDePty, criadorDePtyDeVerdade, LIMITE_ENTRADA, pastaDosTerminais, recusaDoTerminal, Terminais } from './terminal.ts'
 import { criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, listarChatsPrincipais, reabrirChatPrincipal, renomearChatPrincipal } from './conversa.ts'
 import { acompanhamentoAberto, acompanharAtividades, ligarAcompanhamento } from './acompanhamento.ts'
+import { atualizarUsoDoPlano, lerUsoDoPlano } from './usoDoPlano.ts'
 import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, guardarAnexo, lerAnexo, LIMITE_ANEXO, historicoDaConversa, nascerConversaDaAtividade, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo, varrerConversasDeAtividades } from './conversa.ts'
 
 const VERSAO = '0.1.0'
@@ -88,6 +89,8 @@ export type OpcoesSse = {
   vivaMs?: number
   /** §11 R4: a cada quanto parar as conversas de atividades já fechadas; 0 desliga (testes). */
   varreduraMs?: number
+  /** 03/11: a cada quanto rodar o script da ponte que lê o uso do plano; 0 desliga (testes). */
+  usoDoPlanoMs?: number
   /** 02/11: a cada quanto o acompanhamento lê as atividades e avisa a conversa delas; 0 desliga (testes). */
   acompanhamentoMs?: number
   /** 31/10: quem abre os shells do terminal. Ausente: o ajudante de PTY de verdade onde há (a VPS); `null` explícito = nenhum (503). */
@@ -664,6 +667,8 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { erro: 'método não permitido' })
 
       if (p === '/api/saude') return json(res, 200, { ok: true, versao: VERSAO })
+      // 03/11: o uso do plano do Claude (o anel do rodapé do chat); `null` fora da VPS ou quando o SDK não respondeu.
+      if (p === '/api/uso-do-plano') return json(res, 200, { uso: lerUsoDoPlano(cfg.raiz) })
       if (p === '/api/chave') {
         // Diz ao navegador se a chave que ele manda está liberada (nunca diz quais estão).
         if (op.autorizar) return json(res, 200, { liberado: op.autorizar(req), nome: null })
@@ -898,6 +903,15 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         .catch((err: unknown) => console.error('[mikoshi-web] acompanhamento falhou', err))
         .finally(() => (rodando = false))
     }, acompanhar)
+    t.unref()
+    servidor.on('close', () => clearInterval(t))
+  }
+  // 03/11: o uso do plano — o script da ponte pergunta à Anthropic (sem turno, sem token) e regrava o arquivo que a rota serve.
+  const usoMs = op.usoDoPlanoMs ?? 5 * 60_000
+  if (usoMs > 0 && systemd) {
+    const atualizar = () => void atualizarUsoDoPlano(cfg.raiz).catch((err: unknown) => console.error('[mikoshi-web] uso do plano falhou', err))
+    atualizar()
+    const t = setInterval(atualizar, usoMs)
     t.unref()
     servidor.on('close', () => clearInterval(t))
   }
