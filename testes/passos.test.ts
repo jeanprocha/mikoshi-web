@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type EventoCru, linhasDe, medidasDasFases } from '../compartilhado/linhas.ts'
-import { etapaDoPasso, passosDe, resumoDosPassos, subitensDoPasso } from '../compartilhado/passos.ts'
+import { agruparSubitens, etapaDoPasso, passosDe, resumoDosPassos, subitensDoPasso, temDetalhe } from '../compartilhado/passos.ts'
 import type { Fase } from '../compartilhado/tipos.ts'
 import { lerHistorico } from '../servidor/historico.ts'
 import { raizTemporaria, VENCIDAS } from './apoio.ts'
@@ -132,4 +132,42 @@ test('subitensDoPasso: um subitem por fala, por ferramenta e por marco — quem,
   )
   assert.equal(subs[1]!.em, new Date(Date.UTC(2026, 9, 31, 10, 0, 2)).toISOString())
   assert.equal(subs[2]!.em, new Date(Date.UTC(2026, 9, 31, 10, 0, 4)).toISOString())
+})
+
+test('agruparSubitens (03/11): passos seguidos do mesmo agente numa linha; fala, pergunta e outro agente cortam a sequência', () => {
+  let s = 0
+  const e = (event: string, campos: Record<string, unknown> = {}): EventoCru => ({ seq: s, event, em: new Date(Date.UTC(2026, 10, 3, 1, 0, s++)).toISOString(), ...campos })
+  const linhas = linhasDe([
+    e('agente', { papel: 'arquiteta', momento: 'plano', motivo: 'inicio' }),
+    e('ferramenta-inicio', { ator: 'revisor', nome: 'Bash', input: { command: "sed -n '1,70p' a.md" } }),
+    e('ferramenta-inicio', { ator: 'revisor', nome: 'Bash', input: { command: 'wc -l a.md' } }),
+    e('texto', { ator: 'revisor', texto: 'Resposta: li tudo.' }),
+    e('texto', { ator: 'revisor', texto: 'Resposta: e mais isto.' }),
+    e('ferramenta-inicio', { ator: 'revisor', nome: 'Bash', input: { command: 'ls' } }),
+    e('agente', { papel: 'qa', motivo: 'troca' }),
+    e('ferramenta-inicio', { ator: 'qa', nome: 'Read', input: { file_path: '/x/a.ts' } }),
+    e('ferramenta-inicio', { ator: 'qa', nome: 'Read', input: { file_path: '/x/b.ts' } })
+  ])
+  const grupos = agruparSubitens(subitensDoPasso(linhas))
+  assert.deepEqual(
+    grupos.map((g) => [g.quem, g.itens.length]),
+    [
+      ['revisor', 2],
+      ['revisor', 1],
+      ['revisor', 1],
+      ['revisor', 1],
+      ['qa', 2]
+    ]
+  )
+})
+
+test('temDetalhe (03/11): só abre o que tem mais do que a linha mostra', () => {
+  const base = { id: 'x', quem: 'revisor' as const, em: undefined, fala: false, falha: false }
+  const ferr = linhasDe([{ seq: 0, event: 'ferramenta-inicio', ator: 'revisor', nome: 'Bash', input: { command: 'ls' } }])[0]!
+  assert.equal(temDetalhe({ ...base, oque: 'Bash ls', linha: ferr, item: { nome: 'Bash', alvo: 'ls', ok: true, ms: 10 } }), false, 'a ferramenta sem saída repetiria o título')
+  assert.equal(temDetalhe({ ...base, oque: 'Bash ls', linha: ferr, item: { nome: 'Bash', alvo: 'ls', ok: true, resumo: 'a.md\nb.md' } }), true)
+  const curta = linhasDe([{ seq: 0, event: 'texto', ator: 'revisor', texto: 'Li tudo.' }])[0]!
+  assert.equal(temDetalhe({ ...base, oque: 'Li tudo.', linha: curta, item: null, fala: true }), false)
+  const longa = linhasDe([{ seq: 0, event: 'texto', ator: 'revisor', texto: 'x'.repeat(200) }])[0]!
+  assert.equal(temDetalhe({ ...base, oque: 'x', linha: longa, item: null, fala: true }), true)
 })

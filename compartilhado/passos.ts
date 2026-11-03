@@ -176,3 +176,50 @@ export function subitensDoPasso(linhas: readonly Linha[]): Subitem[] {
   }
   return out
 }
+
+/**
+ * 03/11 (pedido do Jean): o subitem só abre quando tem algo além do que a linha já mostra — a saída da ferramenta, o texto que a
+ * linha corta, o comentário de um ok. Antes toda linha abria e, numa ferramenta, repetia o próprio título ("Bash sed …" de novo).
+ */
+export function temDetalhe(s: Subitem): boolean {
+  if (s.item) return !!s.item.resumo?.trim()
+  const l = s.linha
+  switch (l.tipo) {
+    // A fala mostra duas linhas; o resto do texto é o que abrir revela.
+    case 'fala':
+      return l.texto.length > 160 || l.texto.includes('\n')
+    case 'mecanica':
+    case 'resposta':
+      return s.oque.length > 90
+    case 'gate':
+      return l.texto.trim() !== ''
+    case 'fase-fim':
+      return l.resumo.trim() !== ''
+    case 'pergunta':
+    case 'review':
+    case 'conclusao':
+      return true
+    default:
+      return false
+  }
+}
+
+/** Uma linha da lista do passo: um subitem só, ou a sequência do mesmo agente que se abre de uma vez. */
+export type GrupoDeSubitens = { id: string; quem: Subitem['quem']; itens: Subitem[] }
+
+/** Fala e pergunta são o que o agente DISSE: ficam numa linha própria, nunca dentro de uma sequência de passos. */
+const agrupavel = (s: Subitem) => !s.fala && s.linha.tipo !== 'pergunta'
+
+/**
+ * 03/11 (pedido do Jean): passos seguidos do mesmo agente (as ferramentas do revisor lendo um arquivo, uma atrás da outra) viram
+ * uma linha só, "4 passos — …", que abre mostrando todos na ordem. Uma fala ou outro agente no meio corta a sequência.
+ */
+export function agruparSubitens(subs: readonly Subitem[]): GrupoDeSubitens[] {
+  const out: GrupoDeSubitens[] = []
+  for (const s of subs) {
+    const ultimo = out[out.length - 1]
+    if (ultimo && ultimo.quem === s.quem && agrupavel(s) && agrupavel(ultimo.itens[ultimo.itens.length - 1]!)) ultimo.itens.push(s)
+    else out.push({ id: s.id, quem: s.quem, itens: [s] })
+  }
+  return out
+}

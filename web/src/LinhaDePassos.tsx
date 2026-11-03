@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { origemDaFase, padroesDaFase, testeDecididoDe, verificacaoDaFase } from '../../compartilhado/agentes.ts'
 import type { Linha } from '../../compartilhado/linhas.ts'
 import type { Passo, Subitem } from '../../compartilhado/passos.ts'
-import { etapaDoPasso, resumoDosPassos, subitensDoPasso } from '../../compartilhado/passos.ts'
+import { agruparSubitens, etapaDoPasso, type GrupoDeSubitens, resumoDosPassos, subitensDoPasso, temDetalhe } from '../../compartilhado/passos.ts'
 import { fasesEmCurso } from '../../compartilhado/pernas.ts'
 import type { TesteDecidido } from '../../compartilhado/tipos.ts'
 import type { Conexao } from './dados.ts'
@@ -167,9 +167,13 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
             <p className="passo-sem-linhas">{x.estado === 'pendente' ? 'Ainda não começou.' : x.estado === 'curso' ? 'Acabou de receber a bola.' : 'Nada registrado neste passo.'}</p>
           ) : (
             <ol className="passo-itens">
-              {subitensDoPasso(x.linhas).map((sub) => (
-                <SubitemDoPasso key={sub.id} s={sub} nova={sub.linha.seq >= desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesCorrendo} agora={agora} />
-              ))}
+              {agruparSubitens(subitensDoPasso(x.linhas)).map((g) =>
+                g.itens.length > 1 ? (
+                  <GrupoDoPasso key={g.id} g={g} nova={g.itens[g.itens.length - 1]!.linha.seq >= desdeVivo} />
+                ) : (
+                  <SubitemDoPasso key={g.id} s={g.itens[0]!} nova={g.itens[0]!.linha.seq >= desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesCorrendo} agora={agora} />
+                )
+              )}
             </ol>
           )}
         </div>
@@ -182,20 +186,43 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
  * 01/11: um subitem do passo — agente · o que · hora, recuado sob o passo para ler como item dele. Clicar abre o detalhe:
  * a ferramenta com o resultado, ou a linha inteira como a Frequência a desenhava (a fala completa, o cartão, o review).
  */
+const quemDoSub = (q: Subitem['quem']) => (q === 'duble' ? 'Dublê' : ATOR[q])
+
+/** O estado e a duração de uma ferramenta, curtos: "ok · 2 s", "falhou", "rodando". */
+function estadoDaFerramenta(i: NonNullable<Subitem['item']>): string | null {
+  if (i.ok === undefined && i.ms == null) return null
+  return `${i.ok === false ? 'falhou' : i.ok === true ? 'ok' : 'rodando'}${i.ms != null ? ` · ${dur(i.ms)}` : ''}`
+}
+
 function SubitemDoPasso({ s, nova, perguntaAberta, emCurso, agora }: { s: Subitem; nova: boolean; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
   const [aberto, setAberto] = useState(false)
   const aguarda = s.linha.tipo === 'pergunta' && perguntaAberta === s.linha.perguntaId
+  // 03/11: sem nada além do que a linha mostra, ela não abre (abrir repetia o próprio título).
+  const abre = temDetalhe(s)
+  const estado = s.item ? estadoDaFerramenta(s.item) : null
+  const conteudo = (
+    <>
+      <span className="sub-quem">{quemDoSub(s.quem)}</span>
+      <span className="sub-oque" title={s.oque}>
+        {s.oque}
+        {aguarda && <em> · aberta: responda na gaveta</em>}
+      </span>
+      <span className="sub-hora">
+        {estado && !abre && <small>{estado} · </small>}
+        {hora(s.em)}
+      </span>
+    </>
+  )
   return (
     <li className={`subitem${nova ? ' chegou' : ''}${aberto ? ' aberto' : ''}`} data-falha={s.falha || undefined} data-fala={s.fala || undefined}>
-      <button className="sub-alvo" aria-expanded={aberto} onClick={() => setAberto((a) => !a)}>
-        <span className="sub-quem">{s.quem === 'duble' ? 'Dublê' : ATOR[s.quem]}</span>
-        <span className="sub-oque" title={s.oque}>
-          {s.oque}
-          {aguarda && <em> · aberta: responda na gaveta</em>}
-        </span>
-        <span className="sub-hora">{hora(s.em)}</span>
-      </button>
-      {aberto && (
+      {abre ? (
+        <button className="sub-alvo" aria-expanded={aberto} onClick={() => setAberto((a) => !a)}>
+          {conteudo}
+        </button>
+      ) : (
+        <div className="sub-alvo sub-fixo">{conteudo}</div>
+      )}
+      {abre && aberto && (
         <div className="sub-detalhe">
           {s.item ? (
             <p className="sub-ferramenta">
@@ -215,6 +242,44 @@ function SubitemDoPasso({ s, nova, perguntaAberta, emCurso, agora }: { s: Subite
             </ol>
           )}
         </div>
+      )}
+    </li>
+  )
+}
+
+/**
+ * 03/11 (pedido do Jean): a sequência do mesmo agente numa linha só — "4 passos" e o que cada um fez, em fila —, que abre
+ * mostrando os passos na ordem: hora, o que fez, como terminou e, quando há, o começo da saída.
+ */
+function GrupoDoPasso({ g, nova }: { g: GrupoDeSubitens; nova: boolean }) {
+  const [aberto, setAberto] = useState(false)
+  const falha = g.itens.some((s) => s.falha)
+  const resumo = g.itens.map((s) => s.oque).join(' · ')
+  return (
+    <li className={`subitem sub-grupo${nova ? ' chegou' : ''}${aberto ? ' aberto' : ''}`} data-falha={falha || undefined}>
+      <button className="sub-alvo" aria-expanded={aberto} onClick={() => setAberto((a) => !a)}>
+        <span className="sub-quem">{quemDoSub(g.quem)}</span>
+        <span className="sub-oque" title={resumo}>
+          <b className="sub-conta">{g.itens.length} passos</b> {resumo}
+        </span>
+        <span className="sub-hora">{hora(g.itens[0]!.em)}</span>
+      </button>
+      {aberto && (
+        <ol className="sub-sequencia">
+          {g.itens.map((s) => {
+            const estado = s.item ? estadoDaFerramenta(s.item) : null
+            return (
+              <li key={s.id} data-falha={s.falha || undefined}>
+                <span className="sub-hora">{hora(s.em)}</span>
+                <div className="sub-passo">
+                  <code>{s.oque}</code>
+                  {estado && <small> · {estado}</small>}
+                  {s.item?.resumo && <code className="ferr-resumo">{s.item.resumo}</code>}
+                </div>
+              </li>
+            )
+          })}
+        </ol>
       )}
     </li>
   )
