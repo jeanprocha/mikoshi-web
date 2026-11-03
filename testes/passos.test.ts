@@ -171,3 +171,24 @@ test('temDetalhe (03/11): só abre o que tem mais do que a linha mostra', () => 
   const longa = linhasDe([{ seq: 0, event: 'texto', ator: 'revisor', texto: 'x'.repeat(200) }])[0]!
   assert.equal(temDetalhe({ ...base, oque: 'x', linha: longa, item: null, fala: true }), true)
 })
+
+test('ok único (03/11): sem PO, o ok do plano leva a SPEC — o PLAN diz "SPEC e plano" e a perna da SPEC diz que passou junto', () => {
+  let s = 0
+  const e = (event: string, campos: Record<string, unknown> = {}): EventoCru => ({ seq: s, event, em: new Date(Date.UTC(2026, 10, 3, 2, 0, s++)).toISOString(), ...campos })
+  const comSpec = (spec: unknown) =>
+    linhasDe([
+      e('agente', { papel: 'po', motivo: 'inicio' }),
+      e('ferramenta-inicio', { ator: 'po', nome: 'mcp__arquiteta__observar_projeto', input: {} }),
+      e('texto', { ator: 'po', tipo: 'marco', texto: 'SPEC escrita.' }),
+      e('agente', { papel: 'arquiteta', momento: 'plano', motivo: 'troca' }),
+      e('pergunta', { id: 'g1', tipo: 'gate-plano', texto: 'SPEC e plano', ...(spec ? { spec } : {}) }),
+      e('resposta', { id: 'g1', tipo: 'gate-plano', aprovado: true, texto: 'ok' })
+    ])
+  const junto = passosDe(comSpec({ objetivo: 'x' }), [], {}, null)
+  assert.equal(junto.find((p) => p.ator === 'arquiteta')!.ultima, 'o Jean aprovou (SPEC e plano)')
+  assert.equal(junto.find((p) => p.ator === 'po')!.ultima, 'SPEC aprovada junto com o plano (um ok só)')
+  // Com PO (o ok do plano sem `spec`): nada muda.
+  const separado = passosDe(comSpec(null), [], {}, null)
+  assert.equal(separado.find((p) => p.ator === 'arquiteta')!.ultima, 'o Jean aprovou (plano)')
+  assert.equal(separado.find((p) => p.ator === 'po')!.ultima, 'SPEC escrita.')
+})

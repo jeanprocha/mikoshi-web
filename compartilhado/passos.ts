@@ -8,7 +8,7 @@
 // fase; depois, toda linha que diz a fase (`fase: n`) vai ao passo dela, e o que não diz fase fica com a perna — a fala do
 // techlead decidindo o teste, a triagem, a verificação do projeto quando ela não traz o número.
 
-import { type Ator, type ItemDeFerramenta, type Linha, type MedidaFase } from './linhas.ts'
+import { alvoLegivel, type Ator, type ItemDeFerramenta, type Linha, type MedidaFase } from './linhas.ts'
 import { descricaoDaLinha, duracaoDaPerna, nomeDaPerna, pernasDe } from './pernas.ts'
 import type { Fase } from './tipos.ts'
 
@@ -94,6 +94,15 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
     f.ultima = f.linhas.length ? descricaoDaLinha(f.linhas[f.linhas.length - 1]!) : 'começou'
   }
 
+  // 03/11 (pedido do Jean): atividade sem PO tem um ok só, para SPEC e plano. A perna da SPEC não tem gate próprio e terminava
+  // em "observar_projeto", como se a SPEC tivesse passado sem ok: ela passa a dizer que foi (ou vai) no ok do plano.
+  const okJunto = linhas.find((l) => l.tipo === 'gate' && l.specJunto)
+  const pedidoJunto = linhas.some((l) => l.tipo === 'pergunta' && l.specJunto)
+  if (okJunto || pedidoJunto)
+    for (const p of passos)
+      if (p.ator === 'po' && p.numero === null && p.estado === 'feito' && !p.linhas.some((l) => l.tipo === 'gate'))
+        p.ultima = okJunto?.tipo === 'gate' ? (okJunto.aprovado ? 'SPEC aprovada junto com o plano (um ok só)' : 'SPEC devolvida junto com o plano (um ok só)') : 'SPEC vai no ok do plano (um ok só)'
+
   // Em ordem de hora: cada passo pela sua primeira linha (a perna pela abertura). Empate mantém a ordem em que nasceram.
   const t = (p: Passo) => (p.inicio ? Date.parse(p.inicio) : 0)
   const ordenados = passos.map((p, i) => [p, i] as const).sort((a, b) => t(a[0]) - t(b[0]) || a[1] - b[1]).map((x) => x[0])
@@ -152,7 +161,7 @@ function quemDaLinha(l: Linha): Ator | 'duble' {
 /** O que a linha diz, sem repetir quem (que já está na coluna ao lado); a fala vai inteira e a tela corta. */
 function oqueDaLinha(l: Linha): string {
   if (l.tipo === 'fala') return l.texto.replace(/[*`_#>]/g, '').replace(/\s+/g, ' ').trim()
-  if (l.tipo === 'gate') return `${l.aprovado ? 'aprovou' : 'devolveu'} (${l.alvo})`
+  if (l.tipo === 'gate') return `${l.aprovado ? 'aprovou' : 'devolveu'} (${alvoLegivel(l)})`
   if (l.tipo === 'resposta') return `respondeu: ${l.texto.replace(/\s+/g, ' ').trim()}`
   return descricaoDaLinha(l)
 }

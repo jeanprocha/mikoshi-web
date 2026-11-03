@@ -64,7 +64,7 @@ const minutos = (ms: number | null): string => (ms === null ? '' : ms < 60_000 ?
 export function fatoDaPergunta(p: Pergunta): Fato {
   const quem = p.ator && PAPEL[p.ator] ? PAPEL[p.ator] : 'a Arquiteta'
   const partes = [
-    ehGate(p.tipo) ? `${quem} pede ${ROTULO_DO_GATE[alvoDoGate(p.tipo)]}.` : `${quem} pergunta.`,
+    ehGate(p.tipo) ? `${quem} pede ${p.tipo === 'gate-plano' && p.spec ? 'o ok da SPEC e do plano (um ok só)' : ROTULO_DO_GATE[alvoDoGate(p.tipo)]}.` : `${quem} pergunta.`,
     p.texto.trim() ? `Texto: "${curto(p.texto, 700)}"` : '',
     p.recomendacao ? `Recomendação de quem perguntou: ${p.recomendacao}.` : '',
     descricaoDoCartao(p)
@@ -109,7 +109,7 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
         else if (l.final) r.push({ chave: `review:${l.em}`, tipo: 'andamento', urgente: false, texto: `review final passou${l.achados ? ` (${l.achados.corrige} a corrigir, ${l.achados.nit} detalhes)` : ''}.` })
         break
       case 'gate':
-        r.push({ chave: `gate:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: false, texto: `${ROTULO_DO_GATE[l.alvo]} foi ${l.aprovado ? 'DADO' : 'NEGADO (devolvido)'} ${l.respondidoPor === 'duble' ? 'pelo dublê' : 'pelo Jean'}${l.texto.trim() ? `: "${curto(l.texto, 300)}"` : ''}.` })
+        r.push({ chave: `gate:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: false, texto: `${l.specJunto ? 'o ok da SPEC e do plano' : ROTULO_DO_GATE[l.alvo]} foi ${l.aprovado ? 'DADO' : 'NEGADO (devolvido)'} ${l.respondidoPor === 'duble' ? 'pelo dublê' : 'pelo Jean'}${l.texto.trim() ? `: "${curto(l.texto, 300)}"` : ''}.` })
         break
       case 'resposta':
         r.push({ chave: `resposta:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: false, texto: `pergunta respondida ${l.respondidoPor === 'duble' ? 'pelo dublê' : 'pelo Jean'}: "${curto(l.texto, 300)}".` })

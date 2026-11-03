@@ -67,9 +67,9 @@ export type Linha =
   | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string })
   | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string })
   /** `respondidoPor` (G30): `duble` quando quem aprovou foi o dublê do Jean de uma rodada de teste; `null` é o Jean de verdade. */
-  | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean; /** O ok da SPEC, o do plano ou o do merge na base. */ alvo: AlvoDoGate; perguntaId: string; respondidoPor: RespondidoPor })
+  | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean; /** O ok da SPEC, o do plano ou o do merge na base. */ alvo: AlvoDoGate; perguntaId: string; respondidoPor: RespondidoPor; /** 03/11: o ok do plano levou a SPEC junto (atividade sem PO, um ok só): a pergunta trazia `spec`. */ specJunto?: true })
   /** `dubleEm` (G30): a hora em que o dublê respondeu este cartão (a cópia do cartão no histórico diz "respondido pelo dublê às hh:mm"); `null` se não foi ele. */
-  | (Base & { tipo: 'pergunta'; fase: number | null; ator: Ator; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean; dubleEm: string | null })
+  | (Base & { tipo: 'pergunta'; fase: number | null; ator: Ator; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean; dubleEm: string | null; /** 03/11: o ok do plano com a SPEC junto (`gate-plano` com `spec` no evento) — o "Aprovação · SPEC e plano" do cartão. */ specJunto?: true })
   | (Base & { tipo: 'resposta'; fase: number | null; texto: string; perguntaId: string; respondidoPor: RespondidoPor })
   /**
    * G30: o evento `duble` — o que o dublê do Jean decidiu num cartão da rodada de teste (`tipo` do cartão, `decisao`, e o `texto` que
@@ -524,7 +524,8 @@ export class Normalizador {
         opcoes: opcoesDe(e.opcoes),
         recomendacao: typeof e.recomendacao === 'string' ? e.recomendacao : null,
         gate: ehGate(e.tipo as string | undefined),
-        dubleEm: null
+        dubleEm: null,
+        ...(e.tipo === 'gate-plano' && e.spec && typeof e.spec === 'object' ? { specJunto: true as const } : {})
       })
       if (perguntaId) this.cartoes.set(perguntaId, i)
       return
@@ -537,8 +538,12 @@ export class Normalizador {
       const cartao = respondidoPor === 'duble' && perguntaId ? this.cartoes.get(perguntaId) : undefined
       const copia = cartao !== undefined ? this.ls[cartao] : undefined
       if (copia?.tipo === 'pergunta' && e.em) this.trocar(cartao!, { ...copia, dubleEm: e.em })
+      // 03/11: a resposta não repete o `spec`; quem diz que a SPEC foi junto é a pergunta que ela responde.
+      const pergunta = perguntaId ? this.cartoes.get(perguntaId) : undefined
+      const daPergunta = pergunta !== undefined ? this.ls[pergunta] : undefined
+      const specJunto = daPergunta?.tipo === 'pergunta' && daPergunta.specJunto === true
       if (ehGate(e.tipo as string | undefined))
-        this.push({ id, seq: e.seq, em: e.em, tipo: 'gate', fase: null, aprovado: e.aprovado === true, texto: String(e.texto ?? ''), previa: e.previa === true, alvo: alvoDoGate(e.tipo as string | undefined), perguntaId, respondidoPor })
+        this.push({ id, seq: e.seq, em: e.em, tipo: 'gate', fase: null, aprovado: e.aprovado === true, texto: String(e.texto ?? ''), previa: e.previa === true, alvo: alvoDoGate(e.tipo as string | undefined), perguntaId, respondidoPor, ...(specJunto ? { specJunto: true as const } : {}) })
       else this.push({ id, seq: e.seq, em: e.em, tipo: 'resposta', fase: this.fase, texto: String(e.texto ?? ''), perguntaId, respondidoPor })
       return
     }
@@ -729,6 +734,9 @@ const porDaPermissao = (v: unknown): PorDaPermissao | null => (v === 'piso' || v
  * decisão. Classificação fixa, sem modelo no meio: é a parte da tela que
  * precisa ser confiável.
  */
+/** O alvo do ok como a tela o escreve: "SPEC e plano" quando foi um ok só para os dois (atividade sem PO); senão o alvo. */
+export const alvoLegivel = (l: { alvo: AlvoDoGate; specJunto?: true }): string => (l.specJunto ? 'SPEC e plano' : l.alvo)
+
 export function ehMecanica(l: Linha): boolean {
   // E2: o fim do turno é a conta (custo, duração), não uma decisão: fica nos detalhes. A permissão fica à vista: foi o Jean quem decidiu.
   if (l.tipo === 'ferramentas' || l.tipo === 'mecanica' || l.tipo === 'turno-fim') return true
