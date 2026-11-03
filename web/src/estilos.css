@@ -2114,3 +2114,81 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 /* 02/11: a versão compacta dos cartões da dock (plano, pergunta, permissão, merge). */
 .pedido-resumo { display: grid; gap: 12px; }
 .pedido .merge-repos.compacto li { padding-bottom: 0; }
+
+/* ------------------------------------------------ 03/11 (pedido do Jean): o chat modernizado, sem perder a casa.
+   "Tudo muito simples: borda quadrada, borda branca no fundo preto." As mensagens deixam de ser caixas contornadas e viram
+   superfícies cheias, em degraus de grafite (a regra da mesa: profundidade é luminosidade), com cantos suaves — só no chat; a
+   mesa, as fichas e a dock seguem de cantos vivos. As vozes não mudam: condensada em caixa alta nos rótulos, Barlow na prosa,
+   mono no código e nos números. */
+.conversa {
+  --chat-claude: oklch(0.195 0 0);
+  --chat-jean: oklch(0.265 0 0);
+  --chat-fio: oklch(1 0 0 / 0.07);
+  --chat-fio-forte: oklch(1 0 0 / 0.13);
+  --chat-poco: oklch(0.125 0 0);
+  --chat-raio: 12px;
+  --chat-raio-p: 8px;
+  --chat-pede: color-mix(in oklch, var(--sinal-amarelo) 9%, var(--chat-claude));
+  --chat-pede-fio: color-mix(in oklch, var(--sinal-amarelo) 34%, transparent);
+  --chat-erro: color-mix(in oklch, var(--sinal-vermelho) 9%, var(--chat-claude));
+  --chat-erro-fio: color-mix(in oklch, var(--sinal-vermelho) 34%, transparent);
+}
+.freq.chat .msg-linha { padding: 7px 4px; }
+.freq.chat .msg { max-width: min(80%, 760px); gap: 5px; }
+/* A mensagem: superfície cheia, um fio quase invisível só para descolar do fundo; o canto do lado de quem fala fica fechado. */
+.freq.chat .msg .fala { border: 1px solid var(--chat-fio); border-radius: var(--chat-raio); padding: 11px 15px; line-height: 1.55; box-shadow: 0 1px 2px oklch(0 0 0 / 0.25); }
+.freq.chat .msg-linha.do-claude .fala { background: var(--chat-claude); border-top-left-radius: 4px; }
+.freq.chat .msg-linha.do-jean .fala { background: var(--chat-jean); border-color: var(--chat-fio-forte); border-top-right-radius: 4px; }
+.freq.chat .fala > :last-child { margin-bottom: 0; }
+.freq.chat .fala :is(p, ul, ol) { margin: 0 0 9px; }
+.freq.chat .fala :is(ul, ol) { padding-left: 20px; }
+.freq.chat .fala li + li { margin-top: 3px; }
+.freq.chat .fala li::marker { color: var(--texto-3); }
+/* As seções da resposta (## O que aconteceu, ## Avaliação…): rótulos da casa — condensada, caixa alta, tinta terciária. */
+.freq.chat .fala :is(h1, h2, h3, h4) { font: 600 max(var(--tipo-min), calc(11.5px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-3); margin: 16px 0 6px; }
+.freq.chat .fala > :is(h1, h2, h3, h4):first-child { margin-top: 2px; }
+.freq.chat .fala strong { color: var(--texto); font-weight: 600; }
+.freq.chat .fala a { color: var(--texto); text-decoration-color: var(--texto-3); text-underline-offset: 3px; }
+.freq.chat .fala hr { border: 0; border-top: 1px solid var(--chat-fio-forte); margin: 12px 0; }
+.freq.chat .fala blockquote { margin: 0 0 9px; padding: 2px 0 2px 12px; border-left: 1px solid var(--chat-fio-forte); color: var(--texto-2); }
+/* Código em linha: uma etiqueta discreta, não só a troca de fonte. */
+.freq.chat .fala :not(pre) > code { padding: 1px 5px; border-radius: 4px; background: oklch(1 0 0 / 0.07); font-size: calc(12px * var(--tipo)); }
+.freq.chat .msg-linha.do-jean .fala :not(pre) > code { background: oklch(1 0 0 / 0.09); }
+/* O bloco de código: um poço abaixo do fundo, com fio fino e cantos médios; o copiar fica fantasma até o mouse chegar. */
+.freq.chat .bloco-codigo { margin: 4px 0 10px; }
+.freq.chat .fala .bloco-codigo > pre { margin: 0; background: var(--chat-poco); border: 1px solid var(--chat-fio); border-radius: var(--chat-raio-p); padding: 11px 40px 11px 13px; line-height: 1.6; scrollbar-width: thin; scrollbar-color: var(--linha-forte) transparent; }
+.freq.chat .fala .bloco-codigo > pre code { padding: 0; background: none; border-radius: 0; font-size: calc(12px * var(--tipo)); }
+.freq.chat .bloco-codigo > .msg-copiar { top: 6px; right: 6px; border-radius: 6px; background: var(--chat-poco); opacity: 0.55; transition: opacity var(--rapido), color var(--rapido), background var(--rapido); }
+.freq.chat .bloco-codigo:hover > .msg-copiar, .freq.chat .bloco-codigo > .msg-copiar:focus-visible, .freq.chat .bloco-codigo > .msg-copiar[data-copiado] { opacity: 1; background: var(--chat-jean); }
+/* A tabela: fios finos, cabeçalho na voz dos rótulos. */
+.freq.chat .fala table { border-collapse: collapse; margin: 4px 0 10px; font-size: calc(13px * var(--tipo)); border: 1px solid var(--chat-fio); border-radius: var(--chat-raio-p); }
+.freq.chat .fala :is(th, td) { padding: 6px 10px; border-bottom: 1px solid var(--chat-fio); text-align: left; vertical-align: top; }
+.freq.chat .fala th { font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-3); }
+.freq.chat .fala tr:last-child td { border-bottom: 0; }
+/* A ação recomendada: um cartão com a tinta do que pede o Jean (no lugar da régua grossa à esquerda), com os botões dentro. */
+.freq.chat .msg .fala .acao-recomendada { margin: 12px 0 4px; padding: 10px 13px 12px; border: 1px solid var(--chat-pede-fio); border-left-width: 1px; border-radius: var(--chat-raio-p); background: var(--chat-pede); }
+.freq.chat .msg .fala .acao-recomendada:last-child { margin-bottom: 0; }
+.freq.chat .acao-recomendada > :is(h1, h2, h3, h4):first-child { color: var(--sinal-amarelo); margin-top: 0; }
+.freq.chat .acao-recomendada .botao { border-radius: 6px; }
+.freq.chat .acao-feita, .freq.chat .acao-confirmar { border-radius: 6px; }
+.freq.chat .acao-confirmar { background: var(--chat-poco); border-color: var(--chat-pede-fio); }
+/* O aviso do acompanhamento: um cartão baixo de largura inteira, com o ponto da cor do que traz no rótulo (a régua de 2px saiu). */
+.freq.chat .msg-aviso { border: 1px solid var(--chat-fio); border-radius: var(--chat-raio); background: oklch(0.175 0 0); padding: 10px 14px 11px; gap: 7px; }
+.freq.chat .msg-linha.do-aviso[data-nivel="pede"] .msg-aviso { background: var(--chat-pede); border-color: var(--chat-pede-fio); }
+.freq.chat .msg-linha.do-aviso[data-nivel="erro"] .msg-aviso { background: var(--chat-erro); border-color: var(--chat-erro-fio); }
+.freq.chat .msg-linha.do-aviso[data-nivel="nota"] .msg-aviso { background: transparent; border-style: dashed; border-color: var(--chat-fio-forte); padding-top: 7px; padding-bottom: 8px; }
+.freq.chat .aviso-rotulo { display: inline-flex; align-items: center; gap: 7px; }
+.freq.chat .aviso-rotulo::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--texto-3); flex: none; }
+.freq.chat .msg-linha.do-aviso[data-nivel="pede"] .aviso-rotulo { color: var(--sinal-amarelo); }
+.freq.chat .msg-linha.do-aviso[data-nivel="pede"] .aviso-rotulo::before { background: var(--sinal-amarelo); }
+.freq.chat .msg-linha.do-aviso[data-nivel="erro"] .aviso-rotulo::before { background: var(--sinal-vermelho); }
+/* O pé (copiar, hora, etiqueta) e os anexos acompanham os cantos. */
+.freq.chat .msg-pe { padding: 0 6px; }
+.freq.chat .msg-pe .etiqueta { border-radius: 999px; border-color: var(--chat-fio-forte); padding: 2px 8px; }
+.freq.chat .msg-copiar { border-radius: 6px; }
+.freq.chat .msg-anexos :is(a, button.anexo-abrir) { border-radius: var(--chat-raio-p); overflow: hidden; }
+/* A caixa de escrever: a mesma superfície das mensagens, cantos de 12px, foco num anel suave em vez da borda branca. */
+.conversa .caixa-bloco { border-color: var(--chat-fio-forte); border-radius: var(--chat-raio); background: var(--chat-claude); transition: border-color var(--rapido), box-shadow var(--rapido); }
+.conversa .caixa-bloco:focus-within { border-color: oklch(1 0 0 / 0.28); box-shadow: 0 0 0 3px oklch(1 0 0 / 0.05); }
+.conversa .caixa-linha .botao { border-radius: 6px; }
+.conversa .anexo-chip, .conversa .anexo-chip .anexo-tipo { border-radius: 6px; }
