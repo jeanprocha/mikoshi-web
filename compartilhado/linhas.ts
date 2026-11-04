@@ -224,6 +224,8 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
       return `Documentação de fundo${repo}: ${arquivos.length} arquivo${arquivos.length === 1 ? '' : 's'} — ${arquivos.map((a) => `\`${a}\``).join(', ')}${commit}.`
     }
   },
+  // 04/11: o plano de publicação que o ok do plano já cobriu: sem cartão, esta linha é o que o Jean vê.
+  'publicacao-aprovada-no-plano': { ator: 'techlead', texto: (e) => `Publicação em ${typeof e.ambiente === 'string' ? e.ambiente : 'ambiente de teste'} sem novo cartão: o ok do plano já cobria${typeof e.passos === 'number' ? ` (${e.passos} passos)` : ''}.` },
   'documentador-pulou': { ator: 'arquiteta', texto: (e) => `Documentação de fundo pulada${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''}${typeof e.motivo === 'string' && e.motivo ? `: ${curta(e.motivo, 200)}` : '.'}` },
   'documentador-pendente': { ator: 'arquiteta', texto: (e) => `Documentação de fundo${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''} ficou pendente (projeto sem commit autônomo): ver observacoes/documentacao-pendente.md.` },
   'documentador-erro': { ator: 'arquiteta', texto: (e) => `Documentação de fundo falhou${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''}${typeof e.mensagem === 'string' && e.mensagem ? `: ${curta(e.mensagem, 200)}` : '.'}` },
