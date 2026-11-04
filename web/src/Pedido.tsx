@@ -21,7 +21,7 @@ import { type EscolhaDaSpec, escolhasIniciais, LIMITE_RESPOSTA_DA_SPEC, resposta
 import { alvoDoGate, ehGate, type ContratoDaSpec, type ModeloDaQaNaTela, type Pergunta, type PerguntaDaSpec, type ProvaPor, type Qa, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
 import type { TesteDaAtividade } from '../../compartilhado/teste.ts'
 import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
-import { ATOR, modeloCurto, relativo } from './formatos.ts'
+import { ATOR, hora, modeloCurto, relativo } from './formatos.ts'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -413,6 +413,7 @@ function QaDoMerge({ qa, documentos, aoAbrirDocumento }: { qa: Qa; documentos?: 
         </span>
         <span className="merge-qa-rodada">
           rodada {qa.rodada}
+          {qa.em ? ` · ${hora(qa.em, false)}` : ''}
           {naoTestaveis > 0 ? ` · ${naoTestaveis} não testável aqui` : ''}
         </span>
       </div>
@@ -659,7 +660,8 @@ function resumoDoPedido(a: { refino: Refino; texto: string; repos: RepositorioDo
           ))}
         </ul>
         <p className="spec-resumo">
-          {a.qa && <span className={a.qa.veredito === 'aprovado' ? undefined : 'atencao'}>{`QA ${a.qa.veredito === 'aprovado' ? 'aprovada' : 'reprovada'}: ${a.qa.provados} de ${a.qa.total} provados`}</span>}
+          {/* 04/11: o selo é o da última rodada, e a prova feita depois dela não muda o qa.json: com a hora, ele não passa por estado atual. */}
+          {a.qa && <span className={a.qa.veredito === 'aprovado' ? undefined : 'atencao'}>{`QA ${a.qa.veredito === 'aprovado' ? 'aprovada' : 'reprovada'}${a.qa.em ? ` às ${hora(a.qa.em, false)}` : ''}: ${a.qa.provados} de ${a.qa.total} provados`}</span>}
           {verdade > 0 && <span className="atencao">{verdade === 1 ? '1 documento da base da verdade' : `${verdade} documentos da base da verdade`}</span>}
         </p>
         {preview && <PreviewDoMerge slug={a.slug} url={preview[1]!} nota={preview[2]!.replace(/^\s*—\s*/, '')} />}

@@ -51,7 +51,10 @@ export function corpoDoBotao(p: Pergunta, rotulo: string, comentario = ''): Corp
   return { tipo: 'pergunta', perguntaId: p.id, opcao: b.rotulo, texto }
 }
 
-const ATO_DO_APROVAR: Record<AlvoDoGate, string> = { spec: 'aprova a SPEC', plano: 'segue o plano', merge: 'faz o merge', conclusao: 'conclui a atividade' }
+/** A mesma régua de `comentarioPedeMudanca` (mikoshi, `src/main/arquiteta.ts`), que recusa o merge do outro lado. */
+const COMENTARIO_PEDE_MUDANCA = /\b(?:ajust\w*|corrij\w*|corrig\w*|troqu\w*|refa[cç]\w*|remov\w*|tir[ea]\b|apague|falta\w*|devolv\w*|n[aã]o\s+(?:fa[cç]a|mergei?e|aprove))\b|antes\s+do\s+merge/i
+
+const ATO_DO_APROVAR: Record<AlvoDoGate, string> ={ spec: 'aprova a SPEC', plano: 'segue o plano', merge: 'faz o merge', conclusao: 'conclui a atividade' }
 
 /**
  * Item 1: aprovar um ok com comentário preenchido pede confirmação — o comentário vai só como observação, e quem pede mudança
@@ -59,6 +62,10 @@ const ATO_DO_APROVAR: Record<AlvoDoGate, string> = { spec: 'aprova a SPEC', plan
  */
 export function confirmacaoDoAprovar(p: Pergunta, comentario: string): string | null {
   if (!ehGate(p.tipo) || !comentario.trim()) return null
+  // 04/11: a trava quase pegou o próprio Jean no merge da atividade do serviço. A tela avisa antes de ele clicar e a Arquiteta voltar sem merge.
+  if (p.tipo === 'gate-merge' && COMENTARIO_PEDE_MUDANCA.test(comentario)) {
+    return 'Este comentário parece pedir mudança: a Arquiteta não faz o merge com ele, e a atividade volta para ela. Para fazer o merge, tire o pedido do comentário. Para pedir a mudança, use Devolver.'
+  }
   const ato = fundidaDe(p) ? 'aprova a SPEC e segue o plano' : ATO_DO_APROVAR[alvoDoGate(p.tipo)]
   return `Você escreveu um comentário. Aprovar ${ato} agora; o comentário vai só como observação. Se ele pede mudança, use Devolver.`
 }

@@ -34,7 +34,8 @@ test('corpoDoBotao: o mesmo corpo da dock — ok com decisão e comentário; per
 })
 
 test('item 1: aprovar um ok com comentário pede confirmação; sem comentário, ou fora de um ok, não', () => {
-  assert.equal(confirmacaoDoAprovar(merge, 'Ajuste antes do merge: x'), 'Você escreveu um comentário. Aprovar faz o merge agora; o comentário vai só como observação. Se ele pede mudança, use Devolver.')
+  assert.match(confirmacaoDoAprovar(merge, 'Ajuste antes do merge: x')!, /parece pedir mudança: a Arquiteta não faz o merge/)
+  assert.match(confirmacaoDoAprovar(merge, 'Provado na tela, OS 1021.')!, /Aprovar faz o merge agora/)
   assert.match(confirmacaoDoAprovar(plano, 'obs')!, /Aprovar segue o plano agora/)
   assert.match(confirmacaoDoAprovar(fundida, 'obs')!, /Aprovar aprova a SPEC e segue o plano agora/)
   assert.match(confirmacaoDoAprovar(spec, 'obs')!, /Aprovar aprova a SPEC agora/)
