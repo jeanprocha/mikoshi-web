@@ -2258,3 +2258,12 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .ficha[data-estado="registrada"], .ficha-grande[data-estado="registrada"], .linha-projeto .proj.novo-projeto { box-shadow: none; }
 .ficha, .linha-projeto .proj { transition: transform var(--medio) var(--saida), background var(--rapido), color var(--rapido), border-color var(--rapido), box-shadow var(--rapido); }
 .ficha:hover, .linha-projeto .proj:hover { box-shadow: 0 8px 18px -12px oklch(0 0 0 / 0.9), inset 0 1px 0 oklch(1 0 0 / 0.05); }
+
+/* 05/11: copiar o cartão. O cabeçalho encolhia ao conteúdo (`align-self: start`), e a régua de baixo parava no meio da gaveta. */
+.gaveta .pedido .rotulo { align-self: stretch; }
+.pedido-cab { align-items: center; }
+.pedido-copiar { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--pede-contorno); border-radius: var(--raio-controle); color: var(--pede-tinta); font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.12em; text-transform: uppercase; transition: background var(--rapido), border-color var(--rapido); }
+.pedido-copiar:hover { background: var(--pede-regua); border-color: var(--pede-tinta); }
+.pedido-copiar[data-copiado] { background: var(--pede-tinta); border-color: var(--pede-tinta); color: var(--pede); }
+/* A célula branca de "espera você" no cartão de projeto da home acompanha o canto do cartão. */
+.projeto header > .estado-arq { border-radius: 0 7px 0 0; }

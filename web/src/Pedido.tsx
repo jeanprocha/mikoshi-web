@@ -8,7 +8,7 @@
 // lado, a recomendada vem cheia, e o campo "outro" responde livre ou completa
 // a opção escolhida.
 
-import { type ReactElement, useState } from 'react'
+import { type ReactElement, type RefObject, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { confirmacaoDoAprovar } from '../../compartilhado/cartao.ts'
@@ -20,6 +20,7 @@ import { type RespostaAnterior, repeteAResposta } from '../../compartilhado/repe
 import { type EscolhaDaSpec, escolhasIniciais, LIMITE_RESPOSTA_DA_SPEC, respostasDaSpec, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
 import { alvoDoGate, ehGate, type ContratoDaSpec, type ModeloDaQaNaTela, type Pergunta, type PerguntaDaSpec, type ProvaPor, type Qa, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
 import type { TesteDaAtividade } from '../../compartilhado/teste.ts'
+import { copiarTexto, IconeCopiar, textoVisivel } from './copiar.tsx'
 import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
 import { ATOR, hora, modeloCurto, relativo } from './formatos.ts'
 
@@ -45,7 +46,7 @@ const textoDoDestaque = (r: Refino, inteiro: string): string => (r.blocos[0]?.ti
  * com a resposta dada não há mais nada a ler ali; o cartão seguinte, se vier, abre a gaveta de novo sozinho.
  * `anterior`: a última resposta do Jean nesta atividade (do histórico), para avisar quando ele manda o mesmo texto de novo.
  */
-export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento, teste, quem: quemDito }: { slug: string; pergunta: Pergunta; /** 30/10: quem pediu, quando a tela já sabe (a linha da Frequência); sem ele, o cartão deduz. */ quem?: Quem; /** G30: a marca de teste da atividade. Numa rodada de teste o dublê responde o cartão, e o do merge não tem o botão de aprovar. */ teste?: TesteDaAtividade | null; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
+export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento, teste, quem: quemDito, copiavel = false }: { slug: string; pergunta: Pergunta; /** 05/11: o botão de copiar do cabeçalho; só na gaveta, onde o cartão tem a largura inteira. */ copiavel?: boolean; /** 30/10: quem pediu, quando a tela já sabe (a linha da Frequência); sem ele, o cartão deduz. */ quem?: Quem; /** G30: a marca de teste da atividade. Numa rodada de teste o dublê responde o cartão, e o do merge não tem o botão de aprovar. */ teste?: TesteDaAtividade | null; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
   const gate = ehGate(pergunta.tipo)
   // 30/10: o refino do cartão — quem pediu, a natureza, o que o Jean precisa ver e o registro inteiro recolhido.
   const refino = refinarPedido(pergunta)
@@ -74,6 +75,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
   // 02/11: a confirmação do "Aprovar" com comentário (compartilhado/cartao.ts); `null` quando não há o que confirmar.
   const [confirmar, setConfirmar] = useState<string | null>(null)
   const ocupado = estado.fase === 'enviando' || estado.fase === 'entregue'
+  const conteudo = useRef<HTMLDivElement>(null)
   const comTexto = texto.trim() !== ''
   const rotulos = rotulosDoGate({ alvo, fundida, comTexto })
   const opcoes = opcoesDe(pergunta.opcoes)
@@ -132,6 +134,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
         <span className="pedido-natureza">{semMerge ? 'Cartão do merge · rodada de teste' : refino.rotulo}</span>
         {refino.ambiente && <span className="pedido-ambiente">{refino.ambiente}</span>}
         {pergunta.em && <span className="pedido-quando">{relativo(pergunta.em, Date.now())}</span>}
+        {copiavel && <CopiarCartao conteudo={conteudo} />}
       </div>
       <div className="corpo">
         {/* G30: numa rodada de teste o cartão avisa quem vai responder. O do merge diz que não há merge; os outros, quando o dublê responde. */}
@@ -150,7 +153,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
           </p>
         )}
         {/* O texto do cartão numa caixa só: na gaveta é ela que rola, e o pé (campo e botões) fica fixo embaixo, à vista. */}
-        <div className="pedido-conteudo">
+        <div className="pedido-conteudo" ref={conteudo}>
         {refino.titulo && <h3 className="pedido-titulo">{refino.titulo}</h3>}
         {/* 02/11 (pedido do Jean): todo cartão chega compacto — só o que ele lê, decide ou concorda; "Ver completo" mostra o resto.
             A SPEC tem a versão compacta própria (PedidoDeSpec), com o botão dela. */}
@@ -321,6 +324,23 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
 // O que a ponte põe depois da lista de repositórios, em blocos que começam assim.
 const BLOCOS_DO_MERGE = ['**Fica de fora:**', '**Base da verdade:**', BLOCO_DA_DOCUMENTACAO, '**Preview:**', '**Roteiro para você testar:**']
 const LINHA_PREVIEW = /\n*\*\*Preview:\*\* \[[^\]]*\]\(([^)\s]+)\)([^\n]*)/
+
+/** 05/11 (pedido do Jean): copia a versão que está aberta, resumo ou completa, lendo a tela na hora do clique. */
+function CopiarCartao({ conteudo }: { conteudo: RefObject<HTMLDivElement | null> }) {
+  const [copiado, setCopiado] = useState(false)
+  async function copiar() {
+    if (!conteudo.current) return
+    await copiarTexto(textoVisivel(conteudo.current))
+    setCopiado(true)
+    setTimeout(() => setCopiado(false), 1600)
+  }
+  return (
+    <button type="button" className="pedido-copiar" data-copiado={copiado || undefined} title="Copia o que está aberto no cartão" onClick={() => void copiar()}>
+      <IconeCopiar feito={copiado} />
+      {copiado ? 'Copiado' : 'Copiar'}
+    </button>
+  )
+}
 
 function PedidoDeMerge({ slug, texto, repos, qa, documentos, aoAbrirDocumento }: { slug: string; texto: string; repos: RepositorioDoMerge[]; qa: Qa | null; documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
   const [antes = '', ...depois] = texto.split(/\n\n---\n\n/)

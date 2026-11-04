@@ -142,7 +142,7 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
         <div className={`leitor${atual === ABA_PEDIDO && props.pergunta ? ' leitor-pedido' : ''}`}>
           {atual === ABA_PEDIDO ? (
             props.pergunta ? (
-              <Pedido key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} quem={props.quem} anterior={props.anterior} qa={props.qa} modeloDaQa={props.modeloDaQa} teste={props.teste ?? null} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
+              <Pedido copiavel key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} quem={props.quem} anterior={props.anterior} qa={props.qa} modeloDaQa={props.modeloDaQa} teste={props.teste ?? null} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
             ) : (
               <p className="vazio-indice">Nada esperando você agora.</p>
             )

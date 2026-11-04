@@ -17,6 +17,7 @@ import remarkGfm from 'remark-gfm'
 import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, secaoDaAcao, separarAcoes } from '../../compartilhado/cartao.ts'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
 import { ehGate, type Pergunta } from '../../compartilhado/tipos.ts'
+import { copiarTexto, IconeCopiar } from './copiar.tsx'
 import { responder } from './dados.ts'
 import { agoraDoChat, type AgoraDoChat, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
 import { ATOR, dataExata, dur, haTempo, hora, modeloCurto, plural, relogio, rotuloDoContexto, tamanhoCurto, urlDoAnexo, usd } from './formatos.ts'
@@ -253,35 +254,13 @@ export function BlocoMecanico({ linhas, passos, desdeVivo, perguntaAberta, emCur
 function BotaoCopiar({ texto: deOnde, rotulo = 'a mensagem' }: { texto: string | (() => string); rotulo?: string }) {
   const [copiado, setCopiado] = useState(false)
   async function copiar() {
-    const texto = typeof deOnde === 'function' ? deOnde() : deOnde
-    try {
-      await navigator.clipboard.writeText(texto)
-    } catch {
-      // sem a API (página fora de contexto seguro): o caminho antigo, por um campo escondido
-      const t = document.createElement('textarea')
-      t.value = texto
-      t.style.position = 'fixed'
-      t.style.opacity = '0'
-      document.body.appendChild(t)
-      t.select()
-      document.execCommand('copy')
-      t.remove()
-    }
+    await copiarTexto(typeof deOnde === 'function' ? deOnde() : deOnde)
     setCopiado(true)
     setTimeout(() => setCopiado(false), 1600)
   }
   return (
     <button type="button" className="msg-copiar" data-copiado={copiado || undefined} onClick={() => void copiar()} aria-label={copiado ? 'Copiado' : `Copiar ${rotulo}`} title={copiado ? 'Copiado' : `Copiar ${rotulo}`}>
-      {copiado ? (
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path d="M3 8.5l3.2 3.2L13 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <rect x="5.5" y="5.5" width="8" height="8" fill="none" stroke="currentColor" strokeWidth="1.3" />
-          <path d="M10.5 3.5v-1h-8v8h1" fill="none" stroke="currentColor" strokeWidth="1.3" />
-        </svg>
-      )}
+      <IconeCopiar feito={copiado} />
     </button>
   )
 }
