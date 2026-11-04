@@ -5,3 +5,4 @@ dist/
 *.log
 .impeccable/review/
 .env.direcoes
+testes-tela/resultado/

@@ -11,6 +11,8 @@
     "servidor": "node servidor/principal.ts",
     "servidor:fixtures": "node --env-file-if-exists=.env.fixtures servidor/principal.ts",
     "test": "node --test --test-concurrency=1 \"testes/**/*.test.ts\"",
+    "test:tela": "playwright test",
+    "test:tela:atualizar": "playwright test telas.spec --update-snapshots=all",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
     "direcoes": "node scripts/servir-direcoes.ts",
     "direcoes:dados": "node scripts/gerar-dados-direcoes.ts",
@@ -21,6 +23,8 @@
     "implantar": "bash scripts/implantar.sh"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "^1.64.1",
     "@types/node": "^22.19.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

@@ -13,5 +13,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["servidor", "testes", "compartilhado", "scripts/*.ts"]
+  "include": ["servidor", "testes", "testes-tela", "playwright.config.ts", "compartilhado", "scripts/*.ts"]
 }
