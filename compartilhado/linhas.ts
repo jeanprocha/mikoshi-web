@@ -493,6 +493,11 @@ export class Normalizador {
       const contexto = quem === 'jean' ? contextoDe(e.contexto) : null
       const anexos = quem === 'jean' ? anexosDe(e.anexos) : []
       const aviso = quem === 'jean' && e.origem === 'acompanhamento'
+      // 04/11: o pedido de renovação da sessão é da plataforma: na tela vira linha de sistema, não balão do Jean.
+      if (quem === 'jean' && e.origem === 'renovacao-da-sessao') {
+        this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto: 'Anotado pelo acompanhamento: sessão renovada.\n\nA conversa passou do tamanho e continua numa sessão nova, com um resumo do que está em andamento.', marco: false, aviso: true, anotado: true })
+        return
+      }
       // Uma mensagem só com o print não tem texto, mas é uma fala.
       if (texto || anexos.length) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: quem, fase: this.fase, texto, marco: tipo === 'marco' || tipo === 'achado', ...(contexto ? { contexto } : {}), ...(anexos.length ? { anexos } : {}), ...(aviso ? { aviso: true as const } : {}) })
       return

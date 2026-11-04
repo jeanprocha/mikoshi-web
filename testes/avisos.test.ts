@@ -122,6 +122,14 @@ test('04/11: publicar sem cartão, reload que falha e documentação que falha a
   assert.match(textoDoAviso([fatos[0]!]), /^Aviso do acompanhamento: publicou sem cartão\./)
 })
 
+test('04/11: o pedido de renovação da sessão vira linha de sistema, não fala do Jean', () => {
+  const [l] = linhasDe([{ seq: 1, em: em(1), event: 'texto', ator: 'jean', origem: 'renovacao-da-sessao', texto: 'Esta sessão passou de 150 mil tokens' } as EventoCru], new Map())
+  const fala = l as Extract<Linha, { tipo: 'fala' }>
+  assert.ok(fala.tipo === 'fala' && fala.aviso === true && fala.anotado === true)
+  assert.match(fala.texto, /sessão renovada/)
+  assert.ok(!fala.texto.includes('150 mil'))
+})
+
 test('textoDaAnotacao e textoDoAviso com anotados (C3)', () => {
   const andou = { chave: 'a', tipo: 'andamento' as const, texto: 'qa assumiu.', urgente: false }
   assert.equal(textoDaAnotacao([andou]), 'Anotado pelo acompanhamento: andamento.\n\n- **ANDAMENTO** — qa assumiu.')
