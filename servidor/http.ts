@@ -7,7 +7,7 @@
 // liberado (servidor/chaves.ts), JSON e mesma origem,
 // para nenhuma outra página aberta no navegador do Jean conseguir postar aqui.
 
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, statSync, watch } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, relative, resolve } from 'node:path'
 import { detalhe, lerAtividade, listar, localizar, marcaDosAgentes, perguntasAbertas, profundidadeDaCadeia } from './atividades.ts'
@@ -895,16 +895,38 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const acompanhar = op.acompanhamentoMs ?? 30_000
   if (acompanhar > 0 && systemd) {
     let rodando = false
-    const t = setInterval(() => {
-      if (rodando) return
+    let deNovo = false
+    const rodar = () => {
+      if (rodando) {
+        deNovo = true
+        return
+      }
       rodando = true
       acompanharAtividades(cfg.raiz, systemd)
         .then((avisadas) => avisadas.forEach((c) => console.log(`[mikoshi-web] acompanhamento: aviso na conversa ${c}`)))
         .catch((err: unknown) => console.error('[mikoshi-web] acompanhamento falhou', err))
-        .finally(() => (rodando = false))
-    }, acompanhar)
+        .finally(() => {
+          rodando = false
+          if (deNovo) {
+            deNovo = false
+            rodar()
+          }
+        })
+    }
+    const t = setInterval(rodar, acompanhar)
     t.unref()
     servidor.on('close', () => clearInterval(t))
+    // 04/11: o cartão novo acorda o acompanhamento na hora, sem esperar o tique de 30 s. O tique continua de reserva, se o aviso do sistema falhar.
+    try {
+      const olho = watch(join(cfg.raiz, 'mikoshi-ponte', 'sessoes'), (_tipo, nome) => {
+        if (String(nome ?? '').endsWith('.pergunta.json')) rodar()
+      })
+      olho.on('error', () => olho.close())
+      olho.unref()
+      servidor.on('close', () => olho.close())
+    } catch {
+      // Sem a pasta ainda: fica o tique.
+    }
   }
   // 03/11: o uso do plano — o script da ponte pergunta à Anthropic (sem turno, sem token) e regrava o arquivo que a rota serve.
   const usoMs = op.usoDoPlanoMs ?? 5 * 60_000

@@ -10,7 +10,7 @@ import { type Linha } from './linhas.ts'
 import { alvoDoGate, ehGate, type Fase, type Pergunta, type Qa, type Triagem } from './tipos.ts'
 
 /** `qa`, `triagem` e `correcao` (fase acrescentada pela QA, pelo review ou pela triagem) entraram no lote de 02/11 (C2). */
-export type TipoDoFato = 'gate' | 'pergunta' | 'erro' | 'qa' | 'triagem' | 'correcao' | 'decisao' | 'andamento' | 'conclusao'
+export type TipoDoFato = 'gate' | 'pergunta' | 'erro' | 'publicacao' | 'qa' | 'triagem' | 'correcao' | 'decisao' | 'andamento' | 'conclusao'
 
 /**
  * C3 (02/11): só o que pede avaliação acorda o modelo. Decisão e andamento sozinhos ficam ANOTADOS na conversa (uma linha de
@@ -41,6 +41,11 @@ export type EstadoDoAcompanhamento = {
 export const JUNTAR_MS = 60_000
 /** O andamento (o que não é urgente) sai no máximo a cada 10 minutos: é a visão por cima, o passo a passo é da Linha de passos. */
 export const RESUMO_MS = 10 * 60_000
+/**
+ * 04/11: até aqui o cartão vai inteiro no aviso. Cortado em 700 caracteres, 23 dos 26 cartões do Serviço chegavam pela metade e o chat gastava
+ * ferramentas para reler o que já estava pronto. O maior teve 17 mil: o resto ele lê no arquivo do cartão.
+ */
+export const TETO_DO_CARTAO_NO_AVISO = 6_000
 
 const ROTULO_DO_GATE = { spec: 'o ok da SPEC', plano: 'o ok do plano', merge: 'o ok do merge', conclusao: 'o ok para concluir sem merge' } as const
 const PAPEL: Record<string, string> = { arquiteta: 'a Arquiteta', po: 'a PO', techlead: 'o techlead', qa: 'a QA', executor: 'o dev', revisor: 'o revisor' }
@@ -56,6 +61,12 @@ const dinheiro = (v: number | null): string => (v === null ? '' : `US$ ${v.toFix
 
 const minutos = (ms: number | null): string => (ms === null ? '' : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`)
 
+/** O texto do cartão sem mexer em nada: o chat confere comando e parâmetro, e a forma importa. */
+function textoDoCartao(texto: string): string {
+  const t = texto.trim()
+  return t.length > TETO_DO_CARTAO_NO_AVISO ? `${t.slice(0, TETO_DO_CARTAO_NO_AVISO)}… (cortado: o cartão inteiro está no \`.pergunta.json\` do projeto)` : t
+}
+
 /**
  * A pergunta aberta da atividade (o `.pergunta.json` do projeto) como fato: um gate ou uma pergunta, sempre urgente. C1 (02/11):
  * leva o cartão como ele é — id, tipo, natureza, os botões exatos e o que o texto livre faz —, para a Conversa recomendar um
@@ -65,7 +76,7 @@ export function fatoDaPergunta(p: Pergunta): Fato {
   const quem = p.ator && PAPEL[p.ator] ? PAPEL[p.ator] : 'a Arquiteta'
   const partes = [
     ehGate(p.tipo) ? `${quem} pede ${p.tipo === 'gate-plano' && p.spec ? 'o ok da SPEC e do plano (um ok só)' : ROTULO_DO_GATE[alvoDoGate(p.tipo)]}.` : `${quem} pergunta.`,
-    p.texto.trim() ? `Texto: "${curto(p.texto, 700)}"` : '',
+    p.texto.trim() ? `Texto: "${textoDoCartao(p.texto)}"` : '',
     p.recomendacao ? `Recomendação de quem perguntou: ${p.recomendacao}.` : '',
     descricaoDoCartao(p)
   ]
@@ -126,7 +137,11 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
       case 'fala':
         // As falas-marco de quem conduz são as decisões dele ao longo do caminho (triagem, replanejamento, achado).
         // O veredito da QA e a triagem chegam por inteiro pelos arquivos (`fatosDoDetalhe`): a frase-marco deles repetiria.
-        if (l.marco && l.ator !== 'jean' && l.ator !== 'claude' && !MARCO_DO_DETALHE.test(l.texto)) r.push({ chave: `marco:${l.em}`, tipo: 'decisao', urgente: false, texto: `${PAPEL[l.ator] ?? l.ator}: ${curto(l.texto, 400)}` })
+        if (l.marco && l.ator !== 'jean' && l.ator !== 'claude' && !MARCO_DO_DETALHE.test(l.texto)) {
+          const urgente = MARCO_URGENTE.exec(l.texto)
+          if (urgente) r.push({ chave: `marco:${l.em}`, tipo: urgente[1] ? 'publicacao' : 'erro', urgente: true, texto: curto(l.texto, 600) })
+          else r.push({ chave: `marco:${l.em}`, tipo: 'decisao', urgente: false, texto: `${PAPEL[l.ator] ?? l.ator}: ${curto(l.texto, 400)}` })
+        }
         break
       case 'rodada-de-teste':
         r.push({ chave: `rodada:${l.em}`, tipo: 'andamento', urgente: false, texto: `rodada de teste medida${l.placar ? `: ${l.placar.ok} de ${l.placar.total} no gabarito` : ''}.` })
@@ -141,6 +156,11 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
 
 /** As frases-marco (compartilhado/linhas.ts) dos eventos que `fatosDoDetalhe` já conta pelos arquivos. */
 const MARCO_DO_DETALHE = /^(Veredito da QA|Pediu triagem|Respondeu a triagem)\b/
+/**
+ * 04/11: as frases-marco que acordam o chat. A publicação sem cartão, em especial: era no cartão que o chat barrava plano errado, então agora ele
+ * confere logo depois de rodar. O grupo 1 só casa a publicação; o resto é erro.
+ */
+const MARCO_URGENTE = /^(?:(Publicação em .* sem novo cartão)|Reload em .* falhou|Documentação de fundo falhou)/
 
 const RESULTADO_DO_CRITERIO: Record<string, string> = { passou: 'passou', falhou: 'FALHOU', 'nao-testavel-aqui': 'não testável aqui' }
 const QUEM_ACRESCENTOU: Record<string, string> = { qa: 'a QA', review: 'o review final', triagem: 'a triagem' }
@@ -199,7 +219,9 @@ export function tique(
   if (!pendentes.length) return { estado: proximo, enviar: null, anotar: null }
   const t = agora.getTime()
   const ultimoVisto = Math.max(...pendentes.map((f) => Date.parse(f.visto)))
-  const calmo = t - ultimoVisto >= JUNTAR_MS
+  // 04/11: cartão não espera o minuto de juntar. O aviso levava de 84 a 120 s, e às vezes o Jean respondia antes da análise.
+  const temCartao = pendentes.some((f) => f.chave.startsWith('pergunta:'))
+  const calmo = temCartao || t - ultimoVisto >= JUNTAR_MS
   const urgente = pendentes.some((f) => f.urgente)
   const desdeOUltimo = t - Date.parse(estado.ultimoEnvio ?? estado.desde)
   if (!calmo || !(urgente || desdeOUltimo >= RESUMO_MS)) return { estado: proximo, enviar: null, anotar: null }
@@ -207,8 +229,8 @@ export function tique(
   return { estado: { ...proximo, pendentes: [], anotados: [...anotados, ...pendentes], ultimoEnvio: visto }, enviar: null, anotar: pendentes }
 }
 
-const ROTULO_DO_TIPO: Record<TipoDoFato, string> = { gate: 'PEDE SEU OK', pergunta: 'PERGUNTA', erro: 'ALGO DEU ERRADO', qa: 'QA', triagem: 'TRIAGEM', correcao: 'FASE ACRESCENTADA', decisao: 'DECISÃO', andamento: 'ANDAMENTO', conclusao: 'CONCLUSÃO' }
-const ORDEM: TipoDoFato[] = ['gate', 'pergunta', 'erro', 'qa', 'triagem', 'correcao', 'conclusao', 'decisao', 'andamento']
+const ROTULO_DO_TIPO: Record<TipoDoFato, string> = { gate: 'PEDE SEU OK', pergunta: 'PERGUNTA', erro: 'ALGO DEU ERRADO', publicacao: 'PUBLICOU SEM CARTÃO', qa: 'QA', triagem: 'TRIAGEM', correcao: 'FASE ACRESCENTADA', decisao: 'DECISÃO', andamento: 'ANDAMENTO', conclusao: 'CONCLUSÃO' }
+const ORDEM: TipoDoFato[] = ['gate', 'pergunta', 'erro', 'publicacao', 'qa', 'triagem', 'correcao', 'conclusao', 'decisao', 'andamento']
 
 /** Os itens de uma lista de fatos: o urgente inteiro; do resto, só os últimos `TETO_DO_RESTO` (é a visão por cima). */
 function itens(fatos: readonly Fato[]): { linhas: string[]; tipos: TipoDoFato[] } {

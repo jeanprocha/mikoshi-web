@@ -330,6 +330,8 @@ function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: '
   )
 }
 
+const AVISO_CURTO = 500
+
 /**
  * 02/11: o aviso do acompanhamento (o servidor junta o que aconteceu na atividade e manda à conversa) não é balão do Jean: é uma
  * faixa de largura inteira, com o rótulo do que traz — vermelha quando algo deu errado, amarela quando pede o Jean —, e os itens
@@ -339,7 +341,11 @@ function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: '
   const [cabeca = '', ...resto] = l.texto.split('\n')
   const tipos = cabeca.replace(/^(?:Aviso do|Anotado pelo) acompanhamento:\s*/, '').replace(/\.$/, '')
   // C3: a anotação (decisão e andamento que não acordaram o modelo) é linha de sistema: régua neutra, rótulo "Anotado".
-  const nivel = l.anotado ? 'nota' : /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta/.test(tipos) ? 'pede' : null
+  const nivel = l.anotado ? 'nota' : /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta|publicou sem cart/.test(tipos) ? 'pede' : null
+  // 04/11: o aviso leva o cartão inteiro para o Claude; na tela ele já está na dock, então a faixa abre curta e o resto fica a um clique.
+  const corpo = resto.join('\n').trim()
+  const longo = corpo.length > AVISO_CURTO
+  const [inteiro, setInteiro] = useState(false)
   return (
     <li className={`msg-linha do-aviso${nova ? ' chegou' : ''}`} data-nivel={nivel ?? undefined}>
       <div className="msg-aviso">
@@ -350,7 +356,12 @@ function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: '
             {haTempo(l.em, agora)}
           </time>
         </div>
-        <div className="fala">{md(resto.join('\n').trim())}</div>
+        <div className="fala">{md(longo && !inteiro ? `${corpo.slice(0, AVISO_CURTO).trimEnd()}…` : corpo)}</div>
+        {longo && (
+          <button type="button" className="link" onClick={() => setInteiro((v) => !v)}>
+            {inteiro ? 'Ver menos' : 'Ver o aviso inteiro'}
+          </button>
+        )}
       </div>
     </li>
   )

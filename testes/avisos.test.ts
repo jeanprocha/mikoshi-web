@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { acordaOModelo, type EstadoDoAcompanhamento, fatoDaPergunta, fatosDasLinhas, fatosDoDetalhe, JUNTAR_MS, RESUMO_MS, textoDaAnotacao, textoDoAviso, tique } from '../compartilhado/avisos.ts'
-import { type EventoCru, linhasDe } from '../compartilhado/linhas.ts'
+import { type EventoCru, type Linha, linhasDe } from '../compartilhado/linhas.ts'
 
 // 02/11: o acompanhamento da conversa da atividade — o que vira fato, o que é urgente e quando o aviso sai.
 
@@ -93,6 +93,33 @@ test('fatosDoDetalhe (C2): a QA por critério, as fases que a QA/o review/a tria
   // As frases-marco do veredito e da triagem (o histórico) não repetem o que os arquivos já contam.
   const marcos = fatosDasLinhas(linhasDe([ev(50, 'qa-veredito', { veredito: 'reprovado', provados: 1, total: 2 }), ev(51, 'triagem-pedida', { ator: 'techlead', motivo: 'x' })]), em(5))
   assert.deepEqual(marcos, [])
+})
+
+test('04/11: o cartão sai no primeiro tique, com o texto inteiro', () => {
+  const texto = `Passo 1: \`mv  a   b\`\n${'x'.repeat(2000)}`
+  const fato = fatoDaPergunta({ id: 'c1', tipo: 'pergunta', texto })
+  assert.ok(fato.texto.includes(texto), 'o texto vai inteiro e sem mexer nos espaços')
+  const r = tique({ desde: em(0), vistos: [], pendentes: [], ultimoEnvio: null }, [fato], 'c1', new Date(em(1)))
+  assert.equal(r.enviar?.fatos[0]?.chave, 'pergunta:c1')
+  const enorme = fatoDaPergunta({ id: 'c2', tipo: 'pergunta', texto: 'y'.repeat(20_000) })
+  assert.match(enorme.texto, /cortado: o cartão inteiro está no/)
+  assert.ok(enorme.texto.length < 7_000)
+})
+
+test('04/11: publicar sem cartão, reload que falha e documentação que falha acordam o chat; reload que deu certo, não', () => {
+  const fala = (texto: string, s: number) => ({ id: `f${s}`, seq: s, em: em(s), tipo: 'fala', ator: 'techlead', fase: null, texto, marco: true }) as Linha
+  const fatos = fatosDasLinhas(
+    [
+      fala('Publicação em homologacao sem novo cartão: o ok do plano já cobria (3 passos).', 10),
+      fala('Reload em homologacao falhou e voltou a ser cartão.', 11),
+      fala('Documentação de fundo falhou em Ctrle7Api: teto.', 12),
+      fala('Reload em homologacao rodou sozinho, antes das conferências.', 13)
+    ],
+    em(5)
+  )
+  assert.deepEqual(fatos.map((f) => [f.tipo, f.urgente]), [['publicacao', true], ['erro', true], ['erro', true], ['decisao', false]])
+  assert.ok(acordaOModelo(fatos[0]!))
+  assert.match(textoDoAviso([fatos[0]!]), /^Aviso do acompanhamento: publicou sem cartão\./)
 })
 
 test('textoDaAnotacao e textoDoAviso com anotados (C3)', () => {

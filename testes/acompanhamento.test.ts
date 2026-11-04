@@ -27,7 +27,7 @@ const linhasDaFila = (raiz: string, chave: string) =>
     .filter(Boolean)
     .map((l) => JSON.parse(l) as { em: string; texto: string; origem?: string })
 
-test('acompanharAtividades: o gate aberto e o histórico saem num aviso só, depois de um minuto calmo; nada repete', async () => {
+test('acompanharAtividades: o cartão aberto sai no primeiro tique, com o histórico que já havia; nada repete', async () => {
   const raiz = raizTemporaria()
   const sd = systemdFalso()
   // Desde muito antes: todo o histórico da fixture conta como novo (na vida real `desde` é o nascimento da atividade).
@@ -35,8 +35,7 @@ test('acompanharAtividades: o gate aberto e o histórico saem num aviso só, dep
   // A conversa de antes do acompanhamento (sem acompanhamento.json) fica como estava.
   mkdirSync(arquivosDaConversa(raiz, `ca-${LAB}`).base, { recursive: true })
   const t0 = Date.parse('2026-11-02T12:00:00Z')
-  assert.deepEqual(await acompanharAtividades(raiz, sd.exec, () => new Date(t0)), [], 'acabou de ver: espera juntar')
-  assert.deepEqual(await acompanharAtividades(raiz, sd.exec, () => new Date(t0 + JUNTAR_MS)), [`ca-${DEMO}`])
+  assert.deepEqual(await acompanharAtividades(raiz, sd.exec, () => new Date(t0)), [`ca-${DEMO}`], '04/11: cartão não espera o minuto de juntar')
   const fila = linhasDaFila(raiz, `ca-${DEMO}`)
   assert.equal(fila.length, 1)
   assert.equal(fila[0]!.origem, 'acompanhamento')
