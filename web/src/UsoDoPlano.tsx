@@ -42,11 +42,17 @@ function Anel({ j }: { j: JanelaDoPlano }) {
 export function UsoDoPlano({ agora }: { agora: number }) {
   const uso = useUsoDoPlano()
   const [aberto, setAberto] = useState(false)
+  // Passar o mouse abre; o clique, em vez de fechar o que acabou de abrir, deixa o cartão fixo até o próximo clique.
+  const fixo = useRef(false)
   const caixa = useRef<HTMLDivElement>(null)
   // Clique fora fecha o cartão aberto pelo clique (o do mouse por cima fecha sozinho ao sair).
   useEffect(() => {
     if (!aberto) return
-    const fora = (e: PointerEvent) => !caixa.current?.contains(e.target as Node) && setAberto(false)
+    const fora = (e: PointerEvent) => {
+      if (caixa.current?.contains(e.target as Node)) return
+      fixo.current = false
+      setAberto(false)
+    }
     document.addEventListener('pointerdown', fora)
     return () => document.removeEventListener('pointerdown', fora)
   }, [aberto])
@@ -54,8 +60,12 @@ export function UsoDoPlano({ agora }: { agora: number }) {
   const principal = uso.janelas[0]!
   const plano = rotuloDoPlano(uso.plano)
   return (
-    <div className="uso-plano" ref={caixa} onMouseEnter={() => setAberto(true)} onMouseLeave={() => setAberto(false)}>
-      <button type="button" className="uso-botao" aria-expanded={aberto} aria-label={`Uso do plano: ${principal.rotulo}, ${Math.round(principal.percent)}%`} onClick={() => setAberto((a) => !a)}>
+    <div className="uso-plano" ref={caixa} onMouseEnter={() => setAberto(true)} onMouseLeave={() => !fixo.current && setAberto(false)}>
+      <button type="button" className="uso-botao" aria-expanded={aberto} aria-label={`Uso do plano: ${principal.rotulo}, ${Math.round(principal.percent)}%`} onClick={() => {
+          const abrir = !aberto || !fixo.current
+          fixo.current = abrir
+          setAberto(abrir)
+        }}>
         <Anel j={principal} />
       </button>
       {aberto && (

@@ -34,7 +34,7 @@ function BlocoDeCodigo({ children }: { children?: ReactNode }) {
   const pre = useRef<HTMLPreElement>(null)
   return (
     <div className="bloco-codigo">
-      <pre ref={pre}>{children}</pre>
+      <pre ref={pre} tabIndex={0}>{children}</pre>
       <BotaoCopiar texto={() => pre.current?.textContent ?? ''} rotulo="o bloco" />
     </div>
   )

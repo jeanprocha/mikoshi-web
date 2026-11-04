@@ -102,10 +102,10 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
   return (
     <section className="chats" aria-label="Chat principal">
       <div className="chats-abas">
-        <div className="chats-trilho" role="tablist" aria-label="Chats abertos">
+        <div className="chats-trilho" role="group" aria-label="Chats abertos">
           {(chats ?? []).map((c) => (
-            <div key={c.chave} className="chat-aba" role="presentation" data-ativa={c.chave === ativa || undefined} data-espera={c.esperaVoce || undefined}>
-              <button role="tab" aria-selected={c.chave === ativa} onClick={() => escolher(c.chave)} title={`${nomeDoChat(c)}${c.esperaVoce ? ' · espera você' : ''}${c.chave === ativa ? `\n${resumo}` : ''}`}>
+            <div key={c.chave} className="chat-aba" data-ativa={c.chave === ativa || undefined} data-espera={c.esperaVoce || undefined}>
+              <button className="chat-aba-abrir" aria-current={c.chave === ativa ? 'page' : undefined} onClick={() => escolher(c.chave)} title={`${nomeDoChat(c)}${c.esperaVoce ? ' · espera você' : ''}${c.chave === ativa ? `\n${resumo}` : ''}`}>
                 {c.esperaVoce && <i className="bolinha" aria-hidden="true" />}
                 <span>{nomeDoChat(c)}</span>
               </button>

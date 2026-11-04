@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ResumoDoTerminal } from '../../compartilhado/tipos.ts'
 import { cabecalhosDeEscrita, terminalApi } from './dados.ts'
 
-const TEMA = { background: '#0b0b0b', foreground: '#e8e8e8', cursor: '#e8e8e8', cursorAccent: '#0b0b0b', selectionBackground: '#3a4a66' }
+const TEMA = { background: '#0b0b0b', foreground: '#e8e8e8', cursor: '#e8e8e8', cursorAccent: '#0b0b0b', selectionBackground: '#4a4a4a' }
 const FONTE = 'ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace'
 /** Quanto de entrada junta numa chamada só: o que o navegador digita enquanto uma chamada voa vai junto na próxima. */
 const LOTE = 32 * 1024
@@ -231,10 +231,10 @@ export function GavetaTerminal(p: { aberta: boolean; aoFechar: () => void }) {
             Fechar
           </button>
         </div>
-        <div className="terminal-abas" role="tablist" aria-label="Abas do terminal">
+        <div className="terminal-abas" role="group" aria-label="Abas do terminal">
           {abas.map((a) => (
-            <div key={a.id} className="terminal-aba-botao" role="presentation" data-ativa={a.id === ativa || undefined} data-vivo={a.vivo || undefined}>
-              <button role="tab" aria-selected={a.id === ativa} onClick={() => setAtiva(a.id)} title={a.vivo ? a.titulo : `${a.titulo} (terminou)`}>
+            <div key={a.id} className="terminal-aba-botao" data-ativa={a.id === ativa || undefined} data-vivo={a.vivo || undefined}>
+              <button aria-current={a.id === ativa ? "true" : undefined} onClick={() => setAtiva(a.id)} title={a.vivo ? a.titulo : `${a.titulo} (terminou)`}>
                 {a.titulo}
               </button>
               <button className="terminal-aba-fechar" onClick={() => void fechar(a.id)} aria-label={`Fechar ${a.titulo}`} title="Fechar esta aba (encerra o shell)">

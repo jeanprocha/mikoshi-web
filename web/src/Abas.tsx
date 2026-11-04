@@ -41,23 +41,23 @@ export function Abas(p: {
 
   // A aba ativa sempre à vista, mesmo com a barra rolada.
   useEffect(() => {
-    barra.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    barra.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [p.ativa, p.abas.length])
 
   return (
     <nav className="abas" aria-label={`Abas da workstation ${projeto(p.apelido)}`}>
-      <button className="ws" onClick={p.aoGeral} title={`Visão geral de ${projeto(p.apelido)}`} aria-label={`Visão geral de ${projeto(p.apelido)}`}>
+      <button className="ws" onClick={p.aoGeral} title={`Visão geral de ${projeto(p.apelido)}`} aria-label={`${sigla(p.apelido)}: visão geral de ${projeto(p.apelido)}`}>
         {sigla(p.apelido)}
       </button>
-      <div className="abas-trilho" role="tablist" ref={barra}>
-        <button role="tab" className="aba geral" aria-selected={p.ativa === 'geral'} onClick={p.aoGeral}>
+      {/* 04/11 (axe): as abas navegam entre telas, e cada uma tem o × ao lado do botão: é navegação com aria-current, não tablist. */}
+      <div className="abas-trilho" ref={barra}>
+        <button className="aba geral" aria-current={p.ativa === 'geral' ? 'page' : undefined} onClick={p.aoGeral}>
           <span className="aba-titulo">Visão geral</span>
         </button>
         {(p.config || p.ativa === 'config') && (
           <div
             className="aba geral aba-config"
-            role="tab"
-            aria-selected={p.ativa === 'config'}
+            data-atual={p.ativa === 'config' || undefined}
             onAuxClick={(e) => {
               if (e.button === 1) {
                 e.preventDefault()
@@ -65,7 +65,7 @@ export function Abas(p: {
               }
             }}
           >
-            <button className="aba-abrir" onClick={p.aoConfig}>
+            <button className="aba-abrir" aria-current={p.ativa === 'config' ? 'page' : undefined} onClick={p.aoConfig}>
               <span className="aba-titulo">Configuração</span>
             </button>
             <button className="aba-fechar" onClick={p.aoFecharConfig} aria-label="Fechar a aba Configuração" title="Fechar a aba">
@@ -81,8 +81,7 @@ export function Abas(p: {
               className="aba"
               data-cor={sinal.cor}
               data-fechada={a.local === 'backlog' || undefined}
-              role="tab"
-              aria-selected={p.ativa === a.slug}
+              data-atual={p.ativa === a.slug || undefined}
               onAuxClick={(e) => {
                 if (e.button === 1) {
                   e.preventDefault()
@@ -90,7 +89,7 @@ export function Abas(p: {
                 }
               }}
             >
-              <button className="aba-abrir" onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.respondida ? 'Respondida' : a.local === 'backlog' ? (a.estado === 'cancelada' ? 'Cancelada' : 'Concluída') : ESTADO[a.estado]}${a.local === 'atividades' && ESTADOS_ATIVOS.includes(a.estado) ? ` · com ${COM_ARTIGO[a.agente]}` : ''}`}>
+              <button className="aba-abrir" aria-current={p.ativa === a.slug ? 'page' : undefined} onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.respondida ? 'Respondida' : a.local === 'backlog' ? (a.estado === 'cancelada' ? 'Cancelada' : 'Concluída') : ESTADO[a.estado]}${a.local === 'atividades' && ESTADOS_ATIVOS.includes(a.estado) ? ` · com ${COM_ARTIGO[a.agente]}` : ''}`}>
                 <span className="bolinha" role="img" aria-label={sinal.rotulo} />
                 <span className="aba-titulo">{a.titulo}</span>
               </button>
@@ -101,7 +100,7 @@ export function Abas(p: {
           )
         })}
         {p.registrado && (
-          <button role="tab" className="aba nova-aba" aria-selected={p.ativa === 'nova'} onClick={p.aoNova} aria-label="Nova atividade" title="Nova atividade neste projeto">
+          <button className="aba nova-aba" aria-current={p.ativa === 'nova' ? 'page' : undefined} onClick={p.aoNova} aria-label="Nova atividade" title="Nova atividade neste projeto">
             +
           </button>
         )}
