@@ -2267,3 +2267,11 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .pedido-copiar[data-copiado] { background: var(--pede-tinta); border-color: var(--pede-tinta); color: var(--pede); }
 /* A célula branca de "espera você" no cartão de projeto da home acompanha o canto do cartão. */
 .projeto header > .estado-arq { border-radius: 0 7px 0 0; }
+/* 05/11: versão nova no servidor. No canto da coluna de projetos, porque embaixo à direita ficam os botões do cartão e no topo o cabeçalho da gaveta; no celular não há coluna, e o topo é o que sobra. */
+.aviso-versao { position: fixed; left: 14px; bottom: 76px; z-index: 60; width: min(290px, calc(100vw - 28px)); display: grid; gap: 10px; padding: 12px 14px; background: var(--pede); color: var(--pede-tinta); border-radius: var(--raio-bloco); box-shadow: 0 6px 24px oklch(0 0 0 / 0.45); font-size: calc(14px * var(--tipo)); line-height: 1.45; }
+.aviso-versao p { margin: 0; }
+.aviso-versao b { font-weight: 700; }
+.aviso-versao-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.aviso-versao .botao { color: var(--pede-acao-tinta); background: var(--pede-acao); border-color: var(--pede-acao); }
+.aviso-versao .agora-nao { color: var(--pede-tinta); background: transparent; border-color: var(--pede-contorno); }
+@media (max-width: 860px) { .aviso-versao { left: 14px; right: 14px; top: 10px; bottom: auto; width: auto; } }

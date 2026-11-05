@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { quemDoPedido } from '../../compartilhado/pedido.ts'
 import { loginExpirado, ouvirLogin } from './login.ts'
+import { ouvirVersao, versaoNova } from './versao.ts'
 import { ultimaRespostaDoJean } from '../../compartilhado/repeticao.ts'
 import { Abas } from './Abas.tsx'
 import { type Ativa, rotaDaWorkstation, useAbas } from './abas.ts'
@@ -195,6 +196,7 @@ export function App() {
   return (
     <>
       <AvisoDeLogin />
+      <AvisoDeVersao />
       <div className={`mesa${gaveta.aberta ? ' gaveta-aberta' : ''}${terminalAberto ? ' terminal-aberto' : ''}${bancoAberto ? ' banco-aberto' : ''}${recolhida ? ' baia-recolhida' : ''}`} inert={gaveta.aberta || terminalAberto || bancoAberto}>
         <Baia
           lista={lista}
@@ -308,6 +310,32 @@ function AvisoDeLogin() {
       <button type="button" className="botao" onClick={() => window.location.reload()}>
         Recarregar
       </button>
+    </div>
+  )
+}
+
+/**
+ * 05/11 (pedido do Jean): saiu versão nova e esta aba segue na anterior. Não recarrega sozinha porque o texto ainda não enviado se
+ * perderia, e não é a faixa do topo porque nada parou de funcionar e ela cobriria o cabeçalho da gaveta. "Agora não" vale até o
+ * próximo deploy.
+ */
+function AvisoDeVersao() {
+  const nova = useSyncExternalStore(ouvirVersao, versaoNova)
+  const [dispensada, setDispensada] = useState<string | null>(null)
+  if (nova === null || nova === dispensada) return null
+  return (
+    <div className="aviso-versao" role="status">
+      <p>
+        <b>Saiu uma versão nova da Mikoshi.</b> Esta aba segue na anterior. Ao recarregar, o texto que você não enviou se perde.
+      </p>
+      <div className="aviso-versao-acoes">
+        <button type="button" className="botao" onClick={() => window.location.reload()}>
+          Recarregar
+        </button>
+        <button type="button" className="botao agora-nao" onClick={() => setDispensada(nova)}>
+          Agora não
+        </button>
+      </div>
     </div>
   )
 }
