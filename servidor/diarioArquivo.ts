@@ -48,12 +48,19 @@ export function diarioParaATela(pasta: string, nivelMaximo: NivelDoDiario = 2): 
 
 const TEXTO_NA_TELA = 2_000
 
-/** A chave de uma fase no resumo: muda quando o nome ou a instrução mudam (a frase velha não vale para a fase nova). */
-export function chaveDaFase(f: { numero: number; nome: string; instrucao?: unknown }): string {
-  const h = createHash('sha1')
-    .update(`${f.nome}\n${typeof f.instrucao === 'string' ? f.instrucao.slice(0, 600) : ''}`)
-    .digest('hex')
-    .slice(0, 10)
+/**
+ * O que a fase entrega, para o redator: o nome e o TESTE (o que precisa valer no fim). A instrução não serve: quando a fase é
+ * refeita, a plataforma troca a instrução pela correção ("tire a citação à plataforma"), e na prova da 6.2 o resumo das fases 1
+ * e 2 virou o da correção. A fase de ambiente não tem teste de código: vai a instrução.
+ */
+export function textoDaFase(f: { nome: string; instrucao?: unknown; teste?: unknown; tipo?: unknown }): string {
+  const corpo = f.tipo !== 'ambiente' && typeof f.teste === 'string' && f.teste.trim() ? f.teste : typeof f.instrucao === 'string' ? f.instrucao : ''
+  return `${f.nome}\n${corpo.slice(0, 400)}`
+}
+
+/** A chave de uma fase no resumo: muda quando o nome ou o teste mudam (a frase velha não vale para a fase nova). */
+export function chaveDaFase(f: { numero: number; nome: string; instrucao?: unknown; teste?: unknown; tipo?: unknown }): string {
+  const h = createHash('sha1').update(textoDaFase(f)).digest('hex').slice(0, 10)
   return `${f.numero}:${h}`
 }
 
