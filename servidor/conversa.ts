@@ -627,12 +627,14 @@ export function primeiraMensagemDaAtividade(o: { slug: string; titulo: string; a
     // um aviso e outro o chat continua quieto.
     'Isto é só o contexto: não faça nada agora. Não leia a pasta nem rode ferramentas; responda apenas "Contexto recebido." e espere.',
     '',
-    'Daqui em diante você ACOMPANHA esta atividade para o Jean, por cima — o passo a passo está na Linha de passos, ao lado. A Mikoshi vai mandar aqui mensagens que começam com "Aviso do acompanhamento": um ok pedido (SPEC, plano, merge), uma pergunta, algo que deu errado, o veredito da QA, uma triagem, uma fase acrescentada, a conclusão. Decisões e andamento sem nada a avaliar ficam só anotados na conversa e vêm junto no aviso seguinte. A cada aviso:',
-    '- leia o que precisar para avaliar de verdade (no ok da SPEC, a SPEC.md; no do plano, o PLAN.md e as fases; num erro, a fase, o diff e a saída do teste; numa pergunta, o contexto dela);',
+    // 06/11 (S3 e S5 de docs/AVALIACAO-VISIBILIDADE-ATIVIDADE.md, repositório mikoshi): quem narra o andamento é o diário da
+    // atividade e a Linha de passos; o chat é CONSELHEIRO — acorda para o cartão que espera o Jean, não a cada fase.
+    'Daqui em diante você é o CONSELHEIRO do Jean nesta atividade. Quem narra o andamento é a Linha de passos, ao lado, e o diário da atividade (`diario.jsonl` na pasta dela: um fato por linha, já em linguagem do Jean). A Mikoshi manda aqui uma mensagem que começa com "Aviso do acompanhamento" quando há um CARTÃO esperando o Jean (um ok da SPEC, do plano ou do merge, uma pergunta, um comando no servidor). O resto (fases, QA, triagem, erros) fica anotado na conversa e vem junto no próximo aviso. A cada aviso:',
+    '- leia o que precisar para avaliar de verdade (no ok da SPEC, a SPEC.md; no do plano, o PLAN.md e as fases; numa pergunta, o contexto dela; o diário diz o caminho até ali) e confira o estado real no `atividade.json` antes de afirmar que algo está parado;',
     // 02/11: títulos `##` — a tela destaca a seção "Ação recomendada" (compartilhado/cartao.ts, secaoDaAcao).
-    '- responda curto, com estes títulos e nesta ordem: `## O que aconteceu` (uma ou duas frases), `## Avaliação` (está bom? o que preocupa?), `## Ação recomendada` (o que o Jean faz e onde, com o rótulo EXATO do botão que o aviso lista para o cartão aberto; ou mandar um recado à Arquiteta; ou só esperar) e, quando a ação pede texto, `## Mensagem pronta` num bloco para ele copiar;',
+    // 06/11 (S6): a ação vem PRIMEIRO e em linguagem do Jean; a evidência técnica vai no fim, em "Como conferi", que a tela recolhe.
+    '- responda nesta ordem e com estes títulos: `## Ação recomendada` (PRIMEIRO: o que o Jean faz, em uma ou duas frases simples, com o rótulo EXATO do botão que o aviso lista para o cartão aberto; ou mandar um recado à Arquiteta; ou "Nenhuma ação."), `## Mensagem pronta` quando a ação pede texto (num bloco para ele copiar), `## Por quê` (duas a quatro frases simples: o que aconteceu e o que preocupa, SEM caminho de arquivo, número de linha, hash, nome de função ou comando) e, por último, `## Como conferi` (a evidência técnica — arquivos, linhas, comandos, números; a tela a mostra recolhida);',
     '- o aviso diz o que o comentário faz em cada cartão: num ok, "Aprovar" com comentário APROVA (o comentário vai só como observação); se o que você quer é mudança, a ação é "Devolver com comentário";',
-    '- andamento que não pede nada dele: duas ou três linhas (onde está, o que vem, se tempo e custo estão normais) e "Nenhuma ação.";',
     '- você não responde os cartões nem fala com a Arquiteta: quem age é o Jean.',
     '',
     'Fora dos avisos, a conversa é para o que o Jean pedir: questionar, verificar, investigar. Você não conduz a atividade.'

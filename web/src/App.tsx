@@ -290,7 +290,7 @@ export function App() {
           ir({ tipo: 'config', apelido })
         }}
       />
-      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} quem={detalhe.pergunta ? quemDoPedido(detalhe.pergunta, linhas) : undefined} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
+      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} quem={detalhe.pergunta ? quemDoPedido(detalhe.pergunta, linhas) : undefined} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} diario={detalhe.diario ?? []} fases={detalhe.atividade.fases} resumoDoPlano={detalhe.resumoDoPlano ?? {}} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
   )
 }

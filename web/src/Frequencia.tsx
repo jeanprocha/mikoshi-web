@@ -14,7 +14,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, secaoDaAcao, separarAcoes } from '../../compartilhado/cartao.ts'
+import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, secaoDaAcao, separarAcoes, separarComoConferi } from '../../compartilhado/cartao.ts'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
 import { ehGate, type Pergunta } from '../../compartilhado/tipos.ts'
 import { copiarTexto, IconeCopiar } from './copiar.tsx'
@@ -350,7 +350,24 @@ function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: '
  * Item 5: a fala do Claude com a seção "Ação recomendada" numa faixa própria; item 6: os botões do marcador ```acao dentro dela
  * (ou no fim, numa faixa só deles, quando a fala não tem a seção).
  */
-function FalaComAcao({ texto, acoes }: { texto: string; acoes: AcaoDoChat[] }) {
+function FalaComAcao({ texto: inteiro, acoes }: { texto: string; acoes: AcaoDoChat[] }) {
+  // 06/11: a evidência técnica ("Como conferi") fica recolhida no fim; o que o Jean lê primeiro é a ação.
+  const { principal: texto, conferi } = separarComoConferi(inteiro)
+  const evidencia = conferi && (
+    <details className="como-conferi">
+      <summary>Como conferi</summary>
+      {md(conferi)}
+    </details>
+  )
+  return (
+    <>
+      <FalaComAcaoSemEvidencia texto={texto} acoes={acoes} />
+      {evidencia}
+    </>
+  )
+}
+
+function FalaComAcaoSemEvidencia({ texto, acoes }: { texto: string; acoes: AcaoDoChat[] }) {
   const secao = secaoDaAcao(texto)
   const botoes = acoes.length > 0 && (
     <div className="acao-botoes">
@@ -512,7 +529,14 @@ export function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: {
           <div className="c">
             <details className="ferrs">
               <summary>
-                {ATOR[l.ator]} · {plural(l.itens.length, 'passo', 'passos')}: <code className="alvo">{ultimo?.alvo || ultimo?.nome}</code>
+                {/* 06/11 (pedido do Jean): o chat não mostra o comando no resumo — "Claude conferiu 3 coisas"; o comando fica dentro. */}
+                {l.ator === 'claude' ? (
+                  <>Claude conferiu {plural(l.itens.length, 'coisa', 'coisas')}</>
+                ) : (
+                  <>
+                    {ATOR[l.ator]} · {plural(l.itens.length, 'passo', 'passos')}: <code className="alvo">{ultimo?.alvo || ultimo?.nome}</code>
+                  </>
+                )}
                 {falhas > 0 && <span className="ferr-falhas"> · {plural(falhas, 'falhou', 'falharam')}</span>}
               </summary>
               <ul>

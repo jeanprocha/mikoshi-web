@@ -127,6 +127,20 @@ export function separarAcoes(texto: string): { texto: string; acoes: AcaoDoChat[
  * Item 5: a seção "Ação recomendada" da resposta — o título `## Ação recomendada` (o formato combinado) ou o parágrafo que
  * começa com **Ação recomendada** — até o próximo título `## ` ou o fim. `null` quando a fala não tem a seção.
  */
+/**
+ * 06/11 (pedido do Jean, S6 de docs/AVALIACAO-VISIBILIDADE-ATIVIDADE.md): a resposta do chat termina na evidência técnica,
+ * `## Como conferi` — a tela a mostra recolhida. Devolve o texto sem ela e a evidência (vazia quando não há a seção).
+ */
+export function separarComoConferi(texto: string): { principal: string; conferi: string } {
+  const m = /^#{1,3}\s*Como conferi\b.*$/im.exec(texto)
+  if (!m) return { principal: texto, conferi: '' }
+  const resto = texto.slice(m.index + m[0].length)
+  const fim = /\n#{1,3}\s/.exec(resto)
+  const conferi = (fim ? resto.slice(0, fim.index) : resto).trim()
+  const depois = fim ? resto.slice(fim.index).trim() : ''
+  return { principal: `${texto.slice(0, m.index).trim()}${depois ? `\n\n${depois}` : ''}`, conferi }
+}
+
 export function secaoDaAcao(texto: string): { antes: string; acao: string; depois: string } | null {
   const m = /^(?:#{1,3}\s*Ação recomendada\b.*|\*\*Ação recomendada\b.*)$/im.exec(texto)
   if (!m) return null

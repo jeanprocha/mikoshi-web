@@ -115,9 +115,10 @@ test('item 19: prompts/*.md entram no fim da lista (um nível só), com nome por
   assert.deepEqual(secoesDoPrompt('sem seção'), { cabeca: 'sem seção', secoes: [] })
 })
 
-test('29/10: o índice da gaveta agrupa fases, dados, prompts e pacotes do dev; o que o Jean lê fica à vista', async () => {
+test('06/11: no topo só SPEC, plano, review, QA e pendências; juízo, achados, triagem, histórico e caderno vão para a pasta da Mikoshi', async () => {
   const { grupoDoDocumento } = await import('../web/src/diff.ts')
-  assert.deepEqual(['SPEC.md', 'PLAN.md', 'QA.md', 'historico.md', 'JUIZ.md', 'pendencias.json', 'triagem.json', 'preview-ativo.json', 'fases/achados.jsonl'].map(grupoDoDocumento), Array(9).fill('principal'))
+  assert.deepEqual(['SPEC.md', 'PLAN.md', 'REVIEW.md', 'QA.md', 'pendencias.json', 'preview-ativo.json'].map(grupoDoDocumento), Array(6).fill('principal'))
+  assert.deepEqual(['historico.md', 'JUIZ.md', 'caderno.md', 'triagem.json', 'fases/achados.jsonl', 'QA.rodada-1.md', 'diario.jsonl', 'NOVO.md'].map(grupoDoDocumento), Array(8).fill('mikoshi'))
   assert.deepEqual(['fases/fase-1.diff', 'fases/fase-1.resumo.md', 'fases/review-2.diff', 'fases/doc-1.diff', 'fases/verificacao-fase-1.antes.json'].map(grupoDoDocumento), Array(5).fill('fases'))
   assert.deepEqual(['atividade.json', 'spec.json', 'plano.json', 'qa.json', 'preview.json', 'qa.rodada-1.json'].map(grupoDoDocumento), Array(6).fill('dados'))
   assert.equal(grupoDoDocumento('prompts/02-arquiteta-plano.md'), 'prompts')

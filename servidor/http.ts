@@ -42,6 +42,8 @@ import { type CriadorDePty, criadorDePtyDeVerdade, LIMITE_ENTRADA, pastaDosTermi
 import { criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, listarChatsPrincipais, reabrirChatPrincipal, renomearChatPrincipal } from './conversa.ts'
 import { acompanhamentoAberto, acompanharAtividades, ligarAcompanhamento } from './acompanhamento.ts'
 import { atualizarUsoDoPlano, lerUsoDoPlano } from './usoDoPlano.ts'
+import { atualizarDiarios } from './diario.ts'
+import { redatorDaPonte } from './redator.ts'
 import { enviarMensagem, estadoDaConversa, type ExecutorSystemd, guardarAnexo, lerAnexo, LIMITE_ANEXO, historicoDaConversa, nascerConversaDaAtividade, novaConversa, pararConversa, responderNaConversa, seguirConversa, systemctlPadrao, trocarModelo, varrerConversasDeAtividades } from './conversa.ts'
 
 const VERSAO = '0.1.0'
@@ -93,6 +95,8 @@ export type OpcoesSse = {
   usoDoPlanoMs?: number
   /** 02/11: a cada quanto o acompanhamento lê as atividades e avisa a conversa delas; 0 desliga (testes). */
   acompanhamentoMs?: number
+  /** 06/11: a cada quanto o diário de cada atividade (`diario.jsonl`) recebe os fatos novos; 0 desliga (testes). */
+  diarioMs?: number
   /** 31/10: quem abre os shells do terminal. Ausente: o ajudante de PTY de verdade onde há (a VPS); `null` explícito = nenhum (503). */
   terminal?: CriadorDePty | null
   /** O que cada terminal guarda de saída para quem reconecta (o teste o encolhe). */
@@ -927,6 +931,22 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
     } catch {
       // Sem a pasta ainda: fica o tique.
     }
+  }
+  // 06/11: o diário de cada atividade — um fato por linha, com o nível (para o Jean, resumo, técnico), e o redator passando
+  // o texto técnico para a linguagem dele. Só na VPS (com systemd), como o acompanhamento: fora dela não há atividade viva.
+  const diarioMs = op.diarioMs ?? 15_000
+  if (diarioMs > 0 && systemd) {
+    const redator = redatorDaPonte(cfg.raiz)
+    let rodando = false
+    const t = setInterval(() => {
+      if (rodando) return
+      rodando = true
+      atualizarDiarios(cfg.raiz, redator)
+        .catch((err: unknown) => console.error('[mikoshi-web] diário falhou', err))
+        .finally(() => (rodando = false))
+    }, diarioMs)
+    t.unref()
+    servidor.on('close', () => clearInterval(t))
   }
   // 03/11: o uso do plano — o script da ponte pergunta à Anthropic (sem turno, sem token) e regrava o arquivo que a rota serve.
   const usoMs = op.usoDoPlanoMs ?? 5 * 60_000

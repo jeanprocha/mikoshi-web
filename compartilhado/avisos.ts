@@ -16,7 +16,10 @@ export type TipoDoFato = 'gate' | 'pergunta' | 'erro' | 'publicacao' | 'qa' | 't
  * C3 (02/11): só o que pede avaliação acorda o modelo. Decisão e andamento sozinhos ficam ANOTADOS na conversa (uma linha de
  * sistema, sem turno) e vão junto no próximo aviso que abrir turno — antes, cada resumo de andamento custava um turno do Opus.
  */
-export const acordaOModelo = (f: Pick<Fato, 'tipo'>): boolean => f.tipo !== 'decisao' && f.tipo !== 'andamento'
+// 06/11 (S5 de docs/AVALIACAO-VISIBILIDADE-ATIVIDADE.md, repositório mikoshi): o chat virou CONSELHEIRO — só o cartão que espera
+// o Jean (ok ou pergunta) acorda o modelo. Erro, QA, triagem, publicação e conclusão o Jean lê no diário e na Linha de passos;
+// aqui eles ficam anotados e vão junto no próximo aviso. Na 6.2 da REIN o chat custou US$ 19,82 acordando a cada fato.
+export const acordaOModelo = (f: Pick<Fato, 'tipo'>): boolean => f.tipo === 'gate' || f.tipo === 'pergunta'
 
 /** Uma coisa que aconteceu e o Jean deve saber. `chave` é estável entre leituras (o mesmo fato não avisa duas vezes). */
 export type Fato = { chave: string; tipo: TipoDoFato; texto: string; urgente: boolean }

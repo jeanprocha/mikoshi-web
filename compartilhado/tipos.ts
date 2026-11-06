@@ -1,6 +1,7 @@
 // Os tipos que o servidor entrega e o front lê. Só tipos, sem código: o
 // navegador importa daqui sem puxar nada de Node.
 
+import type { EntradaDoDiario } from './diario.ts'
 import type { Opcao } from './opcoes.ts'
 import type { TesteDaAtividade } from './teste.ts'
 
@@ -276,6 +277,10 @@ export type Detalhe = {
   planoQa?: ModeloDaQaNaTela | null
   /** O `preview-ativo.json` da atividade, quando existe. */
   preview?: PreviewAtivo | null
+  /** 06/11: o diário da atividade, níveis 1 e 2 (para o Jean e resumo), em ordem de hora. O técnico fica no arquivo. */
+  diario?: EntradaDoDiario[]
+  /** 06/11: a frase de cada fase do plano no jeito do Jean (número → frase), quando o redator já a escreveu. */
+  resumoDoPlano?: Record<number, string>
 }
 
 export type TipoDocumento = 'markdown' | 'diff' | 'json' | 'jsonl' | 'texto'

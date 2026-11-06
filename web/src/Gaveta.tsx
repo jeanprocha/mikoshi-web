@@ -8,8 +8,10 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { RespostaAnterior } from '../../compartilhado/repeticao.ts'
 import type { TesteDaAtividade } from '../../compartilhado/teste.ts'
-import type { Conteudo, Documento, ModeloDaQaNaTela, Pergunta, Qa } from '../../compartilhado/tipos.ts'
-import { grupoDoDocumento, lerDiff, linhasDoGrupo, nomeDoDocumento, ORDEM_DOS_GRUPOS, resumoDoDiff, ROTULO_DO_GRUPO, secoesDoPrompt } from './diff.ts'
+import type { EntradaDoDiario } from '../../compartilhado/diario.ts'
+import type { Conteudo, Documento, Fase, ModeloDaQaNaTela, Pergunta, Qa } from '../../compartilhado/tipos.ts'
+import { grupoDoDocumento, lerDiff, linhasDoGrupo, nomeDoDocumento, ORDEM_DO_TOPO, ORDEM_DOS_GRUPOS, resumoDoDiff, ROTULO_DO_GRUPO, secoesDoPrompt } from './diff.ts'
+import { Diario, DocumentoPorSecoes, QuadroDoPlano, SECOES_QUE_IMPORTAM } from './Leitores.tsx'
 import type { Quem } from '../../compartilhado/pedido.ts'
 import { Pedido, rotuloDoPedido } from './Pedido.tsx'
 import { Traco } from './Traco.tsx'
@@ -18,9 +20,11 @@ import { Traco } from './Traco.tsx'
 // pergunta, comando no servidor, cada um com o visual dele (docs/INTERACOES.md) — e o traço da atividade.
 export const ABA_PEDIDO = '@pedido'
 export const ABA_TRACO = '@traco'
-const ehVirtual = (c: string | null) => c === ABA_PEDIDO || c === ABA_TRACO
+/** 06/11: o diário da atividade (S1/S2 de docs/AVALIACAO-VISIBILIDADE-ATIVIDADE.md). */
+export const ABA_DIARIO = '@diario'
+const ehVirtual = (c: string | null) => c === ABA_PEDIDO || c === ABA_TRACO || c === ABA_DIARIO
 
-export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** 30/10: quem pediu (a tela lê da Frequência). */ quem?: Quem; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; /** G30: a marca de teste da atividade, que o cartão usa (dublê, merge sem aprovar). */ teste?: TesteDaAtividade | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
+export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1 e 2), as fases e a frase de cada uma, para o Diário e o quadro do plano. */ diario: readonly EntradaDoDiario[]; fases: readonly Fase[]; resumoDoPlano: Record<number, string>; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** 30/10: quem pediu (a tela lê da Frequência). */ quem?: Quem; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; /** G30: a marca de teste da atividade, que o cartão usa (dublê, merge sem aprovar). */ teste?: TesteDaAtividade | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
   const [docs, setDocs] = useState<Documento[] | null>(null)
   const [conteudo, setConteudo] = useState<Conteudo | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -54,16 +58,16 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
     }
   }, [props.aberta, props.slug])
 
-  const atual = props.doc ?? (props.pergunta ? ABA_PEDIDO : (docs?.[0]?.caminho ?? null))
-  // 01/11: um grupo aberto por vez, numa faixa própria abaixo das abas (antes as abas dos grupos abertos se misturavam com as
-  // de cima). Sem escolha do Jean, abre o grupo do documento aberto; abrir um documento de grupo volta a seguir o documento.
-  const grupoDoAtual = atual && !ehVirtual(atual) ? grupoDoDocumento(atual) : null
-  const [escolhido, setEscolhido] = useState<string | null | undefined>(undefined)
-  const grupoAberto = escolhido === undefined ? (grupoDoAtual === 'principal' ? null : grupoDoAtual) : escolhido
-  useEffect(() => {
-    if (grupoDoAtual && grupoDoAtual !== 'principal') setEscolhido(undefined)
-  }, [atual, grupoDoAtual])
-  const docsDoAberto = grupoAberto && docs ? docs.filter((d) => grupoDoDocumento(d.caminho) === grupoAberto) : []
+  // 06/11: sem pedido aberto, a gaveta abre no Diário (o que aconteceu), não no primeiro arquivo.
+  const atual = props.doc ?? (props.pergunta ? ABA_PEDIDO : ABA_DIARIO)
+  // 06/11 (pedido do Jean): o que é da Mikoshi mora numa pasta só, que abre em seções. Sem escolha dele, a pasta fica aberta
+  // quando o documento aberto é dela; abrir um documento do topo a fecha.
+  const grupoDoAtual = atual && !ehVirtual(atual) ? grupoDoDocumento(atual) : atual === ABA_TRACO ? 'mikoshi' : null
+  const [escolhido, setEscolhido] = useState<boolean | undefined>(undefined)
+  const pastaAberta = escolhido ?? (grupoDoAtual !== null && grupoDoAtual !== 'principal')
+  useEffect(() => setEscolhido(undefined), [atual])
+  const daMikoshi = docs ? docs.filter((d) => grupoDoDocumento(d.caminho) !== 'principal') : []
+  const doTopo = docs ? docs.filter((d) => grupoDoDocumento(d.caminho) === 'principal').sort((a, b) => ORDEM_DO_TOPO.indexOf(a.caminho) - ORDEM_DO_TOPO.indexOf(b.caminho)) : []
   useEffect(() => {
     if (!props.aberta || !atual || ehVirtual(atual)) return
     let vivo = true
@@ -96,46 +100,56 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
               {rotuloDoPedido(props.pergunta, props.quem)}
             </button>
           )}
-          {docs
-            ?.filter((d) => grupoDoDocumento(d.caminho) === 'principal')
-            .map((d) => (
-              <button key={d.caminho} aria-pressed={d.caminho === atual} onClick={() => props.aoEscolher(d.caminho)}>
-                {nomeDoDocumento(d.caminho)}
-              </button>
-            ))}
-          {docs &&
-            ORDEM_DOS_GRUPOS.map((g) => {
-              const doGrupo = docs.filter((d) => grupoDoDocumento(d.caminho) === g)
-              if (doGrupo.length === 0) return null
-              return (
-                <button key={g} className="grupo-indice" aria-expanded={grupoAberto === g} aria-controls="grupo-painel" aria-current={grupoDoAtual === g || undefined} onClick={() => setEscolhido(grupoAberto === g ? null : g)}>
-                  {ROTULO_DO_GRUPO[g]}
-                  <span className="n">{doGrupo.length}</span>
-                </button>
-              )
-            })}
-          {docs && docs.length === 0 && <span className="vazio-indice">Ainda não há documentos nesta atividade.</span>}
-          <button className="aba-traco" aria-pressed={atual === ABA_TRACO} onClick={() => props.aoEscolher(ABA_TRACO)}>
-            Traço
-            {alertas > 0 && <span className="alertas-do-traco">{alertas} alerta{alertas === 1 ? '' : 's'}</span>}
+          <button className="aba-diario" aria-pressed={atual === ABA_DIARIO} onClick={() => props.aoEscolher(ABA_DIARIO)}>
+            Diário
           </button>
-          {grupoAberto && docsDoAberto.length > 0 && (
-            <div className="grupo-painel" id="grupo-painel" role="group" aria-label={ROTULO_DO_GRUPO[grupoAberto as keyof typeof ROTULO_DO_GRUPO]}>
+          {doTopo.map((d) => (
+            <button key={d.caminho} aria-pressed={d.caminho === atual} onClick={() => props.aoEscolher(d.caminho)}>
+              {nomeDoDocumento(d.caminho)}
+            </button>
+          ))}
+          {docs && (
+            <button className="grupo-indice" aria-expanded={pastaAberta} aria-controls="grupo-painel" aria-current={(grupoDoAtual !== null && grupoDoAtual !== 'principal') || undefined} onClick={() => setEscolhido(!pastaAberta)} title="O que mostra como a Mikoshi trabalhou: juízo, achados, triagem, histórico, fases, prompts e dados">
+              Mikoshi
+              <span className="n">{daMikoshi.length + 1}</span>
+              {alertas > 0 && <span className="alertas-do-traco">{alertas} alerta{alertas === 1 ? '' : 's'}</span>}
+            </button>
+          )}
+          {pastaAberta && (
+            <div className="grupo-painel" id="grupo-painel" role="group" aria-label="Documentos da Mikoshi">
               <div className="grupo-painel-cab">
-                {ROTULO_DO_GRUPO[grupoAberto as keyof typeof ROTULO_DO_GRUPO]} <span>{docsDoAberto.length}</span>
+                Mikoshi <span>{daMikoshi.length + 1}</span>
               </div>
-              {linhasDoGrupo(docsDoAberto.map((d) => d.caminho)).map((l, i) => (
-                <div key={l.rotulo ?? `soltos-${i}`} className={`grupo-linha${l.rotulo ? '' : ' sem-rotulo'}`}>
-                  {l.rotulo && <span className="rotulo">{l.rotulo}</span>}
-                  <div className="itens">
-                    {l.itens.map((d) => (
-                      <button key={d.caminho} aria-pressed={d.caminho === atual} title={nomeDoDocumento(d.caminho)} onClick={() => props.aoEscolher(d.caminho)}>
-                        {d.nome}
-                      </button>
+              {ORDEM_DOS_GRUPOS.map((g) => {
+                const doGrupo = daMikoshi.filter((d) => grupoDoDocumento(d.caminho) === g)
+                if (doGrupo.length === 0 && g !== 'mikoshi') return null
+                return (
+                  <div key={g} className="grupo-secao">
+                    <span className="grupo-secao-titulo">{ROTULO_DO_GRUPO[g]}</span>
+                    {g === 'mikoshi' && (
+                      <div className="grupo-linha sem-rotulo">
+                        <div className="itens">
+                          <button aria-pressed={atual === ABA_TRACO} onClick={() => props.aoEscolher(ABA_TRACO)}>
+                            Traço{alertas > 0 ? ` · ${alertas} alerta${alertas === 1 ? '' : 's'}` : ''}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {linhasDoGrupo(doGrupo.map((d) => d.caminho)).map((l, i) => (
+                      <div key={l.rotulo ?? `soltos-${i}`} className={`grupo-linha${l.rotulo ? '' : ' sem-rotulo'}`}>
+                        {l.rotulo && <span className="rotulo">{l.rotulo}</span>}
+                        <div className="itens">
+                          {l.itens.map((d) => (
+                            <button key={d.caminho} aria-pressed={d.caminho === atual} title={nomeDoDocumento(d.caminho)} onClick={() => props.aoEscolher(d.caminho)}>
+                              {d.nome}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     ))}
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </nav>
@@ -148,10 +162,18 @@ export function Gaveta(props: { aberta: boolean; slug: string; titulo: string; d
             )
           ) : atual === ABA_TRACO ? (
             props.aberta && <Traco slug={props.slug} />
+          ) : atual === ABA_DIARIO ? (
+            <Diario entradas={props.diario} />
           ) : erro ? (
             <p className="vazio-indice">{erro}</p>
           ) : conteudo ? (
-            <Leitor c={conteudo} />
+            conteudo.caminho === 'PLAN.md' ? (
+              <QuadroDoPlano fases={props.fases} resumo={props.resumoDoPlano} conteudo={conteudo.conteudo} />
+            ) : SECOES_QUE_IMPORTAM[conteudo.caminho] ? (
+              <DocumentoPorSecoes key={conteudo.caminho} conteudo={conteudo.conteudo} filtro={SECOES_QUE_IMPORTAM[conteudo.caminho]!} />
+            ) : (
+              <Leitor c={conteudo} />
+            )
           ) : atual ? (
             <p className="vazio-indice">Abrindo…</p>
           ) : null}

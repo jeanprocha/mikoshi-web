@@ -11,7 +11,9 @@ import type { Passo, Subitem } from '../../compartilhado/passos.ts'
 import { agruparSubitens, etapaDoPasso, type GrupoDeSubitens, resumoDosPassos, subitensDoPasso, temDetalhe } from '../../compartilhado/passos.ts'
 import { fasesEmCurso } from '../../compartilhado/pernas.ts'
 import type { TesteDecidido } from '../../compartilhado/tipos.ts'
+import { type EntradaDoDiario, entradasDoTrecho } from '../../compartilhado/diario.ts'
 import type { Conexao } from './dados.ts'
+import { FatoDoDiario } from './Leitores.tsx'
 import { ATOR, dur, hora, modeloCurto, usd } from './formatos.ts'
 import { LinhaDaFrequencia, ReferenciaDoTeste } from './Frequencia.tsx'
 import type { Sinal } from './Trabalho.tsx'
@@ -31,7 +33,15 @@ export function LinhaDePassos(p: {
   referenciaDoTeste: string | null
   diffs: Set<string>
   aoVerDiff: (numero: number) => void
+  /** 06/11 (S2/S4): o diário (níveis 1 e 2) e a frase de cada fase — o que a linha fechada diz e o que a aberta mostra primeiro. */
+  diario: readonly EntradaDoDiario[]
+  resumoDoPlano: Record<number, string>
 }) {
+  // 06/11 (pedido do Jean): a perna que terminou sem nenhum fato para ele ("nada registrado nesta perna") sai da lista — a fase
+  // que ela conduziu tem a linha própria. A perna em curso fica sempre.
+  // Atividade sem diário (as de antes de 06/11): a lista fica como era.
+  const semDiario = p.diario.length === 0
+  const passos = semDiario ? p.passos : p.passos.filter((x) => x.numero !== null || x.estado !== 'feito' || entradasDoTrecho(p.diario, { fase: null, inicio: x.inicio, fim: x.fim }).length > 0)
   const resumo = resumoDosPassos(p.passos)
   const emCurso = resumo.emCurso?.id ?? null
   // O que o Jean abriu ou fechou com a mão. 02/11: a em curso não abre mais sozinha — a lista inteira nasce recolhida.
@@ -63,6 +73,11 @@ export function LinhaDePassos(p: {
         </div>
         {p.sinal.motivo && <p>{p.sinal.motivo}</p>}
         {p.sinal.fase && <p className="ea-fase">{p.sinal.fase}</p>}
+        {p.sinal.ultimo && (
+          <p className="ea-ultimo" title={p.sinal.ultimo.titulo}>
+            <span>Último</span> {p.sinal.ultimo.titulo} <small>há {dur(Math.max(0, p.agora - Date.parse(p.sinal.ultimo.em)))}</small>
+          </p>
+        )}
         {p.conexao === 'reconectando' && <p className="ea-aviso">Sem conexão com o servidor: o status pode estar velho.</p>}
       </section>
       {/* O pedido mora na gaveta (2026-10-22); aqui, no topo da coluna, fica o aviso que leva até ele (R5). */}
@@ -83,11 +98,11 @@ export function LinhaDePassos(p: {
           </button>
         </div>
       </div>
-      {p.passos.length === 0 && <p className="rota-vazia">Os passos aparecem aqui quando a Arquiteta começar; as fases, quando ela definir o plano.</p>}
+      {passos.length === 0 && <p className="rota-vazia">Os passos aparecem aqui quando a Arquiteta começar; as fases, quando ela definir o plano.</p>}
       <ReferenciaDoTeste.Provider value={p.referenciaDoTeste}>
-        <ol ref={lista} className="lista-passos" hidden={p.passos.length === 0}>
-          {p.passos.map((x) => (
-            <PassoDaLinha key={x.id} passo={x} aberto={abertos[x.id] ?? false} aoAlternar={() => setAbertos((a) => ({ ...a, [x.id]: !(a[x.id] ?? false) }))} agora={p.agora} desdeVivo={p.desdeVivo} perguntaAberta={p.perguntaAberta} fasesCorrendo={fasesCorrendo} diff={x.numero !== null && p.diffs.has(`fases/fase-${x.numero}.diff`) ? x.numero : null} aoVerDiff={p.aoVerDiff} />
+        <ol ref={lista} className="lista-passos" hidden={passos.length === 0}>
+          {passos.map((x) => (
+            <PassoDaLinha key={x.id} passo={x} aberto={abertos[x.id] ?? false} aoAlternar={() => setAbertos((a) => ({ ...a, [x.id]: !(a[x.id] ?? false) }))} agora={p.agora} desdeVivo={p.desdeVivo} perguntaAberta={p.perguntaAberta} fasesCorrendo={fasesCorrendo} diff={x.numero !== null && p.diffs.has(`fases/fase-${x.numero}.diff`) ? x.numero : null} aoVerDiff={p.aoVerDiff} fatos={entradasDoTrecho(p.diario, { fase: x.numero, inicio: x.inicio, fim: x.fim })} frase={x.numero !== null ? (p.resumoDoPlano[x.numero] ?? null) : null} semDiario={semDiario} />
           ))}
         </ol>
       </ReferenciaDoTeste.Provider>
@@ -97,16 +112,22 @@ export function LinhaDePassos(p: {
 
 const ESTADO: Record<Passo['estado'], string> = { feito: 'feito', curso: 'em curso', pendente: 'pendente' }
 
-function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, perguntaAberta, fasesCorrendo, diff, aoVerDiff }: { passo: Passo; aberto: boolean; aoAlternar: () => void; agora: number; desdeVivo: number; perguntaAberta: string | null; fasesCorrendo: Set<number>; diff: number | null; aoVerDiff: (n: number) => void }) {
+function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, perguntaAberta, fasesCorrendo, diff, aoVerDiff, fatos, frase, semDiario }: { passo: Passo; aberto: boolean; aoAlternar: () => void; agora: number; desdeVivo: number; perguntaAberta: string | null; fasesCorrendo: Set<number>; diff: number | null; aoVerDiff: (n: number) => void; /** 06/11: os fatos do diário deste trecho (níveis 1 e 2). */ fatos: readonly EntradaDoDiario[]; /** 06/11: a frase da fase no jeito do Jean (o que ela entrega). */ frase: string | null; /** Atividade sem diário: o técnico vem aberto, como era. */ semDiario: boolean }) {
   const f = x.fase
   const origem = f ? origemDaFase(f.origem) : null
   const padroes = f ? padroesDaFase(f.padroes) : []
   const verificacao = f ? verificacaoDaFase(f.verificacao) : null
   const teste = f ? testeDecididoDe(f.testeDecidido) : null
-  const estado = x.numero !== null && x.estado === 'feito' ? (x.codigo === 0 ? 'passou' : x.codigo !== null ? 'teste falhou' : 'feito') : ESTADO[x.estado]
+  // 06/11 (pedido do Jean): fase julgada ok com o teste saindo diferente de 0 (a medição com um vermelho que já existia) não
+  // é problema — não pinta de vermelho e diz "feita".
+  const julgadaOk = f?.estado === 'ok'
+  const estado = x.numero !== null && x.estado === 'feito' ? (x.codigo === 0 ? 'passou' : x.codigo !== null && !julgadaOk ? 'teste falhou' : 'feito') : ESTADO[x.estado]
   const chegou = x.linhas.some((l) => l.seq >= desdeVivo)
-  const descricao = x.numero !== null ? x.nome : x.ultima
-  const alerta = (x.numero !== null && x.codigo !== null && x.codigo !== 0) || !!verificacao?.nova_falha
+  // 06/11: a linha fechada diz, na fase, o que ela entrega (a frase do redator; sem ela, o nome); na perna, o último fato do
+  // diário dela (o de nível 1 antes do de 2); sem diário, o que dizia antes.
+  const ultimoFato = [...fatos].reverse().find((e) => e.nivel === 1) ?? fatos.at(-1) ?? null
+  const descricao = x.numero !== null ? (frase ?? x.nome) : (ultimoFato?.titulo ?? x.ultima)
+  const alerta = (x.numero !== null && x.codigo !== null && x.codigo !== 0 && !julgadaOk) || !!verificacao?.nova_falha
   return (
     <li className={`passo ${x.estado}${aberto ? ' aberto' : ''}${chegou ? ' chegou' : ''}`} aria-current={x.estado === 'curso' ? 'step' : undefined} data-ator={x.ator} data-alerta={alerta || undefined}>
       {/* 01/11: fechada, a linha é uma só — etapa · agente · descrição · duração; o resto (repositório, modelo, estado, custo,
@@ -168,28 +189,42 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
               </span>
             )}
           </p>
-          {x.numero !== null && <p className="u">{x.ultima}</p>}
-          {x.estado !== 'pendente' && f && typeof f.comoProvar === 'string' && f.comoProvar.trim() && <p className="u">como provar: {f.comoProvar.trim()}</p>}
-          {teste && <TesteDaFase teste={teste} />}
-          {(padroes.length > 0 || verificacao) && <DetalheDaFase padroes={padroes} verificacao={verificacao} />}
-          {diff !== null && (
-            <button className="ver" onClick={() => aoVerDiff(diff)}>
-              ver diff
-            </button>
-          )}
-          {x.linhas.length === 0 ? (
-            <p className="passo-sem-linhas">{x.estado === 'pendente' ? 'Ainda não começou.' : x.estado === 'curso' ? 'Acabou de receber a bola.' : 'Nada registrado neste passo.'}</p>
-          ) : (
-            <ol className="passo-itens">
-              {agruparSubitens(subitensDoPasso(x.linhas)).map((g) =>
-                g.itens.length > 1 ? (
-                  <GrupoDoPasso key={g.id} g={g} nova={g.itens[g.itens.length - 1]!.linha.seq >= desdeVivo} />
-                ) : (
-                  <SubitemDoPasso key={g.id} s={g.itens[0]!} nova={g.itens[0]!.linha.seq >= desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesCorrendo} agora={agora} />
-                )
-              )}
+          {/* 06/11 (S2): primeiro o que aconteceu, em linguagem do Jean (o diário); o técnico fica em "ver técnico". */}
+          {x.numero !== null && frase && frase !== x.nome && <p className="u nome-tecnico">{x.nome}</p>}
+          {semDiario ? null : fatos.length > 0 ? (
+            <ol className="passo-fatos" aria-label="O que aconteceu">
+              {fatos.map((e) => (
+                <FatoDoDiario key={e.id} e={e} />
+              ))}
             </ol>
+          ) : (
+            <p className="passo-sem-linhas">{x.estado === 'pendente' ? 'Ainda não começou.' : x.estado === 'curso' ? 'Começando.' : 'Sem fatos no diário deste trecho.'}</p>
           )}
+          {x.linhas.length > 0 || teste || diff !== null || padroes.length > 0 || verificacao ? (
+            <details className="tecnico" open={semDiario || undefined}>
+              <summary>ver técnico</summary>
+              {x.numero !== null && <p className="u">{x.ultima}</p>}
+              {x.estado !== 'pendente' && f && typeof f.comoProvar === 'string' && f.comoProvar.trim() && <p className="u">como provar: {f.comoProvar.trim()}</p>}
+              {teste && <TesteDaFase teste={teste} />}
+              {(padroes.length > 0 || verificacao) && <DetalheDaFase padroes={padroes} verificacao={verificacao} />}
+              {diff !== null && (
+                <button className="ver" onClick={() => aoVerDiff(diff)}>
+                  ver diff
+                </button>
+              )}
+              {x.linhas.length > 0 && (
+                <ol className="passo-itens">
+                  {agruparSubitens(subitensDoPasso(x.linhas)).map((g) =>
+                    g.itens.length > 1 ? (
+                      <GrupoDoPasso key={g.id} g={g} nova={g.itens[g.itens.length - 1]!.linha.seq >= desdeVivo} />
+                    ) : (
+                      <SubitemDoPasso key={g.id} s={g.itens[0]!} nova={g.itens[0]!.linha.seq >= desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesCorrendo} agora={agora} />
+                    )
+                  )}
+                </ol>
+              )}
+            </details>
+          ) : null}
         </div>
       )}
     </li>

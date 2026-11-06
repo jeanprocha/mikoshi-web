@@ -66,6 +66,8 @@ export type Sinal = {
   fase: string | null
   /** Desde quando a fase em curso roda: o relógio do bloco. */
   desde: string | null
+  /** 06/11 (S5): o último fato de nível 1 do diário — o que acabou de acontecer, na linguagem do Jean. */
+  ultimo: { titulo: string; em: string } | null
 }
 
 function sinalDaAtividade(d: DetalheCompleto, medidas: ReturnType<typeof medidasDasFases>, arquiteta: Props['arquiteta'], falhou: Props['falhou']): Sinal {
@@ -73,12 +75,17 @@ function sinalDaAtividade(d: DetalheCompleto, medidas: ReturnType<typeof medidas
   const emCurso = d.atividade.fases.find((f) => f.estado === 'em-curso') ?? null
   // A cor e o texto vêm de compartilhado/sinal.ts, o mesmo que pinta a bolinha da aba.
   const x = decidirSinal({ estado: r.estado, respondida: r.respondida, pergunta: d.pergunta, falhou: falhou ?? null, arquiteta, temFase: emCurso !== null, rotuloDoEstado: ESTADO[r.estado], agente: r.agente })
+  // 06/11 (S5): a fase diz o que ENTREGA (a frase do redator) e onde está no plano ("fase 8 de 11"), não só o nome técnico.
+  const total = d.atividade.fases.length
+  const frase = emCurso ? (d.resumoDoPlano?.[emCurso.numero] ?? emCurso.nome) : null
+  const ultimo = [...(d.diario ?? [])].reverse().find((e) => e.nivel === 1) ?? null
   return {
     cor: x.cor,
     rotulo: x.rotulo,
     motivo: x.motivo,
-    fase: x.comFase && emCurso ? `Fase ${emCurso.numero} · ${emCurso.nome}` : null,
-    desde: x.comFase && emCurso ? (medidas[String(emCurso.numero)]?.inicio ?? null) : null
+    fase: x.comFase && emCurso ? `Agora: ${frase} (fase ${emCurso.numero} de ${total})` : null,
+    desde: x.comFase && emCurso ? (medidas[String(emCurso.numero)]?.inicio ?? null) : null,
+    ultimo: ultimo ? { titulo: ultimo.titulo, em: ultimo.em } : null
   }
 }
 
@@ -199,7 +206,7 @@ export function Trabalho(p: Props) {
       {r.estado === 'registrada' && r.local === 'atividades' && <AcoesDaRegistrada key={r.slug} slug={r.slug} apelido={r.apelido} titulo={r.titulo} arquiteta={p.arquiteta} aoAbrir={p.aoAbrirAtividade} aoMudar={p.aoMudar} />}
 
       {/* §11 R5: meio a meio — a Conversa da atividade à esquerda, a Linha de passos à direita. */}
-      <Dividido className="corpo" rotulo="Passos" esquerda={<CartaoDaConversa.Provider value={cartaoNaConversa}><Conversa chave={`ca-${r.slug}`} dados={p.conversa} contexto={null} titulo="Conversa da atividade" descricao="Claude Code na pasta do projeto, com a pasta desta atividade à vista. Nasceu com ela." agora={agora} aoMudar={p.aoMudar} vazio={{ titulo: 'A conversa desta atividade ainda não começou.', texto: 'Escreva embaixo: a sessão sobe na VPS, na pasta do projeto, lendo a pasta desta atividade. Ela acompanha e explica; quem conduz é a Arquiteta.' }} /></CartaoDaConversa.Provider>} direita={<LinhaDePassos passos={passos} sinal={sinalDaAtividade(detalhe, medidas, p.arquiteta, p.falhou)} agora={agora} conexao={p.conexao} pedido={pergunta ? rotuloDoPedido(pergunta, quemDoPedido(pergunta, linhas)) : null} aoAbrirPedido={() => p.aoChamarPasta('@pedido')} perguntaAberta={pergunta?.id ?? null} linhas={linhas} desdeVivo={p.desdeVivo} ativa={ativa} referenciaDoTeste={r.teste?.referencia ?? null} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} />} />
+      <Dividido className="corpo" rotulo="Passos" esquerda={<CartaoDaConversa.Provider value={cartaoNaConversa}><Conversa chave={`ca-${r.slug}`} dados={p.conversa} contexto={null} titulo="Conversa da atividade" descricao="Claude Code na pasta do projeto, com a pasta desta atividade à vista. Nasceu com ela." agora={agora} aoMudar={p.aoMudar} vazio={{ titulo: 'A conversa desta atividade ainda não começou.', texto: 'Escreva embaixo: a sessão sobe na VPS, na pasta do projeto, lendo a pasta desta atividade. Ela acompanha e explica; quem conduz é a Arquiteta.' }} /></CartaoDaConversa.Provider>} direita={<LinhaDePassos passos={passos} sinal={sinalDaAtividade(detalhe, medidas, p.arquiteta, p.falhou)} agora={agora} conexao={p.conexao} pedido={pergunta ? rotuloDoPedido(pergunta, quemDoPedido(pergunta, linhas)) : null} aoAbrirPedido={() => p.aoChamarPasta('@pedido')} perguntaAberta={pergunta?.id ?? null} linhas={linhas} desdeVivo={p.desdeVivo} ativa={ativa} referenciaDoTeste={r.teste?.referencia ?? null} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} diario={detalhe.diario ?? []} resumoDoPlano={detalhe.resumoDoPlano ?? {}} />} />
     </main>
   )
 }

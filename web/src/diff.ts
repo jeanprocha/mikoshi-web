@@ -81,17 +81,29 @@ export function secoesDoPrompt(texto: string): { cabeca: string; secoes: { titul
  * empurrava a pergunta para fora da vista. Os documentos que o Jean lê ficam à vista ("principal": SPEC, PLAN, QA, pendências,
  * triagem, histórico, juízo, achados, preview ativo); o resto entra em grupos recolhidos, com a contagem.
  */
-export type GrupoDoIndice = 'principal' | 'fases' | 'prompts' | 'pacotes' | 'dados'
-export const ROTULO_DO_GRUPO: Record<Exclude<GrupoDoIndice, 'principal'>, string> = { fases: 'Fases', prompts: 'Prompts', pacotes: 'Pacotes do dev', dados: 'Dados' }
-export const ORDEM_DOS_GRUPOS: Exclude<GrupoDoIndice, 'principal'>[] = ['fases', 'dados', 'prompts', 'pacotes']
-const DADOS_PRINCIPAIS = new Set(['pendencias.json', 'triagem.json', 'preview-ativo.json', 'fases/achados.jsonl'])
+/**
+ * 06/11 (pedido do Jean, S4b de docs/AVALIACAO-VISIBILIDADE-ATIVIDADE.md): no topo só o que responde "o que foi pedido, feito,
+ * achado e o que falta" — SPEC, plano, review, QA, pendências. O que responde "como a Mikoshi trabalhou" (juízo, achados,
+ * triagem, histórico, caderno, rodadas antigas da QA, fases, prompts, pacotes, dados) mora numa pasta só, "Mikoshi", que abre
+ * em seções. `mikoshi` é a seção dos registros soltos; as outras continuam as de antes.
+ */
+export type GrupoDoIndice = 'principal' | 'mikoshi' | 'fases' | 'prompts' | 'pacotes' | 'dados'
+export const ROTULO_DO_GRUPO: Record<Exclude<GrupoDoIndice, 'principal'>, string> = { mikoshi: 'Registros', fases: 'Fases', prompts: 'Prompts', pacotes: 'Pacotes do dev', dados: 'Dados' }
+export const ORDEM_DOS_GRUPOS: Exclude<GrupoDoIndice, 'principal'>[] = ['mikoshi', 'fases', 'prompts', 'pacotes', 'dados']
+const PRINCIPAIS = new Set(['SPEC.md', 'PLAN.md', 'REVIEW.md', 'QA.md', 'pendencias.json', 'preview-ativo.json'])
+const REGISTROS = new Set(['historico.md', 'JUIZ.md', 'caderno.md', 'triagem.json', 'fases/achados.jsonl', 'diario.jsonl'])
 export function grupoDoDocumento(caminho: string): GrupoDoIndice {
-  if (DADOS_PRINCIPAIS.has(caminho)) return 'principal'
+  if (PRINCIPAIS.has(caminho)) return 'principal'
+  if (REGISTROS.has(caminho) || /^QA\.rodada-\d+\.md$/.test(caminho)) return 'mikoshi'
   if (caminho.startsWith('prompts/')) return nomeDoDocumento(caminho).startsWith('Pacote do dev') ? 'pacotes' : 'prompts'
   if (caminho.startsWith('fases/')) return 'fases'
   if (/\.jsonl?$/.test(caminho)) return 'dados'
-  return 'principal'
+  // Um markdown que a plataforma ainda não conhece vai para os registros: no topo, só o que foi escolhido.
+  return 'mikoshi'
 }
+
+/** A ordem das abas do topo: a de leitura de uma atividade. */
+export const ORDEM_DO_TOPO = ['SPEC.md', 'PLAN.md', 'REVIEW.md', 'QA.md', 'pendencias.json', 'preview-ativo.json']
 
 /**
  * 01/11: os documentos de um grupo aberto, em linhas. O que é de uma fase vai à linha dela ("Fase 2": diff, resumo, review;
@@ -148,5 +160,10 @@ export function nomeDoDocumento(caminho: string): string {
   if (caminho === 'plano.json') return 'Plano (dados)'
   if (caminho === 'preview-ativo.json') return 'Preview ativo'
   if (caminho === 'atividade.json') return 'atividade.json'
+  if (caminho === 'caderno.md') return 'Caderno'
+  if (caminho === 'REVIEW.md') return 'Review'
+  if (caminho === 'PLAN.md') return 'Plano'
+  if (caminho === 'diario.jsonl') return 'Diário (arquivo)'
+  if (caminho === 'resumo-do-plano.json') return 'Resumo do plano (dados)'
   return caminho.replace(/\.md$/, '')
 }

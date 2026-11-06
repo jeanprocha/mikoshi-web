@@ -118,7 +118,8 @@ test('04/11: publicar sem cartão, reload que falha e documentação que falha a
     em(5)
   )
   assert.deepEqual(fatos.map((f) => [f.tipo, f.urgente]), [['publicacao', true], ['erro', true], ['erro', true], ['decisao', false]])
-  assert.ok(acordaOModelo(fatos[0]!))
+  // 06/11 (S5): o chat é conselheiro — a publicação sem cartão fica anotada e vai junto no próximo cartão.
+  assert.equal(acordaOModelo(fatos[0]!), false)
   assert.match(textoDoAviso([fatos[0]!]), /^Aviso do acompanhamento: publicou sem cartão\./)
 })
 
@@ -142,18 +143,19 @@ test('textoDaAnotacao e textoDoAviso com anotados (C3)', () => {
 const inicio = (): EstadoDoAcompanhamento => ({ desde: em(0), vistos: [], pendentes: [], ultimoEnvio: null })
 const depois = (ms: number) => new Date(Date.parse(em(0)) + ms)
 
-test('tique: o urgente espera 1 minuto sem novidade e sai junto com o que caiu perto', () => {
+test('tique: o urgente espera 1 minuto sem novidade e sai junto com o que caiu perto — anotado, sem acordar (06/11)', () => {
   const erro = { chave: 'fase-fim:1', tipo: 'erro' as const, texto: 'falhou', urgente: true }
   const andou = { chave: 'agente:x', tipo: 'andamento' as const, texto: 'qa assumiu', urgente: false }
   let r = tique(inicio(), [erro], null, depois(1_000))
-  assert.equal(r.enviar, null)
+  assert.equal(r.anotar, null)
   r = tique(r.estado, [erro, andou], null, depois(30_000))
-  assert.equal(r.enviar, null, 'chegou coisa nova: espera mais um minuto')
+  assert.equal(r.anotar, null, 'chegou coisa nova: espera mais um minuto')
   r = tique(r.estado, [erro, andou], null, depois(30_000 + JUNTAR_MS))
-  assert.deepEqual(r.enviar?.fatos.map((f) => f.chave), ['fase-fim:1', 'agente:x'])
-  // Mandado, não volta.
+  assert.equal(r.enviar, null, '06/11: erro não acorda o chat, o Jean o vê no diário')
+  assert.deepEqual(r.anotar?.map((f) => f.chave), ['fase-fim:1', 'agente:x'])
+  // Anotado, não volta.
   r = tique(r.estado, [erro, andou], null, depois(30_000 + JUNTAR_MS * 3))
-  assert.equal(r.enviar, null)
+  assert.equal(r.anotar, null)
 })
 
 test('tique (C3): o andamento sozinho espera 10 minutos e é só ANOTADO; vai junto no próximo aviso que abre turno', () => {
@@ -166,13 +168,16 @@ test('tique (C3): o andamento sozinho espera 10 minutos e é só ANOTADO; vai ju
   assert.equal(r.enviar, null, 'decisão e andamento não acordam o modelo')
   assert.deepEqual(r.anotar?.map((f) => f.chave), ['agente:x', 'marco:y'])
   assert.equal(r.estado.anotados?.length, 2)
-  const qa = { chave: 'qa:1', tipo: 'qa' as const, texto: 'reprovado', urgente: true }
-  r = tique(r.estado, [andou, decidiu, qa], null, depois(RESUMO_MS + 1_000))
-  r = tique(r.estado, [andou, decidiu, qa], null, depois(RESUMO_MS + 1_000 + JUNTAR_MS))
-  assert.deepEqual(r.enviar?.fatos.map((f) => f.chave), ['qa:1'])
+  // 06/11 (S5): só o cartão acorda o chat; o que foi anotado antes vai junto com ele.
+  const cartao = { chave: 'pergunta:p9', tipo: 'gate' as const, texto: 'ok do plano', urgente: true }
+  r = tique(r.estado, [andou, decidiu, cartao], 'p9', depois(RESUMO_MS + 1_000))
+  assert.deepEqual(r.enviar?.fatos.map((f) => f.chave), ['pergunta:p9'], 'cartão não espera o minuto de juntar')
   assert.deepEqual(r.enviar?.anotados.map((f) => f.chave), ['agente:x', 'marco:y'], 'o anotado vai junto')
   assert.deepEqual(r.estado.anotados, [])
-  assert.equal(acordaOModelo({ tipo: 'erro' }), true)
+  assert.equal(acordaOModelo({ tipo: 'erro' }), false)
+  assert.equal(acordaOModelo({ tipo: 'qa' }), false)
+  assert.equal(acordaOModelo({ tipo: 'gate' }), true)
+  assert.equal(acordaOModelo({ tipo: 'pergunta' }), true)
   assert.equal(acordaOModelo({ tipo: 'andamento' }), false)
 })
 

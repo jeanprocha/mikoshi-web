@@ -1,0 +1,169 @@
+// 06/11 (S1 de docs/AVALIACAO-VISIBILIDADE-ATIVIDADE.md, repositório mikoshi): o tique do diário. A cada volta, para cada
+// atividade viva (e a que fechou há pouco), junta os fatos de todas as fontes (compartilhado/diario.ts), passa pelo redator o
+// texto técnico que ainda não tem frase, e ACRESCENTA ao `diario.jsonl` da pasta só o que é novo. O arquivo vai junto quando a
+// pasta é arquivada no backlog. Também mantém o `resumo-do-plano.json`: uma frase por fase, no jeito do Jean.
+//
+// Quem acompanha de fora (o Claude da sessão local do Jean) segue o arquivo com `tail -F`: um fato por linha, já com o nível.
+
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { cabecalhosDoPlano, type EntradaDoDiario, entradasDasLinhas, entradasDoChat, entradasDoDetalhe, entradasDoPlano, type EventoDoChat, juntarEntradas, type MensagemDaFila } from '../compartilhado/diario.ts'
+import { linhasDe } from '../compartilhado/linhas.ts'
+import { detalhe } from './atividades.ts'
+import { arquivosDaConversa } from './conversa.ts'
+import { caminhos } from './config.ts'
+import { arquivoDoDiario, arquivoDoResumoDoPlano, chaveDaFase, lerDiario, lerResumoCru } from './diarioArquivo.ts'
+import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
+import { type ItemDoRedator, LOTE_DO_REDATOR, type Redator } from './redator.ts'
+
+/** A atividade que fechou continua no tique por este tempo: a conclusão e o que veio junto entram no diário dela. */
+export const JANELA_DO_BACKLOG_MS = 3 * 60 * 60_000
+
+function jsonl<T>(arquivo: string): T[] {
+  if (!existsSync(arquivo)) return []
+  const r: T[] = []
+  for (const l of readFileSync(arquivo, 'utf8').split('\n')) {
+    if (!l.trim()) continue
+    try {
+      r.push(JSON.parse(l) as T)
+    } catch {
+      // linha cortada
+    }
+  }
+  return r
+}
+
+const marcaDe = (arquivos: readonly string[]): string =>
+  arquivos
+    .map((a) => {
+      try {
+        const s = statSync(a)
+        return `${s.size}:${s.mtimeMs}`
+      } catch {
+        return '-'
+      }
+    })
+    .join('|')
+
+/** As fontes de uma atividade; a marca delas diz se algo mudou desde o último tique. */
+function fontes(raiz: string, slug: string, pasta: string) {
+  const conversa = arquivosDaConversa(raiz, `ca-${slug}`)
+  const historico = fonteDoHistorico(raiz, slug)?.arquivo ?? ''
+  return [historico, conversa.jsonl, conversa.entrada, join(pasta, 'atividade.json'), join(pasta, 'qa.json'), join(pasta, 'triagem.json'), join(pasta, 'PLAN.md')]
+}
+
+/** Todos os fatos da atividade agora, de todas as fontes, sem repetidos e em ordem. */
+export function fatosDaAtividade(raiz: string, slug: string, pasta: string): EntradaDoDiario[] {
+  const d = detalhe(raiz, slug)
+  const fases = d?.atividade.fases ?? []
+  const t = eventosDaAtividade(raiz, slug)
+  const linhas = linhasDe(t?.eventos ?? [], new Map(fases.map((f) => [f.numero, f.nome])))
+  const conversa = arquivosDaConversa(raiz, `ca-${slug}`)
+  const plano = join(pasta, 'PLAN.md')
+  let cabecalhos: { titulo: string; em: string }[] = []
+  try {
+    cabecalhos = cabecalhosDoPlano(readFileSync(plano, 'utf8'), new Date(statSync(plano).mtimeMs).toISOString())
+  } catch {
+    // sem plano ainda
+  }
+  return juntarEntradas(entradasDasLinhas(linhas), d ? entradasDoDetalhe({ fases, qa: d.qa, triagem: d.triagem }) : [], entradasDoChat(jsonl<EventoDoChat>(conversa.jsonl), jsonl<MensagemDaFila>(conversa.entrada)), entradasDoPlano(cabecalhos))
+}
+
+type EstadoDaAtividade = { marca: string; ids: Set<string>; tentativas: Map<string, number>; /** Fatos que esperam o redator na próxima volta. */ esperando: number; /** Quantas vezes cada fase foi ao redator sem voltar frase. */ tentativasDaFase: Map<string, number> }
+const estados = new Map<string, EstadoDaAtividade>()
+/** Uma fase que o redator não resumiu em duas voltas fica com o nome dela. */
+const TENTATIVAS_DA_FASE = 2
+
+function estadoDe(pasta: string): EstadoDaAtividade {
+  const e = estados.get(pasta)
+  if (e) return e
+  const novo = { marca: '', ids: new Set(lerDiario(pasta).map((x) => x.id)), tentativas: new Map<string, number>(), esperando: 0, tentativasDaFase: new Map<string, number>() }
+  estados.set(pasta, novo)
+  return novo
+}
+
+/**
+ * Uma volta numa atividade. Devolve quantas linhas entraram no diário. O texto técnico (`redigir`) espera UMA tentativa do
+ * redator: sem frase depois dela, entra com o título de regra (nada fica preso por causa do modelo).
+ */
+export async function atualizarDiario(raiz: string, slug: string, pasta: string, redator: Redator | null): Promise<number> {
+  const estado = estadoDe(pasta)
+  const marca = marcaDe(fontes(raiz, slug, pasta))
+  const fases = detalhe(raiz, slug)?.atividade.fases ?? []
+  const resumoCru = lerResumoCru(pasta)
+  const fasesSemFrase = redator ? fases.filter((f) => !resumoCru[chaveDaFase(f)] && (estado.tentativasDaFase.get(chaveDaFase(f)) ?? 0) < TENTATIVAS_DA_FASE) : []
+  if (marca === estado.marca && !fasesSemFrase.length && !estado.tentativas.size && !estado.esperando) return 0
+  estado.marca = marca
+
+  const novos = fatosDaAtividade(raiz, slug, pasta).filter((e) => !estado.ids.has(e.id))
+  // O que o redator pode melhorar nesta volta: as fases sem frase e os fatos técnicos mais novos, até o lote.
+  const paraRedigir = redator ? novos.filter((e) => e.redigir && (estado.tentativas.get(e.id) ?? 0) < 1).slice(-LOTE_DO_REDATOR) : []
+  const fasesNoLote = redator ? fasesSemFrase.slice(0, Math.max(0, LOTE_DO_REDATOR - paraRedigir.length)) : []
+  let frases: Record<string, string> = {}
+  if (redator && (paraRedigir.length || fasesNoLote.length)) {
+    const itens: ItemDoRedator[] = [...fasesNoLote.map((f) => ({ id: `fase:${chaveDaFase(f)}`, tipo: 'fase' as const, texto: `${f.nome}\n${typeof f.instrucao === 'string' ? f.instrucao.slice(0, 1500) : ''}` })), ...paraRedigir.map((e) => ({ id: e.id, tipo: 'fato' as const, texto: e.texto ?? e.titulo }))]
+    frases = await redator(itens)
+    for (const e of paraRedigir) estado.tentativas.set(e.id, (estado.tentativas.get(e.id) ?? 0) + 1)
+    for (const f of fasesNoLote) if (!frases[`fase:${chaveDaFase(f)}`]) estado.tentativasDaFase.set(chaveDaFase(f), (estado.tentativasDaFase.get(chaveDaFase(f)) ?? 0) + 1)
+    const doPlano = Object.fromEntries(Object.entries(frases).filter(([id]) => id.startsWith('fase:')).map(([id, f]) => [id.slice(5), f]))
+    if (Object.keys(doPlano).length) writeFileSync(arquivoDoResumoDoPlano(pasta), JSON.stringify({ ...lerResumoCru(pasta), ...doPlano }), 'utf8')
+  }
+
+  const prontos: EntradaDoDiario[] = []
+  let esperando = 0
+  for (const e of novos) {
+    const frase = frases[e.id]
+    // O técnico que o redator ainda não viu espera a próxima volta (só quando há redator e a tentativa não foi feita).
+    if (e.redigir && redator && !frase && (estado.tentativas.get(e.id) ?? 0) < 1) {
+      esperando++
+      continue
+    }
+    prontos.push(frase ? { ...e, titulo: frase, texto: e.texto ?? e.titulo, redigido: true } : e)
+  }
+  estado.esperando = esperando
+  if (!prontos.length) return 0
+  appendFileSync(arquivoDoDiario(pasta), prontos.map((e) => JSON.stringify(e)).join('\n') + '\n', 'utf8')
+  for (const e of prontos) {
+    estado.ids.add(e.id)
+    estado.tentativas.delete(e.id)
+  }
+  return prontos.length
+}
+
+/** As pastas que o tique cobre: as vivas e as que foram para o backlog há pouco. */
+export function atividadesDoDiario(raiz: string, agora = Date.now()): { slug: string; pasta: string }[] {
+  const r: { slug: string; pasta: string }[] = []
+  const { atividades, backlog } = caminhos(raiz)
+  for (const [base, viva] of [
+    [atividades, true],
+    [backlog, false]
+  ] as const) {
+    if (!existsSync(base)) continue
+    for (const slug of readdirSync(base)) {
+      const pasta = join(base, slug)
+      try {
+        const s = statSync(join(pasta, 'atividade.json'))
+        if (!viva && agora - s.mtimeMs > JANELA_DO_BACKLOG_MS) continue
+        // A registrada ainda não começou: não há fato, e o resumo do plano dela gastaria o redator à toa.
+        if ((JSON.parse(readFileSync(join(pasta, 'atividade.json'), 'utf8')) as { estado?: unknown }).estado === 'registrada') continue
+        r.push({ slug, pasta })
+      } catch {
+        // sem atividade.json: não é atividade
+      }
+    }
+  }
+  return r
+}
+
+/** Uma volta em todas. Erro numa atividade não para as outras. */
+export async function atualizarDiarios(raiz: string, redator: Redator | null): Promise<number> {
+  let total = 0
+  for (const { slug, pasta } of atividadesDoDiario(raiz)) {
+    try {
+      total += await atualizarDiario(raiz, slug, pasta, redator)
+    } catch (err) {
+      console.error(`[mikoshi-web] diário de ${slug} falhou`, err)
+    }
+  }
+  return total
+}
