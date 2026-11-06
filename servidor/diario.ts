@@ -105,7 +105,7 @@ export async function atualizarDiario(raiz: string, slug: string, pasta: string,
   const fasesNoLote = redator ? fasesSemFrase.slice(0, Math.max(0, LOTE_DO_REDATOR - paraRedigir.length)) : []
   let frases: Record<string, string> = {}
   if (redator && (paraRedigir.length || fasesNoLote.length)) {
-    const itens: ItemDoRedator[] = [...fasesNoLote.map((f) => ({ id: `fase:${chaveDaFase(f)}`, tipo: 'fase' as const, texto: `${f.nome}\n${typeof f.instrucao === 'string' ? f.instrucao.slice(0, 1500) : ''}` })), ...paraRedigir.map((e) => ({ id: e.id, tipo: 'fato' as const, texto: `[${quemNoRedator(e.papel)}] ${e.texto ?? e.titulo}` }))]
+    const itens: ItemDoRedator[] = [...fasesNoLote.map((f) => ({ id: `fase:${chaveDaFase(f)}`, tipo: 'fase' as const, texto: `${f.nome}\n${typeof f.instrucao === 'string' ? f.instrucao.slice(0, 400) : ''}` })), ...paraRedigir.map((e) => ({ id: e.id, tipo: 'fato' as const, texto: `[${quemNoRedator(e.papel)}] ${e.texto ?? e.titulo}` }))]
     frases = await redator(itens)
     for (const e of paraRedigir) estado.tentativas.set(e.id, (estado.tentativas.get(e.id) ?? 0) + 1)
     for (const f of fasesNoLote) if (!frases[`fase:${chaveDaFase(f)}`]) estado.tentativasDaFase.set(chaveDaFase(f), (estado.tentativasDaFase.get(chaveDaFase(f)) ?? 0) + 1)
