@@ -15,11 +15,12 @@ import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, 
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, secaoDaAcao, separarAcoes, separarComoConferi } from '../../compartilhado/cartao.ts'
+import { resumoDoAviso } from '../../compartilhado/avisos.ts'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
 import { ehGate, type Pergunta } from '../../compartilhado/tipos.ts'
 import { copiarTexto, IconeCopiar } from './copiar.tsx'
 import { responder } from './dados.ts'
-import { agoraDoChat, type AgoraDoChat, type Bloco, blocosDe, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
+import { agoraDoChat, type AgoraDoChat, type Bloco, type BlocoDoChat, blocosDe, blocosDoChat, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
 import { ATOR, dataExata, dur, haTempo, hora, modeloCurto, plural, relogio, rotuloDoContexto, tamanhoCurto, urlDoAnexo, usd } from './formatos.ts'
 import { type AnexoVisivel, VisorDeAnexo } from './VisorDeAnexo.tsx'
 import { LinkDaRegua } from './Teste.tsx'
@@ -172,10 +173,10 @@ function Secao({ perna: p, primeira, emCursoDaPerna, tudo, fasesEmCurso, agora, 
   const chegou = p.abertura !== null && p.abertura.seq >= desdeVivo
   // Em curso, o relógio corre até agora; fechada, a duração é fixa (até a próxima perna ou a conclusão).
   const duracao = duracaoDaPerna(p, emCursoDaPerna ? agora : null)
-  const blocos: Bloco[] = tudo ? p.linhas.map((linha) => ({ tipo: 'marco', linha })) : blocosDe(p.linhas)
   const motivo = p.abertura?.motivo
   // No chat quem fala é sempre o Claude: o cabeçalho do trecho (papel, hora, duração) não diz nada e sai.
   const chat = useContext(ModoChat)
+  const blocos: (Bloco | BlocoDoChat)[] = chat ? blocosDoChat(p.linhas) : tudo ? p.linhas.map((linha) => ({ tipo: 'marco', linha })) : blocosDe(p.linhas)
   return (
     <section className={`perna${chegou ? ' chegou' : ''}${emCursoDaPerna ? ' em-curso' : ''}`} data-papel={p.papel} aria-label={`Perna: ${nomeDaPerna(p)}`}>
       {!chat && <div className={`perna-vao${primeira ? ' primeira' : ''}`} aria-hidden="true" />}
@@ -215,6 +216,8 @@ function Secao({ perna: p, primeira, emCursoDaPerna, tudo, fasesEmCurso, agora, 
           {blocos.map((b) =>
             b.tipo === 'marco' ? (
               <LinhaDaFrequencia key={b.linha.id} l={b.linha} nova={b.linha.seq >= desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesEmCurso} agora={agora} />
+            ) : b.tipo === 'conferiu' ? (
+              <ClaudeConferiu key={b.linhas[0]!.id} linhas={b.linhas} coisas={b.coisas} nova={b.linhas.at(-1)!.seq >= desdeVivo} />
             ) : (
               <BlocoMecanico key={b.linhas[0]!.id} linhas={b.linhas} passos={b.passos} desdeVivo={desdeVivo} perguntaAberta={perguntaAberta} emCurso={fasesEmCurso} agora={agora} />
             )
@@ -222,6 +225,50 @@ function Secao({ perna: p, primeira, emCursoDaPerna, tudo, fasesEmCurso, agora, 
         </ol>
       )}
     </section>
+  )
+}
+
+/**
+ * 06/11 (atividade teste, item 4): o caminho de um turno do Claude num grupo só, recolhido — as ferramentas e as falas de
+ * passagem, na ordem. A resposta vem solta logo depois.
+ */
+function ClaudeConferiu({ linhas, coisas, nova }: { linhas: Linha[]; coisas: number; nova: boolean }) {
+  const primeira = linhas[0]!
+  return (
+    <li className={`linha mecanica-linha${nova ? ' chegou' : ''}`}>
+      <span className="h">{hora(primeira.em)}</span>
+      <Pista ator="claude" />
+      <div className="c">
+        <details className="ferrs">
+          <summary>{coisas ? <>Claude conferiu {plural(coisas, 'coisa', 'coisas')}</> : <>Claude pensou no caminho</>}</summary>
+          <ul>
+            {linhas.flatMap((l) =>
+              l.tipo === 'ferramentas'
+                ? l.itens.map((i, k) => (
+                    <li key={`${l.id}:${k}`} data-ok={i.ok === undefined ? undefined : i.ok}>
+                      <b>{i.nome}</b>
+                      <span>{i.alvo}</span>
+                      {(i.ok !== undefined || i.ms != null) && (
+                        <small className="ferr-fim">
+                          {i.ok === false ? 'falhou' : i.ok === true ? 'ok' : ''}
+                          {i.ms != null ? ` · ${dur(i.ms)}` : ''}
+                        </small>
+                      )}
+                      {i.resumo && <code className="ferr-resumo">{i.resumo}</code>}
+                    </li>
+                  ))
+                : l.tipo === 'fala'
+                  ? [
+                      <li key={l.id} className="fala-de-passagem">
+                        {md(l.texto)}
+                      </li>
+                    ]
+                  : []
+            )}
+          </ul>
+        </details>
+      </div>
+    </li>
   )
 }
 
@@ -311,6 +358,9 @@ function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: '
 
 const AVISO_CURTO = 500
 
+/** O botão "Ver na dock" do aviso pede à tela da atividade (App) que abra o cartão na gaveta. */
+export const EVENTO_VER_CARTAO = 'mikoshi:ver-cartao'
+
 /**
  * 02/11: o aviso do acompanhamento (o servidor junta o que aconteceu na atividade e manda à conversa) não é balão do Jean: é uma
  * faixa de largura inteira, com o rótulo do que traz — vermelha quando algo deu errado, amarela quando pede o Jean —, e os itens
@@ -322,9 +372,12 @@ function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: '
   // C3: a anotação (decisão e andamento que não acordaram o modelo) é linha de sistema: régua neutra, rótulo "Anotado".
   const nivel = l.anotado ? 'nota' : /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta|publicou sem cart/.test(tipos) ? 'pede' : null
   // 04/11: o aviso leva o cartão inteiro para o Claude; na tela ele já está na dock, então a faixa abre curta e o resto fica a um clique.
+  // 06/11 (atividade teste, item 2): curta é UMA frase por fato ("A PO pede o ok da SPEC."), e o botão "Ver na dock" abre o cartão.
   const corpo = resto.join('\n').trim()
-  const longo = corpo.length > AVISO_CURTO
+  const resumo = resumoDoAviso(corpo)
+  const longo = resumo !== corpo || corpo.length > AVISO_CURTO
   const [inteiro, setInteiro] = useState(false)
+  const pedeCartao = !l.anotado && nivel === 'pede'
   return (
     <li className={`msg-linha do-aviso${nova ? ' chegou' : ''}`} data-nivel={nivel ?? undefined}>
       <div className="msg-aviso">
@@ -335,11 +388,20 @@ function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: '
             {haTempo(l.em, agora)}
           </time>
         </div>
-        <div className="fala">{md(longo && !inteiro ? `${corpo.slice(0, AVISO_CURTO).trimEnd()}…` : corpo)}</div>
-        {longo && (
-          <button type="button" className="link" onClick={() => setInteiro((v) => !v)}>
-            {inteiro ? 'Ver menos' : 'Ver o aviso inteiro'}
-          </button>
+        <div className="fala">{md(inteiro ? corpo : resumo.length > AVISO_CURTO ? `${resumo.slice(0, AVISO_CURTO).trimEnd()}…` : resumo)}</div>
+        {(pedeCartao || longo) && (
+          <div className="aviso-acoes">
+            {pedeCartao && (
+              <button type="button" className="link" onClick={() => dispatchEvent(new Event(EVENTO_VER_CARTAO))}>
+                Ver na dock
+              </button>
+            )}
+            {longo && (
+              <button type="button" className="link" onClick={() => setInteiro((v) => !v)}>
+                {inteiro ? 'Ver menos' : 'Ver o aviso inteiro'}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </li>

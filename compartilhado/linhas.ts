@@ -64,7 +64,7 @@ export type Linha =
   | (Base & { tipo: 'permissao'; ator: Ator; fase: number | null; toolName: string; classe: string | null; motivo: string; resumo: string; estado: EstadoDaPermissao; acao: AcaoDaPermissao | null; por: PorDaPermissao | null; guardados: number | null })
   /** E2: o fim de um turno da Conversa: o custo que o SDK contou, a duração, se foi interrompido e o erro, se houve. */
   | (Base & { tipo: 'turno-fim'; ator: Ator; fase: null; custoUsd: number | null; duracaoMs: number | null; turnos: number | null; interrompido: boolean; erro: string | null })
-  | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string })
+  | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string; /** Tentativa 2 em diante: por que a anterior foi reprovada (o veredito de quem julgou). */ motivo?: string })
   | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string })
   /** `respondidoPor` (G30): `duble` quando quem aprovou foi o dublê do Jean de uma rodada de teste; `null` é o Jean de verdade. */
   | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean; /** O ok da SPEC, o do plano ou o do merge na base. */ alvo: AlvoDoGate; perguntaId: string; respondidoPor: RespondidoPor; /** 03/11: o ok do plano levou a SPEC junto (atividade sem PO, um ok só): a pergunta trazia `spec`. */ specJunto?: true })
@@ -291,6 +291,13 @@ export class Normalizador {
   /** Quem conduz a atividade agora: recebe a vez de volta quando o dev ou o revisor termina. Sem evento `agente`, é a Arquiteta, como sempre foi. */
   private condutor: Condutor = 'arquiteta'
   private tentativas = new Map<number, number>()
+  /** O veredito da última reprovação de cada fase (`julgar_fase`/`marcar_fase` com falha): vai na tentativa seguinte. */
+  private motivos = new Map<number, string>()
+  /** Onde cada fase começou e onde está o fim dela: com duas fases ao mesmo tempo, a "fase corrente" não basta. */
+  private iniciosDasFases = new Map<number, string>()
+  /** A fase da última triagem pedida, até a resposta da Arquiteta. */
+  private faseDaTriagem: number | null = null
+  private finsDasFases = new Map<number, number>()
   private inicioFase: string | undefined
   private grupo = -1
   private ultimoFim = -1
@@ -383,6 +390,18 @@ export class Normalizador {
     if (e.event === 'ferramenta-inicio' && daArquiteta) {
       this.grupo = -1
       const input = (e.input ?? {}) as Record<string, unknown>
+      // 06/11 (item 11 da atividade teste): "de novo (tentativa 2)" saía sem o porquê. O porquê é o veredito da reprovação.
+      if ((curto === 'julgar_fase' && input.passou === false) || (curto === 'marcar_fase' && input.resultado === 'falhou')) {
+        const porque = typeof input.veredito === 'string' ? input.veredito : typeof input.evidencia === 'string' ? input.evidencia : ''
+        if (typeof input.numero === 'number' && porque.trim()) this.motivos.set(input.numero, porque.trim())
+      }
+      // 06/11 (segunda atividade teste): a fase que volta DEPOIS de uma triagem volta pela decisão dela, não pelo veredito
+      // velho ("a fase 3 travou…" saiu no diário quando ela já ia rodar para fechar).
+      if (curto === 'pedir_triagem' && typeof input.fase === 'number') this.faseDaTriagem = input.fase
+      if (curto === 'responder_triagem' && this.faseDaTriagem !== null && typeof input.texto === 'string' && input.texto.trim()) {
+        this.motivos.set(this.faseDaTriagem, `Decisão da triagem: ${input.texto.trim()}`)
+        this.faseDaTriagem = null
+      }
       if (curto === 'executar_fase' && typeof input.numero === 'number') {
         const f = input.numero
         this.fase = f
@@ -390,7 +409,9 @@ export class Normalizador {
         const t = (this.tentativas.get(f) ?? 0) + 1
         this.tentativas.set(f, t)
         this.inicioFase = e.em
-        this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-inicio', fase: f, tentativa: t, nome: this.nomes.get(f) ?? `Fase ${f}` })
+        if (e.em) this.iniciosDasFases.set(f, e.em)
+        const motivo = t > 1 ? this.motivos.get(f) : undefined
+        this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-inicio', fase: f, tentativa: t, nome: this.nomes.get(f) ?? `Fase ${f}`, ...(motivo ? { motivo } : {}) })
       } else if (curto === 'revisar_mudanca') this.ator = 'revisor'
       else {
         // G.29: as ferramentas MCP são de todos os agentes (o servidor MCP é um só); quem chamou vem em `ator`.
@@ -506,15 +527,24 @@ export class Normalizador {
       this.grupo = -1
       // O fim de um review de fundo (de uma fase anterior) não fecha a fase que está rodando agora.
       if (e.revisorFundo === true) return
-      if (this.ator !== 'executor' || this.fase === null) return
-      const ms = this.inicioFase && e.em ? Date.parse(e.em) - Date.parse(this.inicioFase) : null
-      this.ultimoFim = this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-fim', fase: this.fase, codigo: null, comando: null, ms, custoUsd: typeof e.custoUsd === 'number' ? e.custoUsd : null, resumo: curta(e.resultado, 280) })
+      // 06/11 (segunda atividade teste): duas fases rodaram ao mesmo tempo, e o fim da 3 saiu como "fase 4" (a última que
+      // começou) e sem o teste; o fim da 4 nem entrou, porque a vez já tinha voltado ao techlead. O número é o que o evento
+      // traz, e o evento do dev (`ator: executor`) vale mesmo com a vez em outro papel.
+      const doEvento = Number(e.fase)
+      const fase = Number.isInteger(doEvento) && doEvento > 0 ? doEvento : this.fase
+      if ((this.ator !== 'executor' && e.ator !== 'executor') || fase === null) return
+      const inicio = this.iniciosDasFases.get(fase) ?? this.inicioFase
+      const ms = inicio && e.em ? Date.parse(e.em) - Date.parse(inicio) : null
+      this.ultimoFim = this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-fim', fase, codigo: null, comando: null, ms, custoUsd: typeof e.custoUsd === 'number' ? e.custoUsd : null, resumo: curta(e.resultado, 280) })
+      this.finsDasFases.set(fase, this.ultimoFim)
       this.ator = this.condutor
       return
     }
     if (e.event === 'teste-da-fase') {
-      const l = this.ultimoFim >= 0 ? this.ls[this.ultimoFim] : undefined
-      if (l && l.tipo === 'fase-fim' && l.fase === e.numero) this.trocar(this.ultimoFim, { ...l, codigo: typeof e.codigo === 'number' ? e.codigo : null, comando: typeof e.comando === 'string' ? e.comando : null })
+      const numero = Number(e.numero)
+      const i = this.finsDasFases.get(numero) ?? this.ultimoFim
+      const l = i >= 0 ? this.ls[i] : undefined
+      if (l && l.tipo === 'fase-fim' && l.fase === numero) this.trocar(i, { ...l, codigo: typeof e.codigo === 'number' ? e.codigo : null, comando: typeof e.comando === 'string' ? e.comando : null })
       return
     }
     if (e.event === 'pergunta') {

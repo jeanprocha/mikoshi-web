@@ -14,6 +14,7 @@ import { useAgora, useAtividade, useConversa, useLista, useProjetos } from './da
 import { COM_ARTIGO, projeto } from './formatos.ts'
 import { type ContextoDaConversa, ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
 import { Gaveta } from './Gaveta.tsx'
+import { EVENTO_VER_CARTAO } from './Frequencia.tsx'
 import { GavetaTerminal } from './GavetaTerminal.tsx'
 import { GavetaBanco } from './GavetaBanco.tsx'
 import { Inicio } from './Inicio.tsx'
@@ -163,6 +164,13 @@ export function App() {
     setGaveta({ aberta: false, doc: null })
   }, [slug])
 
+  // 06/11 (atividade teste, item 2): o aviso do chat mostra só a frase do pedido; o botão "Ver na dock" dele abre o cartão aqui.
+  useEffect(() => {
+    const ver = () => detalhe?.pergunta && abrirGaveta('@pedido')
+    addEventListener(EVENTO_VER_CARTAO, ver)
+    return () => removeEventListener(EVENTO_VER_CARTAO, ver)
+  })
+
   // Pergunta que abre ou fecha muda a aba e a baia: a lista relê na hora.
   const perguntaAberta = detalhe?.pergunta?.id ?? null
   const estadoAtual = detalhe?.resumo.estado
@@ -290,7 +298,7 @@ export function App() {
           ir({ tipo: 'config', apelido })
         }}
       />
-      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} quem={detalhe.pergunta ? quemDoPedido(detalhe.pergunta, linhas) : undefined} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} diario={detalhe.diario ?? []} fases={detalhe.atividade.fases} resumoDoPlano={detalhe.resumoDoPlano ?? {}} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
+      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} quem={detalhe.pergunta ? quemDoPedido(detalhe.pergunta, linhas) : undefined} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} diario={detalhe.diario ?? []} fases={detalhe.atividade.fases} resumoDoPlano={detalhe.resumoDoPlano ?? {}} topicosDoPlano={detalhe.topicosDoPlano ?? {}} objetivo={typeof detalhe.atividade.objetivo === 'string' ? detalhe.atividade.objetivo : null} criterios={detalhe.atividade.criterios ?? []} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
   )
 }

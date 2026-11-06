@@ -284,3 +284,39 @@ export function agoraDoChat(linhas: readonly Linha[]): AgoraDoChat | null {
   if (l.tipo === 'permissao' && l.estado === 'pedida') return { fazendo: `espera a sua permissão · ${l.toolName}`, desde: l.em }
   return { fazendo: descricaoDaLinha(l), desde: l.em }
 }
+
+/** Um bloco do chat: a linha solta, ou o trabalho do meio de um turno do Claude junto ("Claude conferiu N coisas"). */
+export type BlocoDoChat = { tipo: 'marco'; linha: Linha } | { tipo: 'conferiu'; linhas: Linha[]; coisas: number }
+
+const doMeioDoTurno = (l: Linha) => (l.tipo === 'ferramentas' && l.ator === 'claude') || (l.tipo === 'fala' && l.ator === 'claude' && !l.aviso && !l.anotado)
+
+/**
+ * 06/11 (atividade teste, item 4): no chat, cada turno vira UM grupo com o que o Claude fez no caminho — as ferramentas e as
+ * falas de passagem ("Vou ler a SPEC…", "Agora o código…") — e a resposta, que é a última fala do turno, solta depois dele.
+ * Qualquer outra linha (a mensagem do Jean, o aviso, o fim do turno, a permissão) fecha a corrida.
+ */
+export function blocosDoChat(linhas: readonly Linha[]): BlocoDoChat[] {
+  const r: BlocoDoChat[] = []
+  let corrida: Linha[] = []
+  const fechar = () => {
+    if (!corrida.length) return
+    const ultimaFala = corrida.findLastIndex((l) => l.tipo === 'fala')
+    const resposta = ultimaFala >= 0 ? corrida[ultimaFala]! : null
+    const meio = corrida.filter((_, i) => i !== ultimaFala)
+    const coisas = meio.reduce((s, l) => s + (l.tipo === 'ferramentas' ? l.itens.length : 0), 0)
+    // Uma ferramenta sozinha, sem fala de passagem, já é o grupo dela: não precisa de outro por cima.
+    if (meio.length === 1 && meio[0]!.tipo === 'ferramentas') r.push({ tipo: 'marco', linha: meio[0]! })
+    else if (meio.length) r.push({ tipo: 'conferiu', linhas: meio, coisas })
+    if (resposta) r.push({ tipo: 'marco', linha: resposta })
+    corrida = []
+  }
+  for (const l of linhas) {
+    if (doMeioDoTurno(l)) corrida.push(l)
+    else {
+      fechar()
+      r.push({ tipo: 'marco', linha: l })
+    }
+  }
+  fechar()
+  return r
+}

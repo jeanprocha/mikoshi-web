@@ -265,3 +265,28 @@ export function textoDaAnotacao(fatos: readonly Fato[]): string {
 
 /** Quantos fatos não urgentes cabem num aviso. */
 export const TETO_DO_RESTO = 12
+
+/**
+ * 06/11 (atividade teste, item 2): o que a faixa do aviso mostra no chat — uma frase por fato, sem o cartão inteiro (que já está
+ * na dock) e sem o que só serve ao modelo (os botões, o "anotado antes", o contexto da abertura). O texto inteiro continua indo
+ * ao modelo e fica a um clique na tela.
+ */
+export function resumoDoAviso(corpo: string): string {
+  // O que vem depois destes marcadores não é deste aviso: o já anotado e o contexto da abertura (servidor/conversa.ts).
+  const fim = Math.min(...[ANOTADO_ANTES, SEPARADOR_DA_ABERTURA].map((m) => corpo.indexOf(m)).filter((i) => i >= 0), corpo.length)
+  const fatos = corpo
+    .slice(0, fim)
+    .split('\n')
+    .filter((l) => /^- \*\*/.test(l))
+  if (!fatos.length) return corpo.slice(0, fim).trim()
+  return fatos
+    .map((l) => {
+      const corte = l.search(/ (?:Texto: "|Cartão aberto: |Recomendação de quem perguntou: )/)
+      return corte > 0 ? l.slice(0, corte) : l
+    })
+    .join('\n')
+}
+
+const ANOTADO_ANTES = 'Anotado antes, sem pedir avaliação'
+/** Entre o aviso e o contexto da abertura, quando o primeiro aviso leva a abertura junto (abertura sem turno próprio). */
+export const SEPARADOR_DA_ABERTURA = '\n\n---\nContexto da atividade (a primeira mensagem desta conversa):\n\n'

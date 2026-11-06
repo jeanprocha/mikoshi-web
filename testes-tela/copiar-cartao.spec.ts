@@ -24,14 +24,25 @@ test('copiar o cartão: resumo e completo', async ({ page, context }, info) => {
   expect(resumo).toMatch(/^- Mantive o formato/m)
   for (const fora of ['VER COMPLETO', 'Ver completo', 'DECIDIU SEM VOCÊ', 'APROVAR']) expect(resumo).not.toContain(fora)
 
-  await page.getByRole('button', { name: 'Ver completo' }).click()
+  // 06/11: na gaveta o botão de abrir o completo mora no cabeçalho, à direita do Copiar.
+  const alternar = page.locator('.gaveta .pedido-cab .pedido-alternar')
+  await expect(alternar).toHaveText('Ver plano completo')
+  const [caixaCopiar, caixaAlternar] = [await copiar.boundingBox(), await alternar.boundingBox()]
+  expect(caixaAlternar!.x).toBeGreaterThan(caixaCopiar!.x + caixaCopiar!.width)
+  expect(Math.abs(caixaAlternar!.y - caixaCopiar!.y)).toBeLessThan(1)
+  await expect(page.locator('.gaveta .pedido-conteudo .spec-alternar')).toHaveCount(0)
+
+  await alternar.click()
   await copiar.click()
   await expect.poll(lido).not.toBe(resumo)
   const completo = await lido()
-  expect(completo.length).toBeGreaterThan(resumo.length)
+  // O completo do plano leva o registro inteiro; o resumo, não (06/11: o resumo por tópicos pode ser mais longo que o completo).
+  expect(completo).toContain('Tudo o que a Mikoshi gerou')
+  expect(resumo).not.toContain('Tudo o que a Mikoshi gerou')
   expect(completo).not.toContain('Ver resumo')
 
-  await page.getByRole('button', { name: 'Ver resumo' }).click()
+  await expect(alternar).toHaveText('Ver resumo')
+  await alternar.click()
   await copiar.click()
   await expect.poll(lido).toBe(resumo)
 })
@@ -75,7 +86,7 @@ test('copiar o cartão: SPEC com perguntas, a opção marcada e a lista', async 
   expect(resumo).not.toContain('o ERP fica em dia')
   expect(resumo).not.toContain('ver os porquês')
 
-  await page.getByRole('button', { name: 'Ver SPEC completa' }).click()
+  await page.locator('.gaveta .pedido-cab').getByRole('button', { name: 'Ver SPEC completa' }).click()
   await copiar.click()
   await expect.poll(lido).not.toBe(resumo)
   const completo = await lido()
@@ -83,4 +94,13 @@ test('copiar o cartão: SPEC com perguntas, a opção marcada e a lista', async 
   expect(completo).toContain('Editar a OS já criada')
   expect(completo).toContain('- a · Grava na api/v1 · API')
   expect(completo).not.toContain('Ver resumo')
+})
+
+test('cabeçalho do cartão: o texto e os botões no mesmo eixo', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'no celular o cabeçalho quebra em duas linhas')
+  await abrir(page, TELAS.find((t) => t.nome === 'cartao-merge')!, false)
+  // O centro de cada caixa, que com a caixa aparada na altura da maiúscula é o centro da letra.
+  const centros = await page.evaluate<number[]>(`[...document.querySelectorAll('.gaveta .pedido-cab :is(.forma, .pedido-quem > span, .pedido-natureza, .pedido-quando, .pedido-copiar > span, .pedido-alternar > span)')].map((e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2 })`)
+  expect(centros.length).toBe(6)
+  expect(Math.max(...centros) - Math.min(...centros)).toBeLessThan(0.6)
 })

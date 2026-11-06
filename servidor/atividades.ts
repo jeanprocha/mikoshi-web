@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { caminhos } from './config.ts'
 import { modeloDaQaDe, papelDe, pendenciasDe, previewAtivoDe, qaDe, triagemDe } from '../compartilhado/agentes.ts'
 import { lerPreview } from './preview.ts'
-import { diarioParaATela, resumoDoPlano } from './diarioArquivo.ts'
+import { diarioParaATela, resumoDoPlano, topicosDoPlano } from './diarioArquivo.ts'
 import { testeDe } from '../compartilhado/teste.ts'
 import { ESTADOS_ATIVOS, type Atividade, type Detalhe, type Local, type Pergunta, type Resumo } from '../compartilhado/tipos.ts'
 
@@ -241,7 +241,8 @@ export function detalhe(raiz: string, slug: string): Detalhe | null {
     planoQa: modeloDaQaDe(lerJson<{ qa?: unknown }>(join(onde.pasta, 'plano.json'))?.qa),
     preview: previewAtivoDe(lerJson<unknown>(join(onde.pasta, 'preview-ativo.json')), dePeDoPreview(onde.pasta)),
     diario: diarioParaATela(onde.pasta),
-    resumoDoPlano: resumoDoPlano(onde.pasta, a.fases)
+    resumoDoPlano: resumoDoPlano(onde.pasta, a.fases),
+    topicosDoPlano: topicosDoPlano(onde.pasta, a.fases)
   }
 }
 

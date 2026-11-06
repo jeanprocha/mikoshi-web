@@ -51,6 +51,15 @@ export function curto(s: string, n: number): string {
 
 const TITULO = 140
 
+/** As entidades de HTML que chegam escapadas em textos dos agentes (`&lt;titulo&gt;`). */
+function semEntidades(s: string): string {
+  return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+}
+
+/** "A Arquiteta foi retomada", "O techlead foi retomado": o particípio concorda com o papel. */
+const FEMININOS = new Set(['arquiteta', 'po', 'qa'])
+const retomad = (papel: string | null) => (papel && FEMININOS.has(papel) ? 'retomada' : 'retomado')
+
 /** As frases-marco que os arquivos da atividade contam por inteiro (`entradasDoDetalhe`): a fala repetiria. */
 const MARCO_DO_DETALHE = /^(Veredito da QA|Pediu triagem|Respondeu a triagem)\b/
 
@@ -62,26 +71,54 @@ function nomeDaFase(nomes: ReadonlyMap<number, string>, n: number | null): strin
   return nome && nome !== `Fase ${n}` ? `fase ${n} (${nome})` : `fase ${n}`
 }
 
+/** Quanto o fim de uma fase espera o resultado do teste dela antes de entrar no diário sem ele. */
+export const ESPERA_DO_TESTE_MS = 60_000
+
+export type OpcoesDasLinhas = {
+  /** A hora do tique (ms). Sem ela, nada espera (leitura de arquivo pronto, testes). */
+  agora?: number
+  /** O texto dos achados do último review final (`atividade.json → achadosDoFinal`): o redator tira dele o que falta. */
+  achadosDoReviewFinal?: readonly string[]
+}
+
+/** Há fim de fase esperando o teste? O tique volta na próxima volta mesmo sem mudança nas fontes. */
+export function haFimEsperandoTeste(linhas: readonly Linha[], agora: number): boolean {
+  return linhas.some((l) => l.tipo === 'fase-fim' && l.codigo === null && !!l.em && agora - Date.parse(l.em) < ESPERA_DO_TESTE_MS)
+}
+
 /**
  * Os fatos das linhas do histórico (compartilhado/linhas.ts). `nomes` dá o nome da fase quando a linha só traz o número.
  * Um grupo de ferramentas só entra quando outra linha veio depois dele (enquanto é o último, ele ainda cresce).
  */
-export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<number, string> = new Map()): EntradaDoDiario[] {
+export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<number, string> = new Map(), opcoes: OpcoesDasLinhas = {}): EntradaDoDiario[] {
   const r: EntradaDoDiario[] = []
   const nomesVistos = new Map(nomes)
+  const ultimoReviewFinal = linhas.findLastIndex((l) => l.tipo === 'review' && l.final)
   linhas.forEach((l, i) => {
     if (l.tipo === 'fase-inicio') nomesVistos.set(l.fase, l.nome)
     if (!l.em) return
     const base = { em: l.em, fonte: 'plataforma' as const }
     switch (l.tipo) {
       case 'agente':
-        if (l.motivo === 'retomada') r.push({ ...base, id: `agente:${l.em}`, nivel: 1, papel: l.papel, fase: null, titulo: `${papelLegivel(l.papel)} foi retomada: a sessão tinha parado${l.momento ? ` (${l.momento})` : ''}` })
+        if (l.motivo === 'retomada') r.push({ ...base, id: `agente:${l.em}`, nivel: 1, papel: l.papel, fase: null, titulo: `${papelLegivel(l.papel)} foi ${retomad(l.papel)}: a sessão tinha parado${l.momento ? ` (${l.momento})` : ''}` })
         else r.push({ ...base, id: `agente:${l.em}`, nivel: 2, papel: l.papel, fase: null, titulo: `${papelLegivel(l.papel)} assumiu${l.momento ? ` (${l.momento})` : ''}` })
         return
       case 'fase-inicio':
-        r.push({ ...base, id: `fase-inicio:${l.fase}:${l.tentativa}:${l.em}`, nivel: 1, papel: 'executor', fase: l.fase, titulo: l.tentativa > 1 ? `Fase ${l.fase} de novo (tentativa ${l.tentativa}): ${l.nome}` : `Começou a fase ${l.fase}: ${l.nome}` })
+        // 06/11 (item 11): a volta diz o porquê — o veredito da reprovação, que o redator passa para a linguagem do Jean.
+        r.push({
+          ...base,
+          id: `fase-inicio:${l.fase}:${l.tentativa}:${l.em}`,
+          nivel: 1,
+          papel: 'executor',
+          fase: l.fase,
+          titulo: l.tentativa > 1 ? `Fase ${l.fase} de novo (tentativa ${l.tentativa}): ${l.nome}` : `Começou a fase ${l.fase}: ${l.nome}`,
+          ...(l.tentativa > 1 && l.motivo ? { texto: `A fase ${l.fase} voltou para o dev. Motivo da volta: ${l.motivo}`, redigir: true as const } : {})
+        })
         return
       case 'fase-fim': {
+        // 06/11 (item 10): o resultado do teste chega uns segundos DEPOIS do fim (`teste-da-fase`), e o arquivo do diário só
+        // recebe linhas novas. O fim espera o teste, até ESPERA_DO_TESTE_MS.
+        if (l.codigo === null && opcoes.agora !== undefined && l.em && opcoes.agora - Date.parse(l.em) < ESPERA_DO_TESTE_MS) return
         const passou = l.codigo === null || l.codigo === 0
         r.push({ ...base, id: `fase-fim:${l.fase}:${l.em}`, nivel: 1, papel: 'executor', fase: l.fase, titulo: passou ? `Dev terminou a ${nomeDaFase(nomesVistos, l.fase)}${l.codigo === 0 ? ': o teste passou' : ''}` : `Dev terminou a ${nomeDaFase(nomesVistos, l.fase)} com o teste falhando`, ...(l.resumo.trim() ? { texto: l.resumo.trim() } : {}) })
         return
@@ -93,7 +130,11 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
           return
         }
         if (l.marco && !MARCO_DO_DETALHE.test(l.texto)) {
-          r.push({ ...base, id: `marco:${l.em}`, nivel: 2, papel: l.ator, fase: l.fase, titulo: curto(l.texto, TITULO), texto: l.texto, redigir: true })
+          // 06/11 (segunda atividade teste): quando o redator descarta a frase (ela citava o arquivo de teste), o título de regra
+          // é o que fica — e ele saía "TESTE DECIDIDO · fase 2 · `testar.mjs` · …", com `&lt;` no lugar de `<`.
+          const teste = /^TESTE DECIDIDO · fase (\d+) · `[^`]*` · `([\s\S]*)`$/.exec(l.texto.trim())
+          const titulo = teste ? `Techlead decidiu o teste da fase ${teste[1]}: ${curto(semEntidades(teste[2]!), TITULO - 40)}` : curto(semEntidades(l.texto), TITULO)
+          r.push({ ...base, id: `marco:${l.em}`, nivel: 2, papel: l.ator, fase: l.fase, titulo, texto: l.texto, redigir: true })
           return
         }
         r.push({ ...base, id: `fala:${l.em}:${l.ator}`, nivel: 3, papel: l.ator, fase: l.fase, titulo: curto(l.texto, TITULO), ...(l.texto.length > TITULO ? { texto: l.texto } : {}) })
@@ -130,8 +171,18 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
         return
       case 'review': {
         const a = l.achados
-        const titulo = a && a.bloqueia > 0 ? `Review${l.final ? ' final' : ''} achou ${a.bloqueia} ${a.bloqueia === 1 ? 'problema que bloqueia' : 'problemas que bloqueiam'}${a.corrige ? ` e ${a.corrige} a corrigir` : ''}` : `Review${l.final ? ' final' : ''} passou${a && a.corrige ? ` (${a.corrige} a corrigir)` : ''}`
-        r.push({ ...base, id: `review:${l.em}`, nivel: l.final || (a?.bloqueia ?? 0) > 0 ? 1 : 2, papel: 'revisor', fase: l.fase, titulo })
+        // 06/11 (item 9): "passou (1 a corrigir)" se contradizia. Com algo a corrigir, o título diz isso; o redator o reescreve
+        // a partir dos achados do review final (o que falta, em palavras do Jean).
+        const nome = `Review${l.final ? ' final' : ''}`
+        const corrige = a?.corrige ?? 0
+        const titulo =
+          a && a.bloqueia > 0
+            ? `${nome} achou ${a.bloqueia} ${a.bloqueia === 1 ? 'problema que bloqueia' : 'problemas que bloqueiam'}${corrige ? ` e ${corrige} a corrigir` : ''}`
+            : corrige > 0
+              ? `${nome}: ${corrige} ${corrige === 1 ? 'ponto' : 'pontos'} a corrigir, nada que bloqueie`
+              : `${nome} aprovou`
+        const achados = i === ultimoReviewFinal && (a?.bloqueia || corrige) ? (opcoes.achadosDoReviewFinal ?? []).filter((x) => x.trim()) : []
+        r.push({ ...base, id: `review:${l.em}`, nivel: l.final || (a?.bloqueia ?? 0) > 0 ? 1 : 2, papel: 'revisor', fase: l.fase, titulo, ...(achados.length ? { texto: `${titulo}. O que falta: ${achados.join(' | ')}`, redigir: true as const } : {}) })
         return
       }
       case 'rodada-de-teste':
@@ -150,9 +201,17 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
 
 const QUEM_ACRESCENTOU: Record<string, string> = { qa: 'A QA', review: 'O review', triagem: 'A triagem', techlead: 'O techlead' }
 
+/** A decisão sobre a QA que a Arquiteta grava no plano (`atividade.json → qa`). */
+export type DecisaoDaQa = { exigida?: unknown; motivo?: unknown }
+
 /** O que os arquivos da atividade dizem por inteiro: o veredito da QA, as fases acrescentadas e a triagem. */
-export function entradasDoDetalhe(d: { fases?: readonly Fase[]; qa?: Qa | null; triagem?: Triagem | null }): EntradaDoDiario[] {
+export function entradasDoDetalhe(d: { fases?: readonly Fase[]; qa?: Qa | null; triagem?: Triagem | null; decisaoDaQa?: DecisaoDaQa | null; criterios?: number; reviewFinalEm?: string | null }): EntradaDoDiario[] {
   const r: EntradaDoDiario[] = []
+  // 06/11 (item 14): sem QA, o diário dizia nada e o Jean não sabia por quê. A linha entra onde a QA entraria: depois do review final.
+  if (d.decisaoDaQa && d.decisaoDaQa.exigida === false && d.reviewFinalEm) {
+    const n = d.criterios ?? 0
+    r.push({ id: 'qa-dispensada', em: d.reviewFinalEm, nivel: 2, fonte: 'plataforma', papel: 'arquiteta', fase: null, titulo: `QA dispensada: os testes provam ${n ? `os ${n} critérios` : 'os critérios'}`, ...(typeof d.decisaoDaQa.motivo === 'string' && d.decisaoDaQa.motivo.trim() ? { texto: d.decisaoDaQa.motivo.trim() } : {}) })
+  }
   const qa = d.qa
   if (qa && qa.em) {
     const falhou = qa.criterios.filter((c) => c.resultado !== 'passou')
@@ -176,29 +235,50 @@ export function entradasDoDetalhe(d: { fases?: readonly Fase[]; qa?: Qa | null; 
 }
 
 /** Um evento cru do chat da atividade (`sessoes/cp-ca-<slug>.jsonl`). */
-export type EventoDoChat = { em?: string; event?: string; ator?: string; texto?: string; erro?: string }
+export type EventoDoChat = { em?: string; event?: string; ator?: string; texto?: string; erro?: string; custoUsd?: unknown; contexto?: unknown }
 /** Uma mensagem da fila do chat (`conversas/ca-<slug>/entrada.jsonl`): a do Jean, ou o aviso do acompanhamento. */
-export type MensagemDaFila = { em?: string; texto?: string; origem?: string }
+export type MensagemDaFila = { em?: string; texto?: string; origem?: string; contexto?: unknown }
+
+const dolar = (v: number) => `US$ ${v.toFixed(2).replace('.', ',')}`
 
 /**
  * O chat da atividade: as mensagens do Jean (a fila, sem os avisos do acompanhamento) e a RESPOSTA de cada turno do Claude — o
- * último texto antes do `turno-fim`; os textos do meio ("vou conferir…") são técnicos.
+ * último texto antes do `turno-fim`; os textos do meio ("vou conferir…") são técnicos. Cada turno entra também com o custo
+ * (nível 2), para medir o chat como conselheiro.
  */
 export function entradasDoChat(eventos: readonly EventoDoChat[], fila: readonly MensagemDaFila[]): EntradaDoDiario[] {
   const r: EntradaDoDiario[] = []
   for (const m of fila) {
-    if (!m.em || !m.texto?.trim() || m.origem) continue
+    // 06/11 (item 1): a mensagem que abre o chat (com `contexto`) é da plataforma, não do Jean.
+    if (!m.em || !m.texto?.trim() || m.origem || m.contexto) continue
     r.push({ id: `chat-jean:${m.em}`, em: m.em, nivel: 1, fonte: 'chat-jean', papel: 'jean', fase: null, titulo: `Você no chat: ${curto(m.texto, TITULO)}`, texto: m.texto })
   }
   let textos: EventoDoChat[] = []
+  let daAbertura = false
+  // O turno de abertura é o que responde à mensagem de abertura SOZINHA. Desde 06/11 ela vai junto do primeiro aviso, e esse
+  // turno é o do aviso — a resposta dele é para o Jean (o `contexto` do turno não distingue os dois).
+  let ultimaDoJean = ''
   for (const e of eventos) {
-    if (e.event === 'turno-inicio') textos = []
-    else if (e.event === 'texto' && e.ator !== 'jean' && e.texto?.trim() && e.em) textos.push(e)
+    if (e.event === 'texto' && e.ator === 'jean') ultimaDoJean = e.texto ?? ''
+    if (e.event === 'turno-inicio') {
+      textos = []
+      daAbertura = !ultimaDoJean.startsWith('Aviso do acompanhamento') && /acabou de nascer, e você nasceu com ela/.test(ultimaDoJean)
+      ultimaDoJean = ''
+    } else if (e.event === 'texto' && e.ator !== 'jean' && e.texto?.trim() && e.em) textos.push(e)
     else if (e.event === 'turno-fim') {
       const resposta = textos.at(-1)
       textos.slice(0, -1).forEach((t) => r.push({ id: `chat-claude:${t.em}`, em: t.em!, nivel: 3, fonte: 'chat-claude', papel: 'claude', fase: null, titulo: `Chat: ${curto(t.texto!, TITULO)}` }))
-      if (resposta) r.push({ id: `chat-claude:${resposta.em}`, em: resposta.em!, nivel: 1, fonte: 'chat-claude', papel: 'claude', fase: null, titulo: `Chat: ${curto(acaoDaResposta(resposta.texto!), TITULO)}`, texto: resposta.texto, redigir: true })
+      // A resposta ao turno de abertura é a plataforma conversando com o chat: técnica.
+      if (resposta)
+        r.push(
+          daAbertura
+            ? { id: `chat-claude:${resposta.em}`, em: resposta.em!, nivel: 3, fonte: 'chat-claude', papel: 'claude', fase: null, titulo: `Chat (abertura): ${curto(resposta.texto!, TITULO)}` }
+            : { id: `chat-claude:${resposta.em}`, em: resposta.em!, nivel: 1, fonte: 'chat-claude', papel: 'claude', fase: null, titulo: `Chat: ${curto(acaoDaResposta(resposta.texto!), TITULO)}`, texto: resposta.texto, redigir: true }
+        )
+      // 06/11 (item 15): o custo de cada turno, para a régua do chat.
+      if (e.em && typeof e.custoUsd === 'number' && e.custoUsd > 0) r.push({ id: `chat-custo:${e.em}`, em: e.em, nivel: 2, fonte: 'chat-claude', papel: 'claude', fase: null, titulo: `Chat respondeu${daAbertura ? ' (abertura)' : ''} (${dolar(e.custoUsd)})` })
       textos = []
+      daAbertura = false
     }
   }
   return r
@@ -217,25 +297,54 @@ function acaoDaResposta(texto: string): string {
  * Um documento novo ou mudado: o PLAN.md é só acréscimo, e cada cabeçalho `## ` é uma versão ou uma mudança (revisão, fase
  * acrescentada, instrução trocada, aprovação); a SPEC muda inteira. `cabecalhos` são os `## ` do PLAN.md, na ordem.
  */
-export function entradasDoPlano(cabecalhos: readonly { titulo: string; em: string }[]): EntradaDoDiario[] {
-  return cabecalhos.map((c, i) => ({ id: `plano:${i}:${c.titulo}`, em: c.em, nivel: i === 0 ? 1 : 2, fonte: 'documento' as const, papel: 'arquiteta', fase: null, titulo: i === 0 ? `Plano escrito: ${c.titulo}` : `Plano mudou: ${c.titulo}`, ref: 'PLAN.md' }))
+export function entradasDoPlano(cabecalhos: readonly CabecalhoDoPlano[]): EntradaDoDiario[] {
+  // 06/11 (segunda atividade teste): a Arquiteta escreveu "respostas às perguntas" e "decisões técnicas" ANTES das fases, e
+  // o diário chamou a primeira de "escreveu o plano". O plano é a primeira seção que lista fases; antes dela, é anotação
+  // (o diário só acrescenta linhas: chamar de "plano" a seção sem fases deixaria dois "escreveu o plano").
+  const comFases = cabecalhos.findIndex((c) => (c.fases ?? 0) > 0)
+  const doPlano = comFases >= 0 ? comFases : cabecalhos.length
+  return cabecalhos.map((c, i) => {
+    const base = { id: `plano:${i}:${c.titulo}`, em: c.em, fonte: 'documento' as const, papel: 'arquiteta', fase: null, ref: 'PLAN.md' }
+    // 06/11 (item 6): "Plano escrito: Plano (10:19)" não dizia nada. O que importa é quem fez e quantas fases.
+    const assunto = c.titulo
+      .replace(/\s*\(\d{2}:\d{2}\)/, '')
+      .replace(/^Plano\s*(—|-)?\s*/, '')
+      .trim()
+    const fases = c.fases ? ` (${c.fases} ${c.fases === 1 ? 'fase' : 'fases'})` : ''
+    if (i === doPlano) return { ...base, nivel: 1 as const, titulo: `Arquiteta escreveu o plano${fases}` }
+    // A aprovação e a fase acrescentada já entram por outra fonte (o cartão respondido; o atividade.json): aqui seriam repetição.
+    if (/^Plano aprovado\b/.test(c.titulo) || /^Fases?\s+acrescentadas?\b/.test(c.titulo)) return { ...base, nivel: 3 as const, titulo: `Plano: ${assunto || c.titulo}` }
+    // Antes das fases: o que a Arquiteta anotou no plano (respostas, decisões); depois: uma versão nova ou uma mudança.
+    if (i < doPlano) return { ...base, nivel: 2 as const, titulo: `Arquiteta anotou no plano: ${assunto || 'notas'}` }
+    return { ...base, nivel: 2 as const, titulo: assunto ? `Arquiteta mudou o plano: ${assunto}${fases}` : `Arquiteta refez o plano${fases}` }
+  })
 }
 
-/** Os cabeçalhos `## ` do PLAN.md. A hora de cada um é a que ele diz entre parênteses (hh:mm) no dia do arquivo; sem hora, a do arquivo. */
-export function cabecalhosDoPlano(conteudo: string, modificadoEm: string): { titulo: string; em: string }[] {
+export type CabecalhoDoPlano = { titulo: string; em: string; /** Quantas fases a seção lista (`1. [ ] **…**`), quando lista. */ fases?: number }
+
+/**
+ * Os cabeçalhos `## ` do PLAN.md. A hora de cada um é a que ele diz entre parênteses (hh:mm) no dia do arquivo; sem hora, a do
+ * arquivo. 06/11 (item 6): a hora é a do relógio da VPS, em UTC (`horaAgora()` da ponte); lida como Brasília, o fato caía um
+ * dia antes e fora de ordem. A que passaria da hora do arquivo é do dia anterior (a atividade virou a meia-noite UTC).
+ */
+export function cabecalhosDoPlano(conteudo: string, modificadoEm: string): CabecalhoDoPlano[] {
   const dia = modificadoEm.slice(0, 10)
-  const out: { titulo: string; em: string }[] = []
-  for (const m of conteudo.matchAll(/^##\s+(.+)$/gm)) {
+  const limite = Date.parse(modificadoEm)
+  const DIA = 24 * 60 * 60_000
+  const out: CabecalhoDoPlano[] = []
+  const secoes = [...conteudo.matchAll(/^##\s+(.+)$/gm)]
+  secoes.forEach((m, i) => {
     const titulo = m[1]!.trim()
     // Os cabeçalhos são de seções do plano que começam pela palavra do evento ("Plano", "Fase", "Fases"); as seções internas
     // de uma versão ("Teste final", "Critérios de aceite") não são mudança.
-    if (!/^(Plano|Fase|Fases)\b/.test(titulo)) continue
+    if (!/^(Plano|Fase|Fases)\b/.test(titulo)) return
     const h = /\((\d{2}):(\d{2})\)/.exec(titulo)
-    // A hora é de Brasília no dia do arquivo; a que passaria da hora do arquivo é do dia anterior (a atividade virou a meia-noite).
-    let em = h ? Date.parse(`${dia}T${h[1]}:${h[2]}:00-03:00`) : Date.parse(modificadoEm)
-    if (em > Date.parse(modificadoEm)) em -= 24 * 60 * 60_000
-    out.push({ titulo, em: new Date(em).toISOString() })
-  }
+    let em = h ? Date.parse(`${dia}T${h[1]}:${h[2]}:00Z`) : limite
+    if (em > limite) em -= DIA
+    const corpo = conteudo.slice(m.index! + m[0].length, secoes[i + 1]?.index ?? conteudo.length)
+    const fases = [...corpo.matchAll(/^\d+\.\s+\[[ xX~-]\]\s+\*\*/gm)].length
+    out.push({ titulo, em: new Date(em).toISOString(), ...(fases ? { fases } : {}) })
+  })
   return out
 }
 

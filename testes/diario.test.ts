@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { cabecalhosDoPlano, entradasDoChat, entradasDoDetalhe, entradasDoPlano, entradasDoTrecho, type EntradaDoDiario, juntarEntradas } from '../compartilhado/diario.ts'
+import { cabecalhosDoPlano, entradasDasLinhas, entradasDoChat, entradasDoDetalhe, entradasDoPlano, entradasDoTrecho, type EntradaDoDiario, juntarEntradas } from '../compartilhado/diario.ts'
 import { atividadesDoDiario, atualizarDiario } from '../servidor/diario.ts'
 import { arquivoDoDiario, arquivoDoResumoDoPlano, diarioParaATela, lerDiario, resumoDoPlano } from '../servidor/diarioArquivo.ts'
 import type { ItemDoRedator } from '../servidor/redator.ts'
 import { lerAtividade } from '../servidor/atividades.ts'
+import { linhasDe } from '../compartilhado/linhas.ts'
 import { EM_QA, EM_TRIAGEM, raizTemporaria } from './apoio.ts'
 
 // 06/11 (S1/S3 de docs/AVALIACAO-VISIBILIDADE-ATIVIDADE.md): o diário da atividade — um fato por linha, com o nível por regra,
@@ -42,7 +43,9 @@ test('atualizarDiario com redator: o técnico ganha frase e guarda o original; a
   assert.ok(pedidos[0]!.every((i) => !/`/.test(i.id)), 'os ids vão como vieram')
   const redigidos = lerDiario(pasta).filter((e) => e.redigido)
   assert.ok(redigidos.length > 0, 'algum fato técnico ganhou frase')
-  assert.ok(redigidos.every((e) => e.titulo.startsWith('Frase simples') && !!e.texto), 'a frase entra no título e o original fica no texto')
+  assert.ok(redigidos.filter((e) => !e.id.startsWith('fase-acrescentada:')).every((e) => e.titulo.startsWith('Frase simples') && !!e.texto), 'a frase entra no título e o original fica no texto')
+  // 06/11: a fase acrescentada vai ao redator como fase, e o título guarda quem a acrescentou.
+  assert.ok(redigidos.filter((e) => e.id.startsWith('fase-acrescentada:')).every((e) => /acrescentou a fase \d+: entrega da /.test(e.titulo)), JSON.stringify(redigidos.map((e) => e.titulo)))
   assert.ok(existsSync(arquivoDoResumoDoPlano(pasta)))
   const fases = lerAtividade(pasta)!.fases
   const resumo = resumoDoPlano(pasta, fases)
@@ -84,16 +87,17 @@ test('entradasDoChat: a mensagem do Jean e a RESPOSTA de cada turno são nível 
 })
 
 test('cabecalhosDoPlano e entradasDoPlano: cada versão e mudança do PLAN.md vira um fato; as seções internas não', () => {
-  const md = '## Plano (18:48)\n\n1. a\n\n## Critérios de aceite\n\n## Plano — revisão (20:02)\n\n## Fase acrescentada durante a execução (23:23) — origem: review\n'
+  const md = '## Plano (18:48)\n\n1. [ ] **a**\n\n## Critérios de aceite\n\n## Plano — revisão (20:02)\n\n## Fase acrescentada durante a execução (23:23) — origem: review\n'
   const c = cabecalhosDoPlano(md, '2026-11-05T23:59:00.000Z')
   assert.deepEqual(
     c.map((x) => x.titulo),
     ['Plano (18:48)', 'Plano — revisão (20:02)', 'Fase acrescentada durante a execução (23:23) — origem: review']
   )
-  assert.equal(c[0]!.em, '2026-11-05T21:48:00.000Z', 'a hora do cabeçalho é de Brasília')
+  assert.equal(c[0]!.em, '2026-11-05T18:48:00.000Z', 'a hora do cabeçalho é a da VPS (UTC)')
   const e = entradasDoPlano(c)
   assert.equal(e[0]!.nivel, 1)
-  assert.ok(e.slice(1).every((x) => x.nivel === 2 && x.titulo.startsWith('Plano mudou')))
+  assert.equal(e[1]!.titulo, 'Arquiteta mudou o plano: revisão')
+  assert.equal(e[2]!.nivel, 3, 'a fase acrescentada já entra pelo atividade.json')
 })
 
 test('entradasDoDetalhe: triagem é nível 1 e pede redator; fase acrescentada é nível 2', () => {
@@ -112,4 +116,112 @@ test('entradasDoTrecho: a fase pega as dela; a perna pega as sem fase da janela 
   const d = juntarEntradas([e('fase-inicio:2:1:x', '2026-11-06T10:01:00Z', 2), e('marco:a', '2026-11-06T10:02:00Z', null, 2), e('fala:b', '2026-11-06T10:03:00Z', null, 3), e('fora', '2026-11-06T11:00:00Z', null)])
   assert.deepEqual(entradasDoTrecho(d, { fase: 2, inicio: null, fim: null }).map((x) => x.id), ['fase-inicio:2:1:x'])
   assert.deepEqual(entradasDoTrecho(d, { fase: null, inicio: '2026-11-06T10:00:00Z', fim: '2026-11-06T10:30:00Z' }).map((x) => x.id), ['marco:a'])
+})
+
+// 06/11, achados da atividade teste do Laboratório (§6 e §7, lote A).
+test('lote A: a abertura do chat não é fala do Jean; o turno dela é técnico; cada turno entra com o custo', () => {
+  const r = entradasDoChat(
+    [
+      { em: '2026-11-06T09:56:31Z', event: 'texto', ator: 'jean', texto: 'A atividade X acabou de nascer, e você nasceu com ela.' },
+      { em: '2026-11-06T09:56:32Z', event: 'turno-inicio', contexto: { tela: 'atividade' } },
+      { em: '2026-11-06T09:56:36Z', event: 'texto', ator: 'claude', texto: 'Pronto, acompanho.' },
+      { em: '2026-11-06T09:56:37Z', event: 'turno-fim', custoUsd: 0.20689 },
+      { em: '2026-11-06T10:01:47Z', event: 'turno-inicio' },
+      { em: '2026-11-06T10:04:10Z', event: 'texto', ator: 'claude', texto: 'Devolver com comentário.' },
+      { em: '2026-11-06T10:04:11Z', event: 'turno-fim', custoUsd: 0.904 }
+    ],
+    [{ em: '2026-11-06T09:56:31Z', texto: 'A atividade … acabou de nascer', contexto: { tela: 'atividade' } }]
+  )
+  assert.equal(r.filter((e) => e.fonte === 'chat-jean').length, 0, 'a mensagem com contexto é da plataforma')
+  assert.equal(r.find((e) => e.em === '2026-11-06T09:56:36Z')!.nivel, 3, 'a resposta da abertura é técnica')
+  assert.equal(r.find((e) => e.id === 'chat-custo:2026-11-06T10:04:11Z')!.titulo, 'Chat respondeu (US$ 0,90)')
+  assert.equal(r.find((e) => e.id === 'chat-custo:2026-11-06T10:04:11Z')!.nivel, 2)
+  // 06/11: o primeiro aviso leva a abertura junto; o turno dele é do Jean, não da abertura.
+  const junto = entradasDoChat([
+    { em: '2026-11-06T15:23:44Z', event: 'texto', ator: 'jean', texto: 'Aviso do acompanhamento: pergunta.\n\n---\nA atividade X acabou de nascer, e você nasceu com ela.' },
+    { em: '2026-11-06T15:23:45Z', event: 'turno-inicio', contexto: { tela: 'atividade' } },
+    { em: '2026-11-06T15:25:06Z', event: 'texto', ator: 'claude', texto: 'Escolha a opção 1.' },
+    { em: '2026-11-06T15:25:07Z', event: 'turno-fim', custoUsd: 0.555 }
+  ], [])
+  assert.equal(junto.find((e) => e.em === '2026-11-06T15:25:06Z')!.nivel, 1)
+  assert.equal(junto.find((e) => e.id === 'chat-custo:2026-11-06T15:25:07Z')!.titulo, 'Chat respondeu (US$ 0,56)')
+})
+
+test('lote A: o plano conta as fases e diz quem escreveu', () => {
+  const md = '## Plano (10:19)\n\n1. [ ] **Domínio**\n   - x\n2. [ ] **Apresentação**\n3. [ ] **Porta**\n\n## Teste final\n\n## Plano — decisões técnicas (10:20)\n\n- a\n\n## Plano aprovado pelo Jean (10:26)\n'
+  const c = cabecalhosDoPlano(md, '2026-11-06T10:59:00.000Z')
+  assert.equal(c[0]!.em, '2026-11-06T10:19:00.000Z')
+  const e = entradasDoPlano(c)
+  assert.equal(e[0]!.titulo, 'Arquiteta escreveu o plano (3 fases)')
+  assert.equal(e[1]!.titulo, 'Arquiteta mudou o plano: decisões técnicas')
+  assert.equal(e[2]!.nivel, 3, 'a aprovação já entra pelo cartão respondido')
+})
+
+test('lote A: review com algo a corrigir não diz "passou"; a volta da fase diz o porquê; o fim espera o teste', () => {
+  const ev = (seq: number, em: string, o: Record<string, unknown>) => ({ seq, em: `2026-11-06T${em}Z`, ...o })
+  const eventos = [
+    ev(1, '10:43:00', { event: 'ferramenta-inicio', ator: 'techlead', nome: 'mcp__arquiteta__executar_fase', input: { numero: 4 } }),
+    ev(2, '10:50:20', { event: 'fase-fim', ator: 'executor', fase: 4, resultado: 'feito' }),
+    ev(3, '10:50:26', { event: 'teste-da-fase', ator: 'techlead', numero: 4, comando: 'npm test', codigo: 0 }),
+    ev(4, '10:52:16', { event: 'ferramenta-inicio', ator: 'techlead', nome: 'mcp__arquiteta__julgar_fase', input: { numero: 4, passou: false, veredito: 'testar.mjs tem comentário citando a plataforma' } }),
+    ev(5, '10:52:20', { event: 'ferramenta-inicio', ator: 'techlead', nome: 'mcp__arquiteta__executar_fase', input: { numero: 4 } }),
+    ev(6, '10:55:16', { event: 'fase-fim', ator: 'executor', fase: 4, resultado: 'feito' }),
+    ev(7, '10:41:11', { event: 'review-veredito', ator: 'arquiteta', tipo: 'final', achados: { bloqueia: 0, corrige: 1, nit: 1 } })
+  ]
+  const linhas = linhasDe(eventos as never, new Map([[4, 'Correção do review']]))
+  const r = entradasDasLinhas(linhas, new Map(), { agora: Date.parse('2026-11-06T10:55:30Z'), achadosDoReviewFinal: ['testar.mjs:2494 — casos de CLI que faltaram'] })
+  const volta = r.find((e) => e.id.startsWith('fase-inicio:4:2'))!
+  assert.match(volta.texto ?? '', /comentário citando a plataforma/)
+  assert.ok(volta.redigir)
+  assert.equal(r.filter((e) => e.id.startsWith('fase-fim:4')).length, 1, 'o segundo fim (sem teste, há 14 s) espera')
+  assert.match(r.find((e) => e.id.startsWith('fase-fim:4'))!.titulo, /o teste passou/)
+  const review = r.find((e) => e.id.startsWith('review:'))!
+  assert.equal(review.titulo, 'Review final: 1 ponto a corrigir, nada que bloqueie')
+  assert.ok(review.redigir && /casos de CLI/.test(review.texto ?? ''))
+  const depois = entradasDasLinhas(linhas, new Map(), { agora: Date.parse('2026-11-06T10:57:00Z') })
+  assert.equal(depois.filter((e) => e.id.startsWith('fase-fim:4')).length, 2, 'passado o minuto, entra sem o teste')
+})
+
+test('lote A: QA dispensada vira linha depois do review final', () => {
+  const r = entradasDoDetalhe({ decisaoDaQa: { exigida: false, motivo: 'CLI sem tela' }, criterios: 10, reviewFinalEm: '2026-11-06T10:41:11Z' })
+  assert.equal(r[0]!.titulo, 'QA dispensada: os testes provam os 10 critérios')
+  assert.equal(entradasDoDetalhe({ decisaoDaQa: { exigida: false }, criterios: 10, reviewFinalEm: null }).length, 0, 'antes do review, nada')
+})
+
+// 06/11, segunda atividade teste (adiar): o que o diário errou ao vivo.
+test('segunda atividade: fases ao mesmo tempo, volta depois da triagem, plano com notas antes das fases, retomado', () => {
+  const ev = (seq: number, em: string, o: Record<string, unknown>) => ({ seq, em: `2026-11-06T${em}Z`, ...o })
+  const exec = (n: number) => ({ event: 'ferramenta-inicio', ator: 'techlead', nome: 'mcp__arquiteta__executar_fase', input: { numero: n } })
+  const eventos = [
+    ev(1, '16:14:51', exec(3)),
+    ev(2, '16:14:52', exec(4)),
+    ev(3, '16:16:29', { event: 'fase-fim', ator: 'executor', fase: 3, resultado: 'feito' }),
+    ev(4, '16:16:37', { event: 'teste-da-fase', ator: 'techlead', numero: 3, codigo: 0 }),
+    ev(5, '16:18:00', { event: 'fase-fim', ator: 'executor', fase: 4, resultado: 'feito' }),
+    ev(6, '16:18:06', { event: 'teste-da-fase', ator: 'techlead', numero: 4, codigo: 0 }),
+    ev(7, '16:19:13', { event: 'ferramenta-inicio', ator: 'techlead', nome: 'mcp__arquiteta__julgar_fase', input: { numero: 3, passou: false, veredito: 'a trava viu o código da fase 4' } }),
+    ev(8, '16:23:50', { event: 'ferramenta-inicio', ator: 'techlead', nome: 'mcp__arquiteta__pedir_triagem', input: { fase: 3, motivo: 'travado' } }),
+    ev(9, '16:32:41', { event: 'ferramenta-inicio', ator: 'arquiteta', nome: 'mcp__arquiteta__responder_triagem', input: { decisao: 'jean', texto: 'o Jean deu a fase 3 por ok' } }),
+    ev(10, '16:33:21', exec(3))
+  ]
+  const r = entradasDasLinhas(linhasDe(eventos as never, new Map([[3, 'Comentário'], [4, 'Provas']])))
+  const fins = r.filter((e) => e.id.startsWith('fase-fim:'))
+  assert.deepEqual(fins.map((e) => e.fase), [3, 4], 'cada fim com a sua fase, e os dois entram')
+  assert.ok(fins.every((e) => /o teste passou/.test(e.titulo)), JSON.stringify(fins.map((e) => e.titulo)))
+  assert.match(r.find((e) => e.id.startsWith('fase-inicio:3:2'))!.texto ?? '', /Decisão da triagem: o Jean deu a fase 3 por ok/)
+
+  const md = '## Plano — respostas às perguntas (15:42)\n\nP1\n\n## Plano — decisões técnicas (15:42)\n\n- a\n\n## Plano (15:43)\n\n1. [ ] **Domínio**\n2. [ ] **CLI**\n'
+  const p = entradasDoPlano(cabecalhosDoPlano(md, '2026-11-06T16:00:00.000Z'))
+  assert.deepEqual(
+    p.map((e) => e.titulo),
+    ['Arquiteta anotou no plano: respostas às perguntas', 'Arquiteta anotou no plano: decisões técnicas', 'Arquiteta escreveu o plano (2 fases)']
+  )
+  const ret = entradasDasLinhas(linhasDe([ev(1, '16:32:42', { event: 'agente', papel: 'techlead', motivo: 'retomada' })] as never))
+  assert.ok(ret.every((e) => !/retomada:/.test(e.titulo) || /Arquiteta|PO|QA/.test(e.titulo)), JSON.stringify(ret.map((e) => e.titulo)))
+})
+
+test('o teste decidido sem frase do redator: título legível, sem arquivo nem entidade', () => {
+  const r = entradasDasLinhas(linhasDe([{ seq: 1, em: '2026-11-06T16:01:46Z', event: 'teste-decidido', ator: 'techlead', numero: 2, arquivo: 'testar.mjs', caso: 'CLI: adiar imprime "prazo de &lt;titulo&gt;"' }] as never))
+  const t = r.find((e) => e.titulo.startsWith('Techlead decidiu o teste da fase 2'))
+  assert.ok(t && !/testar\.mjs|&lt;/.test(t.titulo) && /<titulo>/.test(t.titulo), JSON.stringify(r.map((e) => e.titulo)))
 })

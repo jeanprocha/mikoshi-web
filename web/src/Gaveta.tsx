@@ -24,7 +24,7 @@ export const ABA_TRACO = '@traco'
 export const ABA_DIARIO = '@diario'
 const ehVirtual = (c: string | null) => c === ABA_PEDIDO || c === ABA_TRACO || c === ABA_DIARIO
 
-export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1 e 2), as fases e a frase de cada uma, para o Diário e o quadro do plano. */ diario: readonly EntradaDoDiario[]; fases: readonly Fase[]; resumoDoPlano: Record<number, string>; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** 30/10: quem pediu (a tela lê da Frequência). */ quem?: Quem; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; /** G30: a marca de teste da atividade, que o cartão usa (dublê, merge sem aprovar). */ teste?: TesteDaAtividade | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
+export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1 e 2), as fases e a frase de cada uma, para o Diário e o quadro do plano. */ diario: readonly EntradaDoDiario[]; fases: readonly Fase[]; resumoDoPlano: Record<number, string>; /** 06/11 (plano por tópicos). */ topicosDoPlano?: Record<number, { faz: string; exemplo: string; como: string }>; objetivo?: string | null; criterios?: readonly { id: string; texto: string }[]; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** 30/10: quem pediu (a tela lê da Frequência). */ quem?: Quem; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; /** G30: a marca de teste da atividade, que o cartão usa (dublê, merge sem aprovar). */ teste?: TesteDaAtividade | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
   const [docs, setDocs] = useState<Documento[] | null>(null)
   const [conteudo, setConteudo] = useState<Conteudo | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -156,7 +156,7 @@ export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1
         <div className={`leitor${atual === ABA_PEDIDO && props.pergunta ? ' leitor-pedido' : ''}`}>
           {atual === ABA_PEDIDO ? (
             props.pergunta ? (
-              <Pedido copiavel key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} quem={props.quem} anterior={props.anterior} qa={props.qa} modeloDaQa={props.modeloDaQa} teste={props.teste ?? null} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
+              <Pedido copiavel plano={{ objetivo: props.objetivo ?? null, criterios: props.criterios ?? [], topicos: props.topicosDoPlano ?? {} }} key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} quem={props.quem} anterior={props.anterior} qa={props.qa} modeloDaQa={props.modeloDaQa} teste={props.teste ?? null} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
             ) : (
               <p className="vazio-indice">Nada esperando você agora.</p>
             )
@@ -168,7 +168,7 @@ export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1
             <p className="vazio-indice">{erro}</p>
           ) : conteudo ? (
             conteudo.caminho === 'PLAN.md' ? (
-              <QuadroDoPlano fases={props.fases} resumo={props.resumoDoPlano} conteudo={conteudo.conteudo} />
+              <QuadroDoPlano fases={props.fases} resumo={props.resumoDoPlano} topicos={props.topicosDoPlano ?? {}} objetivo={props.objetivo ?? null} criterios={props.criterios ?? []} conteudo={conteudo.conteudo} />
             ) : SECOES_QUE_IMPORTAM[conteudo.caminho] ? (
               <DocumentoPorSecoes key={conteudo.caminho} conteudo={conteudo.conteudo} filtro={SECOES_QUE_IMPORTAM[conteudo.caminho]!} />
             ) : (

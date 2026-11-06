@@ -7,12 +7,12 @@
 
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cabecalhosDoPlano, type EntradaDoDiario, entradasDasLinhas, entradasDoChat, entradasDoDetalhe, entradasDoPlano, type EventoDoChat, juntarEntradas, type MensagemDaFila } from '../compartilhado/diario.ts'
+import { type CabecalhoDoPlano, cabecalhosDoPlano, type DecisaoDaQa, type EntradaDoDiario, entradasDasLinhas, entradasDoChat, entradasDoDetalhe, entradasDoPlano, type EventoDoChat, haFimEsperandoTeste, juntarEntradas, type MensagemDaFila } from '../compartilhado/diario.ts'
 import { linhasDe } from '../compartilhado/linhas.ts'
 import { detalhe } from './atividades.ts'
 import { arquivosDaConversa } from './conversa.ts'
 import { caminhos } from './config.ts'
-import { arquivoDoDiario, arquivoDoResumoDoPlano, chaveDaFase, lerDiario, lerResumoCru, textoDaFase } from './diarioArquivo.ts'
+import { arquivoDoDiario, arquivoDoResumoDoPlano, chaveDaFase, lerDiario, lerResumoBruto, lerResumoCru, textoDaFaseParaORedator } from './diarioArquivo.ts'
 import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
 import { type ItemDoRedator, LOTE_DO_REDATOR, type Redator } from './redator.ts'
 
@@ -56,24 +56,65 @@ function fontes(raiz: string, slug: string, pasta: string) {
   return [historico, conversa.jsonl, conversa.entrada, join(pasta, 'atividade.json'), join(pasta, 'qa.json'), join(pasta, 'triagem.json'), join(pasta, 'PLAN.md')]
 }
 
+/**
+ * 06/11 (segunda atividade teste): a fase acrescentada ia ao redator como fato, e ele escrevia "O revisor reescreve o comentário…"
+ * — quem acrescenta é o review, quem faz é o dev. Ela vai como FASE (o que entrega, começando pelo verbo) e o título guarda quem
+ * acrescentou: "O review acrescentou a fase 3: reescreve o comentário…".
+ */
+const ehFaseAcrescentada = (e: EntradaDoDiario) => e.id.startsWith('fase-acrescentada:')
+
+function tituloRedigido(e: EntradaDoDiario, frase: string): string {
+  if (!ehFaseAcrescentada(e)) return frase
+  let faz = frase
+  if (frase.startsWith('{')) {
+    try {
+      const o = JSON.parse(frase) as { faz?: unknown }
+      if (typeof o.faz === 'string' && o.faz) faz = o.faz
+    } catch {
+      // não era JSON: é a frase
+    }
+  }
+  const prefixo = e.titulo.slice(0, e.titulo.indexOf(': ') + 2)
+  return prefixo.length > 2 ? `${prefixo}${faz.charAt(0).toLowerCase()}${faz.slice(1)}` : faz
+}
+
 /** Todos os fatos da atividade agora, de todas as fontes, sem repetidos e em ordem. */
-export function fatosDaAtividade(raiz: string, slug: string, pasta: string): EntradaDoDiario[] {
+export function fatosDaAtividade(raiz: string, slug: string, pasta: string, agora?: number): EntradaDoDiario[] {
+  return coletar(raiz, slug, pasta, agora).fatos
+}
+
+function coletar(raiz: string, slug: string, pasta: string, agora?: number): { fatos: EntradaDoDiario[]; esperandoTeste: boolean } {
   const d = detalhe(raiz, slug)
-  const fases = d?.atividade.fases ?? []
+  const atividade = d?.atividade
+  const fases = atividade?.fases ?? []
   const t = eventosDaAtividade(raiz, slug)
   const linhas = linhasDe(t?.eventos ?? [], new Map(fases.map((f) => [f.numero, f.nome])))
+  const achadosDoReviewFinal = Array.isArray(atividade?.achadosDoFinal) ? (atividade.achadosDoFinal as { texto?: unknown }[]).map((x) => (typeof x?.texto === 'string' ? x.texto : '')).filter(Boolean) : []
   const conversa = arquivosDaConversa(raiz, `ca-${slug}`)
   const plano = join(pasta, 'PLAN.md')
-  let cabecalhos: { titulo: string; em: string }[] = []
+  let cabecalhos: CabecalhoDoPlano[] = []
   try {
     cabecalhos = cabecalhosDoPlano(readFileSync(plano, 'utf8'), new Date(statSync(plano).mtimeMs).toISOString())
   } catch {
     // sem plano ainda
   }
-  return juntarEntradas(entradasDasLinhas(linhas), d ? entradasDoDetalhe({ fases, qa: d.qa, triagem: d.triagem }) : [], entradasDoChat(jsonl<EventoDoChat>(conversa.jsonl), jsonl<MensagemDaFila>(conversa.entrada)), entradasDoPlano(cabecalhos))
+  const detalheDaAtividade = d
+    ? entradasDoDetalhe({
+        fases,
+        qa: d.qa,
+        triagem: d.triagem,
+        decisaoDaQa: atividade?.qa && typeof atividade.qa === 'object' ? (atividade.qa as DecisaoDaQa) : null,
+        criterios: Array.isArray(atividade?.criterios) ? atividade.criterios.length : 0,
+        reviewFinalEm: typeof atividade?.ultimoReviewFinalEm === 'string' ? atividade.ultimoReviewFinalEm : null
+      })
+    : []
+  return {
+    fatos: juntarEntradas(entradasDasLinhas(linhas, new Map(), { agora, achadosDoReviewFinal }), detalheDaAtividade, entradasDoChat(jsonl<EventoDoChat>(conversa.jsonl), jsonl<MensagemDaFila>(conversa.entrada)), entradasDoPlano(cabecalhos)),
+    esperandoTeste: agora !== undefined && haFimEsperandoTeste(linhas, agora)
+  }
 }
 
-type EstadoDaAtividade = { marca: string; ids: Set<string>; tentativas: Map<string, number>; /** Fatos que esperam o redator na próxima volta. */ esperando: number; /** Quantas vezes cada fase foi ao redator sem voltar frase. */ tentativasDaFase: Map<string, number> }
+type EstadoDaAtividade = { marca: string; ids: Set<string>; tentativas: Map<string, number>; /** Fatos que esperam o redator na próxima volta. */ esperando: number; /** Quantas vezes cada fase foi ao redator sem voltar frase. */ tentativasDaFase: Map<string, number>; /** Um fim de fase espera o teste dele. */ esperandoTeste: boolean }
 const estados = new Map<string, EstadoDaAtividade>()
 /** Uma fase que o redator não resumiu em duas voltas fica com o nome dela. */
 const TENTATIVAS_DA_FASE = 2
@@ -81,7 +122,7 @@ const TENTATIVAS_DA_FASE = 2
 function estadoDe(pasta: string): EstadoDaAtividade {
   const e = estados.get(pasta)
   if (e) return e
-  const novo = { marca: '', ids: new Set(lerDiario(pasta).map((x) => x.id)), tentativas: new Map<string, number>(), esperando: 0, tentativasDaFase: new Map<string, number>() }
+  const novo = { marca: '', ids: new Set(lerDiario(pasta).map((x) => x.id)), tentativas: new Map<string, number>(), esperando: 0, tentativasDaFase: new Map<string, number>(), esperandoTeste: false }
   estados.set(pasta, novo)
   return novo
 }
@@ -96,21 +137,25 @@ export async function atualizarDiario(raiz: string, slug: string, pasta: string,
   const fases = detalhe(raiz, slug)?.atividade.fases ?? []
   const resumoCru = lerResumoCru(pasta)
   const fasesSemFrase = redator ? fases.filter((f) => !resumoCru[chaveDaFase(f)] && (estado.tentativasDaFase.get(chaveDaFase(f)) ?? 0) < TENTATIVAS_DA_FASE) : []
-  if (marca === estado.marca && !fasesSemFrase.length && !estado.tentativas.size && !estado.esperando) return 0
+  if (marca === estado.marca && !fasesSemFrase.length && !estado.tentativas.size && !estado.esperando && !estado.esperandoTeste) return 0
   estado.marca = marca
 
-  const novos = fatosDaAtividade(raiz, slug, pasta).filter((e) => !estado.ids.has(e.id))
+  const coletado = coletar(raiz, slug, pasta, Date.now())
+  // Um fim de fase esperando o resultado do teste: a próxima volta olha de novo, mesmo sem mudança nas fontes.
+  estado.esperandoTeste = coletado.esperandoTeste
+  const novos = coletado.fatos.filter((e) => !estado.ids.has(e.id))
   // O que o redator pode melhorar nesta volta: as fases sem frase e os fatos técnicos mais novos, até o lote.
   const paraRedigir = redator ? novos.filter((e) => e.redigir && (estado.tentativas.get(e.id) ?? 0) < 1).slice(-LOTE_DO_REDATOR) : []
   const fasesNoLote = redator ? fasesSemFrase.slice(0, Math.max(0, LOTE_DO_REDATOR - paraRedigir.length)) : []
   let frases: Record<string, string> = {}
   if (redator && (paraRedigir.length || fasesNoLote.length)) {
-    const itens: ItemDoRedator[] = [...fasesNoLote.map((f) => ({ id: `fase:${chaveDaFase(f)}`, tipo: 'fase' as const, texto: textoDaFase(f) })), ...paraRedigir.map((e) => ({ id: e.id, tipo: 'fato' as const, texto: `[${quemNoRedator(e.papel)}] ${e.texto ?? e.titulo}` }))]
+    const itens: ItemDoRedator[] = [...fasesNoLote.map((f) => ({ id: `fase:${chaveDaFase(f)}`, tipo: 'fase' as const, texto: textoDaFaseParaORedator(f) })), ...paraRedigir.map((e) => (ehFaseAcrescentada(e) ? { id: e.id, tipo: 'fase' as const, texto: `${e.titulo}
+${(e.texto ?? '').slice(0, 400)}` } : { id: e.id, tipo: 'fato' as const, texto: `[${quemNoRedator(e.papel)}] ${e.texto ?? e.titulo}` }))]
     frases = await redator(itens)
     for (const e of paraRedigir) estado.tentativas.set(e.id, (estado.tentativas.get(e.id) ?? 0) + 1)
     for (const f of fasesNoLote) if (!frases[`fase:${chaveDaFase(f)}`]) estado.tentativasDaFase.set(chaveDaFase(f), (estado.tentativasDaFase.get(chaveDaFase(f)) ?? 0) + 1)
     const doPlano = Object.fromEntries(Object.entries(frases).filter(([id]) => id.startsWith('fase:')).map(([id, f]) => [id.slice(5), f]))
-    if (Object.keys(doPlano).length) writeFileSync(arquivoDoResumoDoPlano(pasta), JSON.stringify({ ...lerResumoCru(pasta), ...doPlano }), 'utf8')
+    if (Object.keys(doPlano).length) writeFileSync(arquivoDoResumoDoPlano(pasta), JSON.stringify({ ...lerResumoBruto(pasta), ...doPlano }), 'utf8')
   }
 
   const prontos: EntradaDoDiario[] = []
@@ -122,7 +167,7 @@ export async function atualizarDiario(raiz: string, slug: string, pasta: string,
       esperando++
       continue
     }
-    prontos.push(frase ? { ...e, titulo: frase, texto: e.texto ?? e.titulo, redigido: true } : e)
+    prontos.push(frase ? { ...e, titulo: tituloRedigido(e, frase), texto: e.texto ?? e.titulo, redigido: true } : e)
   }
   estado.esperando = esperando
   if (!prontos.length) return 0

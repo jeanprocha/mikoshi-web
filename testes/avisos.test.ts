@@ -51,7 +51,7 @@ test('fatoDaPergunta (C1): o ok pedido, a recomendação e o cartão — id, tip
   assert.equal(g.chave, 'pergunta:p9')
   assert.equal(
     g.texto,
-    'a Arquiteta pede o ok do merge. Texto: "Merge na base." Recomendação de quem perguntou: Aprovar. Cartão aberto: id `p9` · tipo gate-merge · Aprovação · merge na base · botões: "Aprovar" | "Devolver com comentário" · comentário opcional no "Aprovar" (vai só como observação: o ok VALE — o merge é feito), obrigatório no "Devolver com comentário" (é o que manda refazer).'
+    'a Arquiteta pede o ok do merge. Texto: "Merge na base." Recomendação de quem perguntou: Aprovar. Cartão aberto: id `p9` · tipo gate-merge · Aprovação · merge na base · botões: "Aprovar" | "Devolver com comentário" · comentário opcional no "Aprovar" (o ok VALE — o merge é feito; o comentário vai à Arquiteta como nota; o merge não espera por ele), obrigatório no "Devolver com comentário" (é o que manda refazer).'
   )
   const cmd = fatoDaPergunta({ id: 'c1', tipo: 'pergunta', texto: 'PLANO DE PUBLICAÇÃO em "homologacao"', ator: 'techlead', opcoes: [{ rotulo: 'Executar o plano' }, { rotulo: 'Não executar' }] })
   assert.equal(cmd.tipo, 'pergunta')

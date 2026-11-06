@@ -6,6 +6,7 @@
 // "Aprovar" com comentário é um ok, e um "Aprovar" com "Ajuste antes do merge: …" fez o merge de verdade.
 
 import { naturezaDoPedido } from './pedido.ts'
+import { specDe } from './spec.ts'
 import { opcoesDe } from './opcoes.ts'
 import { rotulosDoGate } from './gate.ts'
 import { alvoDoGate, type AlvoDoGate, ehGate, type Pergunta } from './tipos.ts'
@@ -67,7 +68,18 @@ export function confirmacaoDoAprovar(p: Pergunta, comentario: string): string | 
     return 'Este comentário parece pedir mudança: a Arquiteta não faz o merge com ele, e a atividade volta para ela. Para fazer o merge, tire o pedido do comentário. Para pedir a mudança, use Devolver.'
   }
   const ato = fundidaDe(p) ? 'aprova a SPEC e segue o plano' : ATO_DO_APROVAR[alvoDoGate(p.tipo)]
-  return `Você escreveu um comentário. Aprovar ${ato} agora; o comentário vai só como observação. Se ele pede mudança, use Devolver.`
+  return `Você escreveu um comentário. Aprovar ${ato} agora. ${DESTINO_DO_COMENTARIO[fundidaDe(p) ? 'spec' : alvoDoGate(p.tipo)]}`
+}
+
+/**
+ * 06/11 (atividade teste, item 5): o que acontece DE VERDADE com o comentário do "Aprovar" em cada ok (a ponte: `aprovarSpec`,
+ * `aprovarPlano` e o merge). O aviso antigo dizia "vai só como observação", e na ponte o da SPEC ia à Arquiteta para o plano.
+ */
+export const DESTINO_DO_COMENTARIO: Record<AlvoDoGate, string> = {
+  spec: 'O comentário fica escrito na SPEC (seção "Decisões do Jean no ok") e a Arquiteta o cumpre no plano. Se ele muda o que a SPEC pede, use Devolver: a PO reescreve e você vê a SPEC nova.',
+  plano: 'O comentário fica escrito no plano (seção "Decisões do Jean no ok") e a Arquiteta o recebe antes da execução. Se ele muda as fases, use Devolver.',
+  merge: 'O comentário vai à Arquiteta como nota; o merge não espera por ele. Se ele pede mudança, use Devolver.',
+  conclusao: 'O comentário vai à Arquiteta como nota; a conclusão não espera por ele. Se ele pede mudança, use Devolver.'
 }
 
 /**
@@ -92,8 +104,11 @@ export function descricaoDoCartao(p: Pergunta): string {
   const { rotulo } = naturezaDoPedido(p)
   const botoes = botoesDoCartao(p)
   const lista = botoes.length ? botoes.map((b) => `"${b.rotulo}"`).join(' | ') : 'nenhum (só texto livre)'
+  // 06/11 (item 5): as perguntas da PO têm opções próprias no cartão; a resposta vai nelas, não no comentário.
+  const perguntas = perguntasDoCartao(p)
+  const daPo = perguntas.length ? ` · o cartão tem ${perguntas.length} ${perguntas.length === 1 ? 'pergunta' : 'perguntas'} com opções próprias (${perguntas.map((q) => `${q.id}: ${q.opcoes.map((o) => `"${o}"`).join(' ou ')}`).join('; ')}) — a resposta do Jean vai NELAS, marcando a opção, não no comentário` : ''
   const livre = ehGate(p.tipo)
-    ? `comentário opcional no "${APROVAR}" (vai só como observação: o ok VALE — ${p.tipo === 'gate-merge' ? 'o merge é feito' : 'a atividade segue'}), obrigatório no "${DEVOLVER}" (é o que manda refazer)`
+    ? `comentário opcional no "${APROVAR}" (o ok VALE — ${p.tipo === 'gate-merge' ? 'o merge é feito' : 'a atividade segue'}; ${DESTINO_DO_COMENTARIO[fundidaDe(p) ? 'spec' : alvoDoGate(p.tipo)].split('.')[0]!.replace(/^O comentário/, 'o comentário')}), obrigatório no "${DEVOLVER}" (é o que manda refazer)${daPo}`
     : botoes.length
       ? 'texto livre aceito: complementa a opção escolhida, ou vai sozinho no lugar dela'
       : 'texto livre: é a resposta'
@@ -148,4 +163,10 @@ export function secaoDaAcao(texto: string): { antes: string; acao: string; depoi
   const fim = /\n#{1,3}\s/.exec(resto.slice(m[0].length))
   const corte = fim ? m[0].length + fim.index : resto.length
   return { antes: texto.slice(0, m.index).trim(), acao: resto.slice(0, corte).trim(), depois: resto.slice(corte).trim() }
+}
+
+/** As perguntas da PO que vieram no cartão da SPEC (id e os rótulos das opções), para a Conversa recomendar a opção certa. */
+function perguntasDoCartao(p: Pergunta): { id: string; opcoes: string[] }[] {
+  const s = specDe(p.spec)
+  return (s?.perguntas ?? []).map((q) => ({ id: q.id, opcoes: q.opcoes.map((o) => o.rotulo) }))
 }

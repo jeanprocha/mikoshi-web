@@ -9,10 +9,10 @@
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { type EstadoDoAcompanhamento, type Fato, fatoDaPergunta, fatosDasLinhas, fatosDoDetalhe, textoDaAnotacao, textoDoAviso, tique } from '../compartilhado/avisos.ts'
+import { type EstadoDoAcompanhamento, type Fato, fatoDaPergunta, fatosDasLinhas, fatosDoDetalhe, SEPARADOR_DA_ABERTURA, textoDaAnotacao, textoDoAviso, tique } from '../compartilhado/avisos.ts'
 import { linhasDe } from '../compartilhado/linhas.ts'
 import { detalhe, lerAtividade } from './atividades.ts'
-import { arquivosDaConversa, type ExecutorSystemd, unidadeDaConversa } from './conversa.ts'
+import { arquivosDaConversa, type ExecutorSystemd, tirarAbertura, unidadeDaConversa } from './conversa.ts'
 import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
 
 export const ARQUIVO_DO_ACOMPANHAMENTO = 'acompanhamento.json'
@@ -99,7 +99,10 @@ export async function acompanharAtividades(raiz: string, executor: ExecutorSyste
     const r = tique(estado, fatos, pergunta?.id ?? null, agora())
     const arq = arquivosDaConversa(raiz, chave)
     if (r.enviar) {
-      appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto: textoDoAviso(r.enviar.fatos, r.enviar.anotados), origem: ORIGEM_DO_AVISO }) + '\n', 'utf8')
+      // 06/11 (lote B): o primeiro aviso leva o contexto da atividade junto — a abertura não abre turno própria.
+      const abertura = tirarAbertura(raiz, chave)
+      const texto = textoDoAviso(r.enviar.fatos, r.enviar.anotados) + (abertura ? `${SEPARADOR_DA_ABERTURA}${abertura.texto}` : '')
+      appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto, origem: ORIGEM_DO_AVISO, ...(abertura?.contexto ? { contexto: abertura.contexto } : {}) }) + '\n', 'utf8')
       if (!(await executor('is-active', unidadeDaConversa(chave)))) await executor('start', unidadeDaConversa(chave))
       avisadas.push(chave)
     }

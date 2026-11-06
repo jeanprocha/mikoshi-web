@@ -46,7 +46,7 @@ const textoDoDestaque = (r: Refino, inteiro: string): string => (r.blocos[0]?.ti
  * com a resposta dada não há mais nada a ler ali; o cartão seguinte, se vier, abre a gaveta de novo sozinho.
  * `anterior`: a última resposta do Jean nesta atividade (do histórico), para avisar quando ele manda o mesmo texto de novo.
  */
-export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento, teste, quem: quemDito, copiavel = false }: { slug: string; pergunta: Pergunta; /** 05/11: o botão de copiar do cabeçalho; só na gaveta, onde o cartão tem a largura inteira. */ copiavel?: boolean; /** 30/10: quem pediu, quando a tela já sabe (a linha da Frequência); sem ele, o cartão deduz. */ quem?: Quem; /** G30: a marca de teste da atividade. Numa rodada de teste o dublê responde o cartão, e o do merge não tem o botão de aprovar. */ teste?: TesteDaAtividade | null; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
+export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento, teste, quem: quemDito, copiavel = false, plano }: { /** 06/11 (plano por tópicos): objetivo, critérios e tópicos das fases para o ok do plano. */ plano?: PlanoNoCartao | null; slug: string; pergunta: Pergunta; /** 05/11: o botão de copiar do cabeçalho; só na gaveta, onde o cartão tem a largura inteira. */ copiavel?: boolean; /** 30/10: quem pediu, quando a tela já sabe (a linha da Frequência); sem ele, o cartão deduz. */ quem?: Quem; /** G30: a marca de teste da atividade. Numa rodada de teste o dublê responde o cartão, e o do merge não tem o botão de aprovar. */ teste?: TesteDaAtividade | null; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
   const gate = ehGate(pergunta.tipo)
   // 30/10: o refino do cartão — quem pediu, a natureza, o que o Jean precisa ver e o registro inteiro recolhido.
   const refino = refinarPedido(pergunta)
@@ -63,6 +63,8 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
   const conclusao = alvo === 'conclusao' && gate
   const spec = gate && alvo !== 'merge' && !conclusao ? specDe(pergunta.spec) : null
   const fundida = alvo === 'plano' && spec !== null
+  // O ok da SPEC sozinha: o cartão compacto dela tem o próprio "Ver SPEC completa", que leva o registro junto.
+  const specNoCartao = alvo === 'spec' && spec !== null
   const [texto, setTexto] = useState('')
   const [estado, setEstado] = useState<Estado>({ fase: 'pronto' })
   // Item 15: as perguntas da PO que vieram junto na SPEC. A recomendada nasce marcada; o campo "outra" vale mais que a opção.
@@ -98,8 +100,19 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
           spec: fundida ? spec : null,
           decisoes: decisoesTexto ? [decisoesTexto] : decisoes,
           temOpcoes: !gate && opcoes.length > 0,
-          opcoesComPorque: opcoes.some((o) => !!o.porque)
+          opcoesComPorque: opcoes.some((o) => !!o.porque),
+          plano: plano ?? null
         })
+  // 06/11 (pedido do Jean): na gaveta o "Ver completo" sobe para o cabeçalho, ao lado do Copiar, e fica no mesmo lugar em todo
+  // cartão, em vez de descer junto com o texto. Fora da gaveta (chat, projeto) continua no fim do texto. A SPEC usa o mesmo
+  // estado: "Ver SPEC completa" abre a versão inteira dela.
+  const temAlternar = specNoCartao || !!resumo || !!refino.registro
+  const quando = pergunta.em ? <span className="pedido-quando">{relativo(pergunta.em, Date.now())}</span> : null
+  const alternar = temAlternar && (
+    <button type="button" className={copiavel ? 'pedido-alternar' : 'botao spec-alternar'} aria-expanded={completo} onClick={() => setCompleto((c) => !c)}>
+      <span>{completo ? 'Ver resumo' : specNoCartao ? 'Ver SPEC completa' : gate && alvo === 'plano' ? 'Ver plano completo' : 'Ver completo'}</span>
+    </button>
+  )
 
   /** O ok (aprovar ou devolver): se o texto repete a resposta anterior, mostra o aviso em vez de mandar. */
   function decidir(decisao: 'aprovar' | 'reprovar', confirmado = false) {
@@ -129,12 +142,20 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
       <div className="rotulo pedido-cab">
         <span className="pedido-quem">
           <i className={`forma ${quem}`} aria-hidden="true" />
-          {quem === 'plataforma' ? 'Plataforma' : ATOR[quem]}
+          <span>{quem === 'plataforma' ? 'Plataforma' : ATOR[quem]}</span>
         </span>
         <span className="pedido-natureza">{semMerge ? 'Cartão do merge · rodada de teste' : refino.rotulo}</span>
         {refino.ambiente && <span className="pedido-ambiente">{refino.ambiente}</span>}
-        {pergunta.em && <span className="pedido-quando">{relativo(pergunta.em, Date.now())}</span>}
-        {copiavel && <CopiarCartao conteudo={conteudo} />}
+        {/* Na gaveta, a hora e os dois botões andam juntos: quando o cabeçalho quebra (celular), descem como um grupo, à direita. */}
+        {copiavel ? (
+          <span className="pedido-cab-acoes">
+            {quando}
+            <CopiarCartao conteudo={conteudo} />
+            {alternar}
+          </span>
+        ) : (
+          quando
+        )}
       </div>
       <div className="corpo">
         {/* G30: numa rodada de teste o cartão avisa quem vai responder. O do merge diz que não há merge; os outros, quando o dublê responde. */}
@@ -161,8 +182,8 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
           resumo
         ) : repos.length > 0 ? (
           <PedidoDeMerge slug={slug} texto={pergunta.texto} repos={repos} qa={qa ?? null} documentos={documentos} aoAbrirDocumento={aoAbrirDocumento} />
-        ) : alvo === 'spec' && spec ? (
-          <PedidoDeSpec spec={spec} escolhas={escolhas} aoEscolher={escolher} ocupado={ocupado} />
+        ) : specNoCartao && spec ? (
+          <PedidoDeSpec spec={spec} escolhas={escolhas} aoEscolher={escolher} ocupado={ocupado} registro={refino.registro} completa={completo} />
         ) : fundida && spec ? (
           <>
             <SpecJunto spec={spec} />
@@ -208,19 +229,16 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
           </div>
         )}
 
-        {resumo && (
-          <button type="button" className="botao spec-alternar" aria-expanded={completo} onClick={() => setCompleto((c) => !c)}>
-            {completo ? 'Ver resumo' : 'Ver completo'}
-          </button>
-        )}
-
-        {/* O registro inteiro, recolhido: o que a ponte mandou, palavra por palavra. Só existe quando o destaque deixou algo de fora. */}
-        {refino.registro && (completo || !resumo) && (
-          <details className="registro">
-            <summary>Registro completo</summary>
+        {/* 06/11 (atividade teste, item 3): UM botão só. "Ver completo" (no plano, "Ver plano completo") mostra tudo o que a
+            Mikoshi gerou, inclusive o registro palavra por palavra; o "Registro completo" à parte confundia. A SPEC tem o dela
+            ("Ver SPEC completa", em PedidoDeSpec), que leva o registro junto. */}
+        {completo && refino.registro && !specNoCartao && (
+          <div className="registro">
+            <div className="quem">Tudo o que a Mikoshi gerou</div>
             <div className="texto">{md(refino.registro)}</div>
-          </details>
+          </div>
         )}
+        {!copiavel && alternar}
         </div>
 
         {/* O pé (comentário e botões) fica preso embaixo do cartão: com um plano longo, o
@@ -337,7 +355,7 @@ function CopiarCartao({ conteudo }: { conteudo: RefObject<HTMLDivElement | null>
   return (
     <button type="button" className="pedido-copiar" data-copiado={copiado || undefined} title="Copia o que está aberto no cartão" onClick={() => void copiar()}>
       <IconeCopiar feito={copiado} />
-      {copiado ? 'Copiado' : 'Copiar'}
+      <span>{copiado ? 'Copiado' : 'Copiar'}</span>
     </button>
   )
 }
@@ -651,7 +669,19 @@ function decisoesCurtas(decisoes: string[], max = 6): string[] {
  * 02/11 (pedido do Jean): a versão compacta de um cartão da dock — só o que ele precisa ler, decidir ou concordar. `null` quando o
  * cartão já é curto (não vale um botão) ou não tem forma conhecida. A completa continua sendo a de sempre, atrás de "Ver completo".
  */
-function resumoDoPedido(a: { refino: Refino; texto: string; repos: RepositorioDoMerge[]; qa: Qa | null; slug: string; spec: SpecDoGate | null; decisoes: string[]; temOpcoes: boolean; opcoesComPorque: boolean }): ReactElement | null {
+/** O que o cartão do plano mostra além do texto da Arquiteta: o objetivo e os critérios da SPEC, e os tópicos que o redator fez. */
+export type PlanoNoCartao = { objetivo?: string | null; criterios?: readonly { id: string; texto: string }[]; topicos?: Record<number, { faz: string; exemplo: string; como: string }> }
+
+/** A descrição breve do plano: o primeiro parágrafo de prosa do texto do cartão (não lista, título nem tabela). */
+export function descricaoBreve(texto: string): string {
+  const paragrafo = texto
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .find((p) => p && !/^(#|\d+[.)]\s|[-*]\s|\||>)/.test(p))
+  return paragrafo ? primeiraFrase(paragrafo, 300) : ''
+}
+
+function resumoDoPedido(a: { refino: Refino; texto: string; repos: RepositorioDoMerge[]; qa: Qa | null; slug: string; spec: SpecDoGate | null; decisoes: string[]; temOpcoes: boolean; opcoesComPorque: boolean; plano?: PlanoNoCartao | null }): ReactElement | null {
   const { refino, texto } = a
   // O merge: o que entra em cada base numa linha, a QA numa linha, quantos documentos da base da verdade, e o preview (é ação).
   if (a.repos.length) {
@@ -693,24 +723,67 @@ function resumoDoPedido(a: { refino: Refino; texto: string; repos: RepositorioDo
   if (fases) {
     const porque = refino.blocos.find((b): b is Extract<Bloco, { tipo: 'porque' }> => b.tipo === 'porque')
     const decisoes = decisoesCurtas(porque ? [porque.texto] : a.decisoes)
+    // 06/11 (pedido do Jean, item 7): o plano por tópicos — descrição breve, objetivo, as fases (o que faz, um exemplo real e
+    // como) e os critérios de aceite. Só a apresentação muda: o PLAN.md continua como a Arquiteta escreve.
+    const descricao = descricaoBreve(texto)
+    const objetivo = a.plano?.objetivo?.trim() || a.spec?.objetivo || ''
+    const criterios = a.plano?.criterios ?? []
+    const topicos = a.plano?.topicos ?? {}
     return (
-      <div className="pedido-resumo">
+      <div className="pedido-resumo plano-topicos">
         {a.spec && (
           <div>
             <div className="quem">A SPEC vai junto</div>
             <div className="texto">{md(primeiraFrase(a.spec.objetivo || '', 280))}</div>
           </div>
         )}
+        {descricao && (
+          <div>
+            <div className="quem">Descrição breve</div>
+            <div className="texto">{md(descricao)}</div>
+          </div>
+        )}
+        {objetivo && !a.spec && (
+          <div>
+            <div className="quem">Objetivo</div>
+            <div className="texto">{md(primeiraFrase(objetivo, 320))}</div>
+          </div>
+        )}
         <div>
-          <div className="quem">{fases.itens.length === 1 ? '1 fase' : `${fases.itens.length} fases`}</div>
+          <div className="quem">Fases · {fases.itens.length}</div>
           <ol className="passos">
-            {fases.itens.map((f) => (
-              <li key={f.numero} value={f.numero}>
-                {f.nome}
-              </li>
-            ))}
+            {fases.itens.map((f) => {
+              const t = topicos[f.numero]
+              return (
+                <li key={f.numero} value={f.numero}>
+                  <strong>{t?.faz || f.nome}</strong>
+                  {t?.exemplo && (
+                    <div className="topico">
+                      <b>Exemplo</b> {t.exemplo}
+                    </div>
+                  )}
+                  {t?.como && (
+                    <div className="topico">
+                      <b>Como</b> {t.como}
+                    </div>
+                  )}
+                </li>
+              )
+            })}
           </ol>
         </div>
+        {criterios.length > 0 && (
+          <div>
+            <div className="quem">Critérios de aceite</div>
+            <ul className="decisoes">
+              {criterios.map((c) => (
+                <li key={c.id}>
+                  <b>{c.id}</b> {md(primeiraFrase(c.texto, 220))}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="spec-decisoes">
           <div className="quem">Decidiu sem você — confirme ou devolva</div>
           {decisoes.length ? (
@@ -767,6 +840,34 @@ export function primeiraFrase(texto: string, teto = 220): string {
   return frase.length > teto ? `${frase.slice(0, teto - 1).trimEnd()}…` : frase
 }
 
+/**
+ * 06/11 (pedido do Jean, segunda atividade teste): a decisão da PO saía cortada no meio ("…") pelo teto da primeira frase. O
+ * resumo é a DECISÃO inteira — o texto até o "em vez de" ou o "porque" —, e o resto (a alternativa e o porquê) fica a um
+ * clique no próprio item. Sem esses marcadores, a primeira frase inteira.
+ */
+export function partesDaDecisao(texto: string): { decisao: string; resto: string } {
+  const limpo = texto.replace(/\s+/g, ' ').trim()
+  const corte = limpo.search(/,?\s+(?:em vez de|ao invés de|porque|pois)\s/i)
+  if (corte > 20) return { decisao: `${limpo.slice(0, corte).replace(/[,;:\s]+$/, '')}.`, resto: limpo.slice(corte).replace(/^[,\s]+/, '') }
+  const fim = limpo.search(/[.!?](\s|$)/)
+  return fim > 0 && fim < limpo.length - 1 ? { decisao: limpo.slice(0, fim + 1), resto: limpo.slice(fim + 1).trim() } : { decisao: limpo, resto: '' }
+}
+
+function DecisaoCurta({ texto }: { texto: string }) {
+  const [aberta, setAberta] = useState(false)
+  const { decisao, resto } = partesDaDecisao(texto)
+  return (
+    <li>
+      {md(aberta ? texto : decisao)}
+      {resto && (
+        <button type="button" className="link decisao-porque" aria-expanded={aberta} onClick={() => setAberta((a) => !a)}>
+          {aberta ? 'menos' : 'por quê'}
+        </button>
+      )}
+    </li>
+  )
+}
+
 /** "6 critérios: 2 tela · 1 API · 3 código" — a forma do que vai ser provado, sem os textos. */
 function contagemDosCriterios(spec: SpecDoGate): string {
   const n = spec.criterios.length
@@ -780,15 +881,22 @@ function contagemDosCriterios(spec: SpecDoGate): string {
  * perguntas da PO, o que ela decidiu sozinha (a decisão, sem o porquê) e uma linha com a forma do resto. "Ver SPEC completa"
  * abre tudo, como era. As perguntas ficam nas duas versões: a resposta vai no mesmo clique do ok.
  */
-function PedidoDeSpec(props: { spec: SpecDoGate; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean }) {
-  const [completa, setCompleta] = useState(false)
+function PedidoDeSpec({ registro, completa, ...props }: { spec: SpecDoGate; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean; /** O texto inteiro que a ponte mandou: vai junto em "Ver SPEC completa". */ registro?: string | null; /** 06/11: o botão que alterna mora no Pedido (na gaveta, no cabeçalho). */ completa: boolean }) {
   const { spec } = props
   const contrato = spec.contrato ? (spec.contrato.muda ? `contrato muda${spec.contrato.oQue ? `: ${primeiraFrase(spec.contrato.oQue, 90)}` : ''}` : 'contrato não muda') : null
   const resumo = [contagemDosCriterios(spec), contrato, spec.fora.length ? `${spec.fora.length} ${spec.fora.length === 1 ? 'item fica' : 'itens ficam'} de fora` : null, spec.naoVerificado.length ? `${spec.naoVerificado.length} sem verificar` : null].filter((x): x is string => !!x)
   return (
     <>
       {completa ? (
-        <PedidoDeSpecCompleto {...props} />
+        <>
+          <PedidoDeSpecCompleto {...props} />
+          {registro && (
+            <div className="registro">
+              <div className="quem">Tudo o que a Mikoshi gerou</div>
+              <div className="texto">{md(registro)}</div>
+            </div>
+          )}
+        </>
       ) : (
         <div className="spec-compacta">
           {spec.objetivo && (
@@ -802,7 +910,7 @@ function PedidoDeSpec(props: { spec: SpecDoGate; escolhas: Record<string, Escolh
             {spec.decisoes.length ? (
               <ul className="decisoes">
                 {spec.decisoes.map((d, i) => (
-                  <li key={i}>{md(primeiraFrase(d))}</li>
+                  <DecisaoCurta key={i} texto={d} />
                 ))}
               </ul>
             ) : (
@@ -819,9 +927,6 @@ function PedidoDeSpec(props: { spec: SpecDoGate; escolhas: Record<string, Escolh
           </p>
         </div>
       )}
-      <button type="button" className="botao spec-alternar" aria-expanded={completa} onClick={() => setCompleta((c) => !c)}>
-        {completa ? 'Ver resumo' : 'Ver SPEC completa'}
-      </button>
     </>
   )
 }

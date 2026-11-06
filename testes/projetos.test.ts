@@ -213,18 +213,30 @@ test('abrir: a conversa da atividade nasce com ela — a primeira mensagem (pedi
   const r = await abrir(base, 'sandbox', { pedido: 'Confira a homologação por tipo de OS.\nSem mexer no banco.' })
   assert.equal(r.status, 202)
   const j = (await r.json()) as { slug: string; conversa?: { chave: string; subiu: boolean } }
-  assert.deepEqual(j.conversa, { chave: `ca-${j.slug}`, subiu: true })
-  assert.deepEqual(chamadas, [`start mikoshi-conversa@ca-${j.slug}`])
-  const fila = readFileSync(join(raiz, 'mikoshi-ponte', 'conversas', `ca-${j.slug}`, 'entrada.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
-  assert.equal(fila.length, 1)
-  assert.deepEqual(fila[0].contexto, { tela: 'atividade', slug: j.slug })
-  assert.match(fila[0].texto, /acabou de nascer/)
-  assert.ok(fila[0].texto.includes(join(raiz, 'atividades', j.slug)), 'a pasta da atividade, com a barra do sistema')
-  assert.match(fila[0].texto, /> Confira a homologação por tipo de OS\.\n> Sem mexer no banco\./)
-  assert.match(fila[0].texto, /não conduz a atividade/)
-  // 01/11: nasce quieto — o contexto entra, mas o Claude não sai lendo nem narrando a atividade.
-  assert.match(fila[0].texto, /não faça nada agora/)
-  assert.doesNotMatch(fila[0].texto, /o que vai acompanhar/)
+  // 06/11 (lote B): a abertura não abre turno — fica guardada e vai com a primeira mensagem de verdade; a unidade não sobe agora.
+  assert.deepEqual(j.conversa, { chave: `ca-${j.slug}`, subiu: false })
+  assert.deepEqual(chamadas, [])
+  const base_ = join(raiz, 'mikoshi-ponte', 'conversas', `ca-${j.slug}`)
+  assert.equal(existsSync(join(base_, 'entrada.jsonl')), false, 'nada na fila')
+  const abertura = JSON.parse(readFileSync(join(base_, 'abertura.json'), 'utf8')) as { texto: string; contexto: unknown }
+  assert.deepEqual(abertura.contexto, { tela: 'atividade', slug: j.slug })
+  assert.match(abertura.texto, /acabou de nascer/)
+  assert.ok(abertura.texto.includes(join(raiz, 'atividades', j.slug)), 'a pasta da atividade, com a barra do sistema')
+  assert.match(abertura.texto, /> Confira a homologação por tipo de OS\.\n> Sem mexer no banco\./)
+  assert.match(abertura.texto, /não conduz a atividade/)
+  assert.match(abertura.texto, /Responda a ela, não a este contexto/)
+  assert.match(abertura.texto, /a resposta vai NELAS/, 'a regra das perguntas da PO')
+  assert.match(abertura.texto, /COMPORTAMENTO é tudo o que a pessoa/, 'no ok, comportamento é SPEC: Devolver')
+  // A primeira mensagem do Jean leva a abertura antes dela, uma vez só.
+  const m = await fetch(`${base}/api/conversas/ca-${j.slug}/mensagem`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: 'oi' }) })
+  assert.ok(m.status < 300, String(m.status))
+  {
+    const fila = readFileSync(join(base_, 'entrada.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { texto: string })
+    assert.equal(fila.length, 2)
+    assert.match(fila[0]!.texto, /acabou de nascer/)
+    assert.equal(fila[1]!.texto, 'oi')
+    assert.equal(existsSync(join(base_, 'abertura.json')), false)
+  }
 
   // Sem systemd (fora da VPS): a atividade nasce igual, sem conversa.
   const semSystemd = await servidor(raiz, new Set(), [])

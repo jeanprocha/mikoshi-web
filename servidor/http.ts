@@ -409,7 +409,7 @@ async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse,
       // 02/11: a conversa acompanha a atividade dela a partir do nascimento (servidor/acompanhamento.ts).
       ligarAcompanhamento(cfg.raiz, r.slug)
       conversa = { chave: n.chave, subiu: n.subiu }
-      console.log(`[mikoshi-web] ${apelido}: a conversa da atividade ${r.slug} nasceu${n.subiu ? '' : ' (a unidade NÃO subiu)'}`)
+      console.log(`[mikoshi-web] ${apelido}: a conversa da atividade ${r.slug} nasceu (sobe com o primeiro aviso)`)
     }
   }
   return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true, ...(r.slug ? { slug: r.slug } : {}), ...(conversa ? { conversa } : {}) })

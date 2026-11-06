@@ -86,7 +86,7 @@ export function secoesDoMarkdown(texto: string): { cabeca: string; secoes: { tit
  * O plano: o quadro de agora — uma linha por fase, com a frase do redator (ou o nome), o estado e de onde veio — e, embaixo, o
  * que mudou desde a aprovação. "Ver o plano inteiro" mostra o PLAN.md; "Versões", cada seção dele recolhida.
  */
-export function QuadroDoPlano({ fases, resumo, conteudo }: { fases: readonly Fase[]; resumo: Record<number, string>; conteudo: string }) {
+export function QuadroDoPlano({ fases, resumo, conteudo, topicos = {}, objetivo = null, criterios = [] }: { fases: readonly Fase[]; resumo: Record<number, string>; conteudo: string; /** 06/11 (plano por tópicos). */ topicos?: Record<number, { faz: string; exemplo: string; como: string }>; objetivo?: string | null; criterios?: readonly { id: string; texto: string }[] }) {
   const [modo, setModo] = useState<'quadro' | 'inteiro' | 'versoes'>('quadro')
   const ordenadas = [...fases].sort((a, b) => a.numero - b.numero)
   const feitas = ordenadas.filter((f) => f.estado === 'ok').length
@@ -113,6 +113,13 @@ export function QuadroDoPlano({ fases, resumo, conteudo }: { fases: readonly Fas
       </div>
       {modo === 'quadro' && (
         <>
+          {/* 06/11 (pedido do Jean, item 7): o plano por tópicos — objetivo, fases (faz, exemplo, como) e critérios de aceite. */}
+          {objetivo && (
+            <div className="quadro-topico">
+              <div className="quem">Objetivo</div>
+              <p>{objetivo}</p>
+            </div>
+          )}
           {ordenadas.length === 0 ? (
             <p className="vazio-indice">A Arquiteta ainda não definiu as fases.</p>
           ) : (
@@ -121,8 +128,18 @@ export function QuadroDoPlano({ fases, resumo, conteudo }: { fases: readonly Fas
                 <li key={f.numero} data-estado={f.estado}>
                   <span className="qn">{f.numero}</span>
                   <span className="qf">
-                    {resumo[f.numero] ?? f.nome}
+                    {topicos[f.numero]?.faz ?? resumo[f.numero] ?? f.nome}
                     {f.tipo === 'ambiente' && <small> · no servidor</small>}
+                    {topicos[f.numero]?.exemplo && (
+                      <span className="topico">
+                        <b>Exemplo</b> {topicos[f.numero]!.exemplo}
+                      </span>
+                    )}
+                    {topicos[f.numero]?.como && (
+                      <span className="topico">
+                        <b>Como</b> {topicos[f.numero]!.como}
+                      </span>
+                    )}
                   </span>
                   <span className="qe">
                     {ESTADO_DA_FASE[f.estado] ?? f.estado}
@@ -131,6 +148,18 @@ export function QuadroDoPlano({ fases, resumo, conteudo }: { fases: readonly Fas
                 </li>
               ))}
             </ol>
+          )}
+          {criterios.length > 0 && (
+            <div className="quadro-topico">
+              <div className="quem">Critérios de aceite</div>
+              <ul>
+                {criterios.map((c) => (
+                  <li key={c.id}>
+                    <b>{c.id}</b> {c.texto}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {acrescentadas.length > 0 && (
             <p className="quadro-mudou">

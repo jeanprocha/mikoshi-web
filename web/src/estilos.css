@@ -1730,6 +1730,8 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .msg-aviso .fala { border: 0; padding: 0; font-size: calc(13px * var(--tipo)); color: var(--texto-2); overflow-wrap: anywhere; }
 .msg-aviso .fala ul { margin: 0; padding-left: 16px; }
 .msg-aviso .fala li + li { margin-top: 3px; }
+/* 06/11 (atividade teste, item 2): "Ver na dock" e "Ver o aviso inteiro" lado a lado. */
+.aviso-acoes { display: flex; gap: 16px; flex-wrap: wrap; }
 .msg-linha.do-aviso[data-nivel="nota"] { padding-top: 4px; }
 .msg-linha.do-aviso[data-nivel="nota"] .msg-aviso { border-left-style: dashed; }
 .msg-linha.do-aviso[data-nivel="nota"] .aviso-rotulo { color: var(--texto-3); }
@@ -2262,8 +2264,14 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 /* 05/11: copiar o cartão. O cabeçalho encolhia ao conteúdo (`align-self: start`), e a régua de baixo parava no meio da gaveta. */
 .gaveta .pedido .rotulo { align-self: stretch; }
 .pedido-cab { align-items: center; }
-.pedido-copiar { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--pede-contorno); border-radius: var(--raio-controle); color: var(--pede-tinta); font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.12em; text-transform: uppercase; transition: background var(--rapido), border-color var(--rapido); }
-.pedido-copiar:hover { background: var(--pede-regua); border-color: var(--pede-tinta); }
+.pedido-copiar, .pedido-alternar { min-height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--pede-contorno); border-radius: var(--raio-controle); color: var(--pede-tinta); font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.12em; text-transform: uppercase; transition: background var(--rapido), border-color var(--rapido); }
+.pedido-copiar:hover, .pedido-alternar:hover { background: var(--pede-regua); border-color: var(--pede-tinta); }
+/* 06/11 (pedido do Jean): o texto do cabeçalho não ficava na mesma linha. Cada fonte (a condensada em dois tamanhos e a mono)
+   põe as maiúsculas numa altura diferente dentro da caixa, então centrar as caixas não centrava as letras: sobrava até 1,5 px
+   entre "há 2 min" e o nome. Aparar a caixa na altura da maiúscula faz o centro da caixa ser o centro da letra. */
+.pedido-cab :is(.pedido-quem > span, .pedido-natureza, .pedido-quando, .pedido-ambiente, .pedido-copiar > span, .pedido-alternar > span) { text-box: trim-both cap alphabetic; }
+.pedido-cab .pedido-ambiente { padding: 4px 5px; }
+.pedido-cab-acoes { margin-left: auto; display: flex; align-items: center; gap: 6px 14px; }
 .pedido-copiar[data-copiado] { background: var(--pede-tinta); border-color: var(--pede-tinta); color: var(--pede); }
 /* A célula branca de "espera você" no cartão de projeto da home acompanha o canto do cartão. */
 .projeto header > .estado-arq { border-radius: 0 7px 0 0; }
@@ -2343,3 +2351,22 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
   .fato .dq { display: none; }
   .fato-texto { margin-left: 0; }
 }
+
+/* 06/11 (atividade teste, item 4): a fala de passagem do Claude dentro do grupo "Claude conferiu" — texto corrido, sem balão. */
+.ferrs ul li.fala-de-passagem { display: block; color: var(--texto-2); font-size: calc(12.5px * var(--tipo)); }
+.ferrs ul li.fala-de-passagem p { margin: 0; }
+
+/* 06/11 (pedido do Jean, item 7): o plano por tópicos — o exemplo e o como de cada fase, embaixo do que ela faz, em tom de apoio. */
+.topico { display: block; margin-top: 3px; color: var(--texto-2); font-size: calc(12.5px * var(--tipo)); overflow-wrap: anywhere; }
+.topico b { font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-3); margin-right: 6px; }
+.plano-topicos ol.passos > li + li { margin-top: 8px; }
+.quadro-topico { margin: 4px 0 12px; }
+.quadro-topico p { margin: 4px 0 0; }
+.quadro-topico ul { margin: 4px 0 0; padding-left: 16px; }
+.quadro-topico li + li { margin-top: 3px; }
+/* No cartão (papel claro) a tinta é a do cartão: o cinza do tema escuro some no branco. */
+.pedido .topico { color: var(--pede-tinta-2); }
+.pedido .topico b { color: var(--pede-tinta-2); }
+/* 06/11: o "por quê" de cada decisão da PO no cartão compacto — pequeno, na mesma linha. */
+.pedido .decisao-porque { margin-left: 6px; font-size: calc(11.5px * var(--tipo)); color: var(--pede-tinta-2); }
+.pedido .decisoes li > p { display: inline; }

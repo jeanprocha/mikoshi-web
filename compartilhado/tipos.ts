@@ -281,6 +281,8 @@ export type Detalhe = {
   diario?: EntradaDoDiario[]
   /** 06/11: a frase de cada fase do plano no jeito do Jean (número → frase), quando o redator já a escreveu. */
   resumoDoPlano?: Record<number, string>
+  /** 06/11 (plano por tópicos): o que cada fase entrega, um exemplo real e a solução escolhida, quando o redator já os escreveu. */
+  topicosDoPlano?: Record<number, { faz: string; exemplo: string; como: string }>
 }
 
 export type TipoDocumento = 'markdown' | 'diff' | 'json' | 'jsonl' | 'texto'

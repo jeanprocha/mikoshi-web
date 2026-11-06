@@ -64,14 +64,44 @@ export function chaveDaFase(f: { numero: number; nome: string; instrucao?: unkno
   return `${f.numero}:${h}`
 }
 
-/** O arquivo cru do resumo: chave da fase → frase. */
-export function lerResumoCru(pasta: string): Record<string, string> {
+/**
+ * O que o redator mandar para o ENTENDER a fase: o que fica no fim (nome e teste, como a chave) e, para o "como", o começo da
+ * instrução. A chave não leva a instrução (ver `textoDaFase`): a fase refeita não ganha resumo novo pela correção.
+ */
+export function textoDaFaseParaORedator(f: { nome: string; instrucao?: unknown; teste?: unknown; tipo?: unknown }): string {
+  const instrucao = typeof f.instrucao === 'string' && f.tipo !== 'ambiente' ? `\nComo vai ser feito: ${f.instrucao.slice(0, 400)}` : ''
+  return `${textoDaFase(f)}${instrucao}`
+}
+
+/** Os três tópicos de uma fase (06/11, plano por tópicos): o que entrega, um exemplo real e a solução escolhida. */
+export type TopicosDaFase = { faz: string; exemplo: string; como: string }
+
+/** Um valor do resumo: a frase (formato de antes) ou o JSON dos tópicos que o redator devolve desde 06/11. */
+function topicosDe(v: string): TopicosDaFase {
+  if (v.startsWith('{')) {
+    try {
+      const o = JSON.parse(v) as Record<string, unknown>
+      const t = (x: unknown) => (typeof x === 'string' ? x : '')
+      if (t(o.faz)) return { faz: t(o.faz), exemplo: t(o.exemplo), como: t(o.como) }
+    } catch {
+      // não era JSON: é a frase
+    }
+  }
+  return { faz: v, exemplo: '', como: '' }
+}
+
+export function lerResumoBruto(pasta: string): Record<string, string> {
   try {
     const o = JSON.parse(readFileSync(arquivoDoResumoDoPlano(pasta), 'utf8')) as unknown
     return o && typeof o === 'object' ? (Object.fromEntries(Object.entries(o).filter((e): e is [string, string] => typeof e[1] === 'string')) as Record<string, string>) : {}
   } catch {
     return {}
   }
+}
+
+/** O arquivo cru do resumo: chave da fase → frase (o "faz" dos tópicos). */
+export function lerResumoCru(pasta: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(lerResumoBruto(pasta)).map(([k, v]) => [k, topicosDe(v).faz]))
 }
 
 /** A frase de cada fase do plano atual (número → frase), só das que têm frase para a versão de agora. */
@@ -81,6 +111,17 @@ export function resumoDoPlano(pasta: string, fases: readonly { numero: number; n
   for (const f of fases) {
     const frase = cru[chaveDaFase(f)]
     if (frase) r[f.numero] = frase
+  }
+  return r
+}
+
+/** Os tópicos de cada fase do plano atual (número → tópicos), só das que têm. */
+export function topicosDoPlano(pasta: string, fases: readonly { numero: number; nome: string; instrucao?: unknown }[]): Record<number, TopicosDaFase> {
+  const bruto = lerResumoBruto(pasta)
+  const r: Record<number, TopicosDaFase> = {}
+  for (const f of fases) {
+    const v = bruto[chaveDaFase(f)]
+    if (v) r[f.numero] = topicosDe(v)
   }
   return r
 }
