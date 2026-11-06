@@ -16,6 +16,10 @@ import { arquivoDoDiario, arquivoDoResumoDoPlano, chaveDaFase, lerDiario, lerRes
 import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
 import { type ItemDoRedator, LOTE_DO_REDATOR, type Redator } from './redator.ts'
 
+/** Quem fez, para o redator pôr o sujeito certo na frase (no teste real de 06/11 ele escreveu "Você pediu" pelo techlead). */
+const QUEM_NO_REDATOR: Record<string, string> = { arquiteta: 'Arquiteta', po: 'PO', techlead: 'Techlead', qa: 'QA', executor: 'Dev', revisor: 'Revisor', jean: 'Você', claude: 'Chat', duble: 'Dublê', review: 'Review', triagem: 'Triagem' }
+const quemNoRedator = (p: string | null) => (p ? (QUEM_NO_REDATOR[p] ?? p) : 'Mikoshi')
+
 /** A atividade que fechou continua no tique por este tempo: a conclusão e o que veio junto entram no diário dela. */
 export const JANELA_DO_BACKLOG_MS = 3 * 60 * 60_000
 
@@ -101,7 +105,7 @@ export async function atualizarDiario(raiz: string, slug: string, pasta: string,
   const fasesNoLote = redator ? fasesSemFrase.slice(0, Math.max(0, LOTE_DO_REDATOR - paraRedigir.length)) : []
   let frases: Record<string, string> = {}
   if (redator && (paraRedigir.length || fasesNoLote.length)) {
-    const itens: ItemDoRedator[] = [...fasesNoLote.map((f) => ({ id: `fase:${chaveDaFase(f)}`, tipo: 'fase' as const, texto: `${f.nome}\n${typeof f.instrucao === 'string' ? f.instrucao.slice(0, 1500) : ''}` })), ...paraRedigir.map((e) => ({ id: e.id, tipo: 'fato' as const, texto: e.texto ?? e.titulo }))]
+    const itens: ItemDoRedator[] = [...fasesNoLote.map((f) => ({ id: `fase:${chaveDaFase(f)}`, tipo: 'fase' as const, texto: `${f.nome}\n${typeof f.instrucao === 'string' ? f.instrucao.slice(0, 1500) : ''}` })), ...paraRedigir.map((e) => ({ id: e.id, tipo: 'fato' as const, texto: `[${quemNoRedator(e.papel)}] ${e.texto ?? e.titulo}` }))]
     frases = await redator(itens)
     for (const e of paraRedigir) estado.tentativas.set(e.id, (estado.tentativas.get(e.id) ?? 0) + 1)
     for (const f of fasesNoLote) if (!frases[`fase:${chaveDaFase(f)}`]) estado.tentativasDaFase.set(chaveDaFase(f), (estado.tentativasDaFase.get(chaveDaFase(f)) ?? 0) + 1)
