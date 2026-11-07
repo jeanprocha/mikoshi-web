@@ -69,6 +69,17 @@ test('separarAcoes: o bloco ```acao sai do texto e vira ação; JSON torto ou se
   assert.deepEqual(separarAcoes(comum), { texto: comum, acoes: [] })
 })
 
+test('separarAcoes: o JSON na mesma linha da abertura também vira botão (a fala real do chat da 6.3, 07/11)', () => {
+  const fala = '```acao {"cartao":"1794075436168","resposta":"Aprovar"}\n```\n\nMerge aprovado: a Arquiteta vai fazer o fast-forward.\n\n## Como conferi\n- diff igual ao cartão.'
+  const r = separarAcoes(fala)
+  assert.deepEqual(r.acoes, [{ cartao: '1794075436168', resposta: 'Aprovar', comentario: '' }])
+  assert.equal(r.texto, 'Merge aprovado: a Arquiteta vai fazer o fast-forward.\n\n## Como conferi\n- diff igual ao cartão.')
+  assert.deepEqual(separarAcoes('Ok.\n```acao   {"cartao":"c2","resposta":"Devolver com comentário","comentario":"falta o teste"}```').acoes, [{ cartao: 'c2', resposta: 'Devolver com comentário', comentario: 'falta o teste' }])
+  // `acao` colado em outra palavra não é o marcador.
+  const outro = '```acaox\n{"cartao":"c3","resposta":"Aprovar"}\n```'
+  assert.deepEqual(separarAcoes(outro), { texto: outro, acoes: [] })
+})
+
 test('secaoDaAcao: do título "## Ação recomendada" (ou do negrito) até o próximo ## ou o fim', () => {
   const t = '## O que aconteceu\nA fase falhou.\n\n## Ação recomendada\nDevolva.\n\n## Mensagem pronta\n```\nx\n```'
   assert.deepEqual(secaoDaAcao(t), { antes: '## O que aconteceu\nA fase falhou.', acao: '## Ação recomendada\nDevolva.', depois: '## Mensagem pronta\n```\nx\n```' })

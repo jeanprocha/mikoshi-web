@@ -120,7 +120,9 @@ export function descricaoDoCartao(p: Pergunta): string {
 /** Item 6: o que a Conversa pede para virar botão — `{"cartao": id, "resposta": rótulo exato, "comentario"?}` num bloco ```acao. */
 export type AcaoDoChat = { cartao: string; resposta: string; comentario: string }
 
-const BLOCO_ACAO = /```acao[^\S\n]*\n([\s\S]*?)\n?```[^\S\n]*\n?/g
+// O JSON vem na linha de baixo da abertura, ou na MESMA linha, depois de um espaço: 07/11 (6.3 da REIN) o chat em Sonnet copiou
+// ao pé da letra o exemplo de uma linha da regra dele, ```acao {"cartao":…}```, e o bloco virou um código vazio em vez de botão.
+const BLOCO_ACAO = /```acao(?:[^\S\n]+|[^\S\n]*\n)([\s\S]*?)\n?```[^\S\n]*\n?/g
 
 /** Tira os blocos ```acao da fala (a tela não mostra o JSON cru) e devolve os válidos. Bloco que não é o JSON esperado some e não vira botão. */
 export function separarAcoes(texto: string): { texto: string; acoes: AcaoDoChat[] } {
