@@ -59,6 +59,9 @@ async function servidor(raiz: string, vivas: Set<string>, lancadas: { chave: str
     {
       intervaloMs: 100,
       pingMs: 60000,
+      // "Sem systemd" dito aqui, não deduzido da máquina: o padrão do servidor usa o systemctl de verdade onde a unidade da Conversa
+      // está instalada, e este ajudante é o caso de fora da VPS (07/11: num dev em Linux o teste quebrava).
+      systemd: null,
       checarSessao: async (a) => vivas.has(a),
       autorizar: () => true,
       lancar: async (chave, modelo) => {

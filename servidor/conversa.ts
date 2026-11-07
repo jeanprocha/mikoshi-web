@@ -51,8 +51,17 @@ export const unidadeDaConversa = (chave: string) => `mikoshi-conversa@${chave}`
 export const systemctlDeVerdade: ExecutorSystemd = (acao, unidade) =>
   new Promise((ok) => execFile('systemctl', ['--user', acao, unidade], { timeout: 20_000 }, (erro) => ok(!erro)))
 
-/** O executor padrão do servidor: o systemctl de verdade só onde ele existe (a VPS); fora dela, nenhum. */
-export const systemctlPadrao = (): ExecutorSystemd | null => (process.platform === 'linux' ? systemctlDeVerdade : null)
+/**
+ * Onde o `conversa.sh instalar` da ponte deixa o modelo da unidade. É ele, e não "ser Linux", que diz que esta máquina sobe a
+ * Conversa: desde 07/11 o dev também roda em Linux, sem a unidade, e lá o `systemctl` de verdade só falharia em silêncio em vez
+ * de a tela dizer "fora da VPS".
+ */
+export const modeloDaUnidadeDaConversa = (home = process.env.HOME ?? '', configXdg = process.env.XDG_CONFIG_HOME) =>
+  join(configXdg || join(home, '.config'), 'systemd', 'user', 'mikoshi-conversa@.service')
+
+/** O executor padrão do servidor: o systemctl de verdade só onde a unidade da Conversa está instalada (a VPS); fora dela, nenhum. */
+export const systemctlPadrao = (modelo = modeloDaUnidadeDaConversa()): ExecutorSystemd | null =>
+  process.platform === 'linux' && existsSync(modelo) ? systemctlDeVerdade : null
 
 export type Recusa = { ok: false; status: 400 | 404 | 409 | 503; codigo: string; mensagem: string }
 const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Recusa => ({ ok: false, status, codigo, mensagem })

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
-import { apelidoDaChave, arquivosDaConversa, eventosDaConversa, criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, renomearChatPrincipal, guardarAnexo, listarChatsPrincipais, MAX_CHATS_PRINCIPAIS, pastaDosAnexos, tipoDoAnexo, chaveExiste, contextoValido, estadoDaConversa, modeloEscolhido, nascerConversaDaAtividade, type ExecutorSystemd, ResumoDaConversa, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
+import { apelidoDaChave, arquivosDaConversa, eventosDaConversa, criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, renomearChatPrincipal, guardarAnexo, listarChatsPrincipais, MAX_CHATS_PRINCIPAIS, pastaDosAnexos, tipoDoAnexo, chaveExiste, contextoValido, estadoDaConversa, modeloEscolhido, modeloDaUnidadeDaConversa, nascerConversaDaAtividade, type ExecutorSystemd, ResumoDaConversa, systemctlDeVerdade, systemctlPadrao, tipoDaChave, unidadeDaConversa, varrerConversasDeAtividades } from '../servidor/conversa.ts'
 import { parsearLinha } from '../servidor/historico.ts'
 import { abrirSse, esperar, raizTemporaria } from './apoio.ts'
 
@@ -675,4 +675,16 @@ test('06/11: o chat da atividade nasce em Sonnet; a escolha que já existe não 
   assert.equal(modeloEscolhido(raiz, `ca-${slug}`), 'opus')
   // O chat principal segue no padrão (Opus).
   assert.equal(modeloEscolhido(raiz, 'principal-1'), 'opus')
+})
+
+test('systemctlPadrao: o systemctl de verdade só onde a unidade da Conversa está instalada, não por ser Linux', () => {
+  // 07/11: o dev passou a rodar em Linux sem a unidade; "é Linux" deixou de querer dizer "é a VPS".
+  assert.equal(modeloDaUnidadeDaConversa('/home/x', ''), join('/home/x', '.config', 'systemd', 'user', 'mikoshi-conversa@.service'))
+  assert.equal(modeloDaUnidadeDaConversa('/home/x', '/cfg'), join('/cfg', 'systemd', 'user', 'mikoshi-conversa@.service'))
+  const raiz = raizTemporaria()
+  const modelo = modeloDaUnidadeDaConversa(raiz, '')
+  assert.equal(systemctlPadrao(modelo), null, 'sem a unidade, nenhum executor')
+  mkdirSync(join(raiz, '.config', 'systemd', 'user'), { recursive: true })
+  writeFileSync(modelo, '[Unit]\n')
+  assert.equal(systemctlPadrao(modelo), process.platform === 'linux' ? systemctlDeVerdade : null, 'com a unidade (no Linux), o de verdade')
 })
