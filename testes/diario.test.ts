@@ -173,6 +173,9 @@ test('lote A: review com algo a corrigir não diz "passou"; a volta da fase diz 
   const volta = r.find((e) => e.id.startsWith('fase-inicio:4:2'))!
   assert.match(volta.texto ?? '', /comentário citando a plataforma/)
   assert.ok(volta.redigir)
+  // 06/11 (quarta atividade teste): o redator escreveu "O dev devolveu"; quem devolve é o techlead.
+  assert.equal(volta.papel, 'techlead')
+  assert.match(volta.texto ?? '', /^O techlead devolveu a fase 4 ao dev/)
   assert.equal(r.filter((e) => e.id.startsWith('fase-fim:4')).length, 1, 'o segundo fim (sem teste, há 14 s) espera')
   assert.match(r.find((e) => e.id.startsWith('fase-fim:4'))!.titulo, /o teste passou/)
   const review = r.find((e) => e.id.startsWith('review:'))!

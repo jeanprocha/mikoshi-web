@@ -105,14 +105,16 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
         return
       case 'fase-inicio':
         // 06/11 (item 11): a volta diz o porquê — o veredito da reprovação, que o redator passa para a linguagem do Jean.
+        // 06/11 (quarta atividade teste): com o papel "executor" o redator escreveu "O dev devolveu a fase 2"; quem devolve é o
+        // techlead, que julgou. A volta é dele; o começo da primeira tentativa continua do dev.
         r.push({
           ...base,
           id: `fase-inicio:${l.fase}:${l.tentativa}:${l.em}`,
           nivel: 1,
-          papel: 'executor',
+          papel: l.tentativa > 1 && l.motivo ? 'techlead' : 'executor',
           fase: l.fase,
           titulo: l.tentativa > 1 ? `Fase ${l.fase} de novo (tentativa ${l.tentativa}): ${l.nome}` : `Começou a fase ${l.fase}: ${l.nome}`,
-          ...(l.tentativa > 1 && l.motivo ? { texto: `A fase ${l.fase} voltou para o dev. Motivo da volta: ${l.motivo}`, redigir: true as const } : {})
+          ...(l.tentativa > 1 && l.motivo ? { texto: `O techlead devolveu a fase ${l.fase} ao dev. Motivo: ${l.motivo}`, redigir: true as const } : {})
         })
         return
       case 'fase-fim': {
