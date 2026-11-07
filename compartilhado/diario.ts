@@ -237,7 +237,7 @@ export function entradasDoDetalhe(d: { fases?: readonly Fase[]; qa?: Qa | null; 
 }
 
 /** Um evento cru do chat da atividade (`sessoes/cp-ca-<slug>.jsonl`). */
-export type EventoDoChat = { em?: string; event?: string; ator?: string; texto?: string; erro?: string; custoUsd?: unknown; contexto?: unknown }
+export type EventoDoChat = { em?: string; event?: string; ator?: string; texto?: string; erro?: string; custoUsd?: unknown; contexto?: unknown; sessionId?: unknown }
 /** Uma mensagem da fila do chat (`conversas/ca-<slug>/entrada.jsonl`): a do Jean, ou o aviso do acompanhamento. */
 export type MensagemDaFila = { em?: string; texto?: string; origem?: string; contexto?: unknown }
 
@@ -260,7 +260,17 @@ export function entradasDoChat(eventos: readonly EventoDoChat[], fila: readonly 
   // O turno de abertura é o que responde à mensagem de abertura SOZINHA. Desde 06/11 ela vai junto do primeiro aviso, e esse
   // turno é o do aviso — a resposta dele é para o Jean (o `contexto` do turno não distingue os dois).
   let ultimaDoJean = ''
+  // 07/11 (6.3 da REIN): o `custoUsd` do turno-fim é o `total_cost_usd` do SDK, ACUMULADO na sessão do chat (0,55 → 1,45 → 1,56),
+  // e o diário o mostrava como o custo da resposta. A conta recomeça numa sessão nova (outro sessionId, como na renovação) e
+  // quando o processo reabre (`conversa-aberta`, mesmo retomando a sessão).
+  let sessaoDoCusto = ''
+  let acumuladoDaSessao = 0
   for (const e of eventos) {
+    if (e.event === 'conversa-aberta') acumuladoDaSessao = 0
+    if (e.event === 'sessao' && typeof e.sessionId === 'string' && e.sessionId !== sessaoDoCusto) {
+      sessaoDoCusto = e.sessionId
+      acumuladoDaSessao = 0
+    }
     if (e.event === 'texto' && e.ator === 'jean') ultimaDoJean = e.texto ?? ''
     if (e.event === 'turno-inicio') {
       textos = []
@@ -277,8 +287,12 @@ export function entradasDoChat(eventos: readonly EventoDoChat[], fila: readonly 
             ? { id: `chat-claude:${resposta.em}`, em: resposta.em!, nivel: 3, fonte: 'chat-claude', papel: 'claude', fase: null, titulo: `Chat (abertura): ${curto(resposta.texto!, TITULO)}` }
             : { id: `chat-claude:${resposta.em}`, em: resposta.em!, nivel: 1, fonte: 'chat-claude', papel: 'claude', fase: null, titulo: `Chat: ${curto(acaoDaResposta(resposta.texto!), TITULO)}`, texto: resposta.texto, redigir: true }
         )
-      // 06/11 (item 15): o custo de cada turno, para a régua do chat.
-      if (e.em && typeof e.custoUsd === 'number' && e.custoUsd > 0) r.push({ id: `chat-custo:${e.em}`, em: e.em, nivel: 2, fonte: 'chat-claude', papel: 'claude', fase: null, titulo: `Chat respondeu${daAbertura ? ' (abertura)' : ''} (${dolar(e.custoUsd)})` })
+      // 06/11 (item 15): o custo de cada turno, para a régua do chat — a diferença para o acumulado da sessão até o turno anterior.
+      if (typeof e.custoUsd === 'number') {
+        const doTurno = e.custoUsd >= acumuladoDaSessao ? e.custoUsd - acumuladoDaSessao : e.custoUsd
+        acumuladoDaSessao = e.custoUsd
+        if (e.em && doTurno > 0) r.push({ id: `chat-custo:${e.em}`, em: e.em, nivel: 2, fonte: 'chat-claude', papel: 'claude', fase: null, titulo: `Chat respondeu${daAbertura ? ' (abertura)' : ''} (${dolar(doTurno)})` })
+      }
       textos = []
       daAbertura = false
     }

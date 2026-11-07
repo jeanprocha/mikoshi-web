@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { cabecalhosDoPlano, entradasDasLinhas, entradasDoChat, entradasDoDetalhe, entradasDoPlano, entradasDoTrecho, type EntradaDoDiario, juntarEntradas } from '../compartilhado/diario.ts'
+import { cabecalhosDoPlano, entradasDasLinhas, entradasDoChat, entradasDoDetalhe, entradasDoPlano, entradasDoTrecho, type EntradaDoDiario, type EventoDoChat, juntarEntradas } from '../compartilhado/diario.ts'
 import { atividadesDoDiario, atualizarDiario } from '../servidor/diario.ts'
 import { arquivoDoDiario, arquivoDoResumoDoPlano, diarioParaATela, lerDiario, resumoDoPlano } from '../servidor/diarioArquivo.ts'
 import type { ItemDoRedator } from '../servidor/redator.ts'
@@ -134,7 +134,8 @@ test('lote A: a abertura do chat não é fala do Jean; o turno dela é técnico;
   )
   assert.equal(r.filter((e) => e.fonte === 'chat-jean').length, 0, 'a mensagem com contexto é da plataforma')
   assert.equal(r.find((e) => e.em === '2026-11-06T09:56:36Z')!.nivel, 3, 'a resposta da abertura é técnica')
-  assert.equal(r.find((e) => e.id === 'chat-custo:2026-11-06T10:04:11Z')!.titulo, 'Chat respondeu (US$ 0,90)')
+  // 07/11: o 0,904 é o acumulado da sessão (o SDK soma); a resposta custou 0,904 − 0,207.
+  assert.equal(r.find((e) => e.id === 'chat-custo:2026-11-06T10:04:11Z')!.titulo, 'Chat respondeu (US$ 0,70)')
   assert.equal(r.find((e) => e.id === 'chat-custo:2026-11-06T10:04:11Z')!.nivel, 2)
   // 06/11: o primeiro aviso leva a abertura junto; o turno dele é do Jean, não da abertura.
   const junto = entradasDoChat([
@@ -145,6 +146,30 @@ test('lote A: a abertura do chat não é fala do Jean; o turno dela é técnico;
   ], [])
   assert.equal(junto.find((e) => e.em === '2026-11-06T15:25:06Z')!.nivel, 1)
   assert.equal(junto.find((e) => e.id === 'chat-custo:2026-11-06T15:25:07Z')!.titulo, 'Chat respondeu (US$ 0,56)')
+})
+
+// 07/11 (6.3 da REIN): os seis turnos reais do chat, com a renovação no meio. O diário mostrava 0,55 / 1,45 / 1,56 / 0,24 / 0,42 / 0,87.
+test('custo do chat: a diferença para o acumulado da sessão; recomeça na sessão nova e no processo reaberto', () => {
+  const turno = (em: string, sessionId: string, custoUsd: number): EventoDoChat[] => [
+    { em: `${em}:00Z`, event: 'turno-inicio' },
+    { em: `${em}:01Z`, event: 'sessao', sessionId },
+    { em: `${em}:02Z`, event: 'texto', ator: 'claude', texto: 'Recomendo aprovar.' },
+    { em: `${em}:03Z`, event: 'turno-fim', custoUsd }
+  ]
+  const eventos: EventoDoChat[] = [
+    { em: '2026-11-07T14:47:00Z', event: 'conversa-aberta' },
+    ...turno('2026-11-07T14:58', 'd27b', 0.5483436),
+    ...turno('2026-11-07T16:12', 'd27b', 1.4472214),
+    ...turno('2026-11-07T16:13', 'd27b', 1.5595678),
+    { em: '2026-11-07T16:14:00Z', event: 'sessao-renovada' },
+    ...turno('2026-11-07T16:43', '85d5', 0.238558),
+    ...turno('2026-11-07T17:19', '85d5', 0.4245858),
+    ...turno('2026-11-07T18:28', '85d5', 0.866498),
+    { em: '2026-11-07T19:00:00Z', event: 'conversa-aberta' },
+    ...turno('2026-11-07T19:05', '85d5', 0.31)
+  ]
+  const custos = entradasDoChat(eventos, []).filter((e) => e.id.startsWith('chat-custo:')).map((e) => e.titulo.replace(/^Chat respondeu \(US\$ (.*)\)$/, '$1'))
+  assert.deepEqual(custos, ['0,55', '0,90', '0,11', '0,24', '0,19', '0,44', '0,31'])
 })
 
 test('lote A: o plano conta as fases e diz quem escreveu', () => {
