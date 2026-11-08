@@ -27,6 +27,8 @@ export type Passo = {
   estado: EstadoDoPasso
   inicio: string | null
   fim: string | null
+  /** 08/11: na perna do techlead, o tempo dos devs que rodaram dentro dela (já somado no `ms` da perna). */
+  msDosDevs?: number
   /** A duração: a da perna (correndo, se em curso) ou a medida da fase (`fase-fim`). */
   ms: number | null
   custoUsd: number | null
@@ -61,6 +63,9 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
     const emCurso = perna.fim === null
     const p: Passo = { id: `perna-${perna.abertura?.seq ?? 'unica'}`, numero: null, nome: nomeDaPerna(perna), ator: perna.papel, momento: perna.momento, tentativa: 1, estado: emCurso ? 'curso' : 'feito', inicio: perna.inicio ?? null, fim: perna.fim, ms: duracaoDaPerna(perna, emCurso ? agora : null), custoUsd: perna.custoUsd, ultima: '', linhas: [], fase: null, codigo: null }
     passos.push(p)
+    // 08/11 (6.4 da REIN): a perna do techlead CONTÉM os devs que ela rodou; a tela mostra os dois tempos separados ("9 min + 26 min dos devs").
+    const dosDevs = perna.linhas.reduce((s, l) => s + (l.tipo === 'fase-fim' && typeof l.ms === 'number' ? l.ms : 0), 0)
+    if (dosDevs > 0) p.msDosDevs = dosDevs
     for (const l of perna.linhas) {
       const n = l.tipo === 'fase-inicio' || l.tipo === 'fase-fim' ? l.fase : temFase(l)
       if (l.tipo === 'fase-inicio') {
@@ -103,6 +108,19 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
       if (p.ator === 'po' && p.numero === null && p.estado === 'feito' && !p.linhas.some((l) => l.tipo === 'gate'))
         p.ultima = okJunto?.tipo === 'gate' ? (okJunto.aprovado ? 'SPEC aprovada junto com o plano (um ok só)' : 'SPEC devolvida junto com o plano (um ok só)') : 'SPEC vai no ok do plano (um ok só)'
 
+  // 08/11 (6.4 da REIN): a fase de AMBIENTE não tem dev (nem fase-inicio/fase-fim): ela entrava no fim da lista com "—", embora
+  // tivesse rodado antes da QA. Com a hora em que começou (ou fechou), ela entra no lugar dela, com a duração quando há as duas.
+  for (const f of fases) {
+    if (porFase.has(f.numero) || f.tipo !== 'ambiente') continue
+    const fim = f.estado === 'ok' ? horaIsoDaFase(f.concluidaEmIso, f.concluidaEm, null) : null
+    const inicio = horaIsoDaFase(f.emCursoDesde, f.emCursoDesde, fim ?? (agora !== null ? new Date(agora).toISOString() : null)) ?? fim
+    if (!inicio) continue
+    const ms = fim ? Date.parse(fim) - Date.parse(inicio) : f.estado === 'em-curso' && agora !== null ? agora - Date.parse(inicio) : null
+    const p: Passo = { id: `fase-${f.numero}`, numero: f.numero, nome: f.nome, ator: 'executor', momento: null, tentativa: f.tentativa ?? 1, estado: f.estado === 'ok' ? 'feito' : 'curso', inicio, fim, ms: ms !== null && ms >= 0 ? ms : null, custoUsd: null, ultima: f.estado === 'ok' ? 'feita no ambiente' : 'no ambiente', linhas: [], fase: f, codigo: null }
+    porFase.set(f.numero, p)
+    passos.push(p)
+  }
+
   // Em ordem de hora: cada passo pela sua primeira linha (a perna pela abertura). Empate mantém a ordem em que nasceram.
   const t = (p: Passo) => (p.inicio ? Date.parse(p.inicio) : 0)
   const ordenados = passos.map((p, i) => [p, i] as const).sort((a, b) => t(a[0]) - t(b[0]) || a[1] - b[1]).map((x) => x[0])
@@ -115,10 +133,33 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
   return ordenados
 }
 
-/** O resumo do cabeçalho da coluna: fases feitas de todas as do plano, e o tempo somado das fases. */
-export function resumoDosPassos(passos: readonly Passo[]): { fases: number; feitas: number; ms: number; emCurso: Passo | null } {
+/**
+ * A hora de uma fase como ISO. O `atividade.json` grava `emCursoDesde`/`concluidaEm` só como "HH:MM" (a hora da VPS, em UTC) e
+ * `concluidaEmIso` inteiro: com "HH:MM", a data vem da referência (o fim da fase, ou agora), e passando dela é do dia anterior.
+ */
+export function horaIsoDaFase(iso: unknown, hhmm: unknown, referencia: string | null): string | null {
+  if (typeof iso === 'string' && !Number.isNaN(Date.parse(iso)) && iso.includes('T')) return iso
+  if (typeof hhmm !== 'string' || !/^\d{2}:\d{2}$/.test(hhmm) || !referencia) return null
+  const dia = referencia.slice(0, 10)
+  let t = Date.parse(`${dia}T${hhmm}:00Z`)
+  if (t > Date.parse(referencia) + 60_000) t -= 86_400_000
+  return new Date(t).toISOString()
+}
+
+/**
+ * O resumo do cabeçalho da coluna: fases feitas de todas as do plano, o tempo dos devs (`ms`: as fases com dev, todas as voltas) e,
+ * desde 08/11, a DURAÇÃO da atividade (`totalMs`: do primeiro passo ao último, ou até agora) — na 6.4 o cabeçalho dizia "55 min" e a
+ * atividade levou 3h16; os 55 eram só os devs.
+ */
+export function resumoDosPassos(passos: readonly Passo[], agora: number | null = null): { fases: number; feitas: number; ms: number; totalMs: number | null; emCurso: Passo | null } {
   const fases = passos.filter((p) => p.numero !== null)
-  return { fases: fases.length, feitas: fases.filter((p) => p.estado === 'feito').length, ms: fases.reduce((s, p) => s + (p.ms ?? 0), 0), emCurso: [...passos].reverse().find((p) => p.estado === 'curso') ?? null }
+  const emCurso = [...passos].reverse().find((p) => p.estado === 'curso') ?? null
+  const inicios = passos.map((p) => (p.inicio ? Date.parse(p.inicio) : NaN)).filter((x) => !Number.isNaN(x))
+  const fins = passos.map((p) => (p.fim ? Date.parse(p.fim) : p.inicio && p.ms !== null ? Date.parse(p.inicio) + p.ms : NaN)).filter((x) => !Number.isNaN(x))
+  const comeco = inicios.length ? Math.min(...inicios) : null
+  const fim = emCurso && agora !== null ? agora : fins.length ? Math.max(...fins) : null
+  const totalMs = comeco !== null && fim !== null && fim >= comeco ? fim - comeco : null
+  return { fases: fases.length, feitas: fases.filter((p) => p.estado === 'feito').length, ms: fases.filter((p) => p.fase?.tipo !== 'ambiente').reduce((s, p) => s + (p.ms ?? 0), 0), totalMs, emCurso }
 }
 
 // 01/11: a linha fechada começa pela etapa, no vocabulário do Jean (SPEC, PLAN, DEV 2, QA) — o ícone e o número sozinhos

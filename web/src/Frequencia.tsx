@@ -49,6 +49,15 @@ function BlocoDeCodigo({ children }: { children?: ReactNode }) {
 export type CartaoNaConversa = { slug: string; pergunta: Pergunta | null; /** Rodada de teste: o merge não tem aprovar (a dock também não oferece). */ teste: boolean; aoResponder?: () => void }
 export const CartaoDaConversa = createContext<CartaoNaConversa | null>(null)
 
+/**
+ * 08/11 (pedido do Jean): na conversa da ATIVIDADE os "Anotado · sem ação" não ficam no histórico — viram uma faixa temporária, no fim
+ * do chat, com o que está rolando na fase atual (ou na vez de quem conduz, entre fases). Terminou a fase, a faixa some; começou outra,
+ * ela volta com a nova. Os fatos continuam indo ao modelo no próximo aviso (é só a tela que muda).
+ * `undefined` (fora da atividade): tudo como era. `null`: nada em curso — os anotados somem e não há faixa.
+ */
+export type FaixaNaConversa = { desde: string; rotulo: string } | null
+export const FaixaDaConversa = createContext<FaixaNaConversa | undefined>(undefined)
+
 // 03/11: os componentes do markdown são FIXOS. Criados a cada render (uma função nova no `pre`), o React os via como outro
 // componente e remontava o bloco de código a cada tique do relógio da tela — a rolagem lateral do bloco voltava ao começo
 // enquanto o Jean deslizava.
@@ -88,12 +97,17 @@ export type PropsFrequencia = {
 export function Frequencia(props: PropsFrequencia) {
   const caixa = useRef<HTMLDivElement>(null)
   const noFim = useRef(true)
-  const todas = useMemo(() => pernasDe(props.linhas), [props.linhas])
+  const faixa = useContext(FaixaDaConversa)
+  const comFaixa = !!props.chat && faixa !== undefined
+  const ehAnotado = (l: Linha) => l.tipo === 'fala' && l.anotado === true
+  const linhas = useMemo(() => (comFaixa ? props.linhas.filter((l) => !ehAnotado(l)) : props.linhas), [props.linhas, comFaixa])
+  const daFaixa = useMemo(() => (comFaixa && faixa ? props.linhas.filter((l): l is Extract<Linha, { tipo: 'fala' }> => ehAnotado(l) && !!l.em && l.em >= faixa.desde) : []), [props.linhas, comFaixa, faixa])
+  const todas = useMemo(() => pernasDe(linhas), [linhas])
   const pernas = useMemo(() => filtrarPernas(todas, props.atores, props.fase), [todas, props.atores, props.fase])
   const emCurso = useMemo(() => (props.ativa ? fasesEmCurso(props.linhas) : new Set<number>()), [props.linhas, props.ativa])
   // Olhando uma fase, o mecânico dela interessa (é o trabalho daquela fase): vale "tudo".
   const tudo = props.detalhes || props.fase !== null
-  const total = pernas.reduce((s, p) => s + p.linhas.length, 0)
+  const total = pernas.reduce((s, p) => s + p.linhas.length, 0) + daFaixa.length
   const status = props.ativa ? agoraDoChat(props.linhas) : null
 
   useEffect(() => {
@@ -139,10 +153,39 @@ export function Frequencia(props: PropsFrequencia) {
             <Secao key={p.abertura?.id ?? 'legado'} perna={p} primeira={i === 0} emCursoDaPerna={i === pernas.length - 1 && p.fim === null && props.ativa} tudo={tudo} fasesEmCurso={emCurso} agora={props.agora} desdeVivo={props.desdeVivo} perguntaAberta={props.perguntaAberta} />
           ))
         )}
+        {faixa && daFaixa.length > 0 && <FaixaDaFase rotulo={faixa.rotulo} linhas={daFaixa} agora={props.agora} />}
         {status && <StatusDoTurno status={status} relogio={props.agora} pedido={props.pedido} />}
       </div>
       </ModoChat.Provider>
     </ReferenciaDoTeste.Provider>
+  )
+}
+
+/** Os itens de um anotado ("**DECISÃO** — …"), sem o cabeçalho e sem o que só serve ao modelo. */
+function itensDoAnotado(l: Extract<Linha, { tipo: 'fala' }>): string[] {
+  const corpo = l.texto.split('\n').slice(1).join('\n').trim()
+  return resumoDoAviso(corpo)
+    .split('\n')
+    .map((x) => x.trim())
+    .filter(Boolean)
+}
+
+/** 08/11: a faixa da fase atual — os anotados desde que ela começou, os mais novos embaixo (até 6). Some com a fase. */
+function FaixaDaFase({ rotulo, linhas, agora }: { rotulo: string; linhas: readonly Extract<Linha, { tipo: 'fala' }>[]; agora: number }) {
+  const itens = linhas.flatMap(itensDoAnotado).slice(-6)
+  const ultima = linhas.at(-1)?.em
+  if (!itens.length) return null
+  return (
+    <div className="faixa-da-fase" role="status" aria-label={`Agora: ${rotulo}`}>
+      <div className="faixa-cab">
+        <span className="faixa-rotulo">Agora</span>
+        <span className="faixa-fase" title={rotulo}>
+          {rotulo}
+        </span>
+        {ultima && <time dateTime={ultima}>{haTempo(ultima, agora)}</time>}
+      </div>
+      <div className="faixa-itens">{md(itens.join('\n'))}</div>
+    </div>
   )
 }
 
@@ -377,7 +420,11 @@ function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: '
   const resumo = resumoDoAviso(corpo)
   const longo = resumo !== corpo || corpo.length > AVISO_CURTO
   const [inteiro, setInteiro] = useState(false)
-  const pedeCartao = !l.anotado && nivel === 'pede'
+  // 08/11 (6.4 da REIN): "Ver na dock" só existe enquanto o cartão deste aviso ESPERA o Jean — respondido, o clique não fazia nada. O
+  // cartão pendente é o da atividade (o mesmo da dock); o aviso dele é o que chegou depois de o cartão nascer.
+  const cartao = useContext(CartaoDaConversa)?.pergunta ?? null
+  const doCartaoPendente = !!cartao && (!cartao.em || !l.em || Date.parse(l.em) >= Date.parse(cartao.em) - 5000)
+  const pedeCartao = !l.anotado && nivel === 'pede' && doCartaoPendente
   return (
     <li className={`msg-linha do-aviso${nova ? ' chegou' : ''}`} data-nivel={nivel ?? undefined}>
       <div className="msg-aviso">

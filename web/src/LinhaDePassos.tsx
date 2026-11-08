@@ -42,7 +42,7 @@ export function LinhaDePassos(p: {
   // Atividade sem diário (as de antes de 06/11): a lista fica como era.
   const semDiario = p.diario.length === 0
   const passos = semDiario ? p.passos : p.passos.filter((x) => x.numero !== null || x.estado !== 'feito' || entradasDoTrecho(p.diario, { fase: null, inicio: x.inicio, fim: x.fim }).length > 0)
-  const resumo = resumoDosPassos(p.passos)
+  const resumo = resumoDosPassos(p.passos, p.agora)
   const emCurso = resumo.emCurso?.id ?? null
   // O que o Jean abriu ou fechou com a mão. 02/11: a em curso não abre mais sozinha — a lista inteira nasce recolhida.
   const [abertos, setAbertos] = useState<Record<string, boolean>>({})
@@ -91,7 +91,10 @@ export function LinhaDePassos(p: {
       <div className="rota-cab">
         <h2>Linha de passos</h2>
         <div className="rota-cab-acoes">
-          <span title="Fases feitas de todas as do plano, e o tempo somado delas">{resumo.fases ? `${resumo.feitas}/${resumo.fases} fases · ${dur(resumo.ms)}` : `${p.passos.length} ${p.passos.length === 1 ? 'passo' : 'passos'}`}</span>
+          {/* 08/11 (6.4 da REIN): "10/10 fases · 55 min" eram só os devs; a atividade levou 3h16. Agora: a duração e, ao lado, os devs. */}
+          <span title="Fases feitas de todas as do plano · a duração da atividade (do primeiro passo ao último, ou até agora) · o tempo dos devs, somando todas as voltas de cada fase">
+            {resumo.fases ? `${resumo.feitas}/${resumo.fases} fases · ${resumo.totalMs !== null ? `${dur(resumo.totalMs)} no total · ` : ''}devs ${dur(resumo.ms)}` : `${p.passos.length} ${p.passos.length === 1 ? 'passo' : 'passos'}`}
+          </span>
           {/* 01/11: com várias fases abertas a lista fica longa; um clique fecha todas. */}
           <button className="recolher-tudo" disabled={!algumAberto} onClick={() => setAbertos({})} title="Recolher todas as fases abertas">
             recolher
@@ -139,8 +142,15 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
           {descricao}
         </span>
         {/* 03/11 (pedido do Jean): duração com unidade — "00:44" se confundia com a hora dos subitens (17:21:29). */}
-        <span className="ms" title={x.custoUsd !== null ? `Tempo deste passo (custo ${usd(x.custoUsd)})` : 'Tempo deste passo'}>
-          {x.ms !== null ? dur(x.ms) : '—'}
+        {/* 08/11 (6.4 da REIN): a perna do techlead contém os devs que rodou — os 36 min eram 9 dele e 26 dos devs, que também têm linha própria. */}
+        <span className="ms" title={x.msDosDevs && x.ms !== null ? `O techlead: ${dur(Math.max(0, x.ms - x.msDosDevs))}; os devs dentro desta vez: ${dur(x.msDosDevs)} (cada DEV tem a linha dele)${x.custoUsd !== null ? ` · custo ${usd(x.custoUsd)}` : ''}` : x.custoUsd !== null ? `Tempo deste passo (custo ${usd(x.custoUsd)})` : 'Tempo deste passo'}>
+          {x.ms === null ? '—' : x.msDosDevs ? (
+            <>
+              {dur(Math.max(0, x.ms - x.msDosDevs))} <small className="ms-devs">+ {dur(x.msDosDevs)} dos devs</small>
+            </>
+          ) : (
+            dur(x.ms)
+          )}
         </span>
       </button>
       {aberto && (

@@ -105,6 +105,15 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
     switch (l.tipo) {
       case 'fase-fim': {
         const medida = [minutos(l.ms), dinheiro(l.custoUsd)].filter(Boolean).join(', ')
+        // 08/11: a volta do dev que parou numa dúvida (ou no teste vermelho) não conclui a fase: o techlead responde e o mesmo dev continua.
+        if (l.impasse === 'duvida' || l.impasse === 'vermelho') {
+          r.push({ chave: `fase-fim:${l.fase}:${l.em}`, tipo: 'andamento', urgente: false, texto: `${fase(l.fase)}: o dev parou ${l.impasse === 'duvida' ? 'com uma dúvida' : 'com o teste vermelho'} e devolveu ao techlead${medida ? ` (${medida})` : ''} — ${curto(l.resumo.replace(/^DÚVIDA do dev \([^)]*\):\s*/, ''), 240)}` })
+          break
+        }
+        if (l.impasse) {
+          r.push({ chave: `fase-fim:${l.fase}:${l.em}`, tipo: 'erro', urgente: true, texto: `${fase(l.fase)} parou num impasse e vai à triagem${medida ? ` (${medida})` : ''}: ${curto(l.resumo, 240)}` })
+          break
+        }
         if (l.codigo !== null && l.codigo !== 0)
           r.push({ chave: `fase-fim:${l.fase}:${l.em}`, tipo: 'erro', urgente: true, texto: `${fase(l.fase)} terminou com o teste FALHANDO (código ${l.codigo}${l.comando ? `, \`${curto(l.comando, 120)}\`` : ''}). ${curto(l.resumo, 300)}` })
         // Fase que passou é andamento: o resumo do dev é passo a passo e fica na Linha de passos.

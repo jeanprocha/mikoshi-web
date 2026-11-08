@@ -65,7 +65,8 @@ export type Linha =
   /** E2: o fim de um turno da Conversa: o custo que o SDK contou, a duração, se foi interrompido e o erro, se houve. */
   | (Base & { tipo: 'turno-fim'; ator: Ator; fase: null; custoUsd: number | null; duracaoMs: number | null; turnos: number | null; interrompido: boolean; erro: string | null })
   | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string; /** Tentativa 2 em diante: por que a anterior foi reprovada (o veredito de quem julgou). */ motivo?: string })
-  | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string })
+  /** `impasse` (08/11): a volta do dev NÃO concluiu a fase — `duvida`/`vermelho` voltam ao techlead; os outros vão à triagem. */
+  | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string; impasse?: string })
   /** `respondidoPor` (G30): `duble` quando quem aprovou foi o dublê do Jean de uma rodada de teste; `null` é o Jean de verdade. */
   | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean; /** O ok da SPEC, o do plano ou o do merge na base. */ alvo: AlvoDoGate; perguntaId: string; respondidoPor: RespondidoPor; /** 03/11: o ok do plano levou a SPEC junto (atividade sem PO, um ok só): a pergunta trazia `spec`. */ specJunto?: true })
   /** `dubleEm` (G30): a hora em que o dublê respondeu este cartão (a cópia do cartão no histórico diz "respondido pelo dublê às hh:mm"); `null` se não foi ele. */
@@ -141,7 +142,7 @@ const sessaoDe = (v: unknown): SessaoDaPerna | null => (v === 'nova' || v === 'r
  */
 export type SessaoNovaDaPerna = { motivo: string; razao: string | null; tokens: number | null; teto: number | null }
 
-export type MedidaFase = { inicio?: string; fim?: string; ms: number | null; custoUsd: number | null; codigo: number | null; tentativa: number }
+export type MedidaFase = { inicio?: string; fim?: string; ms: number | null; custoUsd: number | null; codigo: number | null; tentativa: number; /** Quantas voltas do dev somam no `ms` (08/11). */ voltas?: number }
 
 const curta = (s: unknown, n = 140) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim()
@@ -535,7 +536,7 @@ export class Normalizador {
       if ((this.ator !== 'executor' && e.ator !== 'executor') || fase === null) return
       const inicio = this.iniciosDasFases.get(fase) ?? this.inicioFase
       const ms = inicio && e.em ? Date.parse(e.em) - Date.parse(inicio) : null
-      this.ultimoFim = this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-fim', fase, codigo: null, comando: null, ms, custoUsd: typeof e.custoUsd === 'number' ? e.custoUsd : null, resumo: curta(e.resultado, 280) })
+      this.ultimoFim = this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-fim', fase, codigo: null, comando: null, ms, custoUsd: typeof e.custoUsd === 'number' ? e.custoUsd : null, resumo: curta(e.resultado, 280), ...(typeof e.impasseMotivo === 'string' ? { impasse: e.impasseMotivo } : {}) })
       this.finsDasFases.set(fase, this.ultimoFim)
       this.ator = this.condutor
       return
@@ -620,6 +621,17 @@ export class Normalizador {
       this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: condutorDoEvento(e) ?? this.condutor, fase, texto: v.texto, falha: v.falha })
       return
     }
+    // 08/11: a suíte inteira que a PLATAFORMA roda no fechamento (sem fase), quando fases de código vieram depois do review.
+    if (e.event === 'suite-medida-inicio' || e.event === 'suite-medida') {
+      this.grupo = -1
+      const repo = typeof e.repositorio === 'string' && e.repositorio ? e.repositorio : 'o projeto'
+      const texto =
+        e.event === 'suite-medida-inicio'
+          ? `a plataforma está rodando a suíte inteira de ${repo} (a do review é anterior às últimas fases de código)`
+          : `a plataforma rodou a suíte inteira de ${repo}: ${e.codigo === 0 ? 'passou' : `saiu ${String(e.codigo)}`}${typeof e.ms === 'number' ? ` em ${Math.round(e.ms / 1000)} s` : ''}`
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: condutorDoEvento(e) ?? this.condutor, fase: null, texto, falha: e.event === 'suite-medida' && e.codigo !== 0 })
+      return
+    }
     // G.29 item 10: a ponte recusou uma `observar_projeto` além do teto da perna (triagem, fechamento). Mecânica: é a régua
     // agindo, não uma decisão de quem conduz.
     if (e.event === 'observacao-recusada') {
@@ -696,12 +708,23 @@ export function linhasDe(eventos: EventoCru[], nomes: Map<number, string> = new 
   return n.linhas
 }
 
-/** Duração, custo e resultado do teste por fase (a tentativa mais recente), tirados das linhas. */
+/**
+ * Duração, custo e resultado do teste por fase, tirados das linhas. 08/11 (6.4 da REIN): o tempo e o custo SOMAM todas as voltas do dev
+ * (tentativas e a continuação depois de uma dúvida) — a DEV 3 mostrava 3 min, a última tentativa, e levou 19. O teste é o da última.
+ */
 export function medidasDasFases(linhas: readonly Linha[]): Record<string, MedidaFase> {
   const m: Record<string, MedidaFase> = {}
+  const soma = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0))
   for (const l of linhas) {
-    if (l.tipo === 'fase-inicio') m[`${l.fase}`] = { inicio: l.em, ms: null, custoUsd: null, codigo: null, tentativa: l.tentativa }
-    if (l.tipo === 'fase-fim' && m[`${l.fase}`]) Object.assign(m[`${l.fase}`]!, { fim: l.em, ms: l.ms, custoUsd: l.custoUsd, codigo: l.codigo })
+    const k = `${l.fase}`
+    if (l.tipo === 'fase-inicio') {
+      const antes = m[k]
+      m[k] = { inicio: antes?.inicio ?? l.em, ms: antes?.ms ?? null, custoUsd: antes?.custoUsd ?? null, codigo: null, tentativa: l.tentativa, voltas: antes?.voltas ?? 0, ...(antes?.fim ? { fim: antes.fim } : {}) }
+    }
+    if (l.tipo === 'fase-fim' && m[k]) {
+      const x = m[k]!
+      Object.assign(x, { fim: l.em, ms: soma(x.ms, l.ms), custoUsd: soma(x.custoUsd, l.custoUsd), codigo: l.codigo, voltas: (x.voltas ?? 0) + 1 })
+    }
   }
   return m
 }

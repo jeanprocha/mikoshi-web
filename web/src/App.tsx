@@ -166,7 +166,20 @@ export function App() {
 
   // 06/11 (atividade teste, item 2): o aviso do chat mostra só a frase do pedido; o botão "Ver na dock" dele abre o cartão aqui.
   useEffect(() => {
-    const ver = () => detalhe?.pergunta && abrirGaveta('@pedido')
+    // 08/11 (6.4 da REIN): abre a gaveta no cartão e o DESTACA — com a gaveta já aberta, antes o clique não mudava nada na tela.
+    const ver = () => {
+      if (!detalhe?.pergunta) return
+      abrirGaveta('@pedido')
+      setTimeout(() => {
+        const el = document.querySelector<HTMLElement>('#gaveta .pedido')
+        if (!el) return
+        el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+        el.classList.remove('destacado')
+        void el.offsetWidth
+        el.classList.add('destacado')
+        setTimeout(() => el.classList.remove('destacado'), 1800)
+      }, 80)
+    }
     addEventListener(EVENTO_VER_CARTAO, ver)
     return () => removeEventListener(EVENTO_VER_CARTAO, ver)
   })

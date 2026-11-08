@@ -118,6 +118,15 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
         })
         return
       case 'fase-fim': {
+        // 08/11: a volta do dev que parou numa dúvida (ou no teste vermelho) não é o fim da fase.
+        if (l.impasse === 'duvida' || l.impasse === 'vermelho') {
+          r.push({ ...base, id: `fase-fim:${l.fase}:${l.em}`, nivel: 1, papel: 'executor', fase: l.fase, titulo: l.impasse === 'duvida' ? `Dev perguntou ao techlead na ${nomeDaFase(nomesVistos, l.fase)}` : `Dev parou com o teste vermelho na ${nomeDaFase(nomesVistos, l.fase)}`, ...(l.resumo.trim() ? { texto: l.resumo.trim() } : {}) })
+          return
+        }
+        if (l.impasse) {
+          r.push({ ...base, id: `fase-fim:${l.fase}:${l.em}`, nivel: 1, papel: 'executor', fase: l.fase, titulo: `Dev parou num impasse na ${nomeDaFase(nomesVistos, l.fase)} (vai à triagem)`, ...(l.resumo.trim() ? { texto: l.resumo.trim() } : {}) })
+          return
+        }
         // 06/11 (item 10): o resultado do teste chega uns segundos DEPOIS do fim (`teste-da-fase`), e o arquivo do diário só
         // recebe linhas novas. O fim espera o teste, até ESPERA_DO_TESTE_MS.
         if (l.codigo === null && opcoes.agora !== undefined && l.em && opcoes.agora - Date.parse(l.em) < ESPERA_DO_TESTE_MS) return

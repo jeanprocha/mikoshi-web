@@ -60,7 +60,8 @@ test('passos: uma linha por perna e uma por fase, em ordem de hora; a fase junta
   assert.equal(fase1.tentativa, 2, 'a segunda tentativa reabre o mesmo passo')
   assert.ok(fase1.linhas.filter((l) => l.tipo === 'fase-inicio').length === 2 && fase1.linhas.some((l) => l.tipo === 'ferramentas') && fase1.linhas.some((l) => l.tipo === 'fase-fim'))
   assert.equal(fase1.codigo, 0)
-  assert.equal(fase1.custoUsd, 0.4)
+  // 08/11: o custo (e o tempo) somam as duas tentativas — antes valia só a última (0,4).
+  assert.equal(Math.round(fase1.custoUsd! * 100) / 100, 0.7)
   assert.ok(fase1.ms !== null && fase1.ms > 0)
   // A fala do techlead sobre a fase (depois do fase-fim, ainda com `fase: 1`) fica no trecho da fase: é o que a Frequência mostrava ali.
   assert.match(fase1.ultima, /Entrego para a QA/)
@@ -74,7 +75,8 @@ test('passos: uma linha por perna e uma por fase, em ordem de hora; a fase junta
   assert.match(qa.ultima, /Provo C1/)
   const pendente = passos[5]!
   assert.deepEqual([pendente.linhas.length, pendente.ultima, pendente.fase?.numero], [0, 'como provar: node testar.mjs lista', 2])
-  assert.deepEqual(resumoDosPassos(passos), { fases: 2, feitas: 1, ms: fase1.ms, emCurso: qa })
+  // 08/11: totalMs é a duração da atividade (do primeiro passo ao último fim); sem 'agora', não corre com o passo em curso.
+  assert.deepEqual(resumoDosPassos(passos), { fases: 2, feitas: 1, ms: fase1.ms, totalMs: 200_000, emCurso: qa })
 })
 
 test('passos: sem linha nenhuma, só o plano (tudo pendente); sem plano nem linha, vazio', () => {

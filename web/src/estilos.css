@@ -2370,3 +2370,30 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 /* 06/11: o "por quê" de cada decisão da PO no cartão compacto — pequeno, na mesma linha. */
 .pedido .decisao-porque { margin-left: 6px; font-size: calc(11.5px * var(--tipo)); color: var(--pede-tinta-2); }
 .pedido .decisoes li > p { display: inline; }
+
+/* 08/11 (pedido do Jean): a faixa da fase no fim do chat da atividade — o que está rolando AGORA, no lugar dos "Anotado · sem
+   ação" que enchiam o histórico. Uma faixa só, tracejada como o anotado era, com o ponto vivo do status do turno; some com a fase. */
+.faixa-da-fase { margin: 6px 0 2px; padding: 9px 14px 10px; border: 1px dashed var(--chat-fio-forte, var(--linha-media)); border-radius: var(--chat-raio, var(--raio-bloco)); display: grid; gap: 6px; max-width: 80%; }
+.faixa-cab { display: flex; align-items: baseline; gap: 10px; min-width: 0; font: 400 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--mono); color: var(--texto-3); }
+.faixa-rotulo { display: inline-flex; align-items: center; gap: 7px; font: 700 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-2); }
+.faixa-rotulo::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--texto); flex: none; animation: pulso 2.4s ease-in-out infinite; }
+.faixa-fase { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.faixa-cab time { font-variant-numeric: tabular-nums; }
+.faixa-itens { font-size: calc(13px * var(--tipo)); color: var(--texto-2); overflow-wrap: anywhere; }
+.faixa-itens ul { margin: 0; padding-left: 16px; }
+.faixa-itens li + li { margin-top: 3px; }
+.faixa-itens p { margin: 0; }
+
+/* 08/11: na linha do techlead, o tempo dele e, menor, o dos devs que ele rodou (que têm linha própria). */
+.passo .ms .ms-devs { font-size: 0.85em; color: var(--texto-3); white-space: nowrap; }
+
+/* 08/11: "Ver na dock" destaca o cartão, mesmo com a gaveta já aberta. */
+.pedido.destacado { animation: cartao-destacado 1.6s var(--saida); }
+@keyframes cartao-destacado {
+  0%, 35% { box-shadow: 0 0 0 2px var(--sinal-amarelo); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .faixa-rotulo::before { animation: none; }
+  .pedido.destacado { animation: none; outline: 2px solid var(--sinal-amarelo); }
+}
