@@ -32,7 +32,7 @@ import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
 import type { ChecarSessao } from './respostas.ts'
 
 /** O mesmo `MODELO_ARQUITETA` da v1 (`trabalho.ts`): a Arquiteta é sempre Opus. */
-export const MODELO_ARQUITETA = process.env.MIKOSHI_MODELO_ARQUITETA || 'claude-opus-5'
+export const MODELO_ARQUITETA = process.env.MIKOSHI_MODELO_ARQUITETA || 'claude-opus-5-5'
 export const LIMITE_PEDIDO = 20_000
 const APELIDO = /^[a-z0-9][a-z0-9._-]{0,40}$/
 
