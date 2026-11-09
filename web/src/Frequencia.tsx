@@ -15,7 +15,7 @@ import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, 
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, secaoDaAcao, separarAcoes, separarComoConferi } from '../../compartilhado/cartao.ts'
-import { resumoDoAviso } from '../../compartilhado/avisos.ts'
+import { type CartaoDaAtividade, type RespostaDoCartao, respostasDasFalas, resumoDoAviso } from '../../compartilhado/avisos.ts'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
 import { ehGate, type Pergunta } from '../../compartilhado/tipos.ts'
 import { copiarTexto, IconeCopiar } from './copiar.tsx'
@@ -46,8 +46,23 @@ function BlocoDeCodigo({ children }: { children?: ReactNode }) {
  * Item 6 (02/11): o cartão aberto da atividade, para o botão de ação do chat responder pelo MESMO caminho da dock. Só a tela da
  * atividade o fornece; fora dela (o chat principal) o marcador não vira botão.
  */
-export type CartaoNaConversa = { slug: string; pergunta: Pergunta | null; /** Rodada de teste: o merge não tem aprovar (a dock também não oferece). */ teste: boolean; aoResponder?: () => void }
+export type CartaoNaConversa = {
+  slug: string
+  pergunta: Pergunta | null
+  /** Rodada de teste: o merge não tem aprovar (a dock também não oferece). */
+  teste: boolean
+  aoResponder?: () => void
+  /** 09/11: todos os cartões da atividade com a resposta de cada um, para o aviso já respondido dizer o que foi feito. */
+  cartoes?: readonly CartaoDaAtividade[]
+}
 export const CartaoDaConversa = createContext<CartaoNaConversa | null>(null)
+
+/**
+ * 09/11 (pedido do Jean): a resposta do cartão, por id da fala, para o aviso do acompanhamento e a recomendação que veio depois
+ * dele. Respondido o cartão, os dois deixam a cor de "pede você" e dizem o que foi feito — senão pareciam pedir atenção ainda.
+ */
+const RespostasDoChat = createContext<ReadonlyMap<string, RespostaDoCartao>>(new Map())
+const SEM_RESPOSTAS: ReadonlyMap<string, RespostaDoCartao> = new Map()
 
 /**
  * 08/11 (pedido do Jean): na conversa da ATIVIDADE os "Anotado · sem ação" não ficam no histórico — viram uma faixa temporária, no fim
@@ -109,6 +124,8 @@ export function Frequencia(props: PropsFrequencia) {
   const tudo = props.detalhes || props.fase !== null
   const total = pernas.reduce((s, p) => s + p.linhas.length, 0) + daFaixa.length
   const status = props.ativa ? agoraDoChat(props.linhas) : null
+  const cartoes = useContext(CartaoDaConversa)?.cartoes
+  const respostas = useMemo(() => (props.chat && cartoes ? respostasDasFalas(props.linhas, cartoes) : SEM_RESPOSTAS), [props.chat, props.linhas, cartoes])
 
   useEffect(() => {
     const c = caixa.current
@@ -129,6 +146,7 @@ export function Frequencia(props: PropsFrequencia) {
   return (
     <ReferenciaDoTeste.Provider value={props.referenciaDoTeste ?? null}>
       <ModoChat.Provider value={props.chat ?? null}>
+      <RespostasDoChat.Provider value={respostas}>
       <div className={`freq${props.chat ? ' chat' : ''}`} ref={caixa}>
         {props.linhas.length === 0 ? (
           <>
@@ -156,6 +174,7 @@ export function Frequencia(props: PropsFrequencia) {
         {faixa && daFaixa.length > 0 && <FaixaDaFase rotulo={faixa.rotulo} linhas={daFaixa} agora={props.agora} />}
         {status && <StatusDoTurno status={status} relogio={props.agora} pedido={props.pedido} />}
       </div>
+      </RespostasDoChat.Provider>
       </ModoChat.Provider>
     </ReferenciaDoTeste.Provider>
   )
@@ -362,14 +381,15 @@ function BotaoCopiar({ texto: deOnde, rotulo = 'a mensagem' }: { texto: string |
  */
 function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string; agora: number }) {
   const [visto, setVisto] = useState<AnexoVisivel | null>(null)
-  if (l.aviso) return <AvisoDoAcompanhamento l={l} nova={nova} agora={agora} />
+  const feito = useContext(RespostasDoChat).get(l.id) ?? null
+  if (l.aviso) return <AvisoDoAcompanhamento l={l} nova={nova} agora={agora} feito={feito} />
   const jean = l.ator === 'jean'
   // Itens 5 e 6 (02/11): na fala do Claude o marcador ```acao sai do texto (vira botão) e a ação recomendada ganha a faixa.
   const { texto, acoes } = jean ? { texto: l.texto, acoes: [] } : separarAcoes(l.texto)
   return (
     <li className={`msg-linha ${jean ? 'do-jean' : 'do-claude'}${nova ? ' chegou' : ''}`}>
       <div className="msg">
-        {texto && <div className={`fala${l.marco ? ' marco' : ''}`}>{jean ? md(texto) : <FalaComAcao texto={texto} acoes={acoes} />}</div>}
+        {texto && <div className={`fala${l.marco ? ' marco' : ''}`}>{jean ? md(texto) : <FalaComAcao texto={texto} acoes={acoes} feito={feito} agora={agora} />}</div>}
         {l.anexos && l.anexos.length > 0 && (
           <ul className="msg-anexos" aria-label="Anexos">
             {l.anexos.map((a) => (
@@ -409,11 +429,12 @@ export const EVENTO_VER_CARTAO = 'mikoshi:ver-cartao'
  * faixa de largura inteira, com o rótulo do que traz — vermelha quando algo deu errado, amarela quando pede o Jean —, e os itens
  * embaixo. A resposta do Claude (a avaliação e a ação recomendada) vem logo depois, como fala comum.
  */
-function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; agora: number }) {
+function AvisoDoAcompanhamento({ l, nova, agora, feito }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; agora: number; feito: RespostaDoCartao | null }) {
   const [cabeca = '', ...resto] = l.texto.split('\n')
   const tipos = cabeca.replace(/^(?:Aviso do|Anotado pelo) acompanhamento:\s*/, '').replace(/\.$/, '')
   // C3: a anotação (decisão e andamento que não acordaram o modelo) é linha de sistema: régua neutra, rótulo "Anotado".
-  const nivel = l.anotado ? 'nota' : /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta|publicou sem cart/.test(tipos) ? 'pede' : null
+  // 09/11: o cartão deste aviso já foi respondido — sai a cor (vermelha ou amarela) e o aviso diz o que foi feito.
+  const nivel = l.anotado ? 'nota' : feito ? 'feito' : /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta|publicou sem cart/.test(tipos) ? 'pede' : null
   // 04/11: o aviso leva o cartão inteiro para o Claude; na tela ele já está na dock, então a faixa abre curta e o resto fica a um clique.
   // 06/11 (atividade teste, item 2): curta é UMA frase por fato ("A PO pede o ok da SPEC."), e o botão "Ver na dock" abre o cartão.
   const corpo = resto.join('\n').trim()
@@ -450,6 +471,7 @@ function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: '
             )}
           </div>
         )}
+        {feito && <ResultadoDoCartao r={feito} agora={agora} />}
       </div>
     </li>
   )
@@ -459,7 +481,7 @@ function AvisoDoAcompanhamento({ l, nova, agora }: { l: Extract<Linha, { tipo: '
  * Item 5: a fala do Claude com a seção "Ação recomendada" numa faixa própria; item 6: os botões do marcador ```acao dentro dela
  * (ou no fim, numa faixa só deles, quando a fala não tem a seção).
  */
-function FalaComAcao({ texto: inteiro, acoes }: { texto: string; acoes: AcaoDoChat[] }) {
+function FalaComAcao({ texto: inteiro, acoes, feito, agora }: { texto: string; acoes: AcaoDoChat[]; feito: RespostaDoCartao | null; agora: number }) {
   // 06/11: a evidência técnica ("Como conferi") fica recolhida no fim; o que o Jean lê primeiro é a ação.
   const { principal: texto, conferi } = separarComoConferi(inteiro)
   const evidencia = conferi && (
@@ -470,14 +492,17 @@ function FalaComAcao({ texto: inteiro, acoes }: { texto: string; acoes: AcaoDoCh
   )
   return (
     <>
-      <FalaComAcaoSemEvidencia texto={texto} acoes={acoes} />
+      <FalaComAcaoSemEvidencia texto={texto} acoes={acoes} feito={feito} agora={agora} />
       {evidencia}
     </>
   )
 }
 
-function FalaComAcaoSemEvidencia({ texto, acoes }: { texto: string; acoes: AcaoDoChat[] }) {
+function FalaComAcaoSemEvidencia({ texto, acoes, feito, agora }: { texto: string; acoes: AcaoDoChat[]; feito: RespostaDoCartao | null; agora: number }) {
   const secao = secaoDaAcao(texto)
+  // 09/11: com o cartão respondido, a recomendação vira registro: sem a tinta âmbar, com o que foi feito no pé.
+  const caixa = `acao-recomendada${feito ? ' feita' : ''}`
+  const resultado = feito && <ResultadoDoCartao r={feito} agora={agora} />
   const botoes = acoes.length > 0 && (
     <div className="acao-botoes">
       {acoes.map((a, i) => (
@@ -489,18 +514,43 @@ function FalaComAcaoSemEvidencia({ texto, acoes }: { texto: string; acoes: AcaoD
     return (
       <>
         {md(texto)}
-        {botoes && <div className="acao-recomendada">{botoes}</div>}
+        {botoes && (
+          <div className={caixa}>
+            {botoes}
+            {resultado}
+          </div>
+        )}
       </>
     )
   return (
     <>
       {secao.antes && md(secao.antes)}
-      <div className="acao-recomendada">
+      <div className={caixa}>
         {md(secao.acao)}
         {botoes}
+        {resultado}
       </div>
       {secao.depois && md(secao.depois)}
     </>
+  )
+}
+
+/** O que o Jean fez no cartão, no pé do aviso e da recomendação: um registro discreto, não um pedido. */
+function ResultadoDoCartao({ r, agora }: { r: RespostaDoCartao; agora: number }) {
+  return (
+    <p className="cartao-resultado">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
+      </svg>
+      <span>
+        {r.peloDuble ? 'Respondido pelo dublê' : 'Você respondeu'}: <strong>{r.rotulo}</strong>
+      </span>
+      {r.em && (
+        <time dateTime={r.em} title={dataExata(r.em)}>
+          {haTempo(r.em, agora)}
+        </time>
+      )}
+    </p>
   )
 }
 

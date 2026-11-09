@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ESTADOS_ATIVOS, type ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import { horaIsoDaFase, passosDe } from '../../compartilhado/passos.ts'
+import { cartoesDaAtividade } from '../../compartilhado/avisos.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
 import type { Conexao, DadosDaConversa, DetalheCompleto } from './dados.ts'
 import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
@@ -115,7 +116,8 @@ export function Trabalho(p: Props) {
   const a = detalhe.atividade
   const pergunta = detalhe.pergunta
   // Item 6 (02/11): o cartão aberto chega ao chat, para o botão do marcador `acao` responder pelo mesmo caminho da dock.
-  const cartaoNaConversa = useMemo<CartaoNaConversa>(() => ({ slug: r.slug, pergunta, teste: !!r.teste, aoResponder: p.aoMudar }), [r.slug, pergunta, r.teste, p.aoMudar])
+  const cartoes = useMemo(() => cartoesDaAtividade(linhas), [linhas])
+  const cartaoNaConversa = useMemo<CartaoNaConversa>(() => ({ slug: r.slug, pergunta, teste: !!r.teste, aoResponder: p.aoMudar, cartoes }), [r.slug, pergunta, r.teste, p.aoMudar, cartoes])
   // 08/11 (pedido do Jean): a faixa do chat mostra o que está rolando na fase em curso — ou, entre fases, na vez de quem conduz.
   // Atividade parada ou fechada: sem faixa (e os anotados não ficam no histórico).
   const faixa = useMemo<FaixaNaConversa>(() => {

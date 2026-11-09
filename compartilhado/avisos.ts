@@ -299,3 +299,84 @@ export function resumoDoAviso(corpo: string): string {
 const ANOTADO_ANTES = 'Anotado antes, sem pedir avaliação'
 /** Entre o aviso e o contexto da abertura, quando o primeiro aviso leva a abertura junto (abertura sem turno próprio). */
 export const SEPARADOR_DA_ABERTURA = '\n\n---\nContexto da atividade (a primeira mensagem desta conversa):\n\n'
+
+// ------------------------------------------------------------------ o aviso cujo cartão o Jean já respondeu (09/11)
+
+/** O que o Jean fez num cartão, em poucas palavras ("Plano aprovado", "Executar"), e quando. */
+export type RespostaDoCartao = { rotulo: string; em: string | null; peloDuble: boolean }
+export type CartaoDaAtividade = { id: string; em: string | null; resposta: RespostaDoCartao | null }
+
+const ROTULO_DA_APROVACAO: Record<ReturnType<typeof alvoDoGate>, string> = { spec: 'SPEC aprovada', plano: 'Plano aprovado', merge: 'Merge aprovado', conclusao: 'Conclusão aprovada' }
+const ROTULO_DA_DEVOLUCAO: Record<ReturnType<typeof alvoDoGate>, string> = { spec: 'SPEC devolvida', plano: 'Plano devolvido', merge: 'Merge devolvido', conclusao: 'Conclusão devolvida' }
+const TETO_DO_ROTULO = 90
+
+const encurtar = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t)
+
+/**
+ * A resposta numa frase curta. O ok diz o que foi aprovado (o texto "Aprovado pela tela." não informa nada); a devolução leva o
+ * comentário; a resposta de uma pergunta é a opção escolhida — a ponte grava "Rótulo — o que acontece", e o rótulo basta.
+ */
+export function rotuloDaResposta(l: Extract<Linha, { tipo: 'gate' | 'resposta' }>): string {
+  if (l.tipo === 'gate') {
+    if (l.aprovado) return l.specJunto && l.alvo === 'plano' ? 'SPEC e plano aprovados' : ROTULO_DA_APROVACAO[l.alvo]
+    const comentario = l.texto.trim()
+    return comentario ? encurtar(`${ROTULO_DA_DEVOLUCAO[l.alvo]}: ${comentario}`, TETO_DO_ROTULO) : ROTULO_DA_DEVOLUCAO[l.alvo]
+  }
+  const opcao = l.texto.split(' — ')[0]!.trim()
+  return encurtar(opcao || 'Respondido', TETO_DO_ROTULO)
+}
+
+/** Os cartões da atividade, na ordem em que nasceram, cada um com a resposta (ou `null`, enquanto espera o Jean). */
+export function cartoesDaAtividade(linhas: readonly Linha[]): CartaoDaAtividade[] {
+  const cartoes: CartaoDaAtividade[] = []
+  const porId = new Map<string, CartaoDaAtividade>()
+  for (const l of linhas) {
+    if (l.tipo === 'pergunta' && l.perguntaId) {
+      const c: CartaoDaAtividade = { id: l.perguntaId, em: l.em ?? null, resposta: null }
+      cartoes.push(c)
+      porId.set(l.perguntaId, c)
+    } else if ((l.tipo === 'gate' || l.tipo === 'resposta') && l.perguntaId) {
+      const c = porId.get(l.perguntaId)
+      if (c) c.resposta = { rotulo: rotuloDaResposta(l), em: l.em ?? null, peloDuble: l.respondidoPor === 'duble' }
+    }
+  }
+  return cartoes
+}
+
+/** Folga entre o relógio do aviso e o do cartão: os dois são gravados por processos diferentes. */
+const FOLGA_MS = 5000
+
+/**
+ * O cartão de que um aviso fala: o servidor só manda o cartão no aviso enquanto ele espera o Jean (servidor/acompanhamento.ts), então
+ * é o mais novo que já tinha nascido e ainda não tinha resposta quando o aviso chegou. Sem cartão aberto naquela hora, `null`.
+ */
+export function cartaoDoAviso(cartoes: readonly CartaoDaAtividade[], em: string): CartaoDaAtividade | null {
+  const t = Date.parse(em)
+  if (Number.isNaN(t)) return null
+  for (let i = cartoes.length - 1; i >= 0; i--) {
+    const c = cartoes[i]!
+    const nasceu = c.em ? Date.parse(c.em) : NaN
+    if (Number.isNaN(nasceu) || nasceu > t + FOLGA_MS) continue
+    const respondeu = c.resposta?.em ? Date.parse(c.resposta.em) : NaN
+    return !c.resposta || Number.isNaN(respondeu) || respondeu >= t - FOLGA_MS ? c : null
+  }
+  return null
+}
+
+/**
+ * Pedido do Jean (09/11): depois que ele responde o cartão, o aviso daquele cartão e a recomendação do Claude que veio em seguida
+ * param de pedir atenção e dizem o que foi feito. Devolve, por id da fala, a resposta do cartão — só das falas cujo cartão já foi
+ * respondido. A recomendação é toda fala do Claude entre o aviso e o aviso seguinte.
+ */
+export function respostasDasFalas(falas: readonly Linha[], cartoes: readonly CartaoDaAtividade[]): Map<string, RespostaDoCartao> {
+  const r = new Map<string, RespostaDoCartao>()
+  let atual: RespostaDoCartao | null = null
+  for (const l of falas) {
+    if (l.tipo !== 'fala' || l.anotado) continue
+    if (l.aviso) {
+      atual = l.em ? (cartaoDoAviso(cartoes, l.em)?.resposta ?? null) : null
+      if (atual) r.set(l.id, atual)
+    } else if (atual && l.ator !== 'jean') r.set(l.id, atual)
+  }
+  return r
+}

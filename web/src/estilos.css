@@ -2397,3 +2397,20 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
   .faixa-rotulo::before { animation: none; }
   .pedido.destacado { animation: none; outline: 2px solid var(--sinal-amarelo); }
 }
+
+/* 09/11 (pedido do Jean): o aviso do acompanhamento e a recomendação do Claude cujo cartão já foi respondido viram registro — sem a
+   tinta de "pede você" (amarela ou vermelha), recuados para o tom de fundo, com o que foi feito no pé. A cor fica só no que ainda
+   espera o Jean. */
+.cartao-resultado { margin: 0; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font: 400 max(var(--tipo-min), calc(11.5px * var(--tipo)))/1.35 var(--mono); color: var(--texto-2); }
+.cartao-resultado svg { width: 12px; height: 12px; flex: none; color: var(--texto-3); }
+.cartao-resultado strong { font-weight: 500; color: var(--texto); }
+.cartao-resultado time { color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.msg-aviso .cartao-resultado { padding-top: 8px; border-top: 1px solid var(--linha-media); }
+.freq.chat .msg-aviso .cartao-resultado { border-top-color: var(--chat-fio); }
+.freq.chat .msg-linha.do-aviso[data-nivel="feito"] .msg-aviso { background: transparent; border-color: var(--chat-fio); }
+.freq.chat .msg-linha.do-aviso[data-nivel="feito"] .aviso-rotulo { color: var(--texto-3); }
+.freq.chat .msg-linha.do-aviso[data-nivel="feito"] .msg-aviso > .fala, .freq.chat .msg-linha.do-aviso[data-nivel="feito"] .msg-aviso > .fala strong { color: var(--texto-3); }
+.freq.chat .msg .fala .acao-recomendada.feita { background: transparent; border-color: var(--chat-fio); }
+.freq.chat .acao-recomendada.feita > :is(h1, h2, h3, h4):first-child { color: var(--texto-3); }
+.freq.chat .acao-recomendada.feita .botao.principal { background: transparent; color: var(--texto-2); border-color: var(--chat-fio-forte); }
+.acao-recomendada.feita .cartao-resultado { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--chat-fio, var(--linha-media)); }

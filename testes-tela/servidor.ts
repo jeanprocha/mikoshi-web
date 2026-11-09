@@ -2,7 +2,7 @@
 // sozinho, então uma captura de hoje compara com a de ontem. Acrescenta à cópia o que as fixtures não têm: uma conversa de atividade
 // (aviso, anotação, resposta com seções e marcador), um cartão de comando aberto e o uso do plano.
 
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { criarServidor } from '../servidor/http.ts'
@@ -74,8 +74,22 @@ const resposta = [
   '| C1 | provado |',
   '| C2 | falta a tela |'
 ].join('\n')
+// 09/11: um cartão anterior, já respondido pelo Jean — o aviso dele e a recomendação do Claude ficam em tom de registro.
+appendFileSync(
+  join(ponte, 'sessoes', 'arq-laboratorio.jsonl'),
+  [
+    { em: em(1), event: 'pergunta', id: 'cmd-0311', tipo: 'pergunta', ator: 'techlead', texto: 'Posso ligar a VPN da REIN na VPS?', opcoes: [{ rotulo: 'Executar' }, { rotulo: 'Não executar' }] },
+    { em: em(3), event: 'resposta', id: 'cmd-0311', tipo: 'pergunta', texto: 'Executar — o techlead liga a VPN e segue para a fase 2.', aprovado: false }
+  ]
+    .map((e) => JSON.stringify(e))
+    .join('\n') + '\n'
+)
 const eventos = [
   { em: em(0), event: 'conversa-aberta', apelido: `ca-${SLUG}`, tipo: 'atividade', modelo: 'claude-opus-5', pasta: '/home/jean/projetos/laboratorio', permissoes: 'auto', retomada: false },
+  { em: em(1), ator: 'jean', event: 'texto', origem: 'acompanhamento', texto: 'Aviso do acompanhamento: pergunta, algo deu errado.\n\n- **PERGUNTA** — o techlead pergunta se pode ligar a VPN da REIN na VPS.\n- **ALGO DEU ERRADO** — a fase 1 não alcançou o teste05 sem a VPN.' },
+  { em: em(1), event: 'turno-inicio' },
+  { em: em(2), ator: 'claude', event: 'texto', texto: '## Ação recomendada\nClique em **Executar**.\n\n## Por quê\nSem a VPN a fase 1 não chega ao teste05; ligar não muda nada no banco.' },
+  { em: em(2), event: 'turno-fim', custoUsd: 0.05 },
   { em: em(4), event: 'anotacao', origem: 'acompanhamento', texto: 'Anotado pelo acompanhamento: decisão.\n\n- **DECISÃO** — o techlead: divido em duas fases.' },
   { em: em(11), ator: 'jean', event: 'texto', origem: 'acompanhamento', texto: 'Aviso do acompanhamento: pergunta, andamento.\n\n- **PERGUNTA** — o techlead pergunta se pode rodar `php artisan migrate --pretend`. Cartão aberto: id `cmd-0411` · botões: "Executar" | "Não executar".\n- **ANDAMENTO** — Fase 2 (listar --vencidas) concluída (2 min, US$ 0,35).' },
   { em: em(11), event: 'turno-inicio' },
