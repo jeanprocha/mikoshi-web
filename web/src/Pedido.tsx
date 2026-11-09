@@ -23,6 +23,8 @@ import type { TesteDaAtividade } from '../../compartilhado/teste.ts'
 import { copiarTexto, IconeCopiar, textoVisivel } from './copiar.tsx'
 import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
 import { ATOR, hora, modeloCurto, relativo } from './formatos.ts'
+import type { RespostaDoCartao } from '../../compartilhado/avisos.ts'
+import { ResultadoDoCartao } from './ResultadoDoCartao.tsx'
 
 const md = (t: string) => <Markdown remarkPlugins={[remarkGfm]}>{t}</Markdown>
 
@@ -46,7 +48,7 @@ const textoDoDestaque = (r: Refino, inteiro: string): string => (r.blocos[0]?.ti
  * com a resposta dada não há mais nada a ler ali; o cartão seguinte, se vier, abre a gaveta de novo sozinho.
  * `anterior`: a última resposta do Jean nesta atividade (do histórico), para avisar quando ele manda o mesmo texto de novo.
  */
-export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento, teste, quem: quemDito, copiavel = false, plano }: { /** 06/11 (plano por tópicos): objetivo, critérios e tópicos das fases para o ok do plano. */ plano?: PlanoNoCartao | null; slug: string; pergunta: Pergunta; /** 05/11: o botão de copiar do cabeçalho; só na gaveta, onde o cartão tem a largura inteira. */ copiavel?: boolean; /** 30/10: quem pediu, quando a tela já sabe (a linha da Frequência); sem ele, o cartão deduz. */ quem?: Quem; /** G30: a marca de teste da atividade. Numa rodada de teste o dublê responde o cartão, e o do merge não tem o botão de aprovar. */ teste?: TesteDaAtividade | null; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
+export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, modeloDaQa, documentos, aoAbrirDocumento, teste, quem: quemDito, copiavel = false, plano, respondido = null }: { /** 09/11: o cartão já foi respondido — reaberto pelo "Ver na dock" do chat, só para ler: sem campo nem botões, com o que o Jean fez no pé. */ respondido?: RespostaDoCartao | null; /** 06/11 (plano por tópicos): objetivo, critérios e tópicos das fases para o ok do plano. */ plano?: PlanoNoCartao | null; slug: string; pergunta: Pergunta; /** 05/11: o botão de copiar do cabeçalho; só na gaveta, onde o cartão tem a largura inteira. */ copiavel?: boolean; /** 30/10: quem pediu, quando a tela já sabe (a linha da Frequência); sem ele, o cartão deduz. */ quem?: Quem; /** G30: a marca de teste da atividade. Numa rodada de teste o dublê responde o cartão, e o do merge não tem o botão de aprovar. */ teste?: TesteDaAtividade | null; caminho?: string; aoResponder?: () => void; anterior?: RespostaAnterior | null; /** G.29: o veredito da QA (`qa.json`), que o ok do merge mostra ao lado do review. */ qa?: Qa | null; /** 28/10: o modelo da QA que o `plano.json` decidiu, que o ok do plano mostra; sem ele (plano antigo), o cartão não diz nada. */ modeloDaQa?: ModeloDaQaNaTela | null; /** Os arquivos da pasta da atividade, para o cartão só oferecer o que existe. */ documentos?: string[]; aoAbrirDocumento?: (caminho: string) => void }) {
   const gate = ehGate(pergunta.tipo)
   // 30/10: o refino do cartão — quem pediu, a natureza, o que o Jean precisa ver e o registro inteiro recolhido.
   const refino = refinarPedido(pergunta)
@@ -76,7 +78,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
   const [repete, setRepete] = useState<{ corpo: CorpoResposta; como: 'igual' | 'parecida' } | null>(null)
   // 02/11: a confirmação do "Aprovar" com comentário (compartilhado/cartao.ts); `null` quando não há o que confirmar.
   const [confirmar, setConfirmar] = useState<string | null>(null)
-  const ocupado = estado.fase === 'enviando' || estado.fase === 'entregue'
+  const ocupado = estado.fase === 'enviando' || estado.fase === 'entregue' || !!respondido
   const conteudo = useRef<HTMLDivElement>(null)
   const comTexto = texto.trim() !== ''
   const rotulos = rotulosDoGate({ alvo, fundida, comTexto })
@@ -137,7 +139,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
   }
 
   return (
-    <section className={`pedido pedido-${pergunta.tipo}`} aria-live="polite">
+    <section className={`pedido pedido-${pergunta.tipo}${respondido ? ' respondido' : ''}`} aria-live="polite">
       {/* 30/10: o cabeçalho diz QUEM pede e O QUE é (aprovação, permissão, confirmação, pergunta, replanejamento), antes de qualquer texto. */}
       <div className="rotulo pedido-cab">
         <span className="pedido-quem">
@@ -159,7 +161,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
       </div>
       <div className="corpo">
         {/* G30: numa rodada de teste o cartão avisa quem vai responder. O do merge diz que não há merge; os outros, quando o dublê responde. */}
-        {teste && (
+        {teste && !respondido && (
           <p className="pedido-teste" role="status">
             {semMerge ? (
               <>
@@ -217,7 +219,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
             {opcoes.map((o) => {
               const rec = o.rotulo === pergunta.recomendacao
               return (
-                <button key={o.rotulo} className={`opcao${rec ? ' principal' : ''}`} disabled={ocupado} onClick={() => enviar({ tipo: 'pergunta', perguntaId: pergunta.id, opcao: o.rotulo, texto })}>
+                <button key={o.rotulo} className={`opcao${rec && !respondido ? ' principal' : ''}${respondido?.rotulo === o.rotulo ? ' escolhida' : ''}`} disabled={ocupado} onClick={() => enviar({ tipo: 'pergunta', perguntaId: pergunta.id, opcao: o.rotulo, texto })}>
                   <strong>
                     {o.rotulo}
                     {rec && <span className="rec">recomendada</span>}
@@ -244,6 +246,11 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
         {/* O pé (comentário e botões) fica preso embaixo do cartão: com um plano longo, o
             cartão rola por dentro e os botões continuam à vista (no Rein, em 2026-10-18,
             o plano passou da tela e o Aprovar sumiu). */}
+        {respondido ? (
+          <div className="pedido-pe">
+            <ResultadoDoCartao c={{ id: pergunta.id, pergunta, resposta: respondido }} agora={Date.now()} comVer={false} />
+          </div>
+        ) : (
         <div className="pedido-pe">
         <label className="campo-texto">
           <span>{gate ? 'Comentário' : opcoes.length ? 'Outro, ou um complemento para a opção escolhida' : 'Sua resposta'}</span>
@@ -328,6 +335,7 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
           </p>
         )}
         </div>
+        )}
       </div>
     </section>
   )

@@ -1,0 +1,42 @@
+// 09/11 (pedido do Jean): o pé do aviso e da recomendação cujo cartão já foi respondido — o que era o cartão ("Arquiteta ·
+// Aprovação do plano"), o que ele fez ("Você respondeu: Plano aprovado") e o "Ver na dock", que reabre o cartão para leitura.
+// O mesmo pé fecha o cartão respondido na dock, sem o botão.
+
+import type { CartaoRespondido, RespostaDoCartao } from '../../compartilhado/avisos.ts'
+import { quemDoPedido, rotuloCompletoDoPedido } from '../../compartilhado/pedido.ts'
+import type { Pergunta } from '../../compartilhado/tipos.ts'
+import { ATOR, dataExata, haTempo } from './formatos.ts'
+
+/** Pede à tela da atividade (App) que abra um cartão na dock: sem `id`, o que espera o Jean; com ele, um já respondido. */
+export const EVENTO_VER_CARTAO = 'mikoshi:ver-cartao'
+export const verCartao = (id?: string) => dispatchEvent(new CustomEvent(EVENTO_VER_CARTAO, { detail: id ? { id } : null }))
+
+/** "Arquiteta · Aprovação do plano" — o mesmo nome da aba da dock quando o cartão esperava o Jean. */
+export const rotuloDoCartao = (p: Pergunta | null): string => (p ? rotuloCompletoDoPedido(p, quemDoPedido(p), ATOR) : 'Cartão')
+
+export function ResultadoDoCartao({ c, agora, comVer = true }: { c: { id: string; pergunta: Pergunta | null; resposta: RespostaDoCartao } | CartaoRespondido; agora: number; comVer?: boolean }) {
+  const r = c.resposta
+  return (
+    <div className="cartao-resultado">
+      <span className="cartao-era">{rotuloDoCartao(c.pergunta)}</span>
+      <p className="cartao-feito">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
+        </svg>
+        <span>
+          {r.peloDuble ? 'Respondido pelo dublê' : 'Você respondeu'}: <strong>{r.rotulo}</strong>
+        </span>
+        {r.em && (
+          <time dateTime={r.em} title={dataExata(r.em)}>
+            {haTempo(r.em, agora)}
+          </time>
+        )}
+        {comVer && c.pergunta && (
+          <button type="button" className="link" onClick={() => verCartao(c.id)}>
+            Ver na dock
+          </button>
+        )}
+      </p>
+    </div>
+  )
+}

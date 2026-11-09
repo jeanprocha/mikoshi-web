@@ -22,7 +22,7 @@
 //     a linha `permissao`, `turno-fim` a linha curta do custo do turno.
 
 import { type Opcao, opcoesDe } from './opcoes.ts'
-import { type AlvoDoGate, alvoDoGate, type ContextoDaConversa, ehGate, type Papel } from './tipos.ts'
+import { type AlvoDoGate, alvoDoGate, type ContextoDaConversa, ehGate, type Papel, type Pergunta } from './tipos.ts'
 import { contagemDePendencias, TETO_DE_OBSERVACOES_POR_PERNA } from './agentes.ts'
 import { estimarCustoUsd } from './custo.ts'
 
@@ -70,7 +70,7 @@ export type Linha =
   /** `respondidoPor` (G30): `duble` quando quem aprovou foi o dublê do Jean de uma rodada de teste; `null` é o Jean de verdade. */
   | (Base & { tipo: 'gate'; fase: null; aprovado: boolean; texto: string; previa: boolean; /** O ok da SPEC, o do plano ou o do merge na base. */ alvo: AlvoDoGate; perguntaId: string; respondidoPor: RespondidoPor; /** 03/11: o ok do plano levou a SPEC junto (atividade sem PO, um ok só): a pergunta trazia `spec`. */ specJunto?: true })
   /** `dubleEm` (G30): a hora em que o dublê respondeu este cartão (a cópia do cartão no histórico diz "respondido pelo dublê às hh:mm"); `null` se não foi ele. */
-  | (Base & { tipo: 'pergunta'; fase: number | null; ator: Ator; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean; dubleEm: string | null; /** 03/11: o ok do plano com a SPEC junto (`gate-plano` com `spec` no evento) — o "Aprovação · SPEC e plano" do cartão. */ specJunto?: true })
+  | (Base & { tipo: 'pergunta'; fase: number | null; ator: Ator; perguntaId: string; texto: string; opcoes: Opcao[]; recomendacao: string | null; gate: boolean; dubleEm: string | null; /** 03/11: o ok do plano com a SPEC junto (`gate-plano` com `spec` no evento) — o "Aprovação · SPEC e plano" do cartão. */ specJunto?: true; /** 09/11: o cartão como foi mostrado (o evento traz os mesmos campos do `.pergunta.json`), para a dock reabri-lo depois de respondido. */ cartao?: Pergunta })
   | (Base & { tipo: 'resposta'; fase: number | null; texto: string; perguntaId: string; respondidoPor: RespondidoPor })
   /**
    * G30: o evento `duble` — o que o dublê do Jean decidiu num cartão da rodada de teste (`tipo` do cartão, `decisao`, e o `texto` que
@@ -100,6 +100,12 @@ export type Linha =
   | (Base & { tipo: 'agente'; fase: null; papel: Condutor; modelo: string | null; motivo: string; momento: string | null; sessao: SessaoDaPerna | null; /** O `sessao-nova` que a ponte grava ANTES do `agente` quando descartou uma sessão (28/10); `null` sem ele. */ sessaoNova: SessaoNovaDaPerna | null; custoUsd: number | null })
 
 /** Quem respondeu um cartão: o dublê do Jean (rodada de teste) ou, sem a marca, o Jean. */
+/** 09/11: o cartão que o evento `pergunta` registrou, sem o que é só do log (`event`, `seq`). */
+function cartaoDoEvento(e: EventoCru, id: string): Pergunta {
+  const { event: _evento, seq: _seq, ...resto } = e as Record<string, unknown>
+  return { ...resto, id, tipo: typeof e.tipo === 'string' ? e.tipo : 'pergunta', texto: String(e.texto ?? '') } as Pergunta
+}
+
 export type RespondidoPor = 'duble' | null
 const respondidoPorDe = (v: unknown): RespondidoPor => (v === 'duble' ? 'duble' : null)
 
@@ -564,7 +570,8 @@ export class Normalizador {
         recomendacao: typeof e.recomendacao === 'string' ? e.recomendacao : null,
         gate: ehGate(e.tipo as string | undefined),
         dubleEm: null,
-        ...(e.tipo === 'gate-plano' && e.spec && typeof e.spec === 'object' ? { specJunto: true as const } : {})
+        ...(e.tipo === 'gate-plano' && e.spec && typeof e.spec === 'object' ? { specJunto: true as const } : {}),
+        ...(perguntaId ? { cartao: cartaoDoEvento(e, perguntaId) } : {})
       })
       if (perguntaId) this.cartoes.set(perguntaId, i)
       return

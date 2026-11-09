@@ -15,7 +15,8 @@ import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, 
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, secaoDaAcao, separarAcoes, separarComoConferi } from '../../compartilhado/cartao.ts'
-import { type CartaoDaAtividade, type RespostaDoCartao, respostasDasFalas, resumoDoAviso } from '../../compartilhado/avisos.ts'
+import { type CartaoDaAtividade, type CartaoRespondido, respostasDasFalas, resumoDoAviso } from '../../compartilhado/avisos.ts'
+import { ResultadoDoCartao, verCartao } from './ResultadoDoCartao.tsx'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
 import { ehGate, type Pergunta } from '../../compartilhado/tipos.ts'
 import { copiarTexto, IconeCopiar } from './copiar.tsx'
@@ -61,8 +62,8 @@ export const CartaoDaConversa = createContext<CartaoNaConversa | null>(null)
  * 09/11 (pedido do Jean): a resposta do cartão, por id da fala, para o aviso do acompanhamento e a recomendação que veio depois
  * dele. Respondido o cartão, os dois deixam a cor de "pede você" e dizem o que foi feito — senão pareciam pedir atenção ainda.
  */
-const RespostasDoChat = createContext<ReadonlyMap<string, RespostaDoCartao>>(new Map())
-const SEM_RESPOSTAS: ReadonlyMap<string, RespostaDoCartao> = new Map()
+const RespostasDoChat = createContext<ReadonlyMap<string, CartaoRespondido>>(new Map())
+const SEM_RESPOSTAS: ReadonlyMap<string, CartaoRespondido> = new Map()
 
 /**
  * 08/11 (pedido do Jean): na conversa da ATIVIDADE os "Anotado · sem ação" não ficam no histórico — viram uma faixa temporária, no fim
@@ -421,15 +422,15 @@ function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: '
 
 const AVISO_CURTO = 500
 
-/** O botão "Ver na dock" do aviso pede à tela da atividade (App) que abra o cartão na gaveta. */
-export const EVENTO_VER_CARTAO = 'mikoshi:ver-cartao'
+/** O botão "Ver na dock" do aviso pede à tela da atividade (App) que abra o cartão na gaveta (ResultadoDoCartao.tsx). */
+export { EVENTO_VER_CARTAO } from './ResultadoDoCartao.tsx'
 
 /**
  * 02/11: o aviso do acompanhamento (o servidor junta o que aconteceu na atividade e manda à conversa) não é balão do Jean: é uma
  * faixa de largura inteira, com o rótulo do que traz — vermelha quando algo deu errado, amarela quando pede o Jean —, e os itens
  * embaixo. A resposta do Claude (a avaliação e a ação recomendada) vem logo depois, como fala comum.
  */
-function AvisoDoAcompanhamento({ l, nova, agora, feito }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; agora: number; feito: RespostaDoCartao | null }) {
+function AvisoDoAcompanhamento({ l, nova, agora, feito }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; agora: number; feito: CartaoRespondido | null }) {
   const [cabeca = '', ...resto] = l.texto.split('\n')
   const tipos = cabeca.replace(/^(?:Aviso do|Anotado pelo) acompanhamento:\s*/, '').replace(/\.$/, '')
   // C3: a anotação (decisão e andamento que não acordaram o modelo) é linha de sistema: régua neutra, rótulo "Anotado".
@@ -460,7 +461,7 @@ function AvisoDoAcompanhamento({ l, nova, agora, feito }: { l: Extract<Linha, { 
         {(pedeCartao || longo) && (
           <div className="aviso-acoes">
             {pedeCartao && (
-              <button type="button" className="link" onClick={() => dispatchEvent(new Event(EVENTO_VER_CARTAO))}>
+              <button type="button" className="link" onClick={() => verCartao()}>
                 Ver na dock
               </button>
             )}
@@ -471,7 +472,7 @@ function AvisoDoAcompanhamento({ l, nova, agora, feito }: { l: Extract<Linha, { 
             )}
           </div>
         )}
-        {feito && <ResultadoDoCartao r={feito} agora={agora} />}
+        {feito && <ResultadoDoCartao c={feito} agora={agora} />}
       </div>
     </li>
   )
@@ -481,7 +482,7 @@ function AvisoDoAcompanhamento({ l, nova, agora, feito }: { l: Extract<Linha, { 
  * Item 5: a fala do Claude com a seção "Ação recomendada" numa faixa própria; item 6: os botões do marcador ```acao dentro dela
  * (ou no fim, numa faixa só deles, quando a fala não tem a seção).
  */
-function FalaComAcao({ texto: inteiro, acoes, feito, agora }: { texto: string; acoes: AcaoDoChat[]; feito: RespostaDoCartao | null; agora: number }) {
+function FalaComAcao({ texto: inteiro, acoes, feito, agora }: { texto: string; acoes: AcaoDoChat[]; feito: CartaoRespondido | null; agora: number }) {
   // 06/11: a evidência técnica ("Como conferi") fica recolhida no fim; o que o Jean lê primeiro é a ação.
   const { principal: texto, conferi } = separarComoConferi(inteiro)
   const evidencia = conferi && (
@@ -498,11 +499,11 @@ function FalaComAcao({ texto: inteiro, acoes, feito, agora }: { texto: string; a
   )
 }
 
-function FalaComAcaoSemEvidencia({ texto, acoes, feito, agora }: { texto: string; acoes: AcaoDoChat[]; feito: RespostaDoCartao | null; agora: number }) {
+function FalaComAcaoSemEvidencia({ texto, acoes, feito, agora }: { texto: string; acoes: AcaoDoChat[]; feito: CartaoRespondido | null; agora: number }) {
   const secao = secaoDaAcao(texto)
   // 09/11: com o cartão respondido, a recomendação vira registro: sem a tinta âmbar, com o que foi feito no pé.
   const caixa = `acao-recomendada${feito ? ' feita' : ''}`
-  const resultado = feito && <ResultadoDoCartao r={feito} agora={agora} />
+  const resultado = feito && <ResultadoDoCartao c={feito} agora={agora} />
   const botoes = acoes.length > 0 && (
     <div className="acao-botoes">
       {acoes.map((a, i) => (
@@ -532,25 +533,6 @@ function FalaComAcaoSemEvidencia({ texto, acoes, feito, agora }: { texto: string
       </div>
       {secao.depois && md(secao.depois)}
     </>
-  )
-}
-
-/** O que o Jean fez no cartão, no pé do aviso e da recomendação: um registro discreto, não um pedido. */
-function ResultadoDoCartao({ r, agora }: { r: RespostaDoCartao; agora: number }) {
-  return (
-    <p className="cartao-resultado">
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
-      </svg>
-      <span>
-        {r.peloDuble ? 'Respondido pelo dublê' : 'Você respondeu'}: <strong>{r.rotulo}</strong>
-      </span>
-      {r.em && (
-        <time dateTime={r.em} title={dataExata(r.em)}>
-          {haTempo(r.em, agora)}
-        </time>
-      )}
-    </p>
   )
 }
 

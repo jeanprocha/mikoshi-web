@@ -24,6 +24,12 @@ test('rotuloDaResposta: o ok diz o que foi aprovado, a devolução leva o coment
   assert.ok(longa.length <= 90 && longa.endsWith('…'))
 })
 
+test('o cartão inteiro fica na linha da pergunta, para a dock reabri-lo', async () => {
+  const { linhasDe } = await import('../compartilhado/linhas.ts')
+  const [c] = cartoesDaAtividade(linhasDe([{ seq: 1, em: '2026-11-09T10:00:00Z', event: 'pergunta', id: 'p1', tipo: 'gate-plano', ator: 'arquiteta', texto: 'Plano', frase: 'O plano espera', fases: [{ numero: 1, nome: 'A' }] }]))
+  assert.deepEqual(c!.pergunta, { em: '2026-11-09T10:00:00Z', id: 'p1', tipo: 'gate-plano', ator: 'arquiteta', texto: 'Plano', frase: 'O plano espera', fases: [{ numero: 1, nome: 'A' }] })
+})
+
 test('cartoesDaAtividade: cada cartão com a sua resposta; o que espera fica sem', () => {
   const c = cartoesDaAtividade([pergunta('a', '2026-11-09T10:00:00Z'), gate('a', '2026-11-09T10:05:00Z', true, 'spec'), pergunta('b', '2026-11-09T11:00:00Z'), resposta('b', '2026-11-09T11:02:00Z', 'Executar', true), pergunta('c', '2026-11-09T12:00:00Z')])
   assert.deepEqual(
@@ -59,7 +65,8 @@ test('respostasDasFalas: o aviso e as falas do Claude até o próximo aviso; o J
   const c4 = fala('2026-11-09T11:00:30Z')
   const m = respostasDasFalas([a1, c1, j1, c2, anotado, c3, a2, c4], cartoes)
   assert.deepEqual([...m.keys()], [a1.id, c1.id, c2.id, c3.id], 'o anotado não corta a recomendação; o cartão b ainda espera')
-  assert.equal(m.get(a1.id)?.rotulo, 'Executar')
+  assert.equal(m.get(a1.id)?.resposta.rotulo, 'Executar')
+  assert.equal(m.get(c1.id)?.id, 'a', 'a fala sabe de que cartão é, para o Ver na dock abri-lo')
 })
 
 test('respostasDasFalas: aviso sem cartão aberto corta a recomendação anterior', () => {

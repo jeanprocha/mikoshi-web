@@ -15,6 +15,8 @@ import { Diario, DocumentoPorSecoes, QuadroDoPlano, SECOES_QUE_IMPORTAM } from '
 import type { Quem } from '../../compartilhado/pedido.ts'
 import { Pedido, rotuloDoPedido } from './Pedido.tsx'
 import { Traco } from './Traco.tsx'
+import type { CartaoDaAtividade } from '../../compartilhado/avisos.ts'
+import { ResultadoDoCartao, rotuloDoCartao } from './ResultadoDoCartao.tsx'
 
 // Duas abas que não são arquivos (2026-10-22): o pedido que espera o Jean — SPEC, plano, merge, conclusão,
 // pergunta, comando no servidor, cada um com o visual dele (docs/INTERACOES.md) — e o traço da atividade.
@@ -22,9 +24,11 @@ export const ABA_PEDIDO = '@pedido'
 export const ABA_TRACO = '@traco'
 /** 06/11: o diário da atividade (S1/S2 de docs/AVALIACAO-VISIBILIDADE-ATIVIDADE.md). */
 export const ABA_DIARIO = '@diario'
-const ehVirtual = (c: string | null) => c === ABA_PEDIDO || c === ABA_TRACO || c === ABA_DIARIO
+/** 09/11: um cartão já respondido, reaberto pelo "Ver na dock" do chat: `@cartao:<id>`. Só leitura. */
+export const ABA_CARTAO = '@cartao:'
+const ehVirtual = (c: string | null) => c === ABA_PEDIDO || c === ABA_TRACO || c === ABA_DIARIO || !!c?.startsWith(ABA_CARTAO)
 
-export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1 e 2), as fases e a frase de cada uma, para o Diário e o quadro do plano. */ diario: readonly EntradaDoDiario[]; fases: readonly Fase[]; resumoDoPlano: Record<number, string>; /** 06/11 (plano por tópicos). */ topicosDoPlano?: Record<number, { faz: string; exemplo: string; como: string }>; objetivo?: string | null; criterios?: readonly { id: string; texto: string }[]; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** 30/10: quem pediu (a tela lê da Frequência). */ quem?: Quem; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; /** G30: a marca de teste da atividade, que o cartão usa (dublê, merge sem aprovar). */ teste?: TesteDaAtividade | null; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
+export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1 e 2), as fases e a frase de cada uma, para o Diário e o quadro do plano. */ diario: readonly EntradaDoDiario[]; fases: readonly Fase[]; resumoDoPlano: Record<number, string>; /** 06/11 (plano por tópicos). */ topicosDoPlano?: Record<number, { faz: string; exemplo: string; como: string }>; objetivo?: string | null; criterios?: readonly { id: string; texto: string }[]; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** 30/10: quem pediu (a tela lê da Frequência). */ quem?: Quem; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; /** G30: a marca de teste da atividade, que o cartão usa (dublê, merge sem aprovar). */ teste?: TesteDaAtividade | null; /** 09/11: os cartões da atividade com a resposta, para reabrir um já respondido. */ cartoes?: readonly CartaoDaAtividade[]; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
   const [docs, setDocs] = useState<Documento[] | null>(null)
   const [conteudo, setConteudo] = useState<Conteudo | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -60,6 +64,7 @@ export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1
 
   // 06/11: sem pedido aberto, a gaveta abre no Diário (o que aconteceu), não no primeiro arquivo.
   const atual = props.doc ?? (props.pergunta ? ABA_PEDIDO : ABA_DIARIO)
+  const respondido = atual.startsWith(ABA_CARTAO) ? (props.cartoes?.find((c) => c.id === atual.slice(ABA_CARTAO.length) && c.pergunta && c.resposta) ?? null) : null
   // 06/11 (pedido do Jean): o que é da Mikoshi mora numa pasta só, que abre em seções. Sem escolha dele, a pasta fica aberta
   // quando o documento aberto é dela; abrir um documento do topo a fecha.
   const grupoDoAtual = atual && !ehVirtual(atual) ? grupoDoDocumento(atual) : atual === ABA_TRACO ? 'mikoshi' : null
@@ -98,6 +103,11 @@ export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1
           {props.pergunta && (
             <button className="aba-pedido" aria-pressed={atual === ABA_PEDIDO} onClick={() => props.aoEscolher(ABA_PEDIDO)}>
               {rotuloDoPedido(props.pergunta, props.quem)}
+            </button>
+          )}
+          {respondido && (
+            <button className="aba-pedido aba-respondido" aria-pressed="true">
+              Respondido · {rotuloDoCartao(respondido.pergunta)}
             </button>
           )}
           <button className="aba-diario" aria-pressed={atual === ABA_DIARIO} onClick={() => props.aoEscolher(ABA_DIARIO)}>
@@ -153,8 +163,12 @@ export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1
             </div>
           )}
         </nav>
-        <div className={`leitor${atual === ABA_PEDIDO && props.pergunta ? ' leitor-pedido' : ''}`}>
-          {atual === ABA_PEDIDO ? (
+        <div className={`leitor${(atual === ABA_PEDIDO && props.pergunta) || respondido ? ' leitor-pedido' : ''}`}>
+          {respondido ? (
+            <Pedido copiavel respondido={respondido.resposta} plano={{ objetivo: props.objetivo ?? null, criterios: props.criterios ?? [], topicos: props.topicosDoPlano ?? {} }} key={respondido.id} slug={props.slug} pergunta={respondido.pergunta!} qa={props.qa} modeloDaQa={props.modeloDaQa} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} />
+          ) : atual.startsWith(ABA_CARTAO) ? (
+            <p className="vazio-indice">Este cartão não está no histórico da atividade.</p>
+          ) : atual === ABA_PEDIDO ? (
             props.pergunta ? (
               <Pedido copiavel plano={{ objetivo: props.objetivo ?? null, criterios: props.criterios ?? [], topicos: props.topicosDoPlano ?? {} }} key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} quem={props.quem} anterior={props.anterior} qa={props.qa} modeloDaQa={props.modeloDaQa} teste={props.teste ?? null} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
             ) : (

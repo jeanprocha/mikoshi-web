@@ -2,7 +2,7 @@
 // ou a workstation aberta, com a barra de abas (Visão geral, uma por atividade,
 // e o "+") e o conteúdo da aba ativa. Uma workstation por vez.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, useMemo } from 'react'
 import { quemDoPedido } from '../../compartilhado/pedido.ts'
 import { loginExpirado, ouvirLogin } from './login.ts'
 import { ouvirVersao, versaoNova } from './versao.ts'
@@ -13,7 +13,8 @@ import { Baia } from './Baia.tsx'
 import { useAgora, useAtividade, useConversa, useLista, useProjetos } from './dados.ts'
 import { COM_ARTIGO, projeto } from './formatos.ts'
 import { type ContextoDaConversa, ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
-import { Gaveta } from './Gaveta.tsx'
+import { ABA_CARTAO, Gaveta } from './Gaveta.tsx'
+import { cartoesDaAtividade } from '../../compartilhado/avisos.ts'
 import { EVENTO_VER_CARTAO } from './Frequencia.tsx'
 import { GavetaTerminal } from './GavetaTerminal.tsx'
 import { GavetaBanco } from './GavetaBanco.tsx'
@@ -38,6 +39,8 @@ export function App() {
   const slug = rota.tipo === 'atividade' ? rota.slug : null
   const agora = useAgora()
   const { detalhe, linhas, conexao, erro: erroAtividade, desdeVivo } = useAtividade(slug)
+  // 09/11: os cartões da atividade com a resposta de cada um — a dock reabre um já respondido pelo "Ver na dock" do chat.
+  const cartoes = useMemo(() => cartoesDaAtividade(linhas), [linhas])
   // §11 R4: a conversa da atividade aberta (`ca-<slug>`), a metade esquerda da tela dela.
   const conversaDaAtividade = useConversa(slug ? `ca-${slug}` : null)
   const [gaveta, setGaveta] = useState<{ aberta: boolean; doc: string | null }>({ aberta: false, doc: null })
@@ -167,9 +170,12 @@ export function App() {
   // 06/11 (atividade teste, item 2): o aviso do chat mostra só a frase do pedido; o botão "Ver na dock" dele abre o cartão aqui.
   useEffect(() => {
     // 08/11 (6.4 da REIN): abre a gaveta no cartão e o DESTACA — com a gaveta já aberta, antes o clique não mudava nada na tela.
-    const ver = () => {
-      if (!detalhe?.pergunta) return
-      abrirGaveta('@pedido')
+    // 09/11: com o id de um cartão já respondido, abre a cópia dele (só leitura); sem id, ou com o do que espera, o cartão aberto.
+    const ver = (e: Event) => {
+      const id = (e as CustomEvent<{ id?: string } | null>).detail?.id
+      if (id && id !== detalhe?.pergunta?.id) abrirGaveta(`${ABA_CARTAO}${id}`)
+      else if (detalhe?.pergunta) abrirGaveta('@pedido')
+      else return
       setTimeout(() => {
         const el = document.querySelector<HTMLElement>('#gaveta .pedido')
         if (!el) return
@@ -311,7 +317,7 @@ export function App() {
           ir({ tipo: 'config', apelido })
         }}
       />
-      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} quem={detalhe.pergunta ? quemDoPedido(detalhe.pergunta, linhas) : undefined} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} diario={detalhe.diario ?? []} fases={detalhe.atividade.fases} resumoDoPlano={detalhe.resumoDoPlano ?? {}} topicosDoPlano={detalhe.topicosDoPlano ?? {}} objetivo={typeof detalhe.atividade.objetivo === 'string' ? detalhe.atividade.objetivo : null} criterios={detalhe.atividade.criterios ?? []} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
+      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} quem={detalhe.pergunta ? quemDoPedido(detalhe.pergunta, linhas) : undefined} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} diario={detalhe.diario ?? []} fases={detalhe.atividade.fases} resumoDoPlano={detalhe.resumoDoPlano ?? {}} topicosDoPlano={detalhe.topicosDoPlano ?? {}} objetivo={typeof detalhe.atividade.objetivo === 'string' ? detalhe.atividade.objetivo : null} criterios={detalhe.atividade.criterios ?? []} cartoes={cartoes} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
   )
 }

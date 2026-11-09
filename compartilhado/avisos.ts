@@ -304,7 +304,9 @@ export const SEPARADOR_DA_ABERTURA = '\n\n---\nContexto da atividade (a primeira
 
 /** O que o Jean fez num cartão, em poucas palavras ("Plano aprovado", "Executar"), e quando. */
 export type RespostaDoCartao = { rotulo: string; em: string | null; peloDuble: boolean }
-export type CartaoDaAtividade = { id: string; em: string | null; resposta: RespostaDoCartao | null }
+/** `pergunta`: o cartão como foi mostrado, para a dock reabri-lo (sem ele, linha de log antiga, só o resumo). */
+export type CartaoDaAtividade = { id: string; em: string | null; pergunta: Pergunta | null; resposta: RespostaDoCartao | null }
+export type CartaoRespondido = CartaoDaAtividade & { resposta: RespostaDoCartao }
 
 const ROTULO_DA_APROVACAO: Record<ReturnType<typeof alvoDoGate>, string> = { spec: 'SPEC aprovada', plano: 'Plano aprovado', merge: 'Merge aprovado', conclusao: 'Conclusão aprovada' }
 const ROTULO_DA_DEVOLUCAO: Record<ReturnType<typeof alvoDoGate>, string> = { spec: 'SPEC devolvida', plano: 'Plano devolvido', merge: 'Merge devolvido', conclusao: 'Conclusão devolvida' }
@@ -332,7 +334,7 @@ export function cartoesDaAtividade(linhas: readonly Linha[]): CartaoDaAtividade[
   const porId = new Map<string, CartaoDaAtividade>()
   for (const l of linhas) {
     if (l.tipo === 'pergunta' && l.perguntaId) {
-      const c: CartaoDaAtividade = { id: l.perguntaId, em: l.em ?? null, resposta: null }
+      const c: CartaoDaAtividade = { id: l.perguntaId, em: l.em ?? null, pergunta: l.cartao ?? null, resposta: null }
       cartoes.push(c)
       porId.set(l.perguntaId, c)
     } else if ((l.tipo === 'gate' || l.tipo === 'resposta') && l.perguntaId) {
@@ -368,13 +370,14 @@ export function cartaoDoAviso(cartoes: readonly CartaoDaAtividade[], em: string)
  * param de pedir atenção e dizem o que foi feito. Devolve, por id da fala, a resposta do cartão — só das falas cujo cartão já foi
  * respondido. A recomendação é toda fala do Claude entre o aviso e o aviso seguinte.
  */
-export function respostasDasFalas(falas: readonly Linha[], cartoes: readonly CartaoDaAtividade[]): Map<string, RespostaDoCartao> {
-  const r = new Map<string, RespostaDoCartao>()
-  let atual: RespostaDoCartao | null = null
+export function respostasDasFalas(falas: readonly Linha[], cartoes: readonly CartaoDaAtividade[]): Map<string, CartaoRespondido> {
+  const r = new Map<string, CartaoRespondido>()
+  let atual: CartaoRespondido | null = null
   for (const l of falas) {
     if (l.tipo !== 'fala' || l.anotado) continue
     if (l.aviso) {
-      atual = l.em ? (cartaoDoAviso(cartoes, l.em)?.resposta ?? null) : null
+      const c = l.em ? cartaoDoAviso(cartoes, l.em) : null
+      atual = c?.resposta ? (c as CartaoRespondido) : null
       if (atual) r.set(l.id, atual)
     } else if (atual && l.ator !== 'jean') r.set(l.id, atual)
   }
