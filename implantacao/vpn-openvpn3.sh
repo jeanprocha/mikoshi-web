@@ -11,6 +11,12 @@
 #
 # Sem host:porta, `testar` usa ~/acessos/<projeto>/vpn/alvos (um por linha),
 # com <projeto> vindo de VPN_PROJETO. VPN_LIMITE muda o desligamento (segundos).
+#
+# VPN_LIMITE=0 (a VPN da atividade, decisão do Jean em 09/11): sobe SEM desligamento
+# automático e grava a marca ~/.cache/<unidade>.sem-limite; enquanto ela existir, um
+# `subir` com limite (o botão da tela Conexão) não rearma timer nenhum. A VPN cai no
+# fim da atividade (a plataforma chama `descer`, que apaga a marca; o vigia de 5 min
+# garante quando o fechamento não o fez).
 
 set -uo pipefail
 
@@ -22,6 +28,7 @@ shift 2
 
 LIMITE="${VPN_LIMITE:-300}"
 UNIDADE="vpn-$(echo "$PERFIL" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9-\n' '-')-limite"
+SEM_LIMITE="$HOME/.cache/$UNIDADE.sem-limite"
 
 NOME="Config name: $PERFIL( |\$)"
 conectada() { openvpn3 sessions-list 2>/dev/null | grep -E -A8 "$NOME" | grep -q 'Client connected'; }
@@ -32,6 +39,7 @@ desarmar() { systemctl --user stop "$UNIDADE.timer" "$UNIDADE.service" >/dev/nul
 
 descer() {
   desarmar
+  rm -f "$SEM_LIMITE"
   if existe; then
     openvpn3 session-manage --config "$PERFIL" --disconnect >/dev/null 2>&1
     echo "VPN $PERFIL: derrubada."
@@ -64,9 +72,16 @@ subir() {
     fi
   fi
   desarmar
-  systemd-run --user --quiet --unit "$UNIDADE" --on-active="$LIMITE" openvpn3 session-manage --config "$PERFIL" --disconnect >/dev/null 2>&1 \
-    && echo "VPN $PERFIL: de pé; cai sozinha em $((LIMITE / 60)) min ($LIMITE s)." \
-    || echo "VPN $PERFIL: de pé, mas NÃO consegui armar o desligamento automático. Derrube com: $0 $PERFIL descer" >&2
+  if [ "$LIMITE" = "0" ]; then
+    mkdir -p "$(dirname "$SEM_LIMITE")" && date -u +%FT%TZ > "$SEM_LIMITE"
+    echo "VPN $PERFIL: de pé, sem desligamento automático (VPN da atividade: cai no fim dela)."
+  elif [ -f "$SEM_LIMITE" ]; then
+    echo "VPN $PERFIL: de pé, sem desligamento automático (uma atividade a ligou; cai no fim dela)."
+  else
+    systemd-run --user --quiet --unit "$UNIDADE" --on-active="$LIMITE" openvpn3 session-manage --config "$PERFIL" --disconnect >/dev/null 2>&1 \
+      && echo "VPN $PERFIL: de pé; cai sozinha em $((LIMITE / 60)) min ($LIMITE s)." \
+      || echo "VPN $PERFIL: de pé, mas NÃO consegui armar o desligamento automático. Derrube com: $0 $PERFIL descer" >&2
+  fi
   rotas
 }
 
@@ -94,7 +109,7 @@ case "$ACAO" in
   estado)
     if conectada; then
       echo "VPN $PERFIL: de pé."
-      systemctl --user list-timers "$UNIDADE.timer" --no-legend 2>/dev/null | awk '{print "  cai sozinha em: " $1 " " $2 " " $3}'
+      if [ -f "$SEM_LIMITE" ]; then echo "  sem desligamento automático (VPN da atividade)"; else systemctl --user list-timers "$UNIDADE.timer" --no-legend 2>/dev/null | awk '{print "  cai sozinha em: " $1 " " $2 " " $3}'; fi
       rotas
     else echo "VPN $PERFIL: fora."; fi ;;
   testar) testar "$@" ;;
