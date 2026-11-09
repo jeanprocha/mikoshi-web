@@ -2398,27 +2398,23 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
   .pedido.destacado { animation: none; outline: 2px solid var(--sinal-amarelo); }
 }
 
-/* 09/11 (pedido do Jean): o aviso do acompanhamento e a recomendação do Claude cujo cartão já foi respondido viram registro — sem a
-   tinta de "pede você" (amarela ou vermelha), recuados para o tom de fundo, com o que foi feito no pé. A cor fica só no que ainda
-   espera o Jean. */
-/* Duas linhas: o que era o cartão (o nome da aba da dock) e o que o Jean fez, com o "Ver na dock" na ponta. */
-.cartao-resultado { margin: 0; display: grid; gap: 5px; }
+/* 09/11 (pedido do Jean): o nome do cartão é o título do aviso e da recomendação enquanto ele espera; respondido, o turno inteiro
+   vira o cartão curto e cinza — o que era, o que o Jean fez, "Ver na dock". A cor fica só no que ainda espera. */
 .cartao-era { font: 700 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-3); }
 .cartao-feito { margin: 0; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font: 400 max(var(--tipo-min), calc(11.5px * var(--tipo)))/1.35 var(--mono); color: var(--texto-2); }
 .cartao-feito svg { width: 12px; height: 12px; flex: none; color: var(--texto-3); }
 .cartao-feito strong { font-weight: 500; color: var(--texto); }
 .cartao-feito time { color: var(--texto-3); font-variant-numeric: tabular-nums; }
-.cartao-feito .link { margin-left: auto; font: 400 max(var(--tipo-min), calc(12px * var(--tipo)))/1.35 var(--sans); color: var(--texto-2); }
-.cartao-feito .link:hover { color: var(--texto); }
-.msg-aviso .cartao-resultado { padding-top: 8px; border-top: 1px solid var(--linha-media); }
-.freq.chat .msg-aviso .cartao-resultado { border-top-color: var(--chat-fio); }
-.freq.chat .msg-linha.do-aviso[data-nivel="feito"] .msg-aviso { background: transparent; border-color: var(--chat-fio); }
-.freq.chat .msg-linha.do-aviso[data-nivel="feito"] .aviso-rotulo { color: var(--texto-3); }
-.freq.chat .msg-linha.do-aviso[data-nivel="feito"] .msg-aviso > .fala, .freq.chat .msg-linha.do-aviso[data-nivel="feito"] .msg-aviso > .fala strong { color: var(--texto-3); }
-.freq.chat .msg .fala .acao-recomendada.feita { background: transparent; border-color: var(--chat-fio); }
-.freq.chat .acao-recomendada.feita > :is(h1, h2, h3, h4):first-child { color: var(--texto-3); }
-.freq.chat .acao-recomendada.feita .botao.principal { background: transparent; color: var(--texto-2); border-color: var(--chat-fio-forte); }
-.acao-recomendada.feita .cartao-resultado { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--chat-fio, var(--linha-media)); }
+.cartao-resultado { margin: 0; display: grid; gap: 5px; }
+.msg-linha.cartao-resolvido { display: block; padding: 6px 4px 2px; }
+.resolvido { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; padding: 8px 12px 9px; border: 1px solid var(--chat-fio, var(--linha-media)); border-radius: var(--chat-raio, 0); }
+.resolvido .cartao-era { grid-column: 1; }
+.resolvido .cartao-feito { grid-column: 1; }
+.resolvido .link { grid-column: 2; grid-row: 1 / span 2; font: 400 max(var(--tipo-min), calc(12px * var(--tipo)))/1.35 var(--sans); color: var(--texto-2); white-space: nowrap; }
+.resolvido .link:hover { color: var(--texto); }
+/* O título do aviso de um cartão: o nome dele, no lugar do "Acompanhamento". */
+.freq.chat .aviso-rotulo { white-space: nowrap; }
+.fala-titulo { margin-bottom: 8px; font: 700 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--sinal-amarelo); }
 
 /* 09/11: o cartão já respondido, reaberto na dock pelo "Ver na dock" do chat — só leitura. A aba não pulsa (não espera ninguém), a
    opção escolhida fica marcada e o pé diz o que foi feito, no lugar do campo e dos botões. */

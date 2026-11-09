@@ -79,7 +79,9 @@ appendFileSync(
   join(ponte, 'sessoes', 'arq-laboratorio.jsonl'),
   [
     { em: em(1), event: 'pergunta', id: 'cmd-0311', tipo: 'pergunta', ator: 'techlead', texto: 'Posso ligar a VPN da REIN na VPS?', opcoes: [{ rotulo: 'Executar' }, { rotulo: 'Não executar' }] },
-    { em: em(3), event: 'resposta', id: 'cmd-0311', tipo: 'pergunta', texto: 'Executar — o techlead liga a VPN e segue para a fase 2.', aprovado: false }
+    { em: em(3), event: 'resposta', id: 'cmd-0311', tipo: 'pergunta', texto: 'Executar — o techlead liga a VPN e segue para a fase 2.', aprovado: false },
+    // O cartão aberto (o mesmo do .pergunta.json) também está no log, como a ponte grava: o aviso dele ganha o título.
+    { em: em(10), event: 'pergunta', ...JSON.parse(readFileSync(join(ponte, 'sessoes', 'arq-laboratorio.pergunta.json'), 'utf8')) }
   ]
     .map((e) => JSON.stringify(e))
     .join('\n') + '\n'

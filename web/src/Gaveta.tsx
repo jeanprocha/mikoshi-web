@@ -16,7 +16,7 @@ import type { Quem } from '../../compartilhado/pedido.ts'
 import { Pedido, rotuloDoPedido } from './Pedido.tsx'
 import { Traco } from './Traco.tsx'
 import type { CartaoDaAtividade } from '../../compartilhado/avisos.ts'
-import { ResultadoDoCartao, rotuloDoCartao } from './ResultadoDoCartao.tsx'
+import { rotuloDoCartao } from './ResultadoDoCartao.tsx'
 
 // Duas abas que não são arquivos (2026-10-22): o pedido que espera o Jean — SPEC, plano, merge, conclusão,
 // pergunta, comando no servidor, cada um com o visual dele (docs/INTERACOES.md) — e o traço da atividade.

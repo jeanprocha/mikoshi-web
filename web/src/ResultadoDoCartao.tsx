@@ -40,3 +40,36 @@ export function ResultadoDoCartao({ c, agora, comVer = true }: { c: { id: string
     </div>
   )
 }
+
+/**
+ * 09/11 (pedido do Jean): o turno de um cartão já respondido vira isto, no lugar do aviso — e a recomendação, o que o Claude conferiu
+ * e o fim do turno somem. Três coisas e nada mais: o que era o cartão, o que o Jean fez e o "Ver na dock". Cinza: não pede nada.
+ */
+export function CartaoResolvido({ c, nova, agora }: { c: CartaoRespondido; nova: boolean; agora: number }) {
+  const r = c.resposta
+  return (
+    <li className={`msg-linha cartao-resolvido${nova ? ' chegou' : ''}`}>
+      <div className="resolvido">
+        <span className="cartao-era">{rotuloDoCartao(c.pergunta)}</span>
+        <p className="cartao-feito">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
+          </svg>
+          <span>
+            {r.peloDuble ? 'Respondido pelo dublê' : 'Você respondeu'}: <strong>{r.rotulo}</strong>
+          </span>
+          {r.em && (
+            <time dateTime={r.em} title={dataExata(r.em)}>
+              {haTempo(r.em, agora)}
+            </time>
+          )}
+        </p>
+        {c.pergunta && (
+          <button type="button" className="link" onClick={() => verCartao(c.id)}>
+            Ver na dock
+          </button>
+        )}
+      </div>
+    </li>
+  )
+}

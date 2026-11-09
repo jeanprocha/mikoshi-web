@@ -366,20 +366,33 @@ export function cartaoDoAviso(cartoes: readonly CartaoDaAtividade[], em: string)
 }
 
 /**
- * Pedido do Jean (09/11): depois que ele responde o cartão, o aviso daquele cartão e a recomendação do Claude que veio em seguida
- * param de pedir atenção e dizem o que foi feito. Devolve, por id da fala, a resposta do cartão — só das falas cujo cartão já foi
- * respondido. A recomendação é toda fala do Claude entre o aviso e o aviso seguinte.
+ * Pedido do Jean (09/11): o aviso de um cartão e a recomendação do Claude levam o nome do cartão como título ("Arquiteta ·
+ * Aprovação · plano"); respondido o cartão, o turno inteiro (o aviso, o que o Claude conferiu, a recomendação, o fim do turno) vira
+ * um cartão cinza curto — o que era, o que o Jean fez e o "Ver na dock".
+ *
+ * `porFala`: o cartão de cada aviso e de cada fala do Claude que veio depois dele (respondido ou não). `recolhidas`: as linhas do
+ * turno de um cartão já respondido, menos o próprio aviso, que a tela troca pelo cartão curto. O turno acaba no aviso seguinte ou
+ * numa mensagem do Jean — a conversa dele com o Claude depois disso fica à vista.
  */
-export function respostasDasFalas(falas: readonly Linha[], cartoes: readonly CartaoDaAtividade[]): Map<string, CartaoRespondido> {
-  const r = new Map<string, CartaoRespondido>()
-  let atual: CartaoRespondido | null = null
-  for (const l of falas) {
-    if (l.tipo !== 'fala' || l.anotado) continue
-    if (l.aviso) {
-      const c = l.em ? cartaoDoAviso(cartoes, l.em) : null
-      atual = c?.resposta ? (c as CartaoRespondido) : null
-      if (atual) r.set(l.id, atual)
-    } else if (atual && l.ator !== 'jean') r.set(l.id, atual)
+export function cartoesDasFalas(linhas: readonly Linha[], cartoes: readonly CartaoDaAtividade[]): { porFala: Map<string, CartaoDaAtividade>; recolhidas: Set<string> } {
+  const porFala = new Map<string, CartaoDaAtividade>()
+  const recolhidas = new Set<string>()
+  let atual: CartaoDaAtividade | null = null
+  for (const l of linhas) {
+    if (l.tipo === 'fala' && l.anotado) continue
+    if (l.tipo === 'fala' && l.aviso) {
+      atual = l.em ? cartaoDoAviso(cartoes, l.em) : null
+      if (atual) porFala.set(l.id, atual)
+      continue
+    }
+    if (l.tipo === 'fala' && l.ator === 'jean') {
+      atual = null
+      continue
+    }
+    if (!atual) continue
+    if (l.tipo === 'fala' && !l.marco) porFala.set(l.id, atual)
+    // O marco de abertura da sessão ("Conversa aberta em …") não é do turno do cartão: fica.
+    if (atual.resposta && !(l.tipo === 'fala' && l.marco)) recolhidas.add(l.id)
   }
-  return r
+  return { porFala, recolhidas }
 }

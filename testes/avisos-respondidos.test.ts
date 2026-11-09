@@ -1,7 +1,7 @@
 // 09/11 (pedido do Jean): depois de responder o cartão, o aviso do acompanhamento e a recomendação do Claude dizem o que foi feito.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cartaoDoAviso, cartoesDaAtividade, respostasDasFalas, rotuloDaResposta } from '../compartilhado/avisos.ts'
+import { cartaoDoAviso, cartoesDaAtividade, cartoesDasFalas, rotuloDaResposta } from '../compartilhado/avisos.ts'
 import type { Linha } from '../compartilhado/linhas.ts'
 
 let seq = 0
@@ -53,27 +53,35 @@ test('cartaoDoAviso: o cartão que esperava o Jean quando o aviso chegou', () =>
   assert.equal(cartaoDoAviso(cartoes, 'sem hora'), null)
 })
 
-test('respostasDasFalas: o aviso e as falas do Claude até o próximo aviso; o Jean e os anotados ficam de fora', () => {
+const ferr = (em: string): Linha => ({ ...base(em), tipo: 'ferramentas', ator: 'claude', fase: null, itens: [] })
+const fim = (em: string): Linha => ({ ...base(em), tipo: 'turno-fim', ator: 'claude', fase: null, custoUsd: 0.1, duracaoMs: 1000, turnos: 1, interrompido: false, erro: null })
+
+test('cartoesDasFalas: o turno do cartão respondido recolhe, menos o aviso; o do que espera fica com o título', () => {
   const cartoes = cartoesDaAtividade([pergunta('a', '2026-11-09T10:00:00Z'), resposta('a', '2026-11-09T10:10:00Z', 'Executar — roda o UPDATE'), pergunta('b', '2026-11-09T11:00:00Z')])
   const a1 = aviso('2026-11-09T10:00:05Z')
+  const f1 = ferr('2026-11-09T10:00:10Z')
   const c1 = fala('2026-11-09T10:00:20Z')
-  const j1 = fala('2026-11-09T10:01:00Z', 'jean')
-  const c2 = fala('2026-11-09T10:01:30Z')
-  const anotado = aviso('2026-11-09T10:20:00Z', true)
-  const c3 = fala('2026-11-09T10:20:30Z')
+  const t1 = fim('2026-11-09T10:00:21Z')
+  const anotado = aviso('2026-11-09T10:05:00Z', true)
+  const j1 = fala('2026-11-09T10:06:00Z', 'jean')
+  const c2 = fala('2026-11-09T10:06:30Z')
   const a2 = aviso('2026-11-09T11:00:03Z')
-  const c4 = fala('2026-11-09T11:00:30Z')
-  const m = respostasDasFalas([a1, c1, j1, c2, anotado, c3, a2, c4], cartoes)
-  assert.deepEqual([...m.keys()], [a1.id, c1.id, c2.id, c3.id], 'o anotado não corta a recomendação; o cartão b ainda espera')
-  assert.equal(m.get(a1.id)?.resposta.rotulo, 'Executar')
-  assert.equal(m.get(c1.id)?.id, 'a', 'a fala sabe de que cartão é, para o Ver na dock abri-lo')
+  const c3 = fala('2026-11-09T11:00:30Z')
+  const t3 = fim('2026-11-09T11:00:31Z')
+  const { porFala, recolhidas } = cartoesDasFalas([a1, f1, c1, t1, anotado, j1, c2, a2, c3, t3], cartoes)
+  assert.deepEqual([...recolhidas], [f1.id, c1.id, t1.id], 'o turno do cartão a; o aviso fica (vira o cartão curto)')
+  assert.equal(porFala.get(a1.id)?.resposta?.rotulo, 'Executar')
+  assert.equal(porFala.get(c1.id)?.id, 'a')
+  assert.equal(porFala.has(c2.id), false, 'depois da mensagem do Jean a conversa é dele com o Claude')
+  assert.equal(porFala.get(a2.id)?.id, 'b')
+  assert.equal(porFala.get(c3.id)?.resposta, null, 'o cartão b ainda espera: a recomendação ganha o título e fica')
 })
 
-test('respostasDasFalas: aviso sem cartão aberto corta a recomendação anterior', () => {
+test('cartoesDasFalas: aviso sem cartão aberto não recolhe nada', () => {
   const cartoes = cartoesDaAtividade([pergunta('a', '2026-11-09T10:00:00Z'), resposta('a', '2026-11-09T10:10:00Z', 'Executar')])
-  const a1 = aviso('2026-11-09T10:00:05Z')
-  const c1 = fala('2026-11-09T10:00:20Z')
   const a2 = aviso('2026-11-09T10:30:00Z')
   const c2 = fala('2026-11-09T10:30:20Z')
-  assert.deepEqual([...respostasDasFalas([a1, c1, a2, c2], cartoes).keys()], [a1.id, c1.id])
+  const { porFala, recolhidas } = cartoesDasFalas([a2, c2], cartoes)
+  assert.equal(porFala.size, 0)
+  assert.equal(recolhidas.size, 0)
 })

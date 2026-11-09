@@ -15,8 +15,8 @@ import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, 
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, secaoDaAcao, separarAcoes, separarComoConferi } from '../../compartilhado/cartao.ts'
-import { type CartaoDaAtividade, type CartaoRespondido, respostasDasFalas, resumoDoAviso } from '../../compartilhado/avisos.ts'
-import { ResultadoDoCartao, verCartao } from './ResultadoDoCartao.tsx'
+import { type CartaoDaAtividade, cartoesDasFalas, resumoDoAviso } from '../../compartilhado/avisos.ts'
+import { CartaoResolvido, rotuloDoCartao, verCartao } from './ResultadoDoCartao.tsx'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
 import { ehGate, type Pergunta } from '../../compartilhado/tipos.ts'
 import { copiarTexto, IconeCopiar } from './copiar.tsx'
@@ -59,11 +59,11 @@ export type CartaoNaConversa = {
 export const CartaoDaConversa = createContext<CartaoNaConversa | null>(null)
 
 /**
- * 09/11 (pedido do Jean): a resposta do cartão, por id da fala, para o aviso do acompanhamento e a recomendação que veio depois
- * dele. Respondido o cartão, os dois deixam a cor de "pede você" e dizem o que foi feito — senão pareciam pedir atenção ainda.
+ * 09/11 (pedido do Jean): o cartão de cada aviso e de cada fala do Claude que veio depois dele. O aviso e a recomendação levam o nome
+ * do cartão como título; respondido o cartão, o turno inteiro vira um cartão cinza curto (compartilhado/avisos.ts, cartoesDasFalas).
  */
-const RespostasDoChat = createContext<ReadonlyMap<string, CartaoRespondido>>(new Map())
-const SEM_RESPOSTAS: ReadonlyMap<string, CartaoRespondido> = new Map()
+const CartoesDoChat = createContext<ReadonlyMap<string, CartaoDaAtividade>>(new Map())
+const SEM_CARTOES = { porFala: new Map<string, CartaoDaAtividade>(), recolhidas: new Set<string>() }
 
 /**
  * 08/11 (pedido do Jean): na conversa da ATIVIDADE os "Anotado · sem ação" não ficam no histórico — viram uma faixa temporária, no fim
@@ -116,7 +116,9 @@ export function Frequencia(props: PropsFrequencia) {
   const faixa = useContext(FaixaDaConversa)
   const comFaixa = !!props.chat && faixa !== undefined
   const ehAnotado = (l: Linha) => l.tipo === 'fala' && l.anotado === true
-  const linhas = useMemo(() => (comFaixa ? props.linhas.filter((l) => !ehAnotado(l)) : props.linhas), [props.linhas, comFaixa])
+  const cartoes = useContext(CartaoDaConversa)?.cartoes
+  const doChat = useMemo(() => (props.chat && cartoes ? cartoesDasFalas(props.linhas, cartoes) : SEM_CARTOES), [props.chat, props.linhas, cartoes])
+  const linhas = useMemo(() => props.linhas.filter((l) => !(comFaixa && ehAnotado(l)) && !doChat.recolhidas.has(l.id)), [props.linhas, comFaixa, doChat])
   const daFaixa = useMemo(() => (comFaixa && faixa ? props.linhas.filter((l): l is Extract<Linha, { tipo: 'fala' }> => ehAnotado(l) && !!l.em && l.em >= faixa.desde) : []), [props.linhas, comFaixa, faixa])
   const todas = useMemo(() => pernasDe(linhas), [linhas])
   const pernas = useMemo(() => filtrarPernas(todas, props.atores, props.fase), [todas, props.atores, props.fase])
@@ -125,8 +127,6 @@ export function Frequencia(props: PropsFrequencia) {
   const tudo = props.detalhes || props.fase !== null
   const total = pernas.reduce((s, p) => s + p.linhas.length, 0) + daFaixa.length
   const status = props.ativa ? agoraDoChat(props.linhas) : null
-  const cartoes = useContext(CartaoDaConversa)?.cartoes
-  const respostas = useMemo(() => (props.chat && cartoes ? respostasDasFalas(props.linhas, cartoes) : SEM_RESPOSTAS), [props.chat, props.linhas, cartoes])
 
   useEffect(() => {
     const c = caixa.current
@@ -147,7 +147,7 @@ export function Frequencia(props: PropsFrequencia) {
   return (
     <ReferenciaDoTeste.Provider value={props.referenciaDoTeste ?? null}>
       <ModoChat.Provider value={props.chat ?? null}>
-      <RespostasDoChat.Provider value={respostas}>
+      <CartoesDoChat.Provider value={doChat.porFala}>
       <div className={`freq${props.chat ? ' chat' : ''}`} ref={caixa}>
         {props.linhas.length === 0 ? (
           <>
@@ -175,7 +175,7 @@ export function Frequencia(props: PropsFrequencia) {
         {faixa && daFaixa.length > 0 && <FaixaDaFase rotulo={faixa.rotulo} linhas={daFaixa} agora={props.agora} />}
         {status && <StatusDoTurno status={status} relogio={props.agora} pedido={props.pedido} />}
       </div>
-      </RespostasDoChat.Provider>
+      </CartoesDoChat.Provider>
       </ModoChat.Provider>
     </ReferenciaDoTeste.Provider>
   )
@@ -382,15 +382,16 @@ function BotaoCopiar({ texto: deOnde, rotulo = 'a mensagem' }: { texto: string |
  */
 function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string; agora: number }) {
   const [visto, setVisto] = useState<AnexoVisivel | null>(null)
-  const feito = useContext(RespostasDoChat).get(l.id) ?? null
-  if (l.aviso) return <AvisoDoAcompanhamento l={l} nova={nova} agora={agora} feito={feito} />
+  const cartao = useContext(CartoesDoChat).get(l.id) ?? null
+  if (l.aviso && cartao?.resposta) return <CartaoResolvido c={{ ...cartao, resposta: cartao.resposta }} nova={nova} agora={agora} />
+  if (l.aviso) return <AvisoDoAcompanhamento l={l} nova={nova} agora={agora} cartao={cartao} />
   const jean = l.ator === 'jean'
   // Itens 5 e 6 (02/11): na fala do Claude o marcador ```acao sai do texto (vira botão) e a ação recomendada ganha a faixa.
   const { texto, acoes } = jean ? { texto: l.texto, acoes: [] } : separarAcoes(l.texto)
   return (
     <li className={`msg-linha ${jean ? 'do-jean' : 'do-claude'}${nova ? ' chegou' : ''}`}>
       <div className="msg">
-        {texto && <div className={`fala${l.marco ? ' marco' : ''}`}>{jean ? md(texto) : <FalaComAcao texto={texto} acoes={acoes} feito={feito} agora={agora} />}</div>}
+        {texto && <div className={`fala${l.marco ? ' marco' : ''}`}>{jean ? md(texto) : <FalaComAcao texto={texto} acoes={acoes} titulo={cartao ? rotuloDoCartao(cartao.pergunta) : null} />}</div>}
         {l.anexos && l.anexos.length > 0 && (
           <ul className="msg-anexos" aria-label="Anexos">
             {l.anexos.map((a) => (
@@ -430,12 +431,11 @@ export { EVENTO_VER_CARTAO } from './ResultadoDoCartao.tsx'
  * faixa de largura inteira, com o rótulo do que traz — vermelha quando algo deu errado, amarela quando pede o Jean —, e os itens
  * embaixo. A resposta do Claude (a avaliação e a ação recomendada) vem logo depois, como fala comum.
  */
-function AvisoDoAcompanhamento({ l, nova, agora, feito }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; agora: number; feito: CartaoRespondido | null }) {
+function AvisoDoAcompanhamento({ l, nova, agora, cartao }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; agora: number; cartao: CartaoDaAtividade | null }) {
   const [cabeca = '', ...resto] = l.texto.split('\n')
   const tipos = cabeca.replace(/^(?:Aviso do|Anotado pelo) acompanhamento:\s*/, '').replace(/\.$/, '')
   // C3: a anotação (decisão e andamento que não acordaram o modelo) é linha de sistema: régua neutra, rótulo "Anotado".
-  // 09/11: o cartão deste aviso já foi respondido — sai a cor (vermelha ou amarela) e o aviso diz o que foi feito.
-  const nivel = l.anotado ? 'nota' : feito ? 'feito' : /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta|publicou sem cart/.test(tipos) ? 'pede' : null
+  const nivel = l.anotado ? 'nota' : /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta|publicou sem cart/.test(tipos) ? 'pede' : null
   // 04/11: o aviso leva o cartão inteiro para o Claude; na tela ele já está na dock, então a faixa abre curta e o resto fica a um clique.
   // 06/11 (atividade teste, item 2): curta é UMA frase por fato ("A PO pede o ok da SPEC."), e o botão "Ver na dock" abre o cartão.
   const corpo = resto.join('\n').trim()
@@ -444,14 +444,15 @@ function AvisoDoAcompanhamento({ l, nova, agora, feito }: { l: Extract<Linha, { 
   const [inteiro, setInteiro] = useState(false)
   // 08/11 (6.4 da REIN): "Ver na dock" só existe enquanto o cartão deste aviso ESPERA o Jean — respondido, o clique não fazia nada. O
   // cartão pendente é o da atividade (o mesmo da dock); o aviso dele é o que chegou depois de o cartão nascer.
-  const cartao = useContext(CartaoDaConversa)?.pergunta ?? null
-  const doCartaoPendente = !!cartao && (!cartao.em || !l.em || Date.parse(l.em) >= Date.parse(cartao.em) - 5000)
+  const pendente = useContext(CartaoDaConversa)?.pergunta ?? null
+  const doCartaoPendente = !!pendente && (!pendente.em || !l.em || Date.parse(l.em) >= Date.parse(pendente.em) - 5000)
   const pedeCartao = !l.anotado && nivel === 'pede' && doCartaoPendente
   return (
     <li className={`msg-linha do-aviso${nova ? ' chegou' : ''}`} data-nivel={nivel ?? undefined}>
       <div className="msg-aviso">
         <div className="aviso-cab">
-          <span className="aviso-rotulo">{l.anotado ? 'Anotado · sem ação' : 'Acompanhamento'}</span>
+          {/* 09/11 (pedido do Jean): o aviso de um cartão tem por título o que o cartão é ("Arquiteta · Aprovação · plano"). */}
+          <span className="aviso-rotulo">{l.anotado ? 'Anotado · sem ação' : cartao ? rotuloDoCartao(cartao.pergunta) : 'Acompanhamento'}</span>
           <span className="aviso-tipos">{tipos}</span>
           <time dateTime={l.em} title={dataExata(l.em)}>
             {haTempo(l.em, agora)}
@@ -472,7 +473,6 @@ function AvisoDoAcompanhamento({ l, nova, agora, feito }: { l: Extract<Linha, { 
             )}
           </div>
         )}
-        {feito && <ResultadoDoCartao c={feito} agora={agora} />}
       </div>
     </li>
   )
@@ -482,7 +482,7 @@ function AvisoDoAcompanhamento({ l, nova, agora, feito }: { l: Extract<Linha, { 
  * Item 5: a fala do Claude com a seção "Ação recomendada" numa faixa própria; item 6: os botões do marcador ```acao dentro dela
  * (ou no fim, numa faixa só deles, quando a fala não tem a seção).
  */
-function FalaComAcao({ texto: inteiro, acoes, feito, agora }: { texto: string; acoes: AcaoDoChat[]; feito: CartaoRespondido | null; agora: number }) {
+function FalaComAcao({ texto: inteiro, acoes, titulo }: { texto: string; acoes: AcaoDoChat[]; titulo: string | null }) {
   // 06/11: a evidência técnica ("Como conferi") fica recolhida no fim; o que o Jean lê primeiro é a ação.
   const { principal: texto, conferi } = separarComoConferi(inteiro)
   const evidencia = conferi && (
@@ -493,17 +493,17 @@ function FalaComAcao({ texto: inteiro, acoes, feito, agora }: { texto: string; a
   )
   return (
     <>
-      <FalaComAcaoSemEvidencia texto={texto} acoes={acoes} feito={feito} agora={agora} />
+      <FalaComAcaoSemEvidencia texto={texto} acoes={acoes} titulo={titulo} />
       {evidencia}
     </>
   )
 }
 
-function FalaComAcaoSemEvidencia({ texto, acoes, feito, agora }: { texto: string; acoes: AcaoDoChat[]; feito: CartaoRespondido | null; agora: number }) {
+function FalaComAcaoSemEvidencia({ texto, acoes, titulo }: { texto: string; acoes: AcaoDoChat[]; titulo: string | null }) {
   const secao = secaoDaAcao(texto)
-  // 09/11: com o cartão respondido, a recomendação vira registro: sem a tinta âmbar, com o que foi feito no pé.
-  const caixa = `acao-recomendada${feito ? ' feita' : ''}`
-  const resultado = feito && <ResultadoDoCartao c={feito} agora={agora} />
+  const caixa = 'acao-recomendada'
+  // 09/11 (pedido do Jean): a recomendação de um cartão abre com o nome dele — o mesmo título que fica no cartão curto depois.
+  const cabeca = titulo && (secao || acoes.length > 0) ? <div className="fala-titulo">{titulo}</div> : null
   const botoes = acoes.length > 0 && (
     <div className="acao-botoes">
       {acoes.map((a, i) => (
@@ -514,22 +514,18 @@ function FalaComAcaoSemEvidencia({ texto, acoes, feito, agora }: { texto: string
   if (!secao)
     return (
       <>
+        {cabeca}
         {md(texto)}
-        {botoes && (
-          <div className={caixa}>
-            {botoes}
-            {resultado}
-          </div>
-        )}
+        {botoes && <div className={caixa}>{botoes}</div>}
       </>
     )
   return (
     <>
+      {cabeca}
       {secao.antes && md(secao.antes)}
       <div className={caixa}>
         {md(secao.acao)}
         {botoes}
-        {resultado}
       </div>
       {secao.depois && md(secao.depois)}
     </>
