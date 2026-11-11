@@ -37,7 +37,7 @@ export const LIMITE_MENSAGEM = 20_000
 export const MODELOS_DA_CONVERSA: readonly ModeloDaConversa[] = ['opus', 'sonnet']
 const MODELO_PADRAO: ModeloDaConversa = 'opus'
 /** O chat que nasce com a atividade (`nascerConversaDaAtividade`). */
-export const MODELO_DA_ATIVIDADE: ModeloDaConversa = 'sonnet'
+export const MODELO_DA_ATIVIDADE: ModeloDaConversa = 'opus'
 
 export type AcaoSystemd = 'start' | 'stop' | 'restart' | 'is-active'
 /**
@@ -681,7 +681,8 @@ export async function nascerConversaDaAtividade(raiz: string, slug: string, pedi
   const arq = arquivosDaConversa(raiz, chave)
   mkdirSync(arq.base, { recursive: true })
   // 06/11 (segunda atividade teste): o chat da atividade custou US$ 5,70 contra 9,51 da atividade inteira, em Opus. Ele lê o
-  // cartão e recomenda; nasce em Sonnet. O seletor da caixa troca (`modelo.json` é o mesmo que o seletor grava).
+  // cartão e recomenda; nascia em Sonnet. 11/11 (decisão do Jean: "modelo e custo não importam, importa o tempo com a mesma
+  // qualidade"): nasce em Opus 5.5, como o do projeto. O seletor da caixa troca (`modelo.json` é o mesmo que o seletor grava).
   if (!existsSync(arq.modelo)) gravarJson(arq.modelo, { modelo: MODELO_DA_ATIVIDADE })
   const texto = primeiraMensagemDaAtividade({ slug, titulo: typeof a.titulo === 'string' && a.titulo ? a.titulo : slug, apelido: typeof a.apelido === 'string' ? a.apelido : '', pedido, pasta })
   // A unidade não sobe agora: sobe com a primeira mensagem de verdade, que leva este contexto junto (`tirarAbertura`).

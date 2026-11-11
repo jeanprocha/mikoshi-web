@@ -660,7 +660,7 @@ test('a resposta do chat chega inteira (03/11: o pedido de 8 mil caracteres cheg
   assert.equal((parsearLinha(JSON.stringify({ event: 'texto', texto: longo }), 0)?.texto as string).length, 4000)
 })
 
-test('06/11: o chat da atividade nasce em Sonnet; a escolha que já existe não é trocada', async () => {
+test('o chat da atividade nasce em Opus (11/11; era Sonnet desde 06/11); a escolha que já existe não é trocada', async () => {
   const raiz = raizTemporaria()
   const slug = 'lab-2026-11-06-adiar'
   mkdirSync(join(raiz, 'atividades', slug), { recursive: true })
@@ -668,11 +668,12 @@ test('06/11: o chat da atividade nasce em Sonnet; a escolha que já existe não 
   const sd = systemdFalso()
   const n = await nascerConversaDaAtividade(raiz, slug, 'pedido', sd.exec)
   assert.ok(n.ok)
-  assert.equal(modeloEscolhido(raiz, `ca-${slug}`), 'sonnet')
-  // O Jean trocou para Opus no seletor: um segundo nascimento (não acontece hoje, mas o arquivo é dele) não desfaz.
-  writeFileSync(arquivosDaConversa(raiz, `ca-${slug}`).modelo, JSON.stringify({ modelo: 'opus' }))
-  await nascerConversaDaAtividade(raiz, slug, 'pedido', sd.exec)
+  // 11/11 (decisão do Jean): o chat da atividade nasce em Opus 5.5, como o do projeto.
   assert.equal(modeloEscolhido(raiz, `ca-${slug}`), 'opus')
+  // O Jean trocou para Sonnet no seletor: um segundo nascimento (não acontece hoje, mas o arquivo é dele) não desfaz.
+  writeFileSync(arquivosDaConversa(raiz, `ca-${slug}`).modelo, JSON.stringify({ modelo: 'sonnet' }))
+  await nascerConversaDaAtividade(raiz, slug, 'pedido', sd.exec)
+  assert.equal(modeloEscolhido(raiz, `ca-${slug}`), 'sonnet')
   // O chat principal segue no padrão (Opus).
   assert.equal(modeloEscolhido(raiz, 'principal-1'), 'opus')
 })

@@ -63,6 +63,9 @@ export function textoDoGate(decisao: unknown, comentario: unknown, alvo: AlvoDoG
   return { ok: true, aprovado: decisao === 'aprovar', texto: texto || 'Aprovado pela tela.' }
 }
 
+/** O texto livre que começa recusando as opções do cartão ("Nenhuma das três…", "Outro: …"). */
+export const RECUSA_AS_OPCOES = /^\s*(nenhum[a]?\s+(das|dos|delas|deles)\b|nenhuma\s+opç|outr[oa]\s*[:—-])/i
+
 /** `textoFinalDaRespostaPergunta` da v1. */
 export function textoDaPergunta(opcoesCruas: unknown, opcao: unknown, livre: unknown): { ok: true; texto: string } | { ok: false; mensagem: string } {
   if (livre !== undefined && (typeof livre !== 'string' || livre.length > LIMITE_TEXTO)) return { ok: false, mensagem: `A resposta vai até ${LIMITE_TEXTO} caracteres.` }
@@ -71,6 +74,10 @@ export function textoDaPergunta(opcoesCruas: unknown, opcao: unknown, livre: unk
     if (typeof opcao !== 'string') return { ok: false, mensagem: 'Opção inválida.' }
     const escolhida = opcoesDe(opcoesCruas).find((o) => o.rotulo === opcao)
     if (!escolhida) return { ok: false, mensagem: `"${opcao}" não é uma das opções desta pergunta.` }
+    // 11/11 (7.4 da REIN): o Jean clicou "Card mostra o e-mail fiscal" e escreveu "Nenhuma das três. O card continua mostrando o
+    // e-mail do cadastro…". A resposta gravada juntou os dois; a Arquiteta seguiu o texto e o Chat do merge, o botão. Texto livre
+    // que recusa as opções vale sozinho: o botão não entra no registro.
+    if (RECUSA_AS_OPCOES.test(textoJean)) return { ok: true, texto: textoJean }
     const base = escolhida.porque ? `${escolhida.rotulo} — ${escolhida.porque}` : escolhida.rotulo
     // Diferença deliberada da v1: o porquê costuma terminar em ponto, e a v1
     // emendava "segue.. e avise". Tira a pontuação final antes de emendar.

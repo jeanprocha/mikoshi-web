@@ -33,6 +33,14 @@ test('pergunta: porquê terminado em ponto não vira ponto duplo', () => {
   assert.deepEqual(textoDaPergunta([{ rotulo: 'A', porque: 'porque sim.' }], 'A', 'e mais'), { ok: true, texto: 'A — porque sim. e mais' })
 })
 
+test('pergunta: texto livre que recusa as opções vale sozinho, sem o botão (7.4 da REIN, 11/11)', () => {
+  const texto = 'Nenhuma das três. O card continua mostrando o e-mail do cadastro.'
+  assert.deepEqual(textoDaPergunta(OPCOES, 'Permitir', texto), { ok: true, texto })
+  assert.deepEqual(textoDaPergunta(OPCOES, 'Recusar', 'Outro: faça as duas'), { ok: true, texto: 'Outro: faça as duas' })
+  // um "nenhum" no meio do texto não é recusa das opções: o botão continua valendo
+  assert.deepEqual(textoDaPergunta(OPCOES, 'Recusar', 'sem nenhuma pressa'), { ok: true, texto: 'Recusar. sem nenhuma pressa' })
+})
+
 test('pergunta: só o "outro", opção inexistente e resposta vazia', () => {
   assert.deepEqual(textoDaPergunta(OPCOES, undefined, ' faça as duas '), { ok: true, texto: 'faça as duas' })
   assert.equal(textoDaPergunta(OPCOES, 'Inventada', '').ok, false)
