@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { APROVAR, botaoPorRotulo, botoesDoCartao, confirmacaoDoAprovar, confirmacaoDoChat, corpoDoBotao, DEVOLVER, descricaoDoCartao, secaoDaAcao, separarAcoes } from '../compartilhado/cartao.ts'
+import { APROVAR, botaoPorRotulo, botoesDoCartao, confirmacaoDoAprovar, confirmacaoDoChat, corpoDoBotao, DEVOLVER, descricaoDoCartao, respostasDoBotao, secaoDaAcao, separarAcoes, separarPorQue } from '../compartilhado/cartao.ts'
 import type { Pergunta } from '../compartilhado/tipos.ts'
 import { lerPergunta } from '../servidor/atividades.ts'
 import { responder } from '../servidor/respostas.ts'
@@ -85,6 +85,54 @@ test('separarAcoes (12/11): o comentário do marcador fica à vista no lugar del
   const r = separarAcoes(fala)
   assert.deepEqual(r.acoes, [{ cartao: 'c1', resposta: 'Aprovar', comentario: 'Fase 1: use align-items: flex-start.' }])
   assert.equal(r.texto, ['## Ação recomendada', 'Aprove com o comentário.', '', '## Mensagem pronta', '', '```', 'Fase 1: use align-items: flex-start.', '```', '', '## Por quê', 'x'].join('\n'))
+})
+
+test('separarAcoes (12/11): o chat já escreveu a mensagem fora do marcador — o comentário não se repete', () => {
+  const msg = 'C3 e o item Técnico responsável: "OS sem atividades" quer dizer OS de um TIPO sem atividades.'
+  const fala = ['## Mensagem pronta', '```', msg, '```', '', '```acao', JSON.stringify({ cartao: 'c1', resposta: 'Devolver com comentário', comentario: msg }), '```', '', '## Por quê', 'x'].join('\n')
+  const r = separarAcoes(fala)
+  assert.equal(r.acoes[0]!.comentario, msg)
+  assert.equal(r.texto.split(msg).length - 1, 1, 'a mensagem aparece uma vez só')
+  // Quebras de linha diferentes não enganam a comparação.
+  const quebrada = fala.replace(msg, msg.replace(': ', ':\n'))
+  assert.equal(separarAcoes(quebrada).texto.includes('```\n' + msg + '\n```'), false)
+})
+
+test('separarPorQue (12/11): a seção sai do texto para nascer recolhida; o que vem depois fica', () => {
+  const t = '## Ação recomendada\nDevolva.\n\n## Por quê\nA regra é do tipo.\nOutra linha.\n\n## Como conferi\n- y'
+  assert.deepEqual(separarPorQue(t), { principal: '## Ação recomendada\nDevolva.\n\n## Como conferi\n- y', porque: 'A regra é do tipo.\nOutra linha.' })
+  assert.deepEqual(separarPorQue('## Por que\nfim'), { principal: '', porque: 'fim' })
+  assert.deepEqual(separarPorQue('sem seção'), { principal: 'sem seção', porque: '' })
+})
+
+test('12/11: o botão do chat responde as perguntas da PO como a dock — a do marcador, senão a recomendada', () => {
+  const comPo = {
+    id: 's2',
+    tipo: 'gate-spec',
+    texto: 'spec',
+    spec: {
+      objetivo: 'x',
+      perguntas: [
+        { id: 'ano', texto: 'E o ano?', opcoes: [{ rotulo: 'Sempre' }, { rotulo: 'Só se for de outro ano' }], recomendacao: 'Sempre' },
+        { id: 'campos', texto: 'Quais campos?', opcoes: [{ rotulo: 'Todos' }, { rotulo: 'Só os obrigatórios' }], recomendacao: 'Todos' },
+        { id: 'livre', texto: 'Sem recomendada?', opcoes: [{ rotulo: 'A' }, { rotulo: 'B' }] }
+      ]
+    }
+  } as unknown as Pergunta
+  const fala = '```acao\n' + JSON.stringify({ cartao: 's2', resposta: DEVOLVER, comentario: 'C3 ambíguo', respostas: { ano: 'Só se for de outro ano', inventada: 'x' } }) + '\n```'
+  const [acao] = separarAcoes(fala).acoes
+  assert.deepEqual(acao!.respostas, { ano: 'Só se for de outro ano', inventada: 'x' })
+  assert.deepEqual(corpoDoBotao(comPo, acao!.resposta, acao!.comentario, acao!.respostas), {
+    tipo: 'gate',
+    perguntaId: 's2',
+    decisao: 'reprovar',
+    comentario: 'C3 ambíguo',
+    respostas: { ano: 'Só se for de outro ano', campos: 'Todos' }
+  })
+  // Sem "respostas" no marcador: o que a dock mandaria sem o Jean tocar nas perguntas — as recomendadas.
+  assert.deepEqual((corpoDoBotao(comPo, APROVAR) as { respostas?: object }).respostas, { ano: 'Sempre', campos: 'Todos' })
+  assert.deepEqual(respostasDoBotao(comPo, acao!.respostas).map((r) => `${r.pergunta} → ${r.resposta}`), ['E o ano? → Só se for de outro ano', 'Quais campos? → Todos'])
+  assert.match(descricaoDoCartao(comPo), /"respostas": \{"<id>": "<opção exata>"\}/)
 })
 
 test('secaoDaAcao: do título "## Ação recomendada" (ou do negrito) até o próximo ## ou o fim', () => {

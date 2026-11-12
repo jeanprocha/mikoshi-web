@@ -14,7 +14,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, secaoDaAcao, separarAcoes, separarComoConferi } from '../../compartilhado/cartao.ts'
+import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, respostasDoBotao, secaoDaAcao, separarAcoes, separarComoConferi, separarPorQue } from '../../compartilhado/cartao.ts'
 import { type CartaoDaAtividade, cartoesDasFalas, resumoDoAviso } from '../../compartilhado/avisos.ts'
 import { CartaoResolvido, rotuloDoCartao, verCartao } from './ResultadoDoCartao.tsx'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
@@ -35,10 +35,28 @@ const ModoChat = createContext<{ chave: string } | null>(null)
 /** 01/11: cada bloco de código ganha o próprio copiar (o texto do bloco, sem a fala em volta). */
 function BlocoDeCodigo({ children }: { children?: ReactNode }) {
   const pre = useRef<HTMLPreElement>(null)
+  // 12/11 (pedido do Jean): no chat o bloco quebra a linha (nada de rolar para o lado) e nasce com 3 linhas; o que passa disso
+  // abre no "Ver tudo". O CSS do chat corta a altura; aqui só se mede se sobrou texto escondido.
+  const [aberto, setAberto] = useState(false)
+  const [sobra, setSobra] = useState(false)
+  useEffect(() => {
+    const el = pre.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const medir = () => setSobra(el.scrollHeight > el.clientHeight + 2)
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   return (
-    <div className="bloco-codigo">
+    <div className="bloco-codigo" data-aberto={aberto || undefined} data-sobra={sobra || undefined}>
       <pre ref={pre} tabIndex={0}>{children}</pre>
       <BotaoCopiar texto={() => pre.current?.textContent ?? ''} rotulo="o bloco" />
+      {(sobra || aberto) && (
+        <button type="button" className="bloco-expandir" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
+          {aberto ? 'Ver menos' : 'Ver tudo'}
+        </button>
+      )}
     </div>
   )
 }
@@ -484,7 +502,15 @@ function AvisoDoAcompanhamento({ l, nova, agora, cartao }: { l: Extract<Linha, {
  */
 function FalaComAcao({ texto: inteiro, acoes, titulo }: { texto: string; acoes: AcaoDoChat[]; titulo: string | null }) {
   // 06/11: a evidência técnica ("Como conferi") fica recolhida no fim; o que o Jean lê primeiro é a ação.
-  const { principal: texto, conferi } = separarComoConferi(inteiro)
+  const { principal: semConferi, conferi } = separarComoConferi(inteiro)
+  // 12/11 (pedido do Jean): o "Por quê" também nasce recolhido; à vista ficam a ação e a mensagem pronta.
+  const { principal: texto, porque } = separarPorQue(semConferi)
+  const motivo = porque && (
+    <details className="como-conferi">
+      <summary>Por quê</summary>
+      {md(porque)}
+    </details>
+  )
   const evidencia = conferi && (
     <details className="como-conferi">
       <summary>Como conferi</summary>
@@ -494,6 +520,7 @@ function FalaComAcao({ texto: inteiro, acoes, titulo }: { texto: string; acoes: 
   return (
     <>
       <FalaComAcaoSemEvidencia texto={texto} acoes={acoes} titulo={titulo} />
+      {motivo}
       {evidencia}
     </>
   )
@@ -556,7 +583,7 @@ function BotaoDaAcao({ acao }: { acao: AcaoDoChat }) {
   const pergunta = p
   const cartao = ctx
   async function gravar(rotulo: string) {
-    const corpo = corpoDoBotao(pergunta, rotulo, acao.comentario)
+    const corpo = corpoDoBotao(pergunta, rotulo, acao.comentario, acao.respostas)
     if (!corpo) return
     setEstado({ fase: 'enviando' })
     const r = await responder(cartao.slug, corpo)
@@ -570,8 +597,20 @@ function BotaoDaAcao({ acao }: { acao: AcaoDoChat }) {
     void gravar(acao.resposta)
   }
   const comComentario = ehGate(p.tipo) && botao.rotulo === APROVAR && !!acao.comentario
+  // 12/11: as perguntas da PO vão junto, como na dock — à vista, para o Jean saber o que o clique responde por ele.
+  const junto = ehGate(p.tipo) ? respostasDoBotao(p, acao.respostas) : []
   return (
     <span className="acao-item">
+      {junto.length > 0 && (
+        <span className="acao-junto">
+          <b>Vai junto</b>
+          {junto.map((r) => (
+            <span key={r.id}>
+              {r.pergunta} <span aria-hidden="true">→</span> <strong>{r.resposta}</strong>
+            </span>
+          ))}
+        </span>
+      )}
       <button type="button" className="botao principal" disabled={estado.fase === 'enviando' || estado.fase === 'confirmar'} onClick={clicar} title={acao.comentario ? `Com o comentário: ${acao.comentario}` : undefined}>
         {acao.resposta}
       </button>

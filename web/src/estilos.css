@@ -1748,6 +1748,10 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .acao-feita { font: 400 max(var(--tipo-min), calc(11.5px * var(--tipo)))/1.3 var(--mono); color: var(--texto-2); border: 1px solid var(--linha-media); padding: 5px 9px; }
 .acao-confirmar { display: grid; gap: 8px; flex-basis: 100%; padding: 8px 10px; border: 1px solid var(--sinal-amarelo); }
 .acao-confirmar-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+/* 12/11: as perguntas da PO que o botão responde junto, acima dele. */
+.acao-junto { display: grid; gap: 3px; flex-basis: 100%; font-size: calc(13px * var(--tipo)); color: var(--texto-2); }
+.acao-junto > b { font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.12em; text-transform: uppercase; color: var(--texto-3); }
+.acao-junto strong { color: var(--texto); font-weight: 600; }
 
 /* A caixa: um bloco com borda — os anexos em cima, o texto, e a linha de Anexar / aviso / Enviar. */
 .caixa-bloco { border: 1px solid var(--linha-forte); background: var(--fundo); display: grid; transition: border-color var(--rapido); }
@@ -2134,6 +2138,16 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .freq.chat .fala .bloco-codigo > pre code { padding: 0; background: none; border-radius: 0; font-size: calc(12px * var(--tipo)); }
 .freq.chat .bloco-codigo > .msg-copiar { top: 6px; right: 6px; border-radius: var(--raio-controle); background: var(--chat-poco); opacity: 0.55; transition: opacity var(--rapido), color var(--rapido), background var(--rapido); }
 .freq.chat .bloco-codigo:hover > .msg-copiar, .freq.chat .bloco-codigo > .msg-copiar:focus-visible, .freq.chat .bloco-codigo > .msg-copiar[data-copiado] { opacity: 1; background: var(--chat-jean); }
+/* 12/11 (pedido do Jean): a linha quebra em vez de rolar para o lado; fechado, o bloco mostra 3 linhas e o "Ver tudo" abre o resto.
+   Aberto, cresce até 60% da tela e, passado disso, rola na vertical. A altura fechada é a do respiro de cima + 3 linhas: o de baixo
+   deixaria ver o topo da 4ª (o overflow só corta na borda). */
+.freq.chat .fala .bloco-codigo > pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; overflow-y: hidden; font-size: calc(12px * var(--tipo)); box-sizing: border-box; max-height: calc(3lh + 13px); }
+.freq.chat .fala .bloco-codigo[data-aberto] > pre { max-height: 60vh; overflow-y: auto; }
+.freq.chat .fala .bloco-codigo[data-sobra]:not([data-aberto]) > pre { mask-image: linear-gradient(to bottom, #000 62%, oklch(0 0 0 / 0.35)); }
+.bloco-expandir { margin-top: 4px; padding: 3px 0; font: 500 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--mono); color: var(--texto-3); }
+.bloco-expandir::before { content: '+ '; }
+.bloco-expandir[aria-expanded='true']::before { content: '− '; }
+.bloco-expandir:hover, .bloco-expandir:focus-visible { color: var(--texto); }
 /* A tabela: fios finos, cabeçalho na voz dos rótulos. */
 .freq.chat .fala table { border-collapse: collapse; margin: 4px 0 10px; font-size: calc(13px * var(--tipo)); border: 1px solid var(--chat-fio); border-radius: var(--chat-raio-p); }
 .freq.chat .fala :is(th, td) { padding: 6px 10px; border-bottom: 1px solid var(--chat-fio); text-align: left; vertical-align: top; }
@@ -2340,6 +2354,8 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .grupo-indice .alertas-do-traco { margin-left: 6px; padding: 1px 6px; background: var(--pede); color: var(--pede-tinta); font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo))) var(--mono); }
 
 .como-conferi { margin-top: 10px; border-top: 1px solid var(--linha); padding-top: 6px; }
+/* "Por quê" e "Como conferi" em seguida: um fio só entre os dois, sem o respiro de novo. */
+.como-conferi + .como-conferi { margin-top: 0; }
 .como-conferi > summary { cursor: pointer; list-style: none; width: max-content; font: 500 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--mono); color: var(--texto-3); padding: 4px 0; }
 .como-conferi > summary::-webkit-details-marker { display: none; }
 .como-conferi > summary::before { content: '+ '; }

@@ -34,6 +34,32 @@ test('cartão respondido: o turno vira um cartão curto e cinza; o que espera te
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
 })
 
+test('12/11: a mensagem pronta quebra a linha e nasce com 3 linhas; o "Por quê" nasce recolhido', async ({ page }, info) => {
+  await abrir(page, TELAS.find((t) => t.nome === 'atividade-chat')!, info.project.name === 'celular')
+  const bloco = page.locator('.bloco-codigo').filter({ hasText: 'pendencia_ctrle' })
+  const pre = bloco.locator('pre')
+  const medida = () => pre.evaluate((el) => ({ alto: el.clientHeight, todo: el.scrollHeight, largo: el.scrollWidth, cabe: el.clientWidth }))
+  const fechado = await medida()
+  expect(fechado.largo).toBeLessThanOrEqual(fechado.cabe + 1)
+  expect(fechado.todo).toBeGreaterThan(fechado.alto)
+  expect(fechado.alto).toBeLessThan(110)
+  await bloco.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('mensagem-pronta-fechada.png') })
+  await bloco.getByRole('button', { name: 'Ver tudo' }).click()
+  await expect(bloco.getByRole('button', { name: 'Ver menos' })).toHaveAttribute('aria-expanded', 'true')
+  const aberto = await medida()
+  expect(aberto.alto).toBeGreaterThan(fechado.alto)
+  await bloco.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('mensagem-pronta.png') })
+
+  const porque = page.locator('details.como-conferi').filter({ has: page.locator('summary', { hasText: 'Por quê' }) })
+  await expect(porque).toHaveCount(1)
+  await expect(porque).not.toHaveAttribute('open')
+  await expect(page.getByText('negar só atrasa a fase 3')).toBeHidden()
+  await porque.locator('summary').click()
+  await expect(page.getByText('negar só atrasa a fase 3')).toBeVisible()
+})
+
 test('"Ver na dock" do cartão respondido abre a cópia dele na dock, só para leitura', async ({ page }, info) => {
   await abrir(page, TELAS.find((t) => t.nome === 'atividade-chat')!, info.project.name === 'celular')
   await page.locator('.msg-linha.cartao-resolvido').getByRole('button', { name: 'Ver na dock' }).click()

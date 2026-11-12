@@ -6,14 +6,14 @@
 // "Aprovar" com comentário é um ok, e um "Aprovar" com "Ajuste antes do merge: …" fez o merge de verdade.
 
 import { naturezaDoPedido } from './pedido.ts'
-import { specDe } from './spec.ts'
+import { LIMITE_RESPOSTA_DA_SPEC, specDe } from './spec.ts'
 import { opcoesDe } from './opcoes.ts'
 import { rotulosDoGate } from './gate.ts'
 import { alvoDoGate, type AlvoDoGate, ehGate, type Pergunta } from './tipos.ts'
 
 /** O corpo que a dock manda a `POST /api/atividades/<slug>/responder` (o mesmo `CorpoResposta` da web). */
 export type CorpoDoCartao =
-  | { tipo: 'gate'; perguntaId: string; decisao: 'aprovar' | 'reprovar'; comentario: string }
+  | { tipo: 'gate'; perguntaId: string; decisao: 'aprovar' | 'reprovar'; comentario: string; respostas?: Record<string, string> }
   | { tipo: 'pergunta'; perguntaId: string; opcao: string; texto: string }
 
 export type BotaoDoCartao = { rotulo: string; /** Devolver sem dizer o que mudar é recusado pelo servidor. */ exigeComentario: boolean }
@@ -44,12 +44,32 @@ export function botaoPorRotulo(p: Pergunta, rotulo: string): BotaoDoCartao | nul
 }
 
 /** O corpo que o clique grava — o mesmo que a dock gravaria com aquele botão e aquele comentário. `null`: rótulo que o cartão não tem. */
-export function corpoDoBotao(p: Pergunta, rotulo: string, comentario = ''): CorpoDoCartao | null {
+export function corpoDoBotao(p: Pergunta, rotulo: string, comentario = '', doMarcador?: Record<string, string>): CorpoDoCartao | null {
   const b = botaoPorRotulo(p, rotulo)
   if (!b) return null
   const texto = comentario.trim()
-  if (ehGate(p.tipo)) return { tipo: 'gate', perguntaId: p.id, decisao: b.rotulo === APROVAR ? 'aprovar' : 'reprovar', comentario: texto }
+  if (ehGate(p.tipo)) {
+    const respostas = Object.fromEntries(respostasDoBotao(p, doMarcador).map((r) => [r.id, r.resposta]))
+    return { tipo: 'gate', perguntaId: p.id, decisao: b.rotulo === APROVAR ? 'aprovar' : 'reprovar', comentario: texto, ...(Object.keys(respostas).length ? { respostas } : {}) }
+  }
   return { tipo: 'pergunta', perguntaId: p.id, opcao: b.rotulo, texto }
+}
+
+/**
+ * 12/11 (pedido do Jean): as perguntas da PO que o botão do chat responde junto, como a dock. A dock abre com a recomendada de cada
+ * uma já marcada e manda o que estiver marcado; o botão faz igual — a resposta que o marcador dá (`"respostas": {"<id>": "<opção>"}`)
+ * ou, sem ela, a recomendada. Id que o cartão não tem fica de fora; pergunta sem resposta e sem recomendada também (a PO decide).
+ * No mesmo dia o chat recomendou "marque 'Só se for de outro ano'" e o botão mandava só o comentário.
+ */
+export function respostasDoBotao(p: Pergunta, doMarcador: Record<string, string> = {}): { id: string; pergunta: string; resposta: string }[] {
+  const perguntas = specDe(p.spec)?.perguntas ?? []
+  const saida: { id: string; pergunta: string; resposta: string }[] = []
+  for (const q of perguntas) {
+    const dada = typeof doMarcador[q.id] === 'string' ? doMarcador[q.id]!.trim().slice(0, LIMITE_RESPOSTA_DA_SPEC) : ''
+    const resposta = dada || q.recomendacao || ''
+    if (resposta) saida.push({ id: q.id, pergunta: q.texto, resposta })
+  }
+  return saida
 }
 
 /** A mesma régua de `comentarioPedeMudanca` (mikoshi, `src/main/arquiteta.ts`), que recusa o merge do outro lado. */
@@ -106,7 +126,7 @@ export function descricaoDoCartao(p: Pergunta): string {
   const lista = botoes.length ? botoes.map((b) => `"${b.rotulo}"`).join(' | ') : 'nenhum (só texto livre)'
   // 06/11 (item 5): as perguntas da PO têm opções próprias no cartão; a resposta vai nelas, não no comentário.
   const perguntas = perguntasDoCartao(p)
-  const daPo = perguntas.length ? ` · o cartão tem ${perguntas.length} ${perguntas.length === 1 ? 'pergunta' : 'perguntas'} com opções próprias (${perguntas.map((q) => `${q.id}: ${q.opcoes.map((o) => `"${o}"`).join(' ou ')}`).join('; ')}) — a resposta do Jean vai NELAS, marcando a opção, não no comentário` : ''
+  const daPo = perguntas.length ? ` · o cartão tem ${perguntas.length} ${perguntas.length === 1 ? 'pergunta' : 'perguntas'} com opções próprias (${perguntas.map((q) => `${q.id}: ${q.opcoes.map((o) => `"${o}"`).join(' ou ')}`).join('; ')}) — a resposta do Jean vai NELAS, marcando a opção, não no comentário; no marcador \`acao\`, mande-as em "respostas": {"<id>": "<opção exata>"}, e a que ficar de fora vai com a recomendada dela, como na dock` : ''
   const livre = ehGate(p.tipo)
     ? `comentário opcional no "${APROVAR}" (o ok VALE — ${p.tipo === 'gate-merge' ? 'o merge é feito' : 'a atividade segue'}; ${DESTINO_DO_COMENTARIO[fundidaDe(p) ? 'spec' : alvoDoGate(p.tipo)].split('.')[0]!.replace(/^O comentário/, 'o comentário')}), obrigatório no "${DEVOLVER}" (é o que manda refazer)${daPo}`
     : botoes.length
@@ -118,7 +138,7 @@ export function descricaoDoCartao(p: Pergunta): string {
 // ------------------------------------------------------------------ o marcador `acao` e a seção da ação recomendada (chat)
 
 /** Item 6: o que a Conversa pede para virar botão — `{"cartao": id, "resposta": rótulo exato, "comentario"?}` num bloco ```acao. */
-export type AcaoDoChat = { cartao: string; resposta: string; comentario: string }
+export type AcaoDoChat = { cartao: string; resposta: string; comentario: string; /** 12/11: as respostas às perguntas da PO, `{ id: opção }`. */ respostas?: Record<string, string> }
 
 // O JSON vem na linha de baixo da abertura, ou na MESMA linha, depois de um espaço: 07/11 (6.3 da REIN) o chat em Sonnet copiou
 // ao pé da letra o exemplo de uma linha da regra dele, ```acao {"cartao":…}```, e o bloco virou um código vazio em vez de botão.
@@ -127,17 +147,22 @@ const BLOCO_ACAO = /```acao(?:[^\S\n]+|[^\S\n]*\n)([\s\S]*?)\n?```[^\S\n]*\n?/g
 /**
  * Tira os blocos ```acao da fala (a tela não mostra o JSON cru) e devolve os válidos. Bloco que não é o JSON esperado some e não vira
  * botão. 12/11 (pedido do Jean): o comentário que o botão leva fica à vista no lugar do bloco, como bloco de código — o chat pôs a
- * "Mensagem pronta" só dentro do marcador, e a seção aparecia vazia: o Jean não via o que o Aprovar ia mandar.
+ * "Mensagem pronta" só dentro do marcador, e a seção aparecia vazia: o Jean não via o que o Aprovar ia mandar. Mas quando o chat
+ * já escreveu o mesmo texto fora do marcador, o bloco não se repete — no mesmo dia a "Mensagem pronta" apareceu duas vezes.
  */
 export function separarAcoes(texto: string): { texto: string; acoes: AcaoDoChat[] } {
   const acoes: AcaoDoChat[] = []
+  const semMarcador = normalizar(texto.replace(BLOCO_ACAO, ''))
   const limpo = texto.replace(BLOCO_ACAO, (_, corpo: string) => {
     try {
       const j = JSON.parse(corpo) as Record<string, unknown>
       if (typeof j.cartao === 'string' && j.cartao.trim() && typeof j.resposta === 'string' && j.resposta.trim()) {
         const comentario = typeof j.comentario === 'string' ? j.comentario.trim() : ''
-        acoes.push({ cartao: j.cartao.trim(), resposta: j.resposta.trim(), comentario })
-        if (comentario) {
+        const respostas: Record<string, string> = {}
+        if (j.respostas && typeof j.respostas === 'object' && !Array.isArray(j.respostas))
+          for (const [id, v] of Object.entries(j.respostas as Record<string, unknown>)) if (typeof v === 'string' && v.trim()) respostas[id.trim()] = v.trim()
+        acoes.push({ cartao: j.cartao.trim(), resposta: j.resposta.trim(), comentario, ...(Object.keys(respostas).length ? { respostas } : {}) })
+        if (comentario && !semMarcador.includes(normalizar(comentario))) {
           const cerca = comentario.includes('```') ? '~~~~' : '```'
           return `\n${cerca}\n${comentario}\n${cerca}\n`
         }
@@ -148,6 +173,24 @@ export function separarAcoes(texto: string): { texto: string; acoes: AcaoDoChat[
     return ''
   })
   return { texto: acoes.length || limpo !== texto ? limpo.replace(/\n{3,}/g, '\n\n').trim() : texto, acoes }
+}
+
+/** Para comparar o comentário com o resto da fala: quebras, espaços repetidos e a crase dos blocos não contam. */
+const normalizar = (s: string) => s.replace(/[`~]/g, '').replace(/\s+/g, ' ').trim()
+
+/**
+ * 12/11 (pedido do Jean): o "Por quê" da recomendação nasce recolhido, como o "Como conferi". Devolve o texto sem a seção e o corpo
+ * dela (vazio quando não há).
+ */
+export function separarPorQue(texto: string): { principal: string; porque: string } {
+  // Sem `\b`: depois do "ê" ele não vale (o "ê" não é letra para a regex).
+  const m = /^#{1,3}\s*Por\s+qu[eê](?![\wÀ-ÿ]).*$/im.exec(texto)
+  if (!m) return { principal: texto, porque: '' }
+  const resto = texto.slice(m.index + m[0].length)
+  const fim = /\n#{1,3}\s/.exec(resto)
+  const porque = (fim ? resto.slice(0, fim.index) : resto).trim()
+  const depois = fim ? resto.slice(fim.index).trim() : ''
+  return { principal: `${texto.slice(0, m.index).trim()}${depois ? `\n\n${depois}` : ''}`, porque }
 }
 
 /**

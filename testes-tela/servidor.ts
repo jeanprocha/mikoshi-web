@@ -67,12 +67,20 @@ const resposta = [
   '## Mensagem pronta',
   '```',
   'Na fase 3, a coluna pendencia_ctrle fica TINYINT(1) NOT NULL DEFAULT 0 com COMMENT; não mexa no índice de os_id nem na view v_os_abertas, que o Ctrl-e lê direto.',
+  '',
+  'Na fase 4, a prova roda no teste05 com a OS 1034 e a 1021: uma com pendência, outra sem.',
+  '',
+  'O resto do plano segue como está.',
   '```',
   '',
   '| Critério | Situação |',
   '|---|---|',
   '| C1 | provado |',
-  '| C2 | falta a tela |'
+  '| C2 | falta a tela |',
+  '',
+  // 12/11: o "Por quê" nasce recolhido, como o "Como conferi".
+  '## Por quê',
+  'O --pretend não grava nada; negar só atrasa a fase 3.'
 ].join('\n')
 // 09/11: um cartão anterior, já respondido pelo Jean — o aviso dele e a recomendação do Claude ficam em tom de registro.
 appendFileSync(
