@@ -65,3 +65,15 @@ test('acompanharAtividades (C3): só andamento é ANOTADO no transcrito da conve
   assert.equal(sd.chamadas.length, 0)
   assert.equal((JSON.parse(readFileSync(estado, 'utf8')) as { anotados: unknown[] }).anotados.length, 1, 'fica guardado para ir junto no próximo aviso')
 })
+
+// 12/11 (7.7a da REIN): o turno do chat sobre um cartão é cortado quando o Jean responde — mas não se o Jean escreveu depois do aviso.
+test('jeanEscreveuDepois: só mensagem do Jean depois do aviso conta; aviso do acompanhamento não', async () => {
+  const { jeanEscreveuDepois } = await import('../servidor/acompanhamento.ts')
+  const raiz = raizTemporaria()
+  const entrada = `${raiz}/entrada.jsonl`
+  writeFileSync(entrada, `${JSON.stringify({ em: '2026-11-12T03:13:26.000Z', texto: 'aviso', origem: 'acompanhamento' })}\n`, 'utf8')
+  assert.equal(jeanEscreveuDepois(entrada, '2026-11-12T03:13:26.000Z'), false)
+  writeFileSync(entrada, `${JSON.stringify({ em: '2026-11-12T03:13:40.000Z', texto: 'e o preview?' })}\n`, { flag: 'a' })
+  assert.equal(jeanEscreveuDepois(entrada, '2026-11-12T03:13:26.000Z'), true)
+  assert.equal(jeanEscreveuDepois(`${raiz}/nao-existe.jsonl`, '2026-11-12T03:13:26.000Z'), false)
+})

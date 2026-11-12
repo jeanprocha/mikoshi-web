@@ -18,7 +18,8 @@ import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
 export const ARQUIVO_DO_ACOMPANHAMENTO = 'acompanhamento.json'
 export const ORIGEM_DO_AVISO = 'acompanhamento'
 
-type Estado = EstadoDoAcompanhamento & { encerrado?: boolean }
+// 12/11: `cartaoAvisado` — o cartão que o último aviso levou ao chat. Se o Jean responde enquanto o chat ainda avalia, o turno é cortado.
+type Estado = EstadoDoAcompanhamento & { encerrado?: boolean; cartaoAvisado?: { id: string; em: string } | null }
 
 const arquivoDoEstado = (raiz: string, chave: string) => join(arquivosDaConversa(raiz, chave).base, ARQUIVO_DO_ACOMPANHAMENTO)
 
@@ -33,6 +34,25 @@ function lerEstado(raiz: string, chave: string): Estado | null {
 
 function gravarEstado(raiz: string, chave: string, e: Estado) {
   writeFileSync(arquivoDoEstado(raiz, chave), JSON.stringify(e), 'utf8')
+}
+
+/** 12/11: o Jean pôs mensagem na fila da conversa depois de `desde` (aí o turno em curso pode ser a resposta a ele — não se corta). */
+export function jeanEscreveuDepois(entrada: string, desde: string): boolean {
+  try {
+    return readFileSync(entrada, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .some((l) => {
+        try {
+          const x = JSON.parse(l) as { em?: string; origem?: string }
+          return x.origem !== ORIGEM_DO_AVISO && typeof x.em === 'string' && x.em > desde
+        } catch {
+          return false
+        }
+      })
+  } catch {
+    return false
+  }
 }
 
 /** Liga o acompanhamento da conversa `ca-<slug>` a partir de agora (o que aconteceu antes não é notícia). Chamado quando ela nasce. */
@@ -98,11 +118,23 @@ export async function acompanharAtividades(raiz: string, executor: ExecutorSyste
     const fatos = [...lido.fatos, ...(d ? fatosDoDetalhe({ fases: d.atividade.fases, qa: d.qa, triagem: d.triagem }, estado.desde) : []), ...(pergunta ? [fatoDaPergunta(pergunta)] : [])]
     const r = tique(estado, fatos, pergunta?.id ?? null, agora())
     const arq = arquivosDaConversa(raiz, chave)
+    // 12/11 (7.7a da REIN): o aviso do cartão de merge abriu um turno de 125 s e US$ 0,85; o Jean aprovou 50 s depois e o chat seguiu
+    // lendo até concluir que "este cartão não pede mais nada". Cartão respondido com o turno dele ainda aberto: corta o turno — só se
+    // nada do Jean entrou na fila depois do aviso (o turno pode já ser a resposta a uma mensagem dele).
+    let cartaoAvisado = estado.cartaoAvisado ?? null
+    if (cartaoAvisado && pergunta?.id !== cartaoAvisado.id) {
+      if (!jeanEscreveuDepois(arq.entrada, cartaoAvisado.em)) {
+        mkdirSync(dirname(arq.interromper), { recursive: true })
+        writeFileSync(arq.interromper, '', 'utf8')
+      }
+      cartaoAvisado = null
+    }
     if (r.enviar) {
       // 06/11 (lote B): o primeiro aviso leva o contexto da atividade junto — a abertura não abre turno própria.
       const abertura = tirarAbertura(raiz, chave)
       const texto = textoDoAviso(r.enviar.fatos, r.enviar.anotados) + (abertura ? `${SEPARADOR_DA_ABERTURA}${abertura.texto}` : '')
       appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto, origem: ORIGEM_DO_AVISO, ...(abertura?.contexto ? { contexto: abertura.contexto } : {}) }) + '\n', 'utf8')
+      if (pergunta?.id) cartaoAvisado = { id: pergunta.id, em: agora().toISOString() }
       if (!(await executor('is-active', unidadeDaConversa(chave)))) await executor('start', unidadeDaConversa(chave))
       avisadas.push(chave)
     }
@@ -114,7 +146,7 @@ export async function acompanharAtividades(raiz: string, executor: ExecutorSyste
       avisadas.push(chave)
     }
     // Fechada e sem nada na fila: o último aviso (a conclusão) já saiu.
-    gravarEstado(raiz, chave, { ...r.estado, ...(!lido.viva && !r.estado.pendentes.length ? { encerrado: true } : {}) })
+    gravarEstado(raiz, chave, { ...r.estado, cartaoAvisado, ...(!lido.viva && !r.estado.pendentes.length ? { encerrado: true } : {}) })
   }
   return avisadas
 }
