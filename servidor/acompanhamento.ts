@@ -7,7 +7,7 @@
 // com a atividade: as conversas de antes ficam como estavam. Quando a atividade sai de `atividades/` e não sobra nada a avisar,
 // o estado ganha `encerrado` e o tique a esquece.
 
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type EstadoDoAcompanhamento, type Fato, fatoDaPergunta, fatosDasLinhas, fatosDoDetalhe, SEPARADOR_DA_ABERTURA, textoDaAnotacao, textoDoAviso, tique } from '../compartilhado/avisos.ts'
 import { linhasDe } from '../compartilhado/linhas.ts'
@@ -53,6 +53,60 @@ export function jeanEscreveuDepois(entrada: string, desde: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * 12/11 (pedido do Jean): o cartão novo só aparece na tela junto com a recomendação do chat. Até lá ele fica retido: o servidor o
+ * leva à conversa no aviso (o arquivo do cartão acorda o acompanhamento na hora) e a tela só o mostra quando o turno que leu esse
+ * aviso termina. Conversa sem acompanhamento não segura nada; o chat que não responde em `ESPERA_MAXIMA_DO_CARTAO_MS` (fora do ar,
+ * travado) também não: o cartão aparece sozinho, para o Jean nunca ficar sem ele.
+ */
+export const ESPERA_MAXIMA_DO_CARTAO_MS = 3 * 60_000
+
+export function cartaoRetido(raiz: string, slug: string, p: { id: string; em?: string }, agora = Date.now()): boolean {
+  const chave = `ca-${slug}`
+  const estado = lerEstado(raiz, chave)
+  if (!estado || estado.encerrado) return false
+  const nasceu = p.em ? Date.parse(p.em) : Number.NaN
+  if (Number.isNaN(nasceu) || agora - nasceu >= ESPERA_MAXIMA_DO_CARTAO_MS) return false
+  return !turnoDoCartaoTerminou(arquivosDaConversa(raiz, chave).jsonl, p.id)
+}
+
+/** Quanto do fim do transcrito ler: o aviso do cartão e o turno dele são as últimas linhas. */
+const CAUDA_DO_TRANSCRITO = 256 * 1024
+
+/**
+ * No transcrito da conversa, o aviso que levou o cartão (`Cartão aberto: id \`<id>\``) já entrou e um turno terminou depois dele.
+ * Conta a ordem do arquivo, não a hora: se o chat estava respondendo o Jean quando o cartão nasceu, o fim DESSE turno não libera.
+ */
+export function turnoDoCartaoTerminou(transcrito: string, id: string): boolean {
+  let texto: string
+  try {
+    const fd = openSync(transcrito, 'r')
+    try {
+      const tamanho = fstatSync(fd).size
+      const ler = Math.min(tamanho, CAUDA_DO_TRANSCRITO)
+      const buf = Buffer.alloc(ler)
+      readSync(fd, buf, 0, ler, tamanho - ler)
+      texto = buf.toString('utf8')
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return false
+  }
+  const marca = JSON.stringify(`Cartão aberto: id \`${id}\``).slice(1, -1)
+  const linhas = texto.split('\n')
+  let avisoEm = -1
+  for (let i = linhas.length - 1; i >= 0; i--) {
+    const l = linhas[i]!
+    if (l.includes('"event":"texto"') && l.includes(marca)) {
+      avisoEm = i
+      break
+    }
+  }
+  if (avisoEm < 0) return false
+  return linhas.slice(avisoEm + 1).some((l) => l.includes('"event":"turno-fim"'))
 }
 
 /** Liga o acompanhamento da conversa `ca-<slug>` a partir de agora (o que aconteceu antes não é notícia). Chamado quando ela nasce. */

@@ -10,7 +10,7 @@
 import { createReadStream, existsSync, statSync, watch } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, join, relative, resolve } from 'node:path'
-import { detalhe, lerAtividade, listar, localizar, marcaDosAgentes, perguntasAbertas, profundidadeDaCadeia } from './atividades.ts'
+import { detalhe, lerAtividade, listar, localizar, marcaDosAgentes, perguntasAbertas, profundidadeDaCadeia, type ReterCartao } from './atividades.ts'
 import { type Config, pastaDaRegua, pastaDasReferencias } from './config.ts'
 import { lerDocumentoDaRodada, lerRegua, listarReferencias, listarRegua } from './teste.ts'
 import { listarDocumentos, lerDocumento } from './documentos.ts'
@@ -40,7 +40,7 @@ import { mandarRecado, pedirCancelamento } from './recado.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
 import { type CriadorDePty, criadorDePtyDeVerdade, LIMITE_ENTRADA, pastaDosTerminais, recusaDoTerminal, Terminais } from './terminal.ts'
 import { criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, listarChatsPrincipais, reabrirChatPrincipal, renomearChatPrincipal } from './conversa.ts'
-import { acompanhamentoAberto, acompanharAtividades, ligarAcompanhamento } from './acompanhamento.ts'
+import { acompanhamentoAberto, acompanharAtividades, cartaoRetido, ligarAcompanhamento } from './acompanhamento.ts'
 import { atualizarUsoDoPlano, lerUsoDoPlano } from './usoDoPlano.ts'
 import { atualizarDiarios } from './diario.ts'
 import { redatorDaPonte } from './redator.ts'
@@ -66,6 +66,8 @@ function inteiro(v: string | null, padrao: number): number {
 export type Autorizar = (req: IncomingMessage) => boolean
 
 export type OpcoesSse = {
+  /** 12/11: a regra que segura o cartão novo na tela até o chat responder (o teste passa a sua). Sem ela: a da VPS, ou nenhuma. */
+  reterCartao?: ReterCartao
   /** 31/10: quem confere o login do Cloudflare Access nos pedidos que vêm da internet (o teste passa uma falsa). */
   portaria?: Portaria
   intervaloMs?: number
@@ -155,7 +157,7 @@ async function fluxoDaConversa(cfg: Config, req: IncomingMessage, res: ServerRes
  * — nesses dois casos o `seq` antigo perde o sentido e a tela relê do zero.
  */
 function fluxoDaAtividade(cfg: Config, req: IncomingMessage, res: ServerResponse, slug: string, desdePedido: number, op: OpcoesSse) {
-  const inicial = detalhe(cfg.raiz, slug)
+  const inicial = detalhe(cfg.raiz, slug, op.reterCartao)
   if (!inicial) return naoEncontrado(res)
 
   res.writeHead(200, {
@@ -208,7 +210,7 @@ function fluxoDaAtividade(cfg: Config, req: IncomingMessage, res: ServerResponse
   // O `atividade.json` e a pergunta não estão no JSONL com a forma que a tela
   // precisa: conferir a cada tique é barato (dois `stat` e um JSON pequeno).
   const tique = setInterval(() => {
-    const d = detalhe(cfg.raiz, slug)
+    const d = detalhe(cfg.raiz, slug, op.reterCartao)
     if (!d) return
     if (d.resumo.local !== local) {
       local = d.resumo.local
@@ -480,6 +482,10 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const banco = op.banco ?? bancoDeVerdade
   const opConsole = { consulta: op.consultaBanco ?? consultaDeVerdade, rede, banco, ...(op.vpnOciosaMs !== undefined ? { ociosaMs: op.vpnOciosaMs } : {}) }
   const systemd = op.systemd === undefined ? systemctlPadrao() : op.systemd
+  // 12/11 (pedido do Jean): onde o acompanhamento roda (a VPS), a tela segura o cartão novo até o chat responder o aviso dele —
+  // o cartão e a recomendação aparecem juntos. Fora dela não há chat para esperar.
+  const reter: ReterCartao | undefined = op.reterCartao ?? ((op.acompanhamentoMs ?? 30_000) > 0 && systemd ? (slug, p) => cartaoRetido(cfg.raiz, slug, p) : undefined)
+  const opDaTela = { ...op, reterCartao: reter }
   const terminais = new Terminais(op.terminal === undefined ? criadorDePtyDeVerdade() : op.terminal, pastaDosTerminais(cfg.raiz), op.terminalBuffer)
   const portaria = op.portaria ?? criarPortaria(cfg.raiz)
   // 31/10: o que chega pela Cloudflare (a internet) passa pela portaria antes de tudo, até os arquivos da tela; o que chega pelo
@@ -679,8 +685,8 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         const c = chaveDo(req)
         return json(res, 200, { liberado: c !== null, nome: c?.nome ?? null })
       }
-      if (p === '/api/atividades') return json(res, 200, listar(cfg.raiz))
-      if (p === '/api/perguntas') return json(res, 200, perguntasAbertas(cfg.raiz))
+      if (p === '/api/atividades') return json(res, 200, listar(cfg.raiz, reter))
+      if (p === '/api/perguntas') return json(res, 200, perguntasAbertas(cfg.raiz, reter))
       // G30: as referências do modo teste (o que a tela oferece em "Rodada de teste") e a régua das rodadas que já rodaram.
       // Não têm segredo (pedido de teste, números da medição), então qualquer navegador desta origem lê, como as decisões.
       if (p === '/api/referencias') return json(res, 200, listarReferencias(pastaDasReferencias(cfg)))
@@ -695,7 +701,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         const doc = lerDocumentoDaRodada(pastaDaRegua(cfg), referencia, Number(rg[2]), decodeURIComponent(rg[3] ?? ''))
         return doc ? json(res, 200, doc) : naoEncontrado(res, 'documento não encontrado')
       }
-      if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar).then((l) => json(res, 200, l), falhou)
+      if (p === '/api/projetos') return void resumirProjetos(cfg.raiz, checar, reter).then((l) => json(res, 200, l), falhou)
       if (p === '/api/chats') return json(res, 200, listarChatsPrincipais(cfg.raiz, url.searchParams.get('todos') === '1'))
       const cbg = ROTA_CONSOLE_BANCO.exec(p)
       if (cbg && !cbg[2]) {
@@ -818,7 +824,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         const sub = m[2]
         const resto = m[3]
         if (!sub) {
-          const d = detalhe(cfg.raiz, slug)
+          const d = detalhe(cfg.raiz, slug, reter)
           const onde = localizar(cfg.raiz, slug)
           if (!d || !onde) return naoEncontrado(res)
           // A página da atividade registrada mostra o aviso de cadeia longa (é ali que o Jean decide assumi-la,
@@ -855,7 +861,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         if (sub === 'eventos' && !resto) {
           const ultimo = req.headers['last-event-id']
           const desde = typeof ultimo === 'string' && ultimo !== '' ? inteiro(ultimo, -1) + 1 : inteiro(url.searchParams.get('desde'), 0)
-          return fluxoDaAtividade(cfg, req, res, slug, desde, op)
+          return fluxoDaAtividade(cfg, req, res, slug, desde, opDaTela)
         }
         return naoEncontrado(res)
       }

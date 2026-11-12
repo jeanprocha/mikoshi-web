@@ -136,7 +136,14 @@ export function lerPergunta(raiz: string, apelido: string, prefixo: 'arq-' | 'cp
  * Ela pertence à atividade ATIVA daquele projeto — a v1 trava uma ativa por
  * projeto; se por acaso houver mais de uma, vale a mais recente.
  */
-function donasDasPerguntas(raiz: string, vivas: Atividade[]): Map<string, Pergunta> {
+/**
+ * 12/11 (pedido do Jean): a tela segura o cartão novo até o chat da atividade responder o aviso dele, para o cartão e a
+ * recomendação aparecerem juntos (servidor/acompanhamento.ts, `cartaoRetido`). Só as rotas da tela passam a regra: a resposta,
+ * o recado e o próprio acompanhamento leem o cartão como ele está.
+ */
+export type ReterCartao = (slug: string, p: Pergunta) => boolean
+
+function donasDasPerguntas(raiz: string, vivas: Atividade[], reter?: ReterCartao): Map<string, Pergunta> {
   const porApelido = new Map<string, Atividade>()
   for (const a of vivas) {
     if (!ESTADOS_ATIVOS.includes(a.estado)) continue
@@ -146,7 +153,7 @@ function donasDasPerguntas(raiz: string, vivas: Atividade[]): Map<string, Pergun
   const dona = new Map<string, Pergunta>()
   for (const [apelido, a] of porApelido) {
     const p = lerPergunta(raiz, apelido)
-    if (p) dona.set(a.slug, p)
+    if (p && !reter?.(a.slug, p)) dona.set(a.slug, p)
   }
   return dona
 }
@@ -189,12 +196,12 @@ function prioridade(r: Resumo): number {
   return 3
 }
 
-export function listar(raiz: string): { emCurso: Resumo[]; backlog: Resumo[] } {
+export function listar(raiz: string, reter?: ReterCartao): { emCurso: Resumo[]; backlog: Resumo[] } {
   const c = caminhos(raiz)
   const vivas = pastasEm(c.atividades)
     .map((s) => lerAtividade(join(c.atividades, s)))
     .filter((a): a is Atividade => a !== null)
-  const perguntas = donasDasPerguntas(raiz, vivas)
+  const perguntas = donasDasPerguntas(raiz, vivas, reter)
   const emCurso = vivas
     .map((a) => resumir(a, 'atividades', perguntas.get(a.slug) ?? null))
     .sort((x, y) => prioridade(x) - prioridade(y) || y.criadaEm.localeCompare(x.criadaEm))
@@ -223,12 +230,12 @@ export function marcaDosAgentes(pasta: string): string {
   return ARQUIVOS_DOS_AGENTES.map((n) => statSync(join(pasta, n), { throwIfNoEntry: false })?.mtimeMs ?? 0).join(',')
 }
 
-export function detalhe(raiz: string, slug: string): Detalhe | null {
+export function detalhe(raiz: string, slug: string, reter?: ReterCartao): Detalhe | null {
   const onde = localizar(raiz, slug)
   if (!onde) return null
   const a = lerAtividade(onde.pasta)
   if (!a) return null
-  const pergunta = onde.local === 'atividades' ? (donasDasPerguntas(raiz, [a]).get(a.slug) ?? null) : null
+  const pergunta = onde.local === 'atividades' ? (donasDasPerguntas(raiz, [a], reter).get(a.slug) ?? null) : null
   return {
     resumo: resumir(a, onde.local, pergunta),
     atividade: a,
@@ -257,8 +264,8 @@ function dePeDoPreview(pasta: string): boolean | null {
 }
 
 /** Perguntas abertas de todos os projetos, cada uma com a atividade dona. */
-export function perguntasAbertas(raiz: string): { slug: string; titulo: string; apelido: string; pergunta: Pergunta }[] {
-  const { emCurso } = listar(raiz)
+export function perguntasAbertas(raiz: string, reter?: ReterCartao): { slug: string; titulo: string; apelido: string; pergunta: Pergunta }[] {
+  const { emCurso } = listar(raiz, reter)
   const r: { slug: string; titulo: string; apelido: string; pergunta: Pergunta }[] = []
   for (const a of emCurso) {
     if (!a.perguntaAberta) continue

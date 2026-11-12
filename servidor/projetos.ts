@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { join } from 'node:path'
 import type { Projeto, ResumoProjeto } from '../compartilhado/tipos.ts'
 import { type PedidoDeTeste, pedidoDeTesteDe } from '../compartilhado/teste.ts'
-import { ESTADOS_ATIVOS, lerPergunta, listar } from './atividades.ts'
+import { ESTADOS_ATIVOS, lerPergunta, listar, type ReterCartao } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { lerReferencia } from './teste.ts'
 import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
@@ -83,14 +83,16 @@ export function lerProjetos(raiz: string): Projeto[] {
 }
 
 /** Cada projeto com o que a home mostra: como está a Arquiteta, contagens e as atividades recentes. (A Conversa por projeto saiu daqui em 31/10, §11 R7: a sessão principal tem o próprio SSE.) */
-export async function resumirProjetos(raiz: string, checar: ChecarSessao): Promise<ResumoProjeto[]> {
-  const { emCurso, backlog } = listar(raiz)
+export async function resumirProjetos(raiz: string, checar: ChecarSessao, reter?: ReterCartao): Promise<ResumoProjeto[]> {
+  const { emCurso, backlog } = listar(raiz, reter)
   const sessoes = caminhos(raiz).sessoes
   return Promise.all(
     lerProjetos(raiz).map(async (p): Promise<ResumoProjeto> => {
       const deste = [...emCurso, ...backlog].filter((a) => a.apelido === p.apelido)
       const recentes = [...deste].sort((x, y) => Date.parse(y.criadaEm) - Date.parse(x.criadaEm))
-      const pergunta = existsSync(join(sessoes, `${chaveDe(p.apelido)}.pergunta.json`))
+      const andando = emCurso.filter((a) => a.apelido === p.apelido && ESTADOS_ATIVOS.includes(a.estado))
+      // 12/11: o cartão que a tela ainda segura (o chat avaliando) não conta como "espera você".
+      const pergunta = existsSync(join(sessoes, `${chaveDe(p.apelido)}.pergunta.json`)) && !(andando.length > 0 && !andando.some((a) => a.perguntaAberta))
       const viva = await checar(p.apelido)
       return {
         ...p,
@@ -102,7 +104,7 @@ export async function resumirProjetos(raiz: string, checar: ChecarSessao): Promi
         falhou: viva ? null : ultimaFalha(raiz, p.apelido),
         // Só atividade ANDANDO dona a pergunta: as só registradas (sub-atividades esperando a vez) não.
         // Contá-las escondia a pergunta feita antes de abrir a atividade (REIN, 2026-10-21).
-        perguntaSolta: pergunta && !emCurso.some((a) => a.apelido === p.apelido && ESTADOS_ATIVOS.includes(a.estado)) ? lerPergunta(raiz, p.apelido) : null,
+        perguntaSolta: pergunta && !andando.length ? lerPergunta(raiz, p.apelido) : null,
         onboarding: (() => {
           const o = estadoOnboarding(raiz, p.apelido)
           return { falta: o.falta, naFila: o.fila.pedidos.length, bloqueio: o.fila.bloqueio }
