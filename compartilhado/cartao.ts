@@ -124,14 +124,24 @@ export type AcaoDoChat = { cartao: string; resposta: string; comentario: string 
 // ao pé da letra o exemplo de uma linha da regra dele, ```acao {"cartao":…}```, e o bloco virou um código vazio em vez de botão.
 const BLOCO_ACAO = /```acao(?:[^\S\n]+|[^\S\n]*\n)([\s\S]*?)\n?```[^\S\n]*\n?/g
 
-/** Tira os blocos ```acao da fala (a tela não mostra o JSON cru) e devolve os válidos. Bloco que não é o JSON esperado some e não vira botão. */
+/**
+ * Tira os blocos ```acao da fala (a tela não mostra o JSON cru) e devolve os válidos. Bloco que não é o JSON esperado some e não vira
+ * botão. 12/11 (pedido do Jean): o comentário que o botão leva fica à vista no lugar do bloco, como bloco de código — o chat pôs a
+ * "Mensagem pronta" só dentro do marcador, e a seção aparecia vazia: o Jean não via o que o Aprovar ia mandar.
+ */
 export function separarAcoes(texto: string): { texto: string; acoes: AcaoDoChat[] } {
   const acoes: AcaoDoChat[] = []
   const limpo = texto.replace(BLOCO_ACAO, (_, corpo: string) => {
     try {
       const j = JSON.parse(corpo) as Record<string, unknown>
-      if (typeof j.cartao === 'string' && j.cartao.trim() && typeof j.resposta === 'string' && j.resposta.trim())
-        acoes.push({ cartao: j.cartao.trim(), resposta: j.resposta.trim(), comentario: typeof j.comentario === 'string' ? j.comentario.trim() : '' })
+      if (typeof j.cartao === 'string' && j.cartao.trim() && typeof j.resposta === 'string' && j.resposta.trim()) {
+        const comentario = typeof j.comentario === 'string' ? j.comentario.trim() : ''
+        acoes.push({ cartao: j.cartao.trim(), resposta: j.resposta.trim(), comentario })
+        if (comentario) {
+          const cerca = comentario.includes('```') ? '~~~~' : '```'
+          return `\n${cerca}\n${comentario}\n${cerca}\n`
+        }
+      }
     } catch {
       // JSON torto: sem botão
     }

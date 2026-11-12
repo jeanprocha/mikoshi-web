@@ -80,6 +80,13 @@ test('separarAcoes: o JSON na mesma linha da abertura também vira botão (a fal
   assert.deepEqual(separarAcoes(outro), { texto: outro, acoes: [] })
 })
 
+test('separarAcoes (12/11): o comentário do marcador fica à vista no lugar dele, como bloco de código', () => {
+  const fala = ['## Ação recomendada', 'Aprove com o comentário.', '', '## Mensagem pronta', '```acao', '{"cartao":"c1","resposta":"Aprovar","comentario":"Fase 1: use align-items: flex-start."}', '```', '', '## Por quê', 'x'].join('\n')
+  const r = separarAcoes(fala)
+  assert.deepEqual(r.acoes, [{ cartao: 'c1', resposta: 'Aprovar', comentario: 'Fase 1: use align-items: flex-start.' }])
+  assert.equal(r.texto, ['## Ação recomendada', 'Aprove com o comentário.', '', '## Mensagem pronta', '', '```', 'Fase 1: use align-items: flex-start.', '```', '', '## Por quê', 'x'].join('\n'))
+})
+
 test('secaoDaAcao: do título "## Ação recomendada" (ou do negrito) até o próximo ## ou o fim', () => {
   const t = '## O que aconteceu\nA fase falhou.\n\n## Ação recomendada\nDevolva.\n\n## Mensagem pronta\n```\nx\n```'
   assert.deepEqual(secaoDaAcao(t), { antes: '## O que aconteceu\nA fase falhou.', acao: '## Ação recomendada\nDevolva.', depois: '## Mensagem pronta\n```\nx\n```' })
