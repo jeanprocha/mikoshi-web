@@ -591,17 +591,23 @@ function BotaoDaAcao({ acao }: { acao: AcaoDoChat }) {
   if (!botao || (botao.exigeComentario && !acao.comentario) || (ctx.teste && p.tipo === 'gate-merge' && botao.rotulo === APROVAR)) return null
   const pergunta = p
   const cartao = ctx
+  // O botão do chat é o atalho da recomendação do Claude e tem de dizer o que faz: com comentário, o rótulo do cartão sozinho ("Aprovar")
+  // esconde que o comentário vai junto. Quem quer outra coisa usa o cartão.
+  const leva = ehGate(p.tipo) && !!acao.comentario.trim()
+  const comJunto = (rotulo: string) => (leva && !/coment[áa]rio/i.test(rotulo) ? `${rotulo} + comentário` : rotulo)
   async function gravar(rotulo: string) {
     const corpo = corpoDoBotao(pergunta, rotulo, acao.comentario, acao.respostas)
     if (!corpo) return
     setEstado({ fase: 'enviando' })
     const r = await responder(cartao.slug, corpo)
     if (!r.ok) return setEstado({ fase: 'erro', mensagem: r.mensagem })
-    setEstado({ fase: 'respondido', rotulo })
+    setEstado({ fase: 'respondido', rotulo: rotulo === APROVAR ? comJunto(rotulo) : rotulo })
     cartao.aoResponder?.()
   }
   function clicar() {
-    const texto = confirmacaoDoChat(pergunta, acao.resposta, acao.comentario)
+    const bruto = confirmacaoDoChat(pergunta, acao.resposta, acao.comentario)
+    // No chat quem escreveu o comentário foi o Claude, não a pessoa: só o começo do texto muda.
+    const texto = bruto?.replace(/^Você escreveu um comentário\./, 'O comentário vai junto.') ?? null
     if (texto) return setEstado({ fase: 'confirmar', texto })
     void gravar(acao.resposta)
   }
@@ -621,7 +627,7 @@ function BotaoDaAcao({ acao }: { acao: AcaoDoChat }) {
         </span>
       )}
       <button type="button" className="botao principal" disabled={estado.fase === 'enviando' || estado.fase === 'confirmar'} onClick={clicar} title={acao.comentario ? `Com o comentário: ${acao.comentario}` : undefined}>
-        {acao.resposta}
+        {comJunto(acao.resposta)}
       </button>
       {estado.fase === 'enviando' && <span className="situacao">Enviando…</span>}
       {estado.fase === 'erro' && (
@@ -634,14 +640,32 @@ function BotaoDaAcao({ acao }: { acao: AcaoDoChat }) {
           <b>{estado.texto}</b>
           <span className="acao-confirmar-botoes">
             {comComentario ? (
-              <>
-                <button type="button" className="botao" onClick={() => void gravar(APROVAR)}>
-                  Aprovar mesmo assim
-                </button>
-                <button type="button" className="botao principal" onClick={() => void gravar(DEVOLVER)}>
-                  Devolver com este comentário
-                </button>
-              </>
+              estado.texto.startsWith('Este comentário parece pedir mudança') ? (
+                // O aviso do merge: a Arquiteta não faz o merge com este comentário, então a ênfase segue na devolução.
+                <>
+                  <button type="button" className="botao" onClick={() => void gravar(APROVAR)}>
+                    Aprovar mesmo assim
+                  </button>
+                  <button type="button" className="botao principal" onClick={() => void gravar(DEVOLVER)}>
+                    Devolver com este comentário
+                  </button>
+                  <button type="button" className="botao" onClick={() => setEstado({ fase: 'pronto' })}>
+                    Cancelar
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="botao principal" onClick={() => void gravar(APROVAR)}>
+                    Aprovar + comentário
+                  </button>
+                  <button type="button" className="botao" onClick={() => void gravar(DEVOLVER)}>
+                    Devolver com este comentário
+                  </button>
+                  <button type="button" className="botao" onClick={() => setEstado({ fase: 'pronto' })}>
+                    Cancelar
+                  </button>
+                </>
+              )
             ) : (
               <>
                 <button type="button" className="botao principal" onClick={() => void gravar(acao.resposta)}>

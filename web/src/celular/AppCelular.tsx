@@ -55,9 +55,10 @@ export function AppCelular({ visao }: { visao: Visao }) {
 
   const esperam = lista?.emCurso.filter(pede).length ?? 0
   const aba = visao.tela === 'terminal' || visao.tela === 'banco' ? null : visao.tela === 'atividade' && visao.parte === 'docs' ? 'ler' : ABA_DA_TELA[visao.tela]
-  // O cartão do pedido e a conversa da atividade têm a barra de resposta no pé, e o Terminal e o Banco são telas de trabalho com
-  // teclado (o teclado do celular já come metade da tela): nelas as abas saem do lugar.
-  const semAbas = visao.tela === 'terminal' || visao.tela === 'banco' || (visao.tela === 'atividade' && (visao.parte === 'pedido' || visao.parte === 'conversa'))
+  // O cartão do pedido tem a barra de resposta no pé, e o Terminal e o Banco são telas de trabalho com teclado (o teclado do
+  // celular já come metade da tela): nelas as abas saem do lugar. A conversa da atividade é uma metade da tela da atividade e
+  // mantém as abas (com a caixa de envio recolhida em repouso e a tela baixa com o teclado aberto, elas não atrapalham).
+  const semAbas = visao.tela === 'terminal' || visao.tela === 'banco' || (visao.tela === 'atividade' && visao.parte === 'pedido')
 
   // O Terminal fica MONTADO depois da primeira abertura, mesmo com outra tela na frente: os shells da VPS vivem no componente, e
   // desmontá-lo ao trocar de tela mataria a sessão (e o que ela estava rodando) a cada ida ao Início.
@@ -74,7 +75,8 @@ export function AppCelular({ visao }: { visao: Visao }) {
 
   // A cada troca de tela o foco vai para o título dela: quem usa leitor de tela ouve onde chegou, e o teclado começa de lá.
   // A tela da atividade carrega depois do clique: se o título ainda não existe, espera ele nascer (até 4 s).
-  const chave = JSON.stringify(visao)
+  // Fases e Conversa são a mesma tela: trocar entre elas não leva o foco ao título (ele ficaria longe do botão que a pessoa tocou).
+  const chave = JSON.stringify(visao.tela === 'atividade' && visao.parte === 'conversa' ? { ...visao, parte: 'resumo' } : visao)
   const antes = useRef<string | null>(null)
   useEffect(() => {
     if (antes.current === null || antes.current === chave) {

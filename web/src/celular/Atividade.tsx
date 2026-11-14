@@ -1,18 +1,19 @@
-// A atividade no celular, em quatro partes que a casca escolhe pelo endereço: o resumo (onde ela está e o que fazer), o pedido
-// (a tela de decisão, com o cartão de hoje dentro), a conversa e os documentos (estas duas são das telas do agente C).
+// A atividade no celular, em quatro partes que a casca escolhe pelo endereço: o resumo (onde ela está, com as fases) e a conversa, que
+// dividem a mesma tela e se alternam na troca logo abaixo do estado; o pedido (a tela de decisão, com o cartão de hoje dentro) e os
+// documentos, que são telas próprias.
 // A tela guarda o detalhe e as linhas uma vez só: trocar de parte não reabre a conexão.
 //
 // Responder tem cinco segundos para desfazer (o protótipo): o envio fica aqui, na casca, e o `Pedido` só recebe a função que o
 // segura (`entregar`). Quem sai da tela com uma resposta pendente a envia na hora: a resposta nunca se perde.
 
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { medidasDasFases } from '../../../compartilhado/linhas.ts'
 import { modeloDaQaDe } from '../../../compartilhado/agentes.ts'
 import { quemDoPedido } from '../../../compartilhado/pedido.ts'
 import { ultimaRespostaDoJean } from '../../../compartilhado/repeticao.ts'
 import { decidirSinal } from '../../../compartilhado/sinal.ts'
 import type { Linha } from '../../../compartilhado/linhas.ts'
-import { type CorpoResposta, type DetalheCompleto, responder, useAtividade } from '../dados.ts'
+import { type CorpoResposta, type DetalheCompleto, EVENTO_VPN, responder, useAtividade, vpnApi } from '../dados.ts'
 import { AcoesDaRegistrada } from '../AcoesDaRegistrada.tsx'
 import { Pedido } from '../Pedido.tsx'
 import { aceitaRecado, BotoesDoRecado, type ModoDoRecado, RecadoDaAtividade } from '../RecadoDaAtividade.tsx'
@@ -21,7 +22,7 @@ import { BotaoVpn } from '../BotaoVpn.tsx'
 import { ConversaDaAtividade } from './Conversas.tsx'
 import { DocumentosDaAtividade } from './Ler.tsx'
 import { Barra, corDaLinha, haCurto, Icone, noTrajeto, rotuloCurtoDoPedido, Sigla, Trajeto, useDados } from './pecas.tsx'
-import { ir, type ParteDaAtividade, voltar } from './rota.ts'
+import { Elo, ir, type ParteDaAtividade, voltar } from './rota.ts'
 import './atividade.css'
 
 const ESPERA_S = 5
@@ -136,14 +137,12 @@ export function Atividade({ slug, parte, doc }: { slug: string; parte: ParteDaAt
         </p>
       </div>
     )
-  } else if (parte === 'conversa') {
-    corpo = <ConversaDaAtividade detalhe={detalhe} linhas={linhas} aoMudar={aoMudar} />
   } else if (parte === 'docs') {
     corpo = <DocumentosDaAtividade slug={slug} detalhe={detalhe} doc={doc} />
   } else if (parte === 'pedido') {
     corpo = <TelaDoPedido slug={slug} detalhe={detalhe} linhas={linhas} entregar={entregar} aoResponder={aoResponder} />
   } else {
-    corpo = <TelaDoResumo slug={slug} detalhe={detalhe} linhas={linhas} aoMudar={aoMudar} />
+    corpo = <TelaDaAtividade slug={slug} parte={parte} detalhe={detalhe} linhas={linhas} aoMudar={aoMudar} />
   }
 
   return (
@@ -167,9 +166,9 @@ export function Atividade({ slug, parte, doc }: { slug: string; parte: ParteDaAt
   )
 }
 
-// ------------------------------------------------------------------ a cabeça (a mesma no resumo e no pedido)
+// ------------------------------------------------------------------ a cabeça (a mesma na atividade e no pedido)
 
-function Cabeca({ detalhe, filhos }: { detalhe: DetalheCompleto; filhos?: ReactNode }) {
+function Cabeca({ detalhe, filhos, curto }: { detalhe: DetalheCompleto; filhos?: ReactNode; curto?: boolean }) {
   const { projetos } = useDados()
   const r = detalhe.resumo
   const no = noTrajeto(r, projetos?.find((p) => p.apelido === r.apelido))
@@ -178,7 +177,7 @@ function Cabeca({ detalhe, filhos }: { detalhe: DetalheCompleto; filhos?: ReactN
       <h1 tabIndex={-1}>
         <Sigla apelido={r.apelido} como="link" /> {r.titulo}
       </h1>
-      <Trajeto no={no} />
+      <Trajeto no={no} curto={curto} />
       {filhos}
     </div>
   )
@@ -191,16 +190,189 @@ const umaLinha = (s: string) => {
 }
 const comPonto = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`)
 
-// ------------------------------------------------------------------ o resumo
+// ------------------------------------------------------------------ a atividade: fases ou conversa
 
-function TelaDoResumo({ slug, detalhe, linhas, aoMudar }: { slug: string; detalhe: DetalheCompleto; linhas: readonly Linha[]; aoMudar: () => void }) {
+/** Abaixo desta altura visível (teclado aberto, celular deitado) a conversa fica só com as mensagens e a caixa. O mesmo número da regra `max-height` do CSS. */
+const ALTURA_BAIXA = 520
+
+/**
+ * A altura que a pessoa enxerga. Com o teclado aberto o Chrome do celular costuma encolher só a janela visível, não a da página, e
+ * o teclado cobriria a caixa de envio: aqui a altura visível vira `--vv-alto` (o CSS limita a tela a ela) e diz se a tela ficou
+ * baixa. Onde o navegador já encolhe a página, as duas alturas são iguais e a variável sai. Mesma ideia de `useAlturaVisivel`, de Ferramentas.tsx.
+ */
+function useTelaBaixa(tela: RefObject<HTMLElement | null>, ativo: boolean): boolean {
+  const [baixa, setBaixa] = useState(false)
+  useEffect(() => {
+    const vv = window.visualViewport
+    const el = tela.current
+    if (!ativo || !vv || !el) {
+      setBaixa(false)
+      return
+    }
+    const medir = () => {
+      if (Math.abs(vv.height - window.innerHeight) > 80) el.style.setProperty('--vv-alto', `${Math.round(vv.height)}px`)
+      else el.style.removeProperty('--vv-alto')
+      setBaixa(vv.height <= ALTURA_BAIXA)
+    }
+    medir()
+    vv.addEventListener('resize', medir)
+    return () => {
+      vv.removeEventListener('resize', medir)
+      el.style.removeProperty('--vv-alto')
+      setBaixa(false)
+    }
+  }, [tela, ativo])
+  return baixa
+}
+
+/**
+ * Se a VPN do projeto está ligada, para o ponto do botão de opções. O `BotaoVpn` guarda o estado só dentro dele (e só existe com o
+ * painel aberto), então esta leitura é a única com o painel fechado e PAUSA com ele aberto: nunca há dois pedidos ao mesmo tempo.
+ * Ao fechar o painel lê de novo, porque ligar ou desligar lá dentro não avisa ninguém.
+ */
+function useVpnLigada(apelido: string, pausado: boolean): boolean {
+  const [ligada, setLigada] = useState(false)
+  useEffect(() => {
+    if (pausado) return
+    let vivo = true
+    const ler = async () => {
+      const r = await vpnApi.estado(apelido)
+      if (vivo && r.ok) setLigada(r.estado.tipo !== 'nenhuma' && r.estado.ligada)
+    }
+    void ler()
+    const t = setInterval(() => document.visibilityState === 'visible' && void ler(), 20_000)
+    addEventListener(EVENTO_VPN, ler)
+    return () => {
+      vivo = false
+      clearInterval(t)
+      removeEventListener(EVENTO_VPN, ler)
+    }
+  }, [apelido, pausado])
+  return ligada
+}
+
+/** Três pontos na vertical: "mais opções". Não está no sprite de `pecas.tsx`, então o traçado mora aqui. */
+function IconeOpcoes() {
+  return (
+    <svg className="c-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 5v.01M12 12v.01M12 19v.01" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/**
+ * O botão de opções da barra e o painel em tela inteira que ele abre (o mesmo `<dialog>` do seletor de conversa): custo, VPN,
+ * as entradas de trabalho (documentos, banco, terminal) e o recado e o cancelamento. Tudo o que a tela guardava embaixo e no
+ * corpo. O corpo do painel só existe com ele aberto, então o formulário do recado recomeça limpo a cada abertura.
+ */
+function OpcoesDaAtividade({ detalhe, aoEntregarRecado }: { detalhe: DetalheCompleto; aoEntregarRecado: (mensagem: string) => void }) {
+  const r = detalhe.resumo
+  const [aberto, setAberto] = useState(false)
+  const [recado, setRecado] = useState<{ modo: ModoDoRecado; abertura: number }>({ modo: 'fechado', abertura: 0 })
+  const botao = useRef<HTMLButtonElement>(null)
+  const dialogo = useRef<HTMLDialogElement>(null)
+  const corpo = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const vpnLigada = useVpnLigada(r.apelido, aberto)
+
+  useEffect(() => {
+    const d = dialogo.current
+    if (!d) return
+    if (!aberto) {
+      if (d.open) d.close()
+      return
+    }
+    if (!d.open) d.showModal()
+  }, [aberto])
+
+  // O recado entregue some o formulário e deixa uma frase de aviso (qual caminho a mensagem seguiu) dentro da própria peça, que
+  // não avisa ninguém de fora. Quando a frase nasce, ela vai para a tela e o painel fecha: a pessoa não fica olhando o painel.
+  useEffect(() => {
+    const c = corpo.current
+    if (!aberto || !c) return
+    const olho = new MutationObserver(() => {
+      const aviso = c.querySelector('.recado-aviso')?.textContent?.trim()
+      if (!aviso) return
+      aoEntregarRecado(aviso)
+      setRecado({ modo: 'fechado', abertura: 0 })
+      setAberto(false)
+    })
+    olho.observe(c, { childList: true, subtree: true })
+    return () => olho.disconnect()
+  }, [aberto, aoEntregarRecado])
+
+  const aoNavegar = () => setAberto(false)
+  const entrada = (para: string, texto: string) => (
+    <Elo para={para} className="c-seguir" onClick={aoNavegar}>
+      {texto}
+      <Icone nome="segue" />
+    </Elo>
+  )
+
+  return (
+    <>
+      <button ref={botao} type="button" className="c-opcoes-botao" aria-haspopup="dialog" aria-expanded={aberto} aria-label={vpnLigada ? 'Opções da atividade: VPN ligada' : 'Opções da atividade'} onClick={() => setAberto(true)}>
+        <IconeOpcoes />
+        {vpnLigada && <i className="c-opcoes-ponto" aria-hidden="true" />}
+      </button>
+      <dialog
+        ref={dialogo}
+        className="c-painel"
+        aria-labelledby={id}
+        onClose={() => {
+          // Esc, X e navegação chegam aqui: o foco volta ao botão de onde a pessoa saiu (se a tela já trocou, o botão nem existe mais).
+          setAberto(false)
+          botao.current?.focus()
+        }}
+      >
+        <header className="c-painel__faixa">
+          <h2 id={id}>Opções</h2>
+          <button type="button" className="c-painel__fecha" aria-label="Fechar" onClick={() => setAberto(false)}>
+            <Icone nome="x" />
+          </button>
+        </header>
+        <div className="c-painel__corpo" ref={corpo}>
+          {aberto && (
+            <div className="c-opcoes">
+              <p className="c-opcoes__custo c-miolo">
+                <span>Custo</span>
+                <span className="c-opcoes__valor">{`${r.custo.aoVivo ? '≈ ' : ''}${usd(r.custo.totalUsd)}`}</span>
+              </p>
+              <BotaoVpn apelido={r.apelido} />
+              <section className="c-bloco c-bloco--links c-miolo">
+                {entrada(`/a/${r.slug}#docs`, `Documentos (${detalhe.documentos.length})`)}
+                {entrada(`/p/${r.apelido}#banco`, 'Banco do projeto')}
+                {entrada('/#terminal', 'Terminal na VPS')}
+              </section>
+              {aceitaRecado(r.estado, r.local) && (
+                <section className="c-bloco c-recado c-miolo">
+                  <BotoesDoRecado modo={recado.modo} aoAbrir={(m) => setRecado((x) => ({ modo: m, abertura: x.abertura + 1 }))} />
+                  <RecadoDaAtividade key={`${r.slug}-${recado.abertura}`} slug={r.slug} modo={recado.modo} aoMudarModo={(modo) => setRecado((x) => ({ ...x, modo }))} />
+                </section>
+              )}
+            </div>
+          )}
+        </div>
+      </dialog>
+    </>
+  )
+}
+
+function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar }: { slug: string; parte: 'resumo' | 'conversa'; detalhe: DetalheCompleto; linhas: readonly Linha[]; aoMudar: () => void }) {
   const { projetos, agora } = useDados()
   const r = detalhe.resumo
   const a = detalhe.atividade
   const p = projetos?.find((x) => x.apelido === r.apelido) ?? null
   const no = noTrajeto(r, p)
   const medidas = useMemo(() => medidasDasFases(linhas), [linhas])
-  const [recado, setRecado] = useState<{ modo: ModoDoRecado; abertura: number }>({ modo: 'fechado', abertura: 0 })
+  const conversa = parte === 'conversa'
+  // Depois da primeira vez a Conversa fica montada e só escondida em Fases (como o Terminal na casca): o que a pessoa digitou e não enviou
+  // não se perde ao olhar as fases. Outra atividade é outra tela (a casca a monta com `key`), e aí ela desmonta.
+  const [conversaAberta, setConversaAberta] = useState(conversa)
+  if (conversa && !conversaAberta) setConversaAberta(true)
+  const tela = useRef<HTMLDivElement>(null)
+  const baixa = useTelaBaixa(tela, conversa)
+  const [avisoDoRecado, setAvisoDoRecado] = useState<string | null>(null)
 
   // O mesmo sinal da mesa (compartilhado/sinal.ts). Registrada, concluída e cancelada não carregam o erro da Arquiteta do projeto: não são dela.
   const semSessao = r.estado === 'registrada' || r.estado === 'concluida' || r.estado === 'cancelada'
@@ -213,18 +385,41 @@ function TelaDoResumo({ slug, detalhe, linhas, aoMudar }: { slug: string; detalh
   const pergunta = detalhe.pergunta
   const documentos = useMemo(() => new Set(detalhe.documentos.map((d) => d.caminho)), [detalhe.documentos])
   const registrada = r.estado === 'registrada' && r.local === 'atividades'
+  const feitas = a.fases.filter((f) => f.estado === 'ok').length
 
   return (
-    <div className="c-tela">
-      <Barra titulo="Atividade" voltarPara="/" lateralEhDado lateral={`${r.custo.aoVivo ? '≈ ' : ''}${usd(r.custo.totalUsd)}`} />
-      <div className={`c-rolagem ${corDaLinha(r.apelido, projetos)}`}>
+    <div className={`c-tela c-atv${conversa ? ' c-atv--conversa' : ''}${baixa ? ' c-atv--baixa' : ''}`} ref={tela}>
+      <header className="c-barra c-barra--opcoes">
+        <Elo
+          para="/"
+          className="c-voltar"
+          aria-label="Voltar"
+          onClick={(e) => {
+            e.preventDefault()
+            voltar('/')
+          }}
+        >
+          <Icone nome="volta" />
+        </Elo>
+        <strong>Atividade</strong>
+        <OpcoesDaAtividade detalhe={detalhe} aoEntregarRecado={setAvisoDoRecado} />
+      </header>
+      {/* A cabeça, a troca e o que vem depois são sempre os mesmos elementos: trocar Fases por Conversa só muda as classes e o
+          painel de baixo, então o foco fica na troca. Em Fases tudo rola junto (a troca gruda no topo); em Conversa a cabeça
+          encolhe e só o chat rola. */}
+      <div className={`c-atv__corpo ${corDaLinha(r.apelido, projetos)}${conversa ? '' : ' c-rolagem'}`}>
         <Cabeca
           detalhe={detalhe}
+          curto={conversa}
           filhos={
             <>
               <p className={no.marca === 'erro' ? 'c-erro-frase' : 'c-estado-frase'}>{frase}</p>
-              <BotaoVpn apelido={r.apelido} />
               {agoraFase && <p className="c-estado-frase c-estado-frase--fase">{agoraFase}</p>}
+              {avisoDoRecado && (
+                <p className="c-aviso-recado" role="status">
+                  {avisoDoRecado}
+                </p>
+              )}
               {pergunta && (
                 <a
                   className="c-chama"
@@ -244,139 +439,118 @@ function TelaDoResumo({ slug, detalhe, linhas, aoMudar }: { slug: string; detalh
             </>
           }
         />
-        <div className="c-miolo">
-          {registrada && (
-            <section className="c-bloco c-acoes-reg">
-              <AcoesDaRegistrada
-                key={r.slug}
-                slug={r.slug}
-                apelido={r.apelido}
-                titulo={r.titulo}
-                arquiteta={p?.arquiteta}
-                aoAbrir={(novo) => ir(`/a/${novo}`)}
-                aoMudar={aoMudar}
-              />
-            </section>
-          )}
-
-          <section className="c-bloco">
-            <h2>Fases</h2>
-            {a.fases.length === 0 ? (
-              <p className="c-sem">Ainda sem plano. As fases aparecem quando você aprovar o plano.</p>
-            ) : (
-              <ol className="c-fases">
-                {a.fases.map((f) => {
-                  const m = medidas[String(f.numero)]
-                  const feita = f.estado === 'ok'
-                  const vai = f.estado === 'em-curso'
-                  const tentativa = Math.max(m?.tentativa ?? 0, f.tentativa ?? 0)
-                  const info = `${feita ? `passou${m?.ms != null ? ` · ${dur(m.ms)}` : ''}` : vai ? 'em andamento' : 'a fazer'}${tentativa > 1 ? ` · tentativa ${tentativa}` : ''}`
-                  const nota = detalhe.resumoDoPlano?.[f.numero]
-                  const caminhoDoDiff = `fases/fase-${f.numero}.diff`
-                  const temDiff = documentos.has(caminhoDoDiff)
-                  const cab = (
-                    <>
-                      <span className={`c-fases__n${feita ? ' ok' : vai ? ' vai' : ''}`}>{feita ? <Icone nome="ok" /> : f.numero}</span>
-                      <span className="c-fases__nome">
-                        {f.nome}
-                        <small>{info}</small>
-                      </span>
-                    </>
-                  )
-                  return (
-                    <li key={f.numero}>
-                      {nota || temDiff ? (
-                        <details>
-                          <summary>
-                            {cab}
-                            <Icone nome="abre" />
-                          </summary>
-                          <div className="c-fases__corpo">
-                            {nota && <p>{nota}</p>}
-                            {temDiff && (
-                              <a
-                                className="c-seguir"
-                                href={`/a/${slug}#doc=${caminhoDoDiff}`}
-                                onClick={(e) => {
-                                  e.preventDefault()
-                                  ir(`/a/${slug}#doc=${caminhoDoDiff}`)
-                                }}
-                              >
-                                Ver o diff
-                                <Icone nome="segue" />
-                              </a>
-                            )}
-                          </div>
-                        </details>
-                      ) : (
-                        <div className="c-fases__linha">{cab}</div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ol>
-            )}
-            {detalhe.qa && (
-              <p className="c-nota-curta">
-                QA: provou {detalhe.qa.provados} de {detalhe.qa.total} critérios
-              </p>
-            )}
-          </section>
-
-          <section className="c-bloco c-bloco--links">
-            <a
-              className="c-seguir"
-              href={`/a/${slug}#conversa`}
-              onClick={(e) => {
-                e.preventDefault()
-                ir(`/a/${slug}#conversa`)
-              }}
-            >
-              Conversa da atividade
-              <Icone nome="segue" />
-            </a>
-            <a
-              className="c-seguir"
-              href={`/a/${slug}#docs`}
-              onClick={(e) => {
-                e.preventDefault()
-                ir(`/a/${slug}#docs`)
-              }}
-            >
-              Documentos ({detalhe.documentos.length})
-              <Icone nome="segue" />
-            </a>
-            <a
-              className="c-seguir"
-              href={`/p/${r.apelido}#banco`}
-              onClick={(e) => {
-                e.preventDefault()
-                ir(`/p/${r.apelido}#banco`)
-              }}
-            >
-              Banco do projeto
-              <Icone nome="segue" />
-            </a>
-            <a
-              className="c-seguir"
-              href="/#terminal"
-              onClick={(e) => {
-                e.preventDefault()
-                ir('/#terminal')
-              }}
-            >
-              Terminal na VPS
-              <Icone nome="segue" />
-            </a>
-          </section>
-
-          {aceitaRecado(r.estado, r.local) && (
-            <section className="c-bloco c-recado">
-              <BotoesDoRecado modo={recado.modo} aoAbrir={(m) => setRecado((x) => ({ modo: m, abertura: x.abertura + 1 }))} />
-              <RecadoDaAtividade key={`${r.slug}-${recado.abertura}`} slug={r.slug} modo={recado.modo} aoMudarModo={(modo) => setRecado((x) => ({ ...x, modo }))} />
-            </section>
-          )}
+        <div className="c-miolo c-atv__troca">
+          <nav className="c-troca" aria-label="O que mostrar">
+            {(['resumo', 'conversa'] as const).map((qual) => {
+              const escolhida = qual === parte
+              const destino = qual === 'conversa' ? `/a/${slug}#conversa` : `/a/${slug}`
+              return (
+                <Elo
+                  key={qual}
+                  para={destino}
+                  className={escolhida ? 'c-botao c-botao--menor c-botao--cheio' : 'c-botao c-botao--menor'}
+                  aria-current={escolhida ? 'page' : undefined}
+                  // Trocar não empilha histórico: o voltar do celular tem de sair da atividade, não ir à outra metade dela.
+                  onClick={(e) => {
+                    e.preventDefault()
+                    ir(destino, true)
+                  }}
+                >
+                  {qual === 'conversa' ? 'Conversa' : 'Fases'}
+                  {qual === 'resumo' && a.fases.length > 0 && <span className="c-troca__n">{`${feitas}/${a.fases.length}`}</span>}
+                </Elo>
+              )
+            })}
+          </nav>
         </div>
+
+        {conversaAberta && (
+          <div className="c-atv__conversa" hidden={!conversa} inert={!conversa}>
+            <ConversaDaAtividade detalhe={detalhe} linhas={linhas} aoMudar={aoMudar} />
+          </div>
+        )}
+        {!conversa && (
+          <div className="c-miolo">
+            {registrada && (
+              <section className="c-bloco c-acoes-reg">
+                <AcoesDaRegistrada
+                  key={r.slug}
+                  slug={r.slug}
+                  apelido={r.apelido}
+                  titulo={r.titulo}
+                  arquiteta={p?.arquiteta}
+                  aoAbrir={(novo) => ir(`/a/${novo}`)}
+                  aoMudar={aoMudar}
+                />
+              </section>
+            )}
+
+            <section className="c-bloco">
+              {/* A troca lá em cima já diz "Fases": o título fica só para a estrutura que o leitor de tela percorre. */}
+              <h2 className="c-so-leitor">Fases</h2>
+              {a.fases.length === 0 ? (
+                <p className="c-sem">Ainda sem plano. As fases aparecem quando você aprovar o plano.</p>
+              ) : (
+                <ol className="c-fases">
+                  {a.fases.map((f) => {
+                    const m = medidas[String(f.numero)]
+                    const feita = f.estado === 'ok'
+                    const vai = f.estado === 'em-curso'
+                    const tentativa = Math.max(m?.tentativa ?? 0, f.tentativa ?? 0)
+                    const info = `${feita ? `passou${m?.ms != null ? ` · ${dur(m.ms)}` : ''}` : vai ? 'em andamento' : 'a fazer'}${tentativa > 1 ? ` · tentativa ${tentativa}` : ''}`
+                    const nota = detalhe.resumoDoPlano?.[f.numero]
+                    const caminhoDoDiff = `fases/fase-${f.numero}.diff`
+                    const temDiff = documentos.has(caminhoDoDiff)
+                    const cab = (
+                      <>
+                        <span className={`c-fases__n${feita ? ' ok' : vai ? ' vai' : ''}`}>{feita ? <Icone nome="ok" /> : f.numero}</span>
+                        <span className="c-fases__nome">
+                          {f.nome}
+                          <small>{info}</small>
+                        </span>
+                      </>
+                    )
+                    return (
+                      <li key={f.numero}>
+                        {nota || temDiff ? (
+                          <details>
+                            <summary>
+                              {cab}
+                              <Icone nome="abre" />
+                            </summary>
+                            <div className="c-fases__corpo">
+                              {nota && <p>{nota}</p>}
+                              {temDiff && (
+                                <a
+                                  className="c-seguir"
+                                  href={`/a/${slug}#doc=${caminhoDoDiff}`}
+                                  onClick={(e) => {
+                                    e.preventDefault()
+                                    ir(`/a/${slug}#doc=${caminhoDoDiff}`)
+                                  }}
+                                >
+                                  Ver o diff
+                                  <Icone nome="segue" />
+                                </a>
+                              )}
+                            </div>
+                          </details>
+                        ) : (
+                          <div className="c-fases__linha">{cab}</div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ol>
+              )}
+              {detalhe.qa && (
+                <p className="c-nota-curta">
+                  QA: provou {detalhe.qa.provados} de {detalhe.qa.total} critérios
+                </p>
+              )}
+            </section>
+          </div>
+        )}
       </div>
     </div>
   )

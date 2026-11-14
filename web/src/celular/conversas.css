@@ -14,9 +14,8 @@
 .cel .conversa .conversa-corpo { flex: 1; min-height: 0; margin-top: 0; }
 
 /* ------------------------------------------------ a barra da conversa: o botão que escolhe a conversa */
-/* O botão ocupa o que sobra da barra; na conversa de uma atividade o voltar fica à esquerda, separado. */
+/* O botão ocupa o que sobra da barra. */
 .cel .c-barra--seletor { display: flex; align-items: center; gap: 3px; min-height: 52px; padding: 6px var(--gr) 6px var(--gl); }
-.cel .c-barra--seletor.c-com-volta { padding-left: calc(var(--gl) - 12px); }
 /* Contorno de 2 px na tinta da faixa e cantos de 8 px: é o que faz o botão ler como controle, e não só como título. */
 .cel .c-seletor { flex: 1; min-width: 0; min-height: var(--alvo-g); display: flex; align-items: center; gap: 8px; padding: 3px 8px 2px 9px; border: var(--traco) solid var(--faixa-tinta); border-radius: var(--raio); background: transparent; color: var(--faixa-tinta); text-align: left; }
 .cel .c-seletor[aria-expanded="true"] { background: color-mix(in srgb, var(--faixa-tinta) 16%, transparent); }

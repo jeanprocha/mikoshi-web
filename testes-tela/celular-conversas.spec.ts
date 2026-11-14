@@ -24,7 +24,7 @@ async function abrirPainel(page: Page) {
   await expect(painel(page)).toBeVisible()
 }
 
-test('o botão mostra a conversa escolhida em cada uma das três conversas', async ({ page }) => {
+test('o botão mostra a conversa escolhida na principal e na do projeto, e a conversa da atividade não tem seletor', async ({ page }) => {
   await abrir(page, telaDe('conversa-principal', true), true)
   await expect(seletor(page)).toContainText('Principal')
   await expect(seletor(page)).toContainText('geral, todos os projetos')
@@ -40,15 +40,14 @@ test('o botão mostra a conversa escolhida em cada uma das três conversas', asy
   await expect(seletor(page).locator('.c-sigla')).toBeVisible()
   await expect(page.locator('.cel h1')).toHaveText(/Conversa principal no projeto Laborat/)
 
-  await abrir(page, telaDe('atividade-chat', true), true)
-  await expect(seletor(page)).toContainText('Tarefas vencidas na listagem')
-  await expect(seletor(page)).toContainText('conversa da atividade')
-  // O voltar continua, separado do seletor.
-  await expect(page.getByRole('link', { name: 'Voltar para a atividade' })).toBeVisible()
   // Controle de verdade: alvo de 44 px e contorno de 1 px.
   const b = (await seletor(page).boundingBox())!
   expect(b.height).toBeGreaterThanOrEqual(44)
   await expect(seletor(page)).toHaveCSS('border-top-width', '1px')
+
+  // A conversa de uma atividade é uma metade da tela da atividade: não tem seletor (a barra é a da atividade).
+  await abrir(page, telaDe('atividade-chat', true), true)
+  await expect(seletor(page)).toHaveCount(0)
 })
 
 test('o painel lista a Principal, os projetos e as atividades em curso sob o projeto certo, e marca a atual', async ({ page }) => {
@@ -108,40 +107,29 @@ test('escolher um projeto leva à conversa dele, com a aba Conversar acesa, o pa
   await expect(painel(page).locator('[aria-current="page"]')).toHaveAttribute('href', '/p/laboratorio#conversa')
 })
 
-test('escolher uma atividade leva à conversa dela; de dentro dela, "Principal" volta a /#conversar', async ({ page }) => {
+test('escolher uma atividade leva à conversa dela, dentro da tela da atividade, com as abas do pé; a aba Conversar volta à principal', async ({ page }) => {
   await abrir(page, telaDe('conversa-principal', true), true)
   await abrirPainel(page)
   await painel(page).locator(`a[href="/a/${REIN}#conversa"]`).click()
   await expect(painel(page)).toBeHidden()
   expect(await aqui(page)).toBe(`/a/${REIN}#conversa`)
-  await expect(seletor(page)).toContainText('Tarefas vencidas na listagem')
-  // A conversa da atividade não tem abas do pé.
-  await expect(page.locator('.c-abas')).toHaveCount(0)
+  // A conversa da atividade é uma metade da tela dela: sem seletor, com o chat e as abas do pé (Decidir acesa).
+  await expect(seletor(page)).toHaveCount(0)
+  await expect(page.locator('.cel .conversa-caixa')).toBeVisible()
+  await expect(page.locator('.c-abas a[aria-current="page"]')).toHaveText(/^Decidir/)
 
-  await abrirPainel(page)
-  await expect(painel(page).locator('[aria-current="page"]')).toHaveAttribute('href', `/a/${REIN}#conversa`)
-  await painel(page).getByRole('link', { name: /^Principal/ }).click()
-  await expect(painel(page)).toBeHidden()
+  await page.locator('.c-abas').getByRole('link', { name: 'Conversar' }).click()
   expect(await aqui(page)).toBe('/#conversar')
   await expect(seletor(page)).toContainText('geral, todos os projetos')
   await expect(page.locator('.c-abas a[aria-current="page"]')).toHaveText('Conversar')
 })
 
-test('a conversa da atividade que já saiu das em curso continua na lista, e a escolhida só fecha o painel', async ({ page }) => {
-  // Concluída (no backlog): o painel não a perde e marca como a atual.
-  await page.route('**/api/atividades', async (rota) => {
-    const r = await rota.fetch()
-    const lista = await r.json()
-    lista.emCurso = lista.emCurso.map((a: { slug: string }) => (a.slug === LAB ? { ...a, estado: 'concluida' } : a))
-    await rota.fulfill({ response: r, json: lista })
-  })
-  await abrir(page, telaDe('atividade-chat', true), true)
+// A atividade aberta não é uma conversa do painel: ele lista só as principais e as atividades em curso.
+test('no painel nenhuma conversa de atividade vem marcada como a atual', async ({ page }) => {
+  await abrir(page, telaDe('conversa-principal', true), true)
   await abrirPainel(page)
-  const atual = painel(page).locator('[aria-current="page"]')
-  await expect(atual).toHaveAttribute('href', `/a/${LAB}#conversa`)
-  await atual.click()
-  await expect(painel(page)).toBeHidden()
-  expect(await aqui(page)).toBe(`/a/${LAB}#conversa`)
+  await expect(painel(page).locator('[aria-current="page"]')).toHaveCount(1)
+  await expect(painel(page).locator('[aria-current="page"]')).toHaveAttribute('href', '/#conversar')
 })
 
 test('o X e o Esc fecham o painel e devolvem o foco ao botão do seletor', async ({ page }) => {
@@ -163,7 +151,7 @@ test('o X e o Esc fecham o painel e devolvem o foco ao botão do seletor', async
 for (const [nome, largura] of [['375', 375], ['360', 360], ['320', 320]] as const) {
   test(`o painel aberto não estoura na horizontal nem passa da tela (${nome} px)`, async ({ page }) => {
     await page.setViewportSize({ width: largura, height: 740 })
-    await abrir(page, telaDe('atividade-chat', true), true)
+    await abrir(page, telaDe('conversa-projeto', true), true)
     await abrirPainel(page)
     expect(await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')).toBe(true)
     const d = (await painel(page).boundingBox())!

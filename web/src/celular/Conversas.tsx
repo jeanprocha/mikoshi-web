@@ -1,5 +1,5 @@
-// As conversas no celular: a principal (a aba Conversar, geral ou com a etiqueta de um projeto) e a de uma atividade (a parte
-// `#conversa` dela). O chat em si é o de hoje (`Conversa` e `ChatsPrincipais`): aqui entram só a barra com o seletor de conversa (e, na principal, o botão dos chats) e
+// As conversas no celular: a principal (a aba Conversar, geral ou com a etiqueta de um projeto) e a de uma atividade (o miolo que a
+// tela da atividade mostra em `#conversa`). O chat em si é o de hoje (`Conversa` e `ChatsPrincipais`): aqui entram só a barra com o seletor de conversa da aba Conversar (e o botão dos chats) e
 // o encaixe na altura da tela. O que muda no desenho do chat está em conversas.css, sob `.cel`.
 
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -14,7 +14,7 @@ import { type DetalheCompleto, useConversa } from '../dados.ts'
 import { CartaoDaConversa, type CartaoNaConversa, EVENTO_VER_CARTAO, FaixaDaConversa, type FaixaNaConversa } from '../Frequencia.tsx'
 import { projeto } from '../formatos.ts'
 import { apelidosDaCasca, corDaLinha, Icone, type No, noTrajeto, Sigla, useDados } from './pecas.tsx'
-import { Elo, ir, voltar } from './rota.ts'
+import { Elo, ir } from './rota.ts'
 import './conversas.css'
 
 /** A atividade com o lugar dela no trajeto, já calculado: o painel ordena e rotula por isso. */
@@ -50,24 +50,23 @@ function Opcao({ para, atual, aoEscolher, className, children }: { para: string;
 /**
  * A lista de conversas: a principal, e um grupo por projeto com a conversa dele (a mesma sessão da principal, com a etiqueta do
  * projeto) e, recuadas embaixo, as atividades em curso. Os projetos com atividade andando vêm primeiro: é nelas que a pessoa
- * costuma querer entrar. `extra`: a atividade aberta quando ela já saiu das em curso (concluída), para a lista não perdê-la.
+ * costuma querer entrar.
  */
-function ListaDeConversas({ atual, extra, aoEscolher }: { atual: string; extra?: Resumo; aoEscolher: () => void }) {
+function ListaDeConversas({ atual, aoEscolher }: { atual: string; aoEscolher: () => void }) {
   const { lista, projetos } = useDados()
   const grupos = useMemo(() => {
     const ativas = (lista?.emCurso ?? []).filter((a) => a.local === 'atividades' && ESTADOS_ATIVOS.includes(a.estado))
-    const todas = extra && !ativas.some((a) => a.slug === extra.slug) ? [extra, ...ativas] : ativas
     const porProjeto = new Map<string, ItemDeAtividade[]>()
-    for (const r of todas) {
+    for (const r of ativas) {
       const no = noTrajeto(r, projetos?.find((x) => x.apelido === r.apelido) ?? null)
       porProjeto.set(r.apelido, [...(porProjeto.get(r.apelido) ?? []), { r, no }])
     }
     const apelidos = apelidosDaCasca(lista, projetos)
-    // Um projeto que só a atividade aberta conhece (fora da lista de apelidos) ainda precisa de grupo.
+    // Um projeto que só as atividades conhecem (fora da lista de apelidos) ainda precisa de grupo.
     for (const apelido of porProjeto.keys()) if (!apelidos.includes(apelido)) apelidos.push(apelido)
     const ordem = [...apelidos.filter((x) => porProjeto.has(x)), ...apelidos.filter((x) => !porProjeto.has(x))]
     return ordem.map((apelido) => ({ apelido, atividades: (porProjeto.get(apelido) ?? []).sort(porUrgencia) }))
-  }, [lista, projetos, extra])
+  }, [lista, projetos])
 
   return (
     <nav aria-label="Conversas">
@@ -90,7 +89,7 @@ function ListaDeConversas({ atual, extra, aoEscolher }: { atual: string; extra?:
               <ul className="c-conv-atividades">
                 {g.atividades.map(({ r, no }) => (
                   <li key={r.slug}>
-                    <Opcao para={`/a/${r.slug}#conversa`} atual={atual === r.slug} aoEscolher={aoEscolher} className="c-conv--atividade">
+                    <Opcao para={`/a/${r.slug}#conversa`} atual={false} aoEscolher={aoEscolher} className="c-conv--atividade">
                       <strong className="c-conv__titulo">{r.titulo}</strong>
                       <small>
                         {nomeDaParada(no)}
@@ -113,9 +112,10 @@ function ListaDeConversas({ atual, extra, aoEscolher }: { atual: string; extra?:
  * O seletor de conversa: o botão que mostra qual conversa está escolhida, na barra preta, e o painel em tela inteira que lista as
  * outras. Com muitas atividades, uma fileira que rola de lado escondia a que se queria e a "Principal"; a lista vertical, com a
  * atual no meio ao abrir, não esconde nada. O painel é um `<dialog>` (foco preso e Esc de graça, como no NovoProjeto).
- * `atual`: "principal", "p:<apelido>" (a principal com a etiqueta do projeto) ou o slug da atividade.
+ * `atual`: "principal" ou "p:<apelido>" (a principal com a etiqueta do projeto): a conversa de uma atividade não tem seletor, ela é uma
+ * parte da tela da atividade.
  */
-function Seletor({ atual, apelido, titulo, linha, extra }: { atual: string; apelido: string | null; titulo: string; linha: string; extra?: Resumo }) {
+function Seletor({ atual, apelido, titulo, linha }: { atual: string; apelido: string | null; titulo: string; linha: string }) {
   const [aberto, setAberto] = useState(false)
   const botao = useRef<HTMLButtonElement>(null)
   const dialogo = useRef<HTMLDialogElement>(null)
@@ -167,7 +167,7 @@ function Seletor({ atual, apelido, titulo, linha, extra }: { atual: string; apel
           </button>
         </header>
         <div className="c-painel__corpo" ref={corpo}>
-          {aberto && <ListaDeConversas atual={atual} extra={extra} aoEscolher={() => setAberto(false)} />}
+          {aberto && <ListaDeConversas atual={atual} aoEscolher={() => setAberto(false)} />}
         </div>
       </dialog>
     </>
@@ -196,9 +196,12 @@ export function Conversar({ apelido }: { apelido: string | null }) {
   )
 }
 
-/** A conversa de uma atividade, dentro da tela dela (`#conversa`). A casca esconde as abas do pé: o chat ocupa a tela. */
+/**
+ * A conversa de uma atividade: o miolo que a tela da atividade põe no corpo quando a pessoa escolhe "Conversa" (`#conversa`). Não
+ * tem barra nem seletor: a barra é a da atividade, e trocar de conversa é coisa da aba Conversar.
+ */
 export function ConversaDaAtividade({ detalhe, linhas, aoMudar }: { detalhe: DetalheCompleto; linhas: readonly Linha[]; aoMudar: () => void }) {
-  const { agora, projetos } = useDados()
+  const { agora } = useDados()
   const r = detalhe.resumo
   const a = detalhe.atividade
   const slug = r.slug
@@ -229,31 +232,12 @@ export function ConversaDaAtividade({ detalhe, linhas, aoMudar }: { detalhe: Det
   }, [r.local, r.estado, a.fases, linhas, agora])
 
   return (
-    <div className="c-tela">
-      <header className={`c-barra c-barra--seletor c-com-volta ${corDaLinha(r.apelido, projetos)}`}>
-        <Elo
-          para={`/a/${slug}`}
-          className="c-voltar"
-          aria-label="Voltar para a atividade"
-          onClick={(e) => {
-            e.preventDefault()
-            voltar(`/a/${slug}`)
-          }}
-        >
-          <Icone nome="volta" />
-        </Elo>
-        <Seletor atual={slug} apelido={r.apelido} titulo={r.titulo} linha="conversa da atividade" extra={r} />
-      </header>
-      <h1 className="c-so-leitor" tabIndex={-1}>
-        Conversa da atividade {r.titulo}
-      </h1>
-      <div className="c-chat">
-        <FaixaDaConversa.Provider value={faixa}>
-          <CartaoDaConversa.Provider value={cartaoNaConversa}>
-            <Conversa chave={`ca-${slug}`} dados={dados} contexto={null} titulo="Conversa da atividade" descricao="Claude Code na pasta do projeto, com a pasta desta atividade à vista. Nasceu com ela." agora={agora} aoMudar={aoMudar} semCabecalho recolhe vazio={{ titulo: 'A conversa desta atividade ainda não começou.', texto: 'Escreva embaixo: a sessão sobe na VPS, na pasta do projeto, lendo a pasta desta atividade. Ela acompanha e explica; quem conduz é a Arquiteta.' }} />
-          </CartaoDaConversa.Provider>
-        </FaixaDaConversa.Provider>
-      </div>
+    <div className="c-chat">
+      <FaixaDaConversa.Provider value={faixa}>
+        <CartaoDaConversa.Provider value={cartaoNaConversa}>
+          <Conversa chave={`ca-${slug}`} dados={dados} contexto={null} titulo="Conversa da atividade" descricao="Claude Code na pasta do projeto, com a pasta desta atividade à vista. Nasceu com ela." agora={agora} aoMudar={aoMudar} semCabecalho recolhe vazio={{ titulo: 'A conversa desta atividade ainda não começou.', texto: 'Escreva embaixo: a sessão sobe na VPS, na pasta do projeto, lendo a pasta desta atividade. Ela acompanha e explica; quem conduz é a Arquiteta.' }} />
+        </CartaoDaConversa.Provider>
+      </FaixaDaConversa.Provider>
     </div>
   )
 }
