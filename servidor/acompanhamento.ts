@@ -10,10 +10,14 @@
 import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type EstadoDoAcompanhamento, type Fato, fatoDaPergunta, fatosDasLinhas, fatosDoDetalhe, SEPARADOR_DA_ABERTURA, textoDaAnotacao, textoDoAviso, tique } from '../compartilhado/avisos.ts'
+import { type AcaoDoChat, DEVOLVER, separarAcoes } from '../compartilhado/cartao.ts'
 import { linhasDe } from '../compartilhado/linhas.ts'
+import { ehGate, type Pergunta } from '../compartilhado/tipos.ts'
 import { detalhe, lerAtividade } from './atividades.ts'
+import { caminhos } from './config.ts'
 import { arquivosDaConversa, type ExecutorSystemd, tirarAbertura, unidadeDaConversa } from './conversa.ts'
 import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
+import { gravarResposta } from './respostas.ts'
 
 export const ARQUIVO_DO_ACOMPANHAMENTO = 'acompanhamento.json'
 export const ORIGEM_DO_AVISO = 'acompanhamento'
@@ -63,24 +67,27 @@ export function jeanEscreveuDepois(entrada: string, desde: string): boolean {
  */
 export const ESPERA_MAXIMA_DO_CARTAO_MS = 3 * 60_000
 
-export function cartaoRetido(raiz: string, slug: string, p: { id: string; em?: string }, agora = Date.now()): boolean {
+/** O que a retenção e a conferência leem do cartão aberto. */
+export type CartaoDaConferencia = { id: string; em?: string; tipo?: string; conferencia?: Pergunta['conferencia'] }
+
+export function cartaoRetido(raiz: string, slug: string, p: CartaoDaConferencia, agora = Date.now()): boolean {
   const chave = `ca-${slug}`
   const estado = lerEstado(raiz, chave)
   if (!estado || estado.encerrado) return false
   const nasceu = p.em ? Date.parse(p.em) : Number.NaN
-  if (Number.isNaN(nasceu) || agora - nasceu >= ESPERA_MAXIMA_DO_CARTAO_MS) return false
-  return !turnoDoCartaoTerminou(arquivosDaConversa(raiz, chave).jsonl, p.id)
+  if (Number.isNaN(nasceu)) return false
+  const transcrito = arquivosDaConversa(raiz, chave).jsonl
+  // 14/11 (ponto 3, mudança 1): o chat devolveu o cartão na conferência — ele segue escondido até o tique gravar a devolução e a ponte
+  // tirar o cartão (o Jean não vê um cartão que já voltou ao emissor).
+  if (devolucaoDaConferencia(transcrito, p, agora)) return true
+  if (agora - nasceu >= ESPERA_MAXIMA_DO_CARTAO_MS) return false
+  return !turnoDoCartaoTerminou(transcrito, p.id)
 }
 
 /** Quanto do fim do transcrito ler: o aviso do cartão e o turno dele são as últimas linhas. */
 const CAUDA_DO_TRANSCRITO = 256 * 1024
 
-/**
- * No transcrito da conversa, o aviso que levou o cartão (`Cartão aberto: id \`<id>\``) já entrou e um turno terminou depois dele.
- * Conta a ordem do arquivo, não a hora: se o chat estava respondendo o Jean quando o cartão nasceu, o fim DESSE turno não libera.
- */
-export function turnoDoCartaoTerminou(transcrito: string, id: string): boolean {
-  let texto: string
+function caudaDoTranscrito(transcrito: string): string | null {
   try {
     const fd = openSync(transcrito, 'r')
     try {
@@ -88,13 +95,19 @@ export function turnoDoCartaoTerminou(transcrito: string, id: string): boolean {
       const ler = Math.min(tamanho, CAUDA_DO_TRANSCRITO)
       const buf = Buffer.alloc(ler)
       readSync(fd, buf, 0, ler, tamanho - ler)
-      texto = buf.toString('utf8')
+      return buf.toString('utf8')
     } finally {
       closeSync(fd)
     }
   } catch {
-    return false
+    return null
   }
+}
+
+/** As linhas do turno que leu o aviso do cartão `id` (do aviso ao `turno-fim`), e se ele terminou. `null` sem o aviso no transcrito. */
+function turnoDoCartao(transcrito: string, id: string): { linhas: string[]; terminou: boolean } | null {
+  const texto = caudaDoTranscrito(transcrito)
+  if (texto === null) return null
   const marca = JSON.stringify(`Cartão aberto: id \`${id}\``).slice(1, -1)
   const linhas = texto.split('\n')
   let avisoEm = -1
@@ -105,8 +118,53 @@ export function turnoDoCartaoTerminou(transcrito: string, id: string): boolean {
       break
     }
   }
-  if (avisoEm < 0) return false
-  return linhas.slice(avisoEm + 1).some((l) => l.includes('"event":"turno-fim"'))
+  if (avisoEm < 0) return null
+  const depois = linhas.slice(avisoEm + 1)
+  const fim = depois.findIndex((l) => l.includes('"event":"turno-fim"'))
+  return { linhas: fim < 0 ? depois : depois.slice(0, fim), terminou: fim >= 0 }
+}
+
+/**
+ * No transcrito da conversa, o aviso que levou o cartão (`Cartão aberto: id \`<id>\``) já entrou e um turno terminou depois dele.
+ * Conta a ordem do arquivo, não a hora: se o chat estava respondendo o Jean quando o cartão nasceu, o fim DESSE turno não libera.
+ */
+export function turnoDoCartaoTerminou(transcrito: string, id: string): boolean {
+  return turnoDoCartao(transcrito, id)?.terminou === true
+}
+
+/** A última ação (`acao`) que o chat recomendou para o cartão `id` no turno que leu o aviso dele, já terminado. `null` sem ela. */
+export function acaoDoChatNoCartao(transcrito: string, id: string): AcaoDoChat | null {
+  const t = turnoDoCartao(transcrito, id)
+  if (!t?.terminou) return null
+  let ultima: AcaoDoChat | null = null
+  for (const l of t.linhas) {
+    if (!l.includes('"event":"texto"')) continue
+    try {
+      const e = JSON.parse(l) as { event?: string; texto?: unknown; ator?: unknown; subagente?: unknown }
+      // A fala do chat: sem `ator` (o aviso e a mensagem do Jean têm `ator: 'jean'`) e fora de subagente.
+      if (e.event !== 'texto' || e.ator || e.subagente || typeof e.texto !== 'string') continue
+      for (const a of separarAcoes(e.texto).acoes) if (a.cartao === id) ultima = a
+    } catch {
+      // linha cortada no começo da cauda: ignora
+    }
+  }
+  return ultima
+}
+
+/** 14/11: a conferência vale enquanto o cartão é recente — passado isto, ele já apareceu ao Jean e não se tira mais da tela. */
+export const JANELA_DA_CONFERENCIA_MS = ESPERA_MAXIMA_DO_CARTAO_MS + 90_000
+
+/**
+ * 14/11 (ponto 3 da avaliação da semana, mudança 1; repositório mikoshi, docs/AVALIACAO-PONTO-3-CARTAO.md): o comentário com que o chat
+ * devolve um ok em conferência — o cartão `pedir`, recente, cujo turno terminou recomendando "Devolver com comentário" com texto. `null`
+ * em qualquer outro caso (aí o cartão vai ao Jean com a recomendação, como sempre).
+ */
+export function devolucaoDaConferencia(transcrito: string, p: CartaoDaConferencia, agora = Date.now()): string | null {
+  if (p.conferencia !== 'pedir' || !ehGate(p.tipo)) return null
+  const nasceu = p.em ? Date.parse(p.em) : Number.NaN
+  if (Number.isNaN(nasceu) || agora - nasceu >= JANELA_DA_CONFERENCIA_MS) return null
+  const a = acaoDoChatNoCartao(transcrito, p.id)
+  return a && a.resposta === DEVOLVER && a.comentario.trim() ? a.comentario.trim() : null
 }
 
 /** Liga o acompanhamento da conversa `ca-<slug>` a partir de agora (o que aconteceu antes não é notícia). Chamado quando ela nasce. */
@@ -172,6 +230,16 @@ export async function acompanharAtividades(raiz: string, executor: ExecutorSyste
     const fatos = [...lido.fatos, ...(d ? fatosDoDetalhe({ fases: d.atividade.fases, qa: d.qa, triagem: d.triagem }, estado.desde) : []), ...(pergunta ? [fatoDaPergunta(pergunta)] : [])]
     const r = tique(estado, fatos, pergunta?.id ?? null, agora())
     const arq = arquivosDaConversa(raiz, chave)
+    // 14/11 (ponto 3, mudança 1): o chat devolveu o ok em conferência — a devolução vai ao emissor sem o Jean ver (a ponte a marca como do
+    // chat pelo `respondidoPor`). Só com a sessão viva (alguém espera o arquivo) e sem resposta já esperando.
+    if (pergunta && d?.atividade.apelido) {
+      const devolucao = devolucaoDaConferencia(arq.jsonl, pergunta, agora().getTime())
+      const arquivo = join(caminhos(raiz).sessoes, `arq-${d.atividade.apelido}.resposta.json`)
+      if (devolucao && !existsSync(arquivo)) {
+        gravarResposta(arquivo, { id: pergunta.id, texto: devolucao, aprovado: false, respondidoPor: 'chat' })
+        avisadas.push(chave)
+      }
+    }
     // 12/11 (7.7a da REIN): o aviso do cartão de merge abriu um turno de 125 s e US$ 0,85; o Jean aprovou 50 s depois e o chat seguiu
     // lendo até concluir que "este cartão não pede mais nada". Cartão respondido com o turno dele ainda aberto: corta o turno — só se
     // nada do Jean entrou na fila depois do aviso (o turno pode já ser a resposta a uma mensagem dele).

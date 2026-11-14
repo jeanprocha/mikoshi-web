@@ -177,7 +177,7 @@ export function etapaDoPasso(p: Pick<Passo, 'numero' | 'ator' | 'momento'>): str
 /** Um subitem do passo aberto: quem fez, o que fez numa frase e a hora. `item` é a ferramenta, quando o subitem é uma. */
 export type Subitem = { id: string; quem: Ator | 'duble'; oque: string; em: string | undefined; linha: Linha; item: ItemDeFerramenta | null; fala: boolean; falha: boolean }
 
-const respondente = (por: string | null): Ator | 'duble' => (por === 'duble' ? 'duble' : 'jean')
+const respondente = (por: string | null): Ator | 'duble' => (por === 'duble' ? 'duble' : por === 'chat' ? 'claude' : 'jean')
 
 function quemDaLinha(l: Linha): Ator | 'duble' {
   switch (l.tipo) {

@@ -32,7 +32,7 @@ export type PedidoResposta =
 
 export type Recusa = { status: 400 | 404 | 409; codigo: string; mensagem: string }
 /** O que vai para o `.resposta.json`. `respostas` (item 15): as respostas às perguntas da SPEC, só quando o Jean respondeu alguma. */
-export type Gravado = { id: string; texto: string; aprovado?: boolean; respostas?: Record<string, string> }
+export type Gravado = { id: string; texto: string; aprovado?: boolean; respostas?: Record<string, string>; /** 14/11: a devolução da conferência, que o acompanhamento grava pelo chat (servidor/acompanhamento.ts). */ respondidoPor?: 'chat' }
 export type Resultado = { ok: true; arquivo: string; gravado: Gravado; relancada?: boolean } | ({ ok: false } & Recusa)
 
 /** Pergunta se a sessão tmux da Arquiteta daquele projeto está de pé. */

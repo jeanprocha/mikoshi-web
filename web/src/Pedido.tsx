@@ -179,6 +179,16 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
         {/* O texto do cartão numa caixa só: na gaveta é ela que rola, e o pé (campo e botões) fica fixo embaixo, à vista. */}
         <div className="pedido-conteudo" ref={conteudo}>
         {refino.titulo && <h3 className="pedido-titulo">{refino.titulo}</h3>}
+        {/* 14/11 (ponto 3 da avaliação da semana, mudança 1): o chat conferiu este ok antes do Jean e o emissor respondeu. */}
+        {pergunta.conferenciaDoChat && (
+          <details className="pedido-conferencia" open>
+            <summary>Conferido pelo chat antes de chegar a você</summary>
+            <div className="texto">
+              {/* Os números dos pontos ficam como texto: a resposta do emissor os cita ("1: corrigido"), e a casca do celular tira a numeração das listas. */}
+              {md(`**O chat apontou:**\n\n${pergunta.conferenciaDoChat.pontos.replace(/^(\d+)\.\s/gm, '$1\\. ').replace(/\n+/g, '\n\n')}\n\n**O que ${pergunta.conferenciaDoChat.quem} fez:** ${pergunta.conferenciaDoChat.resposta}`)}
+            </div>
+          </details>
+        )}
         {/* 02/11 (pedido do Jean): todo cartão chega compacto — só o que ele lê, decide ou concorda; "Ver completo" mostra o resto.
             A SPEC tem a versão compacta própria (PedidoDeSpec), com o botão dela. */}
         {resumo && !completo ? (

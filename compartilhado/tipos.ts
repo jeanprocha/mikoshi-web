@@ -168,6 +168,13 @@ export type Pergunta = {
   repositorios?: RepositorioDoMerge[]
   /** No `gate-spec` (ok da SPEC antes do plano, docs/PLANO-GATE-SPEC.md da v1), e no `gate-plano` quando a SPEC trivial vai junto. */
   spec?: SpecDoGate
+  /**
+   * 14/11 (ponto 3 da avaliação da semana, mudança 1; repositório mikoshi): nos oks da SPEC, do plano e do merge. `pedir` — o Jean ainda não
+   * viu: se o chat recomendar "Devolver com comentário", o acompanhamento devolve ao emissor sozinho (`respondidoPor: 'chat'`). `feita` — o
+   * cartão de depois, com o que o chat apontou e a resposta do emissor em `conferenciaDoChat`.
+   */
+  conferencia?: 'pedir' | 'feita'
+  conferenciaDoChat?: { em: string; pontos: string; quem: string; resposta: string }
   em?: string
 }
 

@@ -793,7 +793,7 @@ export function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: {
           {h}
           <Pista ator="arquiteta" />
           <div className="c">
-            <div className="quem">{l.respondidoPor === 'duble' ? 'Dublê do Jean' : 'Jean'}</div>
+            <div className="quem">{l.respondidoPor === 'duble' ? 'Dublê do Jean' : l.respondidoPor === 'chat' ? 'Chat (conferência)' : 'Jean'}</div>
             <div className="fala marco">
               {l.alvo === 'merge' ? (l.aprovado ? 'Merge autorizado' : 'Merge devolvido') : l.alvo === 'conclusao' ? (l.aprovado ? 'Conclusão autorizada' : 'Conclusão devolvida') : l.alvo === 'spec' ? (l.aprovado ? 'SPEC aprovada' : 'SPEC devolvida') : l.specJunto ? (l.aprovado ? 'SPEC e plano aprovados' : 'SPEC e plano devolvidos') : l.aprovado ? 'Plano aprovado' : 'Plano devolvido'}
               {l.previa ? ' antes de começar (/exec-plan)' : ''}.
@@ -822,7 +822,7 @@ export function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: {
           {h}
           <Pista ator="arquiteta" />
           <div className="c">
-            <div className="quem">{l.respondidoPor === 'duble' ? 'Dublê do Jean respondeu' : 'Jean respondeu'}</div>
+            <div className="quem">{l.respondidoPor === 'duble' ? 'Dublê do Jean respondeu' : l.respondidoPor === 'chat' ? 'Chat respondeu (conferência)' : 'Jean respondeu'}</div>
             <div className="fala marco">{l.texto}</div>
             {l.respondidoPor === 'duble' && <div className="respondido-duble">respondido pelo dublê</div>}
           </div>

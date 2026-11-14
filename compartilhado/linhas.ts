@@ -106,8 +106,11 @@ function cartaoDoEvento(e: EventoCru, id: string): Pergunta {
   return { ...resto, id, tipo: typeof e.tipo === 'string' ? e.tipo : 'pergunta', texto: String(e.texto ?? '') } as Pergunta
 }
 
-export type RespondidoPor = 'duble' | null
-const respondidoPorDe = (v: unknown): RespondidoPor => (v === 'duble' ? 'duble' : null)
+/** `chat` (14/11, ponto 3 da avaliação da semana): o chat da atividade devolveu o ok na conferência, antes de o Jean ver o cartão. */
+export type RespondidoPor = 'duble' | 'chat' | null
+const respondidoPorDe = (v: unknown): RespondidoPor => (v === 'duble' ? 'duble' : v === 'chat' ? 'chat' : null)
+/** Quem respondeu, em palavras ("Você" é o Jean). */
+export const quemRespondeu = (por: RespondidoPor, voce = 'Você'): string => (por === 'duble' ? 'O dublê' : por === 'chat' ? 'O chat' : voce)
 
 /**
  * O placar do gabarito num evento: `{ ok, total }` (como o medir o imprime), ou o texto "40 de 57" / "40/57". `null` quando não

@@ -64,6 +64,13 @@ const dinheiro = (v: number | null): string => (v === null ? '' : `US$ ${v.toFix
 
 const minutos = (ms: number | null): string => (ms === null ? '' : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`)
 
+/**
+ * 14/11 (ponto 3 da avaliação da semana, mudança 1; repositório mikoshi): o que abre o aviso de um ok em conferência. A regra do chat
+ * (`ponte/conversa-projeto.mjs`) procura esta frase.
+ */
+export const AVISO_DA_CONFERENCIA =
+  'CONFERÊNCIA — este cartão ainda NÃO foi ao Jean. Se há o que o emissor deve corrigir antes, recomende "Devolver com comentário" com os pontos numerados no comentário: a devolução vai ao emissor sem o Jean ver, uma vez, e ele recebe o cartão corrigido com os seus pontos e a resposta. Nada a corrigir: recomende ao Jean como sempre.'
+
 /** O texto do cartão sem mexer em nada: o chat confere comando e parâmetro, e a forma importa. */
 function textoDoCartao(texto: string): string {
   const t = texto.trim()
@@ -77,9 +84,13 @@ function textoDoCartao(texto: string): string {
  */
 export function fatoDaPergunta(p: Pergunta): Fato {
   const quem = p.ator && PAPEL[p.ator] ? PAPEL[p.ator] : 'a Arquiteta'
+  const c = p.conferenciaDoChat
   const partes = [
+    // 14/11 (ponto 3 da avaliação da semana, mudança 1): o primeiro cartão de um ok passa pelo chat antes do Jean.
+    p.conferencia === 'pedir' && ehGate(p.tipo) ? AVISO_DA_CONFERENCIA : '',
     ehGate(p.tipo) ? `${quem} pede ${p.tipo === 'gate-plano' && p.spec ? 'o ok da SPEC e do plano (um ok só)' : ROTULO_DO_GATE[alvoDoGate(p.tipo)]}.` : `${quem} pergunta.`,
     p.texto.trim() ? `Texto: "${textoDoCartao(p.texto)}"` : '',
+    c ? `Este cartão já passou pela sua conferência: você devolveu "${curto(c.pontos, 1200)}" e ${c.quem} respondeu "${curto(c.resposta, 1200)}". Agora é o Jean: confira se a resposta resolve e recomende como sempre.` : '',
     p.recomendacao ? `Recomendação de quem perguntou: ${p.recomendacao}.` : '',
     descricaoDoCartao(p)
   ]
@@ -132,10 +143,10 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
         else if (l.final) r.push({ chave: `review:${l.em}`, tipo: 'andamento', urgente: false, texto: `review final passou${l.achados ? ` (${l.achados.corrige} a corrigir, ${l.achados.nit} detalhes)` : ''}.` })
         break
       case 'gate':
-        r.push({ chave: `gate:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: false, texto: `${l.specJunto ? 'o ok da SPEC e do plano' : ROTULO_DO_GATE[l.alvo]} foi ${l.aprovado ? 'DADO' : 'NEGADO (devolvido)'} ${l.respondidoPor === 'duble' ? 'pelo dublê' : 'pelo Jean'}${l.texto.trim() ? `: "${curto(l.texto, 300)}"` : ''}.` })
+        r.push({ chave: `gate:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: false, texto: `${l.specJunto ? 'o ok da SPEC e do plano' : ROTULO_DO_GATE[l.alvo]} foi ${l.aprovado ? 'DADO' : 'NEGADO (devolvido)'} ${l.respondidoPor === 'duble' ? 'pelo dublê' : l.respondidoPor === 'chat' ? 'pelo chat, na conferência antes do Jean' : 'pelo Jean'}${l.texto.trim() ? `: "${curto(l.texto, 300)}"` : ''}.` })
         break
       case 'resposta':
-        r.push({ chave: `resposta:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: false, texto: `pergunta respondida ${l.respondidoPor === 'duble' ? 'pelo dublê' : 'pelo Jean'}: "${curto(l.texto, 300)}".` })
+        r.push({ chave: `resposta:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: false, texto: `pergunta respondida ${l.respondidoPor === 'duble' ? 'pelo dublê' : l.respondidoPor === 'chat' ? 'pelo chat, na conferência antes do Jean' : 'pelo Jean'}: "${curto(l.texto, 300)}".` })
         break
       case 'duble':
         r.push({ chave: `duble:${l.em}`, tipo: 'decisao', urgente: false, texto: `o dublê decidiu no cartão ${l.cartao}: ${l.decisao}.` })

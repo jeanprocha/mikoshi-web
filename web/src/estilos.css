@@ -1428,6 +1428,10 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 /* O aviso do cartão (na gaveta, fundo branco de chamada). */
 .pedido-teste { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--pede-regua); font-size: calc(13px * var(--tipo)); color: var(--pede-tinta-2); }
 .pedido-teste b { color: var(--pede-tinta); font-weight: 600; }
+/* 14/11: o que o chat apontou na conferência e a resposta do emissor, no topo do ok (mesma moldura do aviso). */
+.pedido-conferencia { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--pede-regua); font-size: calc(13px * var(--tipo)); color: var(--pede-tinta-2); }
+.pedido-conferencia > summary { cursor: pointer; color: var(--pede-tinta); font-weight: 600; }
+.pedido-conferencia > .texto { margin-top: 6px; }
 
 /* O dublê na Frequência: a marca na linha da resposta, na cópia do cartão e o marco do que ele decidiu. */
 .respondido-duble { margin-top: 6px; font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--texto-3); }
