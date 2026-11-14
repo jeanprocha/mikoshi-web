@@ -58,6 +58,7 @@ Há conversa com o Claude Code, mas ela acompanha e explica; quem conduz a ativi
   - Pedir: abrir uma atividade nova num projeto e mandar recado a uma atividade em curso.
   - Conversar: as três conversas com o Claude Code.
   - Ferramentas: Configuração do projeto, Régua das rodadas de teste, Terminal na VPS e console do Banco.
+- A plataforma pode ser instalada no celular como aplicativo (manifesto e ícone); não tem uso sem conexão.
 - No celular, toda resposta espera cinco segundos com Desfazer antes de sair.
 - Fora desta versão: assumir a fase no terminal; login próprio (senha e segundo fator) como segunda camada.
 - Sem decisão: aviso no celular quando a Arquiteta chama (push).
@@ -77,7 +78,7 @@ Há conversa com o Claude Code, mas ela acompanha e explica; quem conduz a ativi
 - Testes de tela em `testes-tela/`, com imagens de referência da mesa e do celular.
 - Protótipo da casca do celular: `prototipo/index.html`.
 - Pesquisa de front: `docs/PESQUISA-FRONT-2026-10.md`.
-- Ausências: não há outros usuários, métricas de uso desta plataforma, nem marca gráfica (logo).
+- Ausências: não há outros usuários, métricas de uso desta plataforma, nem logo; o ícone do aplicativo é a parada do trajeto (`web/public/icone.svg`).
 
 ## Product Principles
 

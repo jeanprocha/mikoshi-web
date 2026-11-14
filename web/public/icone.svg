@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- A parada do trajeto (a assinatura da Linha): trecho percorrido grosso e branco, trecho por vir fino e cinza, e a parada no meio.
+       O fundo ocupa o quadrado inteiro: quem arredonda o ícone é o sistema. -->
+  <rect width="512" height="512" fill="#111111"/>
+  <rect x="0" y="238" width="256" height="36" fill="#FFFFFF"/>
+  <rect x="256" y="249" width="256" height="14" fill="#8E8E88"/>
+  <circle cx="256" cy="256" r="72" fill="#FFFFFF"/>
+  <circle cx="256" cy="256" r="42" fill="#FFD100"/>
+</svg>
