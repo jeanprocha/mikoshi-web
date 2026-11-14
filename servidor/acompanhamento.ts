@@ -141,8 +141,9 @@ export function acaoDoChatNoCartao(transcrito: string, id: string): AcaoDoChat |
     if (!l.includes('"event":"texto"')) continue
     try {
       const e = JSON.parse(l) as { event?: string; texto?: unknown; ator?: unknown; subagente?: unknown }
-      // A fala do chat: sem `ator` (o aviso e a mensagem do Jean têm `ator: 'jean'`) e fora de subagente.
-      if (e.event !== 'texto' || e.ator || e.subagente || typeof e.texto !== 'string') continue
+      // A fala do chat: `ator: 'claude'` (ou sem ator, nas linhas antigas) e fora de subagente; o aviso e a mensagem do Jean têm
+      // `ator: 'jean'`. Até 14/11 só valia sem ator, e a devolução da conferência nunca saiu (2ª atividade de teste da REIN).
+      if (e.event !== 'texto' || (e.ator !== undefined && e.ator !== 'claude') || e.subagente || typeof e.texto !== 'string') continue
       for (const a of separarAcoes(e.texto).acoes) if (a.cartao === id) ultima = a
     } catch {
       // linha cortada no começo da cauda: ignora

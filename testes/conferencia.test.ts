@@ -16,7 +16,8 @@ import { DEMO, raizTemporaria } from './apoio.ts'
 
 const linha = (o: object) => JSON.stringify(o) + '\n'
 const aviso = (id: string, em: string) => linha({ em, ator: 'jean', event: 'texto', origem: 'acompanhamento', texto: `Aviso do acompanhamento: pede seu ok.\n\n- ${AVISO_DA_CONFERENCIA} Cartão aberto: id \`${id}\` · tipo gate-plano.` })
-const fala = (texto: string, em: string, extra: object = {}) => linha({ em, event: 'texto', texto, ...extra })
+// A fala real do chat vem com `ator: 'claude'` (a 2ª atividade de teste de 14/11 mostrou: sem isto a devolução nunca saía).
+const fala = (texto: string, em: string, extra: object = {}) => linha({ em, ator: 'claude', event: 'texto', texto, ...extra })
 const marcador = (id: string, resposta: string, comentario = '') => `## Ação recomendada\n\n\`\`\`acao\n${JSON.stringify({ cartao: id, resposta, comentario })}\n\`\`\``
 const fim = (em: string) => linha({ em, ator: 'claude', event: 'turno-fim', custoUsd: 0.1, interrompido: false, erro: null })
 
@@ -54,6 +55,21 @@ test('acaoDoChatNoCartao: vale a fala do chat no turno do aviso (não a do Jean,
   appendFileSync(arq, fim(new Date(T0 + 4000).toISOString()))
   assert.equal(acaoDoChatNoCartao(arq, 'c1')?.resposta, APROVAR)
   assert.equal(devolucaoDaConferencia(arq, cartao(), T0 + 5000), null, 'a recomendação final foi aprovar: o cartão vai ao Jean')
+})
+
+test('acaoDoChatNoCartao: a fala com ator "claude" e a linha antiga sem ator valem; a do Jean não', () => {
+  const raiz = raizTemporaria()
+  const arq = transcrito(raiz)
+  writeFileSync(arq, aviso('c1', new Date(T0).toISOString()))
+  appendFileSync(arq, fala(marcador('c1', DEVOLVER, 'do chat'), new Date(T0 + 1000).toISOString()))
+  appendFileSync(arq, fala(marcador('c1', APROVAR), new Date(T0 + 2000).toISOString(), { ator: 'jean' }))
+  appendFileSync(arq, fim(new Date(T0 + 3000).toISOString()))
+  assert.equal(devolucaoDaConferencia(arq, cartao(), T0 + 5000), 'do chat', 'a mensagem do Jean com bloco acao não conta')
+  const antiga = transcrito(raizTemporaria())
+  writeFileSync(antiga, aviso('c1', new Date(T0).toISOString()))
+  appendFileSync(antiga, linha({ em: new Date(T0 + 1000).toISOString(), event: 'texto', texto: marcador('c1', DEVOLVER, 'sem ator') }))
+  appendFileSync(antiga, fim(new Date(T0 + 2000).toISOString()))
+  assert.equal(devolucaoDaConferencia(antiga, cartao(), T0 + 5000), 'sem ator')
 })
 
 test('cartaoRetido: o ok devolvido pelo chat segue escondido mesmo com o turno terminado', () => {
