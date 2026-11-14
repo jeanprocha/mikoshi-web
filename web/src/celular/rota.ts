@@ -2,7 +2,8 @@
 // aberto no computador cair na mesma coisa. O que só existe no celular (as abas do pé e as partes da atividade) vai depois do
 // `#`, que a mesa ignora: /#conversar, /#pedir, /#ler, /a/<slug>#pedido, #conversa, #docs e #doc=<caminho>.
 // Configuração e Régua têm o caminho da mesa (/p/<apelido>/config[/<seção>] e /regua[/<referência>]); o Terminal e o Banco, que
-// na mesa são gavetas, aqui são telas e vão depois do `#`: /#terminal e /p/<apelido>#banco.
+// na mesa são gavetas, aqui são telas e vão depois do `#`: /#terminal e /p/<apelido>#banco. As atividades registradas e as
+// concluídas de um projeto também são uma tela só delas: /p/<apelido>#registradas e /p/<apelido>#concluidas.
 // A conversa principal tem duas portas, a mesma sessão com etiquetas diferentes: /#conversar (geral) e /p/<apelido>#conversa
 // (com a etiqueta do projeto, como na mesa); a conversa de uma atividade é /a/<slug>#conversa.
 
@@ -21,6 +22,7 @@ export type Visao =
   | { tela: 'regua'; referencia: string | null }
   | { tela: 'terminal' }
   | { tela: 'banco'; apelido: string }
+  | { tela: 'atividades-do-projeto'; apelido: string; qual: 'registradas' | 'concluidas' }
 
 export function visaoDoEndereco(): Visao {
   const caminho = location.pathname
@@ -37,6 +39,7 @@ export function visaoDoEndereco(): Visao {
     if (p[2] === 'nova') return { tela: 'pedir', apelido: p[1]! }
     if (p[2] === 'config') return { tela: 'config', apelido: p[1]!, secao: p[3] ?? null }
     if (marca === 'banco') return { tela: 'banco', apelido: p[1]! }
+    if (marca === 'registradas' || marca === 'concluidas') return { tela: 'atividades-do-projeto', apelido: p[1]!, qual: marca }
     return marca === 'conversa' ? { tela: 'conversar', apelido: p[1]! } : { tela: 'projeto', apelido: p[1]! }
   }
   // A mesma expressão da mesa (navegacao.ts): a referência de uma rodada da Régua.

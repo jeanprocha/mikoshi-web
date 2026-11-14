@@ -11,15 +11,15 @@
 /* O cabeçalho em ficha (RGA, título, contagem) duplica a Barra: sai. O número de rodadas aparece no título da seção. */
 .cel .c-regua .pagina-regua { display: block; overflow: visible; min-width: 0; }
 .cel .c-regua .pagina-regua > .cab { display: none; }
-.cel .c-regua .pagina-regua .inicio-corpo { padding: 0 0 24px; max-width: none; }
-.cel .c-regua .pagina-regua .acoes { margin: 14px 0 6px; gap: 10px; }
+.cel .c-regua .pagina-regua .inicio-corpo { padding: 0 0 18px; max-width: none; }
+.cel .c-regua .pagina-regua .acoes { margin: 11px 0 5px; gap: 8px; }
 
 /* Texto de lista e de leitura, no tamanho do celular. */
-.cel .c-regua .pagina-regua .vazio-baia { margin: 18px 0 0; font-size: 1rem; line-height: 1.45; color: var(--tinta-2); }
-.cel .c-regua .pagina-regua .vazio-baia code { font-size: 0.9em; }
+.cel .c-regua .pagina-regua .vazio-baia { margin: 14px 0 0; font-size: var(--f-2); line-height: 1.45; color: var(--tinta-2); }
+.cel .c-regua .pagina-regua .vazio-baia code { font-size: max(0.92em, 11px); }
 
-/* ------------------------------------------------ botões: a cara da Linha, 48 px, sem caixa-alta */
-.cel .c-regua .pagina-regua .botao { display: inline-grid; place-content: center; min-height: 48px; padding: 2px 16px 0; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); font: 800 1rem/1.1 var(--fonte); letter-spacing: 0; text-transform: none; }
+/* ------------------------------------------------ botões: a cara da Linha, 44 px, sem caixa-alta */
+.cel .c-regua .pagina-regua .botao { display: inline-grid; place-content: center; min-height: var(--alvo-g); padding: 2px 12px 0; border: var(--traco) solid var(--tinta); border-radius: var(--raio); background: transparent; color: var(--tinta); font: 800 var(--f-2)/1.1 var(--fonte); letter-spacing: 0; text-transform: none; }
 .cel .c-regua .pagina-regua .botao:active { transform: translateY(1px); }
 .cel .c-regua .pagina-regua .botao[aria-pressed="true"] { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
 @media (hover: hover) {
@@ -27,82 +27,82 @@
 }
 
 /* ------------------------------------------------ a lista de referências: uma coluna, linhas de 56 px ou mais */
-.cel .c-regua .grupo-titulo { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 0 0; padding-bottom: 8px; border-bottom: 2px solid var(--tinta); font: 800 1.0625rem/1.1 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
-.cel .c-regua .grupo-titulo b { font: 500 0.8125rem/1 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.cel .c-regua .grupo-titulo { display: flex; justify-content: space-between; align-items: baseline; margin: 17px 0 0; padding-bottom: 6px; border-bottom: var(--traco-forte) solid var(--tinta); font: 800 var(--f-3)/1.1 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
+.cel .c-regua .grupo-titulo b { font: 500 var(--f-1)/1 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
 .cel .c-regua .fichas { display: block; }
 .cel .c-regua .fichas > li { border-bottom: 1px solid var(--fio); }
-.cel .c-regua .ficha.regua-ref { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: 64px; padding: 8px 0; border: 0; border-radius: 0; background: transparent; color: var(--tinta); box-shadow: none; transform: none; text-align: left; font-family: var(--fonte); }
+.cel .c-regua .ficha.regua-ref { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 3px 9px; min-height: 64px; padding: 6px 0; border: 0; border-radius: 0; background: transparent; color: var(--tinta); box-shadow: none; transform: none; text-align: left; font-family: var(--fonte); }
 .cel .c-regua .ficha.regua-ref > * { padding: 0; }
 .cel .c-regua .ficha.regua-ref:active { background: var(--painel); }
-.cel .c-regua .ficha.regua-ref .ind { display: grid; place-content: center; min-height: 48px; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); font: 500 1.25rem/1 var(--mono); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-.cel .c-regua .ficha.regua-ref .ind small { margin-top: 3px; font: 600 0.8rem/1 var(--fonte); opacity: 1; color: var(--tinta-2); }
-.cel .c-regua .ficha.regua-ref .nome { gap: 3px; min-width: 0; }
-.cel .c-regua .ficha.regua-ref .nome strong { font: 800 1.0625rem/1.2 var(--fonte); letter-spacing: 0; overflow-wrap: anywhere; }
-.cel .c-regua .regua-resumo { font: 500 0.8125rem/1.35 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.cel .c-regua .ficha.regua-ref .num { display: grid; justify-items: end; gap: 3px; min-width: 0; border: 0; font: 500 0.8125rem/1.2 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; text-align: right; }
+.cel .c-regua .ficha.regua-ref .ind { display: grid; place-content: center; min-height: var(--alvo-g); border: var(--traco) solid var(--tinta); border-radius: var(--raio); background: transparent; color: var(--tinta); font: 500 var(--f-4)/1 var(--mono); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.cel .c-regua .ficha.regua-ref .ind small { margin-top: 2px; font: 600 var(--f-1)/1 var(--fonte); opacity: 1; color: var(--tinta-2); }
+.cel .c-regua .ficha.regua-ref .nome { gap: 2px; min-width: 0; }
+.cel .c-regua .ficha.regua-ref .nome strong { font: 800 var(--f-4)/1.2 var(--fonte); letter-spacing: 0; overflow-wrap: anywhere; }
+.cel .c-regua .regua-resumo { font: 500 var(--f-1)/1.35 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cel .c-regua .ficha.regua-ref .num { display: grid; justify-items: end; gap: 2px; min-width: 0; border: 0; font: 500 var(--f-1)/1.2 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; text-align: right; }
 .cel .c-regua .ficha.regua-ref .num b { font-weight: 800; color: var(--tinta); }
 /* Entre 360 e 400 px o nome e a data disputam a linha: a data desce para baixo do nome. */
 @media (max-width: 399px) {
   .cel .c-regua .ficha.regua-ref { grid-template-columns: 56px minmax(0, 1fr); }
-  .cel .c-regua .ficha.regua-ref .num { grid-column: 2; justify-items: start; grid-auto-flow: column; gap: 8px; text-align: left; }
+  .cel .c-regua .ficha.regua-ref .num { grid-column: 2; justify-items: start; grid-auto-flow: column; gap: 6px; text-align: left; }
 }
 
 /* ------------------------------------------------ a comparação das rodadas: rola por dentro, 1ª coluna fixa */
-.cel .c-regua .regua-tabela { margin-top: 14px; min-width: 0; }
-.cel .c-regua .regua-rolagem { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; border: 2px solid var(--tinta); border-radius: 8px; scrollbar-width: thin; scrollbar-color: var(--trilho) transparent; -webkit-overflow-scrolling: touch; }
+.cel .c-regua .regua-tabela { margin-top: 11px; min-width: 0; }
+.cel .c-regua .regua-rolagem { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; border: var(--traco) solid var(--tinta); border-radius: var(--raio); scrollbar-width: thin; scrollbar-color: var(--trilho) transparent; -webkit-overflow-scrolling: touch; }
 .cel .c-regua .regua-tabela table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
-.cel .c-regua .regua-tabela :is(th, td) { padding: 10px 14px; border-bottom: 1px solid var(--fio); text-align: right; vertical-align: middle; white-space: nowrap; }
+.cel .c-regua .regua-tabela :is(th, td) { padding: 8px 11px; border-bottom: 1px solid var(--fio); text-align: right; vertical-align: middle; white-space: nowrap; }
 .cel .c-regua .regua-tabela tbody tr:last-child :is(th, td) { border-bottom: 0; }
-.cel .c-regua .regua-tabela thead th { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); border-bottom: 2px solid var(--tinta); background: var(--papel); }
-.cel .c-regua .regua-tabela td { font: 500 0.9375rem/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--tinta); }
+.cel .c-regua .regua-tabela thead th { font: 800 var(--f-2)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); border-bottom: var(--traco-forte) solid var(--tinta); background: var(--papel); }
+.cel .c-regua .regua-tabela td { font: 500 var(--f-2)/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--tinta); }
 /* A coluna da rodada fica à vista enquanto o resto rola; a linha à direita dela mostra que há algo por baixo. */
 .cel .c-regua .regua-tabela :is(thead th:first-child, tbody th) { position: sticky; left: 0; z-index: 1; text-align: left; background: var(--papel); border-right: 1px solid var(--fio); }
 .cel .c-regua .regua-tabela thead th:first-child { z-index: 2; }
 .cel .c-regua .regua-tabela tbody tr[aria-selected="true"] :is(td, th) { background: var(--painel); }
 
 /* O botão da rodada é o alvo de toque da linha: escolhe a rodada do detalhe. */
-.cel .c-regua .regua-rodada { display: grid; gap: 3px; min-width: 56px; min-height: 48px; align-content: center; padding: 0; border: 0; background: transparent; color: var(--tinta); text-align: left; }
-.cel .c-regua .regua-rodada b { font: 500 1.25rem/1 var(--mono); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-.cel .c-regua .regua-rodada small { font: 500 0.8rem/1 var(--mono); color: var(--tinta-2); }
-.cel .c-regua .regua-rodada[aria-pressed="true"] b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; }
+.cel .c-regua .regua-rodada { display: grid; gap: 5px; min-width: 56px; min-height: var(--alvo-g); align-content: center; padding: 0; border: 0; background: transparent; color: var(--tinta); text-align: left; }
+.cel .c-regua .regua-rodada b { font: 500 var(--f-4)/1 var(--mono); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.cel .c-regua .regua-rodada small { font: 500 var(--f-1)/1 var(--mono); color: var(--tinta-2); }
+.cel .c-regua .regua-rodada[aria-pressed="true"] b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
 /* A célula: valor e nota (o que era `title` no hover fica sempre à vista na nota). */
-.cel .c-regua .celula { display: grid; gap: 3px; justify-items: end; }
-.cel .c-regua .celula small { max-width: 18ch; font: 500 0.8125rem/1.3 var(--mono); color: var(--tinta-2); white-space: normal; text-align: right; }
-.cel .c-regua .mm { display: inline-block; padding: 3px 7px; border-radius: 4px; }
+.cel .c-regua .celula { display: grid; gap: 2px; justify-items: end; }
+.cel .c-regua .celula small { max-width: 18ch; font: 500 var(--f-1)/1.3 var(--mono); color: var(--tinta-2); white-space: normal; text-align: right; }
+.cel .c-regua .mm { display: inline-block; padding: 2px 5px; border-radius: var(--raio-p); }
 .cel .c-regua .mm.melhor { background: var(--cheio); color: var(--cheio-tinta); }
-.cel .c-regua .mm.pior { padding: 1px 5px; border: 2px solid var(--tinta); }
-.cel .c-regua .regua-abrir .botao { min-height: 48px; padding: 2px 14px 0; font-size: 0.9375rem; }
-.cel .c-regua .regua-abrir .botao + .botao { margin-left: 8px; }
-.cel .c-regua .regua-legenda { margin: 10px 0 0; font-size: 0.875rem; line-height: 1.5; color: var(--tinta-2); }
-.cel .c-regua .regua-legenda .mm { font: 500 0.8125rem/1.2 var(--mono); }
+.cel .c-regua .mm.pior { padding: 1px 4px; border: var(--traco) solid var(--tinta); }
+.cel .c-regua .regua-abrir .botao { min-height: var(--alvo-g); padding: 2px 11px 0; font-size: var(--f-2); }
+.cel .c-regua .regua-abrir .botao + .botao { margin-left: 6px; }
+.cel .c-regua .regua-legenda { margin: 8px 0 0; font-size: var(--f-1); line-height: 1.5; color: var(--tinta-2); }
+.cel .c-regua .regua-legenda .mm { font: 500 var(--f-1)/1.2 var(--mono); }
 
 /* ------------------------------------------------ o detalhe da rodada */
-.cel .c-regua .regua-detalhe { margin-top: 8px; gap: 4px; }
-.cel .c-regua .regua-detalhe .grupo-titulo { margin: 22px 0 4px; }
-.cel .c-regua .regua-detalhe h3 { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 8px; font: 800 1.0625rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
-.cel .c-regua .regua-detalhe h3 b { margin: 0; font: 500 0.9375rem/1 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
-.cel .c-regua .regua-conferencias { max-width: none; gap: 12px; }
-.cel .c-regua .regua-conferencias li { grid-template-columns: 64px minmax(0, 1fr); gap: 4px 12px; align-items: start; font-size: 1rem; line-height: 1.4; overflow-wrap: anywhere; }
-.cel .c-regua .regua-conferencias .sel { padding: 4px 6px; border-radius: 4px; font: 500 0.8125rem/1.1 var(--mono); text-align: center; justify-self: stretch; }
+.cel .c-regua .regua-detalhe { margin-top: 6px; gap: 3px; }
+.cel .c-regua .regua-detalhe .grupo-titulo { margin: 17px 0 3px; }
+.cel .c-regua .regua-detalhe h3 { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 6px; font: 800 var(--f-3)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
+.cel .c-regua .regua-detalhe h3 b { margin: 0; font: 500 var(--f-2)/1 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.cel .c-regua .regua-conferencias { max-width: none; gap: 9px; }
+.cel .c-regua .regua-conferencias li { grid-template-columns: 64px minmax(0, 1fr); gap: 3px 9px; align-items: start; font-size: var(--f-2); line-height: 1.4; overflow-wrap: anywhere; }
+.cel .c-regua .regua-conferencias .sel { padding: 3px 5px; border-radius: var(--raio-p); font: 500 var(--f-1)/1.1 var(--mono); text-align: center; justify-self: stretch; }
 .cel .c-regua .regua-conferencias .sel.ok { background: var(--cheio); color: var(--cheio-tinta); }
-.cel .c-regua .regua-conferencias .sel.falhou { border: 2px solid var(--erro-texto); color: var(--erro-texto); text-decoration: line-through; }
-.cel .c-regua .regua-conferencias code { font: 500 0.875rem/1.4 var(--mono); color: var(--tinta-2); }
-.cel .c-regua .regua-certas { margin-top: 12px; }
-.cel .c-regua .regua-certas summary { display: flex; align-items: center; min-height: 48px; font: 800 1rem/1.2 var(--fonte); color: var(--tinta); cursor: pointer; }
-.cel .c-regua .regua-agentes { gap: 6px 18px; font: 500 0.9375rem/1.4 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.cel .c-regua .regua-conferencias .sel.falhou { border: var(--traco) solid var(--erro-texto); color: var(--erro-texto); text-decoration: line-through; }
+.cel .c-regua .regua-conferencias code { font: 500 var(--f-1)/1.4 var(--mono); color: var(--tinta-2); }
+.cel .c-regua .regua-certas { margin-top: 9px; }
+.cel .c-regua .regua-certas summary { display: flex; align-items: center; min-height: var(--alvo-g); font: 800 var(--f-2)/1.2 var(--fonte); color: var(--tinta); cursor: pointer; }
+.cel .c-regua .regua-agentes { gap: 5px 14px; font: 500 var(--f-2)/1.4 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
 .cel .c-regua .regua-agentes b { color: var(--tinta); font-weight: 800; }
-.cel .c-regua .regua-resumo-juiz { max-width: none; font-size: 1rem; line-height: 1.5; color: var(--tinta); }
-.cel .c-regua .regua-nada { margin: 6px 0; font-size: 1rem; line-height: 1.45; color: var(--tinta-2); }
-.cel .c-regua .regua-instantaneos { margin: 14px 0 0; font-size: 1rem; line-height: 2; color: var(--tinta-2); }
-.cel .c-regua .regua-instantaneos code { display: inline-block; margin-right: 6px; padding: 2px 6px; border: 1px solid var(--trilho); border-radius: 4px; background: transparent; font: 500 0.875rem/1.3 var(--mono); color: var(--tinta); }
+.cel .c-regua .regua-resumo-juiz { max-width: none; font-size: var(--f-2); line-height: 1.5; color: var(--tinta); }
+.cel .c-regua .regua-nada { margin: 5px 0; font-size: var(--f-2); line-height: 1.45; color: var(--tinta-2); }
+.cel .c-regua .regua-instantaneos { margin: 11px 0 0; font-size: var(--f-2); line-height: 2; color: var(--tinta-2); }
+.cel .c-regua .regua-instantaneos code { display: inline-block; margin-right: 5px; padding: 2px 5px; border: 1px solid var(--trilho); border-radius: var(--raio-p); background: transparent; font: 500 var(--f-1)/1.3 var(--mono); color: var(--tinta); }
 
 /* ------------------------------------------------ o leitor do MEDICAO.md, JUIZ.md e REGUA.md */
-.cel .c-regua .regua-leitor { margin-top: 18px; border: 2px solid var(--tinta); border-radius: 8px; background: var(--painel); box-shadow: none; overflow: hidden; }
-.cel .c-regua .regua-leitor > header { gap: 10px; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--fio); }
-.cel .c-regua .regua-leitor h2 { min-width: 0; font: 500 0.875rem/1.3 var(--mono); color: var(--tinta); overflow-wrap: anywhere; }
-.cel .c-regua .regua-leitor pre { max-height: 62vh; padding: 14px; font: 500 0.875rem/1.55 var(--mono); color: var(--tinta); }
-.cel .c-regua .regua-leitor .regua-nada { padding: 0 14px 12px; }
+.cel .c-regua .regua-leitor { margin-top: 14px; border: var(--traco) solid var(--tinta); border-radius: var(--raio); background: var(--painel); box-shadow: none; overflow: hidden; }
+.cel .c-regua .regua-leitor > header { gap: 8px; padding: 5px 5px 5px 11px; border-bottom: 1px solid var(--fio); }
+.cel .c-regua .regua-leitor h2 { min-width: 0; font: 500 var(--f-1)/1.3 var(--mono); color: var(--tinta); overflow-wrap: anywhere; }
+.cel .c-regua .regua-leitor pre { max-height: 62vh; padding: 11px; font: 500 var(--f-1)/1.55 var(--mono); color: var(--tinta); }
+.cel .c-regua .regua-leitor .regua-nada { padding: 0 11px 9px; }
 
 /* "← Todas as referências" repete o voltar da barra (e traz uma seta em caractere, que o mundo não usa): sai. Quando era o único
    botão da linha de ações, a linha toda sai junto, para não sobrar o espaço dela. */

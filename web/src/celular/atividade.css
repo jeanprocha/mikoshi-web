@@ -4,11 +4,11 @@
   folha antiga perde pela especificidade (cada seletor abaixo tem uma classe a mais que o dela).
 */
 
-.c-estado-frase--fase { margin-top: 4px; font-weight: 600; color: var(--tinta-2); }
-.cel .c-vazio h1 { font: 800 1.125rem/1.2 var(--fonte); text-wrap: balance; }
+.c-estado-frase--fase { margin-top: 3px; font-weight: 600; color: var(--tinta-2); }
+.cel .c-vazio h1 { font: 800 var(--f-4)/1.2 var(--fonte); text-wrap: balance; }
 
 /* ------------------------------------------------ fases */
-.c-fases__corpo .c-seguir { min-height: 44px; margin-top: 0; }
+.c-fases__corpo .c-seguir { min-height: var(--alvo); margin-top: 0; }
 
 /* ------------------------------------------------ botões que a mesa também usa (recado, registrada, cartão do pedido) */
 .cel .c-recado .botao,
@@ -17,8 +17,8 @@
 .cel .c-acoes-reg .botao:hover:not([disabled]),
 .cel .c-pedido-rolagem .pedido .botao,
 .cel .c-pedido-rolagem .pedido .botao:hover:not([disabled]) {
-  display: grid; place-content: center; min-height: 48px; padding: 3px 14px 0; border: 2px solid var(--tinta); border-radius: 8px;
-  background: transparent; color: var(--tinta); font: 800 0.9375rem/1.1 var(--fonte); letter-spacing: 0; text-transform: none; text-align: center;
+  display: grid; place-content: center; min-height: var(--alvo-g); padding: 2px 11px 0; border: var(--traco) solid var(--tinta); border-radius: var(--raio);
+  background: transparent; color: var(--tinta); font: 800 var(--f-2)/1.1 var(--fonte); letter-spacing: 0; text-transform: none; text-align: center;
 }
 .cel .c-recado .botao.principal,
 .cel .c-recado .botao.principal:hover:not([disabled]),
@@ -37,24 +37,24 @@
 }
 
 /* ------------------------------------------------ recado e cancelamento */
-.cel .c-recado .recado-botoes { grid-template-columns: 1fr 1fr; gap: 8px; }
+.cel .c-recado .recado-botoes { grid-template-columns: 1fr 1fr; gap: 6px; }
 /* O botão do formulário aberto fica marcado, como o do protótipo. */
 .cel .c-recado .recado-botoes .botao[aria-pressed="true"],
 .cel .c-recado .recado-botoes .botao[aria-pressed="true"]:hover:not([disabled]) { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
-.cel .c-recado .recado-atividade { margin: 10px 0 0; padding: 0; border: 0; gap: 8px; }
-.cel .c-recado .recado-form { gap: 8px; }
-.cel .c-recado .recado-form .campo-texto { gap: 6px; }
-.cel .c-recado .recado-form .campo-texto span { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
-.cel .c-recado .recado-acoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 8px; }
-.cel .c-recado .recado-atividade .nota { grid-column: 1 / -1; margin: 0; font: 600 0.9375rem/1.4 var(--fonte); color: var(--tinta-2); }
-.cel .c-recado .recado-aviso { font: 600 0.9375rem/1.4 var(--fonte); color: var(--tinta); }
-.cel .c-recado .recusa { border: 2px solid var(--erro); border-radius: 8px; font: 600 0.9375rem/1.4 var(--fonte); color: var(--erro-texto); }
+.cel .c-recado .recado-atividade { margin: 8px 0 0; padding: 0; border: 0; gap: 6px; }
+.cel .c-recado .recado-form { gap: 6px; }
+.cel .c-recado .recado-form .campo-texto { gap: 5px; }
+.cel .c-recado .recado-form .campo-texto span { font: 800 var(--f-2)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+.cel .c-recado .recado-acoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 6px; }
+.cel .c-recado .recado-atividade .nota { grid-column: 1 / -1; margin: 0; font: 600 var(--f-2)/1.4 var(--fonte); color: var(--tinta-2); }
+.cel .c-recado .recado-aviso { font: 600 var(--f-2)/1.4 var(--fonte); color: var(--tinta); }
+.cel .c-recado .recusa { border: var(--traco) solid var(--erro); border-radius: var(--raio); font: 600 var(--f-2)/1.4 var(--fonte); color: var(--erro-texto); }
 
 /* ------------------------------------------------ atividade registrada: assumir ou cancelar */
-.cel .c-acoes-reg .registrada-acoes { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cel .c-acoes-reg .registrada-acoes { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .cel .c-acoes-reg .registrada-acoes .nota,
-.cel .c-acoes-reg .registrada-acoes .recusa { grid-column: 1 / -1; margin: 0; font: 600 0.9375rem/1.4 var(--fonte); color: var(--tinta-2); }
-.cel .c-acoes-reg .registrada-acoes .recusa { padding: 10px 12px 8px; border: 2px solid var(--erro); border-radius: 8px; color: var(--erro-texto); }
+.cel .c-acoes-reg .registrada-acoes .recusa { grid-column: 1 / -1; margin: 0; font: 600 var(--f-2)/1.4 var(--fonte); color: var(--tinta-2); }
+.cel .c-acoes-reg .registrada-acoes .recusa { padding: 8px 9px 6px; border: var(--traco) solid var(--erro); border-radius: var(--raio); color: var(--erro-texto); }
 
 /* ------------------------------------------------ o cartão do pedido (o componente de hoje, na casca) */
 /* A tela inteira rola, o cartão cresce com o texto e o pé (comentário e botões) fica preso embaixo, sempre inteiro à vista. */
@@ -62,58 +62,58 @@
 .cel .c-pedido-rolagem > .c-cabeca { flex: none; }
 
 /* O cartão antigo é uma caixa escura com tinta clara; aqui ele é a própria tela: papel e tinta, e o contorno é a tinta. As cores
-   de dentro (`--pede*`) são redefinidas só neste cartão, e o tamanho do texto sobe pelo `--tipo`, de que todos os tamanhos dele
-   dependem (corpo de 15 a 17 px, o menor 14 px). */
+   de dentro (`--pede*`) são redefinidas só neste cartão, e o tamanho do texto vem do `--tipo`, de que todos os tamanhos dele
+   dependem: 0.96 dá o corpo de 12 a 13 px e o menor de 11 px, a mesma régua do resto da casca. */
 .cel .c-pedido-rolagem .pedido {
-  --tipo: 1.22; --tipo-min: 14px;
+  --tipo: 0.96; --tipo-min: 11px;
   --pede: var(--papel); --pede-tinta: var(--tinta); --pede-tinta-2: var(--tinta-2);
   --pede-regua: var(--fio); --pede-contorno: var(--tinta);
   --pede-acao: var(--cheio); --pede-acao-tinta: var(--cheio-tinta);
   flex: 1 0 auto; display: flex; flex-direction: column; margin: 0; max-height: none; border-radius: 0;
-  background: var(--papel); color: var(--tinta); font-size: 1rem; line-height: 1.45;
+  background: var(--papel); color: var(--tinta); font-size: var(--f-2); line-height: 1.45;
 }
 .cel .c-pedido-rolagem .pedido > * { padding: 0; }
 
 /* O cabeçalho do cartão: quem pede e o que é, em frase (sem caixa-alta espaçada). */
 .cel .c-pedido-rolagem .pedido > .pedido-cab {
-  flex: none; align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px var(--gr) 10px var(--gl);
+  flex: none; align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; padding: 8px var(--gr) 8px var(--gl);
   border: 0; border-top: 1px solid var(--fio); border-bottom: 1px solid var(--fio);
-  font: 600 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none;
+  font: 600 var(--f-2)/1.2 var(--fonte); letter-spacing: 0; text-transform: none;
 }
-.cel .c-pedido-rolagem .pedido-cab .pedido-quem { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
+.cel .c-pedido-rolagem .pedido-cab .pedido-quem { font: 800 var(--f-2)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
 /* O tipo do pedido e o "há …" já estão na barra preta: o cabeçalho fica com quem pede, o ambiente e os dois botões. */
 .cel .c-pedido-rolagem .pedido-cab .pedido-natureza, .cel .c-pedido-rolagem .pedido-cab .pedido-quando { display: none; }
-.cel .c-pedido-rolagem .pedido-cab .pedido-ambiente { font: 500 0.8125rem/1 var(--mono); padding: 4px 6px; }
-/* Os dois botões descem juntos para a própria linha; o toque é de 44 px. */
-.cel .c-pedido-rolagem .pedido-cab .pedido-cab-acoes { flex: 1 1 100%; margin-left: 0; gap: 8px; flex-wrap: wrap; }
+.cel .c-pedido-rolagem .pedido-cab .pedido-ambiente { font: 500 var(--f-1)/1 var(--mono); padding: 3px 5px; }
+/* Os dois botões descem juntos para a própria linha; o toque é de 40 px. */
+.cel .c-pedido-rolagem .pedido-cab .pedido-cab-acoes { flex: 1 1 100%; margin-left: 0; gap: 6px; flex-wrap: wrap; }
 .cel .c-pedido-rolagem .pedido-copiar,
 .cel .c-pedido-rolagem .pedido-alternar {
-  min-height: 44px; padding: 2px 12px 0; border: 2px solid var(--tinta); border-radius: 8px;
-  font: 800 0.875rem/1 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta);
+  min-height: var(--alvo); padding: 2px 9px 0; border: var(--traco) solid var(--tinta); border-radius: var(--raio);
+  font: 800 var(--f-1)/1 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta);
 }
 
 .cel .c-pedido-rolagem .pedido > .corpo { flex: 1 0 auto; display: flex; flex-direction: column; gap: 0; overflow: visible; padding: 0; }
-.cel .c-pedido-rolagem .pedido > .corpo > .pedido-teste { margin: 12px var(--gr) 0 var(--gl); }
-.cel .c-pedido-rolagem .pedido-conteudo { flex: 1 0 auto; align-content: start; gap: 14px; padding: 16px var(--gr) 20px var(--gl); overflow-wrap: anywhere; }
-.cel .c-pedido-rolagem .pedido-titulo { font: 800 1.375rem/1.2 var(--fonte); letter-spacing: 0; }
+.cel .c-pedido-rolagem .pedido > .corpo > .pedido-teste { margin: 9px var(--gr) 0 var(--gl); }
+.cel .c-pedido-rolagem .pedido-conteudo { flex: 1 0 auto; align-content: start; gap: 11px; padding: 12px var(--gr) 15px var(--gl); overflow-wrap: anywhere; }
+.cel .c-pedido-rolagem .pedido-titulo { font: 800 var(--f-5)/1.2 var(--fonte); letter-spacing: 0; }
 .cel .c-pedido-rolagem .pedido-conteudo :is(pre, table) { display: block; max-width: 100%; overflow-x: auto; }
 
 /* O pé: fica à vista, com o recuo do gesto de voltar do sistema. */
 .cel .c-pedido-rolagem .pedido-pe {
-  position: sticky; bottom: 0; z-index: 1; flex: none; gap: 8px; margin: 0;
-  padding: 10px var(--gr) max(12px, env(safe-area-inset-bottom, 0px)) var(--gl);
-  background: var(--papel); border-top: 2px solid var(--tinta); border-radius: 0; box-shadow: none;
+  position: sticky; bottom: 0; z-index: 1; flex: none; gap: 6px; margin: 0;
+  padding: 8px var(--gr) max(12px, env(safe-area-inset-bottom, 0px)) var(--gl);
+  background: var(--papel); border-top: var(--traco-forte) solid var(--tinta); border-radius: 0; box-shadow: none;
 }
-.cel .c-pedido-rolagem .campo-texto { gap: 4px; }
-.cel .c-pedido-rolagem .campo-texto span { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
-.cel .c-pedido-rolagem .comentario { min-height: 48px; border: 2px solid var(--tinta); font-size: 16px; }
+.cel .c-pedido-rolagem .campo-texto { gap: 3px; }
+.cel .c-pedido-rolagem .campo-texto span { font: 800 var(--f-2)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+.cel .c-pedido-rolagem .comentario { min-height: var(--alvo-g); border: var(--traco) solid var(--tinta); font-size: var(--f-campo); }
 
 /* Os botões do pé em largura inteira: dois lado a lado quando cabem, um embaixo do outro quando não. */
-.cel .c-pedido-rolagem .pedido .acoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 8px; align-items: stretch; }
-.cel .c-pedido-rolagem .pedido .acoes .botao { min-height: 52px; font-size: 1rem; }
-.cel .c-pedido-rolagem .pedido .acoes .situacao { grid-column: 1 / -1; font: 600 0.9375rem/1.3 var(--fonte); color: var(--tinta-2); }
-.cel .c-pedido-rolagem .pedido .repeticao { padding: 12px 14px; border: 2px solid var(--tinta); border-radius: 8px; }
-.cel .c-pedido-rolagem .pedido .recusa { padding: 10px 12px 8px; border: 2px solid var(--erro); border-radius: 8px; font: 600 0.9375rem/1.4 var(--fonte); color: var(--erro-texto); }
+.cel .c-pedido-rolagem .pedido .acoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 6px; align-items: stretch; }
+.cel .c-pedido-rolagem .pedido .acoes .botao { min-height: var(--alvo-g); font-size: var(--f-2); }
+.cel .c-pedido-rolagem .pedido .acoes .situacao { grid-column: 1 / -1; font: 600 var(--f-2)/1.3 var(--fonte); color: var(--tinta-2); }
+.cel .c-pedido-rolagem .pedido .repeticao { padding: 9px 11px; border: var(--traco) solid var(--tinta); border-radius: var(--raio); }
+.cel .c-pedido-rolagem .pedido .recusa { padding: 8px 9px 6px; border: var(--traco) solid var(--erro); border-radius: var(--raio); font: 600 var(--f-2)/1.4 var(--fonte); color: var(--erro-texto); }
 
 /* Pergunta com opções (comando, permissão): o que se decide são as OPÇÕES, então elas é que ficam presas no pé, e o campo de texto
    (o caminho raro) rola com o conteúdo, logo acima delas. Na marcação do `Pedido` as opções moram dentro do `.pedido-conteudo`
@@ -121,22 +121,22 @@
    filhos dele passam a ser filhos diretos do corpo, onde `order` põe o campo antes das opções e o preso vale até o fim do corpo).
    O recuo e o espaço entre os blocos, que eram do `.pedido-conteudo`, passam para o corpo. Os cartões sem opções (plano, merge,
    SPEC) não casam com `:has(.opcoes)` e seguem com o pé de sempre. */
-.cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo { gap: 14px; padding: 16px var(--gr) 0 var(--gl); }
+.cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo { gap: 11px; padding: 12px var(--gr) 0 var(--gl); }
 .cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo > .pedido-teste { margin: 0; }
 .cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo > .pedido-conteudo { display: contents; }
-.cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo > .pedido-pe { order: 1; position: static; padding: 0 0 20px; border-top: 0; background: none; }
+.cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo > .pedido-pe { order: 1; position: static; padding: 0 0 15px; border-top: 0; background: none; }
 .cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo > .pedido-conteudo > .opcoes {
   order: 2; position: sticky; bottom: 0; z-index: 1; max-height: 55dvh; overflow-y: auto; overscroll-behavior: contain;
-  margin: 0 calc(-1 * var(--gr)) 0 calc(-1 * var(--gl));
-  padding: 10px var(--gr) max(12px, env(safe-area-inset-bottom, 0px)) var(--gl);
-  background: var(--papel); border-top: 2px solid var(--tinta);
+  margin: auto calc(-1 * var(--gr)) 0 calc(-1 * var(--gl));
+  padding: 8px var(--gr) max(12px, env(safe-area-inset-bottom, 0px)) var(--gl);
+  background: var(--papel); border-top: var(--traco-forte) solid var(--tinta);
 }
 
 /* Pergunta com opções: uma por linha, cada uma um alvo inteiro. */
-.cel .c-pedido-rolagem .pedido .opcoes { grid-template-columns: 1fr; gap: 8px; }
-.cel .c-pedido-rolagem .pedido .opcao { min-height: 56px; align-content: center; align-items: center; padding: 12px 14px; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); }
-.cel .c-pedido-rolagem .pedido .opcao strong { font: 800 1rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
-.cel .c-pedido-rolagem .pedido .opcao .porque { font-size: 0.9375rem; }
+.cel .c-pedido-rolagem .pedido .opcoes { grid-template-columns: 1fr; gap: 6px; }
+.cel .c-pedido-rolagem .pedido .opcao { min-height: 48px; align-content: center; align-items: center; padding: 9px 11px; border: var(--traco) solid var(--tinta); border-radius: var(--raio); background: transparent; color: var(--tinta); }
+.cel .c-pedido-rolagem .pedido .opcao strong { font: 800 var(--f-2)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
+.cel .c-pedido-rolagem .pedido .opcao .porque { font-size: var(--f-2); }
 .cel .c-pedido-rolagem .pedido .opcao.principal,
 .cel .c-pedido-rolagem .pedido .opcao.escolhida { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
 /* Sem recomendada nem escolhida (a pergunta de permissão do Claude não traz recomendação), a primeira opção é a que se espera:
@@ -146,34 +146,34 @@
 
 /* O botão da VPN do projeto (BotaoVpn.tsx, o da mesa) com a cara da Linha: 48 px, contorno de tinta, largura da coluna. O seletor
    deixa de flutuar (na mesa é um balão de 300 px que sairia da tela) e abre na própria coluna, empurrando o que vem depois. */
-.cel .vpn { display: block; margin-top: 12px; }
-.cel .vpn .chamar-vpn { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; min-height: 48px; padding: 2px 16px 0; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); }
+.cel .vpn { display: block; margin-top: 9px; }
+.cel .vpn .chamar-vpn { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 9px; width: 100%; min-width: 0; min-height: var(--alvo-g); padding: 2px 12px 0; border: var(--traco) solid var(--tinta); border-radius: var(--raio); background: transparent; color: var(--tinta); }
 .cel .vpn .chamar-vpn:hover { background: transparent; color: var(--tinta); }
-.cel .vpn .chamar-vpn strong { font: 800 1rem/1.1 var(--fonte); letter-spacing: 0.04em; text-transform: none; }
-.cel .vpn .chamar-vpn span { font: 600 0.875rem/1.1 var(--fonte); opacity: 1; color: var(--tinta-2); }
+.cel .vpn .chamar-vpn strong { font: 800 var(--f-2)/1.1 var(--fonte); letter-spacing: 0.04em; text-transform: none; }
+.cel .vpn .chamar-vpn span { font: 600 var(--f-1)/1.1 var(--fonte); opacity: 1; color: var(--tinta-2); }
 .cel .vpn .chamar-vpn:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
 .cel .vpn-bola { width: 12px; height: 12px; }
 .cel .vpn-bola[data-sinal="desligada"] { background: var(--trilho); }
 .cel .vpn-bola[data-sinal="ligada"] { background: var(--ao-vivo); box-shadow: none; }
 .cel .vpn-bola[data-sinal="erro"] { background: var(--erro); box-shadow: none; }
 .cel .vpn-bola[data-sinal="mudando"] { background: var(--sinal); box-shadow: 0 0 0 2px var(--tinta); }
-.cel .vpn-seletor { position: static; width: auto; margin-top: 8px; padding: 12px 14px; border: 2px solid var(--tinta); border-radius: 8px; background: var(--papel); box-shadow: none; color: var(--tinta-2); font: 400 0.9375rem/1.4 var(--fonte); }
-.cel .vpn-linha strong { color: var(--tinta); font: 800 1rem/1.2 var(--fonte); }
-.cel .vpn-linha small { font: 500 0.8125rem/1.3 var(--mono); color: var(--tinta-2); }
-.cel .vpn-chave { width: 56px; height: 32px; border: 2px solid var(--tinta); border-radius: 16px; background: var(--papel); }
+.cel .vpn-seletor { position: static; width: auto; margin-top: 6px; padding: 9px 11px; border: var(--traco) solid var(--tinta); border-radius: var(--raio); background: var(--papel); box-shadow: none; color: var(--tinta-2); font: 400 var(--f-2)/1.4 var(--fonte); }
+.cel .vpn-linha strong { color: var(--tinta); font: 800 var(--f-2)/1.2 var(--fonte); }
+.cel .vpn-linha small { font: 500 var(--f-1)/1.3 var(--mono); color: var(--tinta-2); }
+.cel .vpn-chave { width: 56px; height: 32px; border: var(--traco) solid var(--tinta); border-radius: 16px; background: var(--papel); }
 .cel .vpn-chave span { top: 4px; left: 4px; width: 20px; height: 20px; background: var(--tinta); }
 .cel .vpn-chave[aria-checked="true"] { background: var(--ao-vivo); border-color: var(--tinta); }
 .cel .vpn-chave[aria-checked="true"] span { transform: translateX(24px); background: var(--tinta); }
 .cel .vpn-chave:focus-visible, .cel .vpn-renovar:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
-.cel .vpn-erro { color: var(--erro-texto); font: 500 0.8125rem/1.4 var(--mono); }
-.cel .vpn-renovar { min-height: 44px; color: var(--tinta); font: 600 0.9375rem/1.2 var(--fonte); }
+.cel .vpn-erro { color: var(--erro-texto); font: 500 var(--f-1)/1.4 var(--mono); }
+.cel .vpn-renovar { min-height: var(--alvo); color: var(--tinta); font: 600 var(--f-2)/1.2 var(--fonte); }
 
 
 /* ------------------------------------------------ a voz antiga do conteúdo reaproveitado
    Os rótulos do cartão (Descrição breve, Objetivo, Fases, Por quê, o cabeçalho do merge e da QA) vinham em caixa-alta espaçada,
    a voz do mundo antigo. Aqui são frase em caixa normal, peso 800, sem espaço entre as letras. */
 .cel .c-pedido-rolagem .pedido :is(.quem, .merge-cab strong, .merge-qa-cab strong, .pedido-aviso strong, .pedido-aviso em, .registro summary, .selo, .passo .r, .sub-quem, .sub-conta, .topico b) {
-  font: 800 0.9375rem/1.25 var(--fonte); letter-spacing: 0; text-transform: none;
+  font: 800 var(--f-2)/1.25 var(--fonte); letter-spacing: 0; text-transform: none;
 }
 /* O navegador põe 700 em negrito e a página não carrega esse peso. */
 .cel .c-pedido-rolagem .pedido :is(strong, b, th) { font-weight: 800; }

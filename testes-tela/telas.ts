@@ -80,7 +80,9 @@ const esperar = (seletor: string) => async (p: Page) => void (await p.locator(se
 
 export const TELAS_CELULAR: Tela[] = [
   { nome: 'home', rota: '/', preparar: esperar('.cel a[href^="/p/"]') },
-  { nome: 'projeto', rota: '/p/laboratorio', preparar: esperar('.c-concluida') },
+  { nome: 'projeto', rota: '/p/laboratorio', preparar: esperar('.c-detalhes') },
+  { nome: 'projeto-registradas', rota: '/p/rein#registradas', preparar: esperar('.c-registrada') },
+  { nome: 'projeto-concluidas', rota: '/p/laboratorio#concluidas', preparar: esperar('.c-concluida') },
   { nome: 'nova-atividade', rota: '/p/laboratorio/nova', preparar: esperar('.cel textarea') },
   { nome: 'atividade', rota: `/a/${LAB}`, preparar: esperar('.cel h1') },
   { nome: 'cartao-comando', rota: `/a/${LAB}#pedido`, preparar: esperar('.c-pedido-rolagem .pedido') },

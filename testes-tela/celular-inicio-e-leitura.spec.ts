@@ -29,7 +29,7 @@ test('Início: atividade só registrada conta como "registrada", nunca como "em 
   await expect(page.locator('a.c-proj:is([href="/p/sandbox"], [href="/p/demo"]) small', { hasText: 'em curso' })).toHaveCount(0)
 })
 
-test('Projeto: 8 registradas mostram 5, "Mostrar as outras 3" abre as 8 e os botões são de toque, sem caixa-alta', async ({ page }) => {
+test('Registradas do projeto: as 8 aparecem na tela própria, a mais recente primeiro, e os botões são de toque, sem caixa-alta', async ({ page }) => {
   await page.route('**/api/atividades', async (rota) => {
     const r = await rota.fetch()
     const lista = await r.json()
@@ -37,18 +37,15 @@ test('Projeto: 8 registradas mostram 5, "Mostrar as outras 3" abre as 8 e os bot
     for (let n = 1; n <= 8; n++) lista.emCurso.push({ ...modelo, apelido: 'sandbox', slug: `sandbox-reg-${n}`, titulo: `Registrada ${n}`, estado: 'registrada', perguntaAberta: null, fases: { ok: 0, total: 0 }, criadaEm: `2026-11-0${n}T10:00:00Z` })
     await rota.fulfill({ response: r, json: lista })
   })
-  await abrir(page, { nome: 'projeto-8-registradas', rota: '/p/sandbox' }, true)
+  await abrir(page, { nome: 'projeto-8-registradas', rota: '/p/sandbox#registradas' }, true)
   const cartoes = page.locator('.c-registrada')
-  await expect(cartoes).toHaveCount(5)
+  await expect(cartoes).toHaveCount(8)
   // A mais recente primeiro.
   await expect(cartoes.first().locator('h3')).toHaveText('Registrada 8')
-  const mais = page.getByRole('button', { name: 'Mostrar as outras 3' })
-  await expect(mais).toBeVisible()
-  await mais.click()
-  await expect(cartoes).toHaveCount(8)
-  await expect(page.getByRole('button', { name: 'Mostrar só as 5 primeiras' })).toBeVisible()
+  // A tela própria mostra todas, sem "Mostrar as outras".
+  await expect(page.getByRole('button', { name: /Mostrar/ })).toHaveCount(0)
   for (const b of await cartoes.first().locator('.registrada-acoes .botao').all()) {
-    expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(40)
     expect(await b.evaluate('(el) => getComputedStyle(el).textTransform')).not.toBe('uppercase')
   }
   // A confirmação do cancelamento cabe em 360 px: os dois botões e a nota dentro da tela.
@@ -72,7 +69,7 @@ for (const tela of ['home', 'cartao-comando', 'conversa-principal', 'projeto', '
     const aviso = page.locator('.so-leitura')
     await expect(aviso).toBeVisible()
     const a = (await aviso.boundingBox())!
-    expect(a.height).toBeGreaterThanOrEqual(44)
+    expect(a.height).toBeGreaterThanOrEqual(40)
     expect(a.width).toBeGreaterThanOrEqual(370)
     // A casca começa onde a tira termina: nada tocável fica por baixo dela (um controle rolado para fora de um painel não conta).
     const casca = (await page.locator('.cel').boundingBox())!
@@ -128,7 +125,7 @@ test('Os três avisos do topo juntos (360 × 740): nenhum cobre o outro, a casca
   expect(alvos.length).toBeGreaterThanOrEqual(7)
   for (const alvo of alvos) {
     const b = (await alvo.boundingBox())!
-    expect(b.height).toBeGreaterThanOrEqual(44)
+    expect(b.height).toBeGreaterThanOrEqual(40)
     const dono = await page.evaluate<boolean>(`(() => { const el = document.elementFromPoint(${b.x + b.width / 2}, ${b.y + b.height / 2}); return !!el && !!el.closest('button, a, .so-leitura') })()`)
     expect(dono).toBe(true)
   }
@@ -160,14 +157,13 @@ test('Início: só a sigla leva a cor do projeto; o trajeto sai em tinta, o pedi
   await expect(page.locator('.c-decidir .c-etiqueta--erro', { hasText: 'Parada por erro' })).toHaveCount(1)
 })
 
-test('Letra do celular: base de 15 px, nada de texto abaixo de 12 px, campo a partir de 16 px e abas com alvo de 44 px', async ({ page }) => {
+test('Letra do celular: base de 12 px, nada de texto abaixo de 11 px, campo a partir de 14 px, abas e botão principal com alvo de 44 px e controles de 40 px', async ({ page }) => {
   await abrir(page, telaDe('home', true), true)
-  // A base é 93,75% do tamanho do navegador (15 px com o padrão de 16): é o único número que regula a letra da casca.
+  // A base é 75% do tamanho do navegador (12 px com o padrão de 16): é o número do bloco "Densidade" que regula a letra da casca.
   const px = (seletor: string) => page.evaluate<number>(`parseFloat(getComputedStyle(document.querySelector(${JSON.stringify(seletor)})).fontSize)`)
-  expect(await px('html')).toBe(15)
+  expect(await px('html')).toBe(12)
   const corpo = await px('body')
-  expect(corpo).toBeGreaterThanOrEqual(15)
-  expect(corpo).toBeLessThanOrEqual(16.5)
+  expect(corpo).toBe(12)
   // Piso de leitura: varre os nós de texto visíveis. `font-size: 0` é o rótulo escondido do trajeto curto, de propósito, e fica de fora.
   const miudos = await page.evaluate<string[]>(`(() => {
     const achados = []
@@ -179,7 +175,7 @@ test('Letra do celular: base de 15 px, nada de texto abaixo de 12 px, campo a pa
       const caixa = el.getBoundingClientRect()
       if (estilo.visibility === 'hidden' || estilo.display === 'none' || caixa.width === 0 || caixa.height === 0) continue
       const tamanho = parseFloat(estilo.fontSize)
-      if (tamanho > 0 && tamanho < 12) achados.push(el.className + ' ' + tamanho + 'px: ' + no.textContent.trim().slice(0, 30))
+      if (tamanho > 0 && tamanho < 11) achados.push(el.className + ' ' + tamanho + 'px: ' + no.textContent.trim().slice(0, 30))
     }
     return achados
   })()`)
@@ -187,7 +183,14 @@ test('Letra do celular: base de 15 px, nada de texto abaixo de 12 px, campo a pa
   // As abas do pé são o alvo de toque mais usado: a letra menor não pode encolhê-las.
   const abas = page.locator('.c-abas a')
   for (let i = 0; i < (await abas.count()); i++) expect((await abas.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  // Campo de texto com menos de 16 px faz o navegador do celular dar zoom ao focar.
+  // O botão principal do Início e os controles comuns: 44 px no primeiro, 40 px nos outros (o dono trocou o zoom de foco do iOS, que pede 16 px, por densidade).
+  const principal = page.getByRole('link', { name: 'Abrir o pedido' }).or(page.getByRole('button', { name: 'Abrir o pedido' })).first()
+  expect((await principal.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  const comuns = page.locator('.cel .c-botao:visible, .cel .c-seguir:visible, .cel a.c-proj:visible')
+  const n = Math.min(await comuns.count(), 3)
+  expect(n).toBeGreaterThanOrEqual(1)
+  for (let i = 0; i < n; i++) expect((await comuns.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(40)
+  // Campo de texto: 14 px, o que o dono pediu para a casca (o iOS dá zoom no foco abaixo de 16 px; aceito de propósito).
   await abrir(page, { nome: 'pedir', rota: '/#pedir', preparar: async (p) => void (await p.locator('.cel textarea').first().waitFor()) }, true)
-  expect(await px('.cel textarea')).toBeGreaterThanOrEqual(16)
+  expect(await px('.cel textarea')).toBeGreaterThanOrEqual(14)
 })

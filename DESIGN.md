@@ -101,37 +101,37 @@ typography:
   # Linha (até 860 px)
   linha-display:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "1.875rem"
+    fontSize: "1.6667rem"
     fontWeight: 800
     lineHeight: 1.05
   linha-headline:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "1.5rem"
+    fontSize: "1.3333rem"
     fontWeight: 800
     lineHeight: 1.2
   linha-title:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "1.375rem"
+    fontSize: "1.1667rem"
     fontWeight: 800
     lineHeight: 1.15
   linha-secao:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "1.0625rem"
+    fontSize: "1.0833rem"
     fontWeight: 800
     lineHeight: 1.2
   linha-body:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "1.0625rem"
+    fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.45
   linha-body-menor:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "0.9375rem"
+    fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.4
   linha-apoio:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "0.9375rem"
+    fontSize: "1rem"
     fontWeight: 600
     lineHeight: 1.2
   linha-botao:
@@ -141,36 +141,36 @@ typography:
     lineHeight: 1.1
   linha-aba:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "0.875rem"
+    fontSize: "0.9167rem"
     fontWeight: 800
     lineHeight: 1
   linha-sigla:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "0.8125rem"
+    fontSize: "0.9167rem"
     fontWeight: 800
     lineHeight: 1
     letterSpacing: "0.05em"
   linha-etiqueta:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "0.8rem"
+    fontSize: "0.9167rem"
     fontWeight: 800
     lineHeight: 1
     letterSpacing: "0.06em"
   linha-parada:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "0.8rem"
+    fontSize: "0.9167rem"
     fontWeight: 600
     lineHeight: 1
     letterSpacing: "0.02em"
   linha-dado:
     fontFamily: "'Overpass Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace"
-    fontSize: "0.8125rem"
+    fontSize: "0.9167rem"
     fontWeight: 500
     lineHeight: 1
     fontFeature: "tnum"
   linha-comando:
     fontFamily: "'Overpass Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace"
-    fontSize: "0.9375rem"
+    fontSize: "1rem"
     fontWeight: 500
     lineHeight: 1.4
   # Mesa (acima de 860 px)
@@ -236,8 +236,8 @@ rounded:
   # Linha (até 860 px)
   linha-ponto: "2px"
   linha-etiqueta: "4px"
-  linha-sigla: "6px"
-  linha-controle: "8px"
+  linha-sigla: "4px"
+  linha-controle: "6px"
   # Mesa (acima de 860 px)
   none: "0px"
   marca: "2px"
@@ -249,15 +249,14 @@ rounded:
   circulo: "50%"
 spacing:
   # Linha (até 860 px)
-  linha-junto: "6px"
-  linha-sm: "8px"
-  linha-md: "12px"
-  linha-lg: "14px"
-  linha-margem: "16px"
-  linha-toque-min: "44px"
-  linha-toque: "48px"
-  linha-toque-principal: "52px"
-  linha-coluna: "30rem"
+  linha-junto: "4px"
+  linha-sm: "6px"
+  linha-md: "9px"
+  linha-lg: "11px"
+  linha-margem: "12px"
+  linha-toque-min: "40px"
+  linha-toque: "44px"
+  linha-coluna: "450px"
   # Mesa (acima de 860 px)
   hair: "2px"
   xs: "4px"
@@ -275,15 +274,15 @@ components:
     textColor: "{colors.tinta}"
     typography: "{typography.linha-botao}"
     rounded: "{rounded.linha-controle}"
-    padding: "3px 14px 0"
-    height: "52px"
+    padding: "2px 11px 0"
+    height: "44px"
   linha-botao-cheio:
     backgroundColor: "{colors.cheio}"
     textColor: "{colors.cheio-tinta}"
     typography: "{typography.linha-botao}"
     rounded: "{rounded.linha-controle}"
-    padding: "3px 14px 0"
-    height: "52px"
+    padding: "2px 11px 0"
+    height: "44px"
   linha-botao-desabilitado:
     backgroundColor: "{colors.painel}"
     textColor: "{colors.tinta-2}"
@@ -294,71 +293,71 @@ components:
     textColor: "{colors.sigla-tinta}"
     typography: "{typography.linha-sigla}"
     rounded: "{rounded.linha-sigla}"
-    padding: "3px 8px 0"
-    height: "26px"
+    padding: "2px 6px 0"
+    height: "20px"
   linha-faixa:
     backgroundColor: "{colors.faixa}"
     textColor: "{colors.faixa-tinta}"
     typography: "{typography.linha-display}"
-    padding: "14px 16px 8px"
+    padding: "11px 12px 6px"
   linha-barra:
     backgroundColor: "{colors.faixa}"
     textColor: "{colors.faixa-tinta}"
     typography: "{typography.linha-secao}"
-    height: "56px"
+    height: "48px"
   linha-aba:
     backgroundColor: "{colors.faixa}"
     textColor: "{colors.faixa-tinta-2}"
     typography: "{typography.linha-aba}"
-    height: "60px"
+    height: "44px"
   linha-aba-atual:
     backgroundColor: "{colors.sinal}"
     textColor: "{colors.sinal-tinta}"
     typography: "{typography.linha-aba}"
-    height: "60px"
+    height: "44px"
   linha-campo:
     backgroundColor: "{colors.papel}"
     textColor: "{colors.tinta}"
     typography: "{typography.linha-body}"
     rounded: "{rounded.linha-controle}"
-    padding: "12px 12px 8px"
-    height: "48px"
+    padding: "9px 9px 6px"
+    height: "44px"
   linha-chamada:
     backgroundColor: "{colors.sinal}"
     textColor: "{colors.sinal-tinta}"
     rounded: "{rounded.linha-controle}"
-    padding: "10px 14px 8px"
-    height: "60px"
+    padding: "8px 11px 6px"
+    height: "50px"
   linha-desfazer:
     backgroundColor: "{colors.sinal}"
     textColor: "{colors.sinal-tinta}"
-    padding: "12px 16px"
-    height: "76px"
+    padding: "9px 12px"
+    height: "64px"
   linha-comando:
     backgroundColor: "{colors.faixa}"
     textColor: "{colors.faixa-tinta}"
     typography: "{typography.linha-comando}"
-    rounded: "{rounded.linha-sigla}"
-    padding: "12px 14px"
+    rounded: "{rounded.linha-controle}"
+    padding: "9px 11px"
   linha-painel:
     backgroundColor: "{colors.painel}"
     textColor: "{colors.tinta}"
     typography: "{typography.linha-body-menor}"
     rounded: "{rounded.linha-controle}"
-    padding: "12px 14px"
+    padding: "9px 11px"
   linha-etiqueta-vez:
     backgroundColor: "{colors.sinal}"
     textColor: "{colors.sinal-tinta}"
     typography: "{typography.linha-etiqueta}"
     rounded: "{rounded.linha-etiqueta}"
-    padding: "2px 8px 0"
+    padding: "2px 6px 0"
     height: "22px"
   linha-mensagem-jean:
     backgroundColor: "{colors.cheio}"
     textColor: "{colors.cheio-tinta}"
     typography: "{typography.linha-body}"
     rounded: "{rounded.linha-controle}"
-    padding: "10px 14px 7px"
+    padding: "8px 11px 5px"
   # Mesa (acima de 860 px)
   ficha-concluida:
     backgroundColor: "{colors.ficha}"
@@ -462,7 +461,7 @@ components:
 
 A Mikoshi tem hoje dois mundos visuais ao mesmo tempo, separados pela largura da tela, por decisão do Jean. **Até 860 px vale a Linha**, que é a direção do sistema daqui em diante. **Acima de 860 px vale a mesa**, o sistema anterior, sem mudança, até ser derivada da Linha ("o desktop deriva do celular, depois"). Cada seção deste documento traz primeiro a Linha e depois a mesa; os tokens das duas estão no cabeçalho, os da Linha com os nomes das propriedades da casca e o prefixo `linha-` onde o nome colidiria.
 
-Na Linha, cada atividade é uma linha de transporte e o método da Arquiteta é o trajeto dela. A tela responde a uma pergunta só: em que parada a atividade está e se a vez é do Jean. O material é o da sinalização de transporte: painel branco, faixas de tinta preta, uma cor de linha por projeto, amarelo de sinal para a vez dele e vermelho para a parada por erro. O uso é de rua: celular numa mão, um ou dois minutos, às vezes no sol. Por isso o claro é o padrão, o contorno é de 2 px em tinta, o alvo de toque tem 44 px ou mais e nada depende de passar o mouse.
+Na Linha, cada atividade é uma linha de transporte e o método da Arquiteta é o trajeto dela. A tela responde a uma pergunta só: em que parada a atividade está e se a vez é do Jean. O material é o da sinalização de transporte: painel branco, faixas de tinta preta, uma cor de linha por projeto, amarelo de sinal para a vez dele e vermelho para a parada por erro. O uso é de rua: celular numa mão, um ou dois minutos, às vezes no sol. Por isso o claro é o padrão, o contorno é de 1 px em tinta (2 px só na assinatura), o alvo de toque tem 40 px ou mais e nada depende de passar o mouse.
 
 O tema escuro existe pela preferência do sistema, sem botão: os mesmos papéis, com valores próprios. A casca só vale com `data-casca="celular"` no `<html>`; toda classe nova leva o prefixo `c-`. As telas de navegação (Decidir, Conversar, Pedir, Ler, atividade, projeto) são novas. O conteúdo (cartão do pedido, chat, leitores, Configuração, Régua, Terminal, Banco) é o da mesa, reaproveitado dentro da casca e revestido pela ponte de tokens e por CSS com escopo.
 
@@ -472,8 +471,8 @@ O tema escuro existe pela preferência do sistema, sem botão: os mesmos papéis
 - Amarelo é sinal da vez do Jean; vermelho é só erro.
 - O trajeto de seis paradas (PEDIDO, SPEC, PLANO, FASES, QA, MERGE) é a assinatura.
 - Overpass em três pesos (400, 600, 800); Overpass Mono só para o que é medido ou endereçado.
-- Nenhuma sombra; contorno de 2 px em tinta, cantos de 4 a 8 px.
-- Alvos de 44 px ou mais; a página nunca alarga.
+- Nenhuma sombra; contorno de 1 px em tinta, cantos de 4 a 6 px.
+- Alvos de 40 px ou mais (44 nos principais); a página nunca alarga.
 
 ### A mesa (acima de 860 px)
 
@@ -520,17 +519,17 @@ Papel branco e tinta preta, com matiz só onde ele quer dizer alguma coisa: a li
 #### Neutral
 - **Papel** (papel): o fundo da tela e dos campos.
 - **Painel** (painel): o bloco que só mostra (recomendação, aviso, citação, texto pronto) e o fundo do controle desabilitado.
-- **Tinta** (tinta): texto, contorno de 2 px do que se clica e a régua de 2 px que fecha uma seção.
+- **Tinta** (tinta): texto, contorno de 1 px do que se clica e a régua de 2 px que fecha uma seção.
 - **Tinta-2** (tinta-2): texto secundário e metadados. É o único segundo tom: passa de 4,5:1 sobre o papel e o painel.
 - **Fio** (fio): a divisória de 1 px dentro de um bloco ou entre linhas de lista.
 - **Trilho** (trilho): o trecho por vir do trajeto, o anel da parada vazia, o contorno do campo e do desabilitado (3:1).
 - **Faixa** (faixa, faixa-tinta, faixa-tinta-2): a faixa do topo, a barra das telas de dentro, as abas do pé, as áreas seguras do aparelho e o bloco de comando.
 - **Cheio** (cheio, cheio-tinta): o botão principal, a escolha marcada e a mensagem do Jean; tinta sobre papel no claro, papel sobre tinta no escuro.
-- **Fora** (fora): o que sobra em volta da coluna quando a tela é mais larga que 30rem.
+- **Fora** (fora): o que sobra em volta da coluna quando a tela é mais larga que 450 px.
 - **Terminal** (term-fundo, term-desabilitado): o Terminal é escuro com letra clara nos dois temas e tem valores próprios; o desabilitado dentro dele é um cinza contornado, sem o painel claro.
 
 #### A ponte
-Dentro da casca, os tokens da mesa são redefinidos com valores da Linha: `--fundo` e `--gaveta` viram papel; `--baia`, `--superficie` e `--ficha` viram painel; `--texto` vira tinta; `--texto-2` e `--texto-3` viram tinta-2; `--linha` vira fio e `--linha-forte` vira trilho; `--vivo` e `--pede` viram o cheio; `--sinal-amarelo` vira sinal, `--sinal-vermelho` vira erro-texto e `--sinal-verde` vira l-verde; os quatro raios ficam em 4, 8, 8 e 8 px; `--gaveta-sombra` é `none`. `--tipo` sobe para 1.06 e `--tipo-min` para 12px. Assim um componente antigo sai na cara nova, legível nos dois temas, sem CSS próprio.
+Dentro da casca, os tokens da mesa são redefinidos com valores da Linha: `--fundo` e `--gaveta` viram papel; `--baia`, `--superficie` e `--ficha` viram painel; `--texto` vira tinta; `--texto-2` e `--texto-3` viram tinta-2; `--linha` vira fio e `--linha-forte` vira trilho; `--vivo` e `--pede` viram o cheio; `--sinal-amarelo` vira sinal, `--sinal-vermelho` vira erro-texto e `--sinal-verde` vira l-verde; os quatro raios ficam em 4, 6, 6 e 6 px (`--raio-p` e `--raio`); `--gaveta-sombra` é `none`. `--tipo` desce para 0.92 e `--tipo-min` para 11px. Assim um componente antigo sai na cara nova, legível nos dois temas, sem CSS próprio.
 
 #### Named Rules
 **A Regra do Sinal Reservado.** Amarelo e vermelho são sinais e nunca viram cor de linha, enfeite nem estado de sistema. O amarelo é a vez do Jean e o lugar onde ele está; o vermelho é erro. O aviso do uso do plano, por exemplo, fica em tinta, e só o crítico usa o vermelho. O amarelo nunca é cor de texto sobre o papel: ali o destaque se faz pelo peso.
@@ -601,23 +600,23 @@ Uma rampa de cinzas neutros sem nenhum matiz, do grafite quase preto ao branco p
 
 **Character:** Uma família só, a da sinalização de estrada, em três pesos: 800 para o que se lê de longe, 600 para o apoio, 400 para a prosa. A mono entra só onde o texto é dado.
 
-As fontes vêm do Google Fonts (Overpass 400, 600 e 800; Overpass Mono 500). Hospedá-las no próprio servidor é uma decisão em aberto, do Jean. Os tamanhos são em `rem`, e a base do `rem` na casca é 93,75% (15 px com a fonte padrão do navegador, em porcentagem para respeitar quem aumentou a fonte): a prosa tem 1.0625rem, cerca de 16 px, e o conteúdo reaproveitado da mesa segue por `--tipo: 1`. Essa base e o `--tipo` (em `casca.css`) são os únicos números a mexer para aumentar ou diminuir a letra do celular. Pisos: nenhum texto abaixo de 12 px calculados (0.8rem) e campo de texto com 16 px ou mais, para o navegador do celular não dar zoom ao focar.
+As fontes vêm do Google Fonts (Overpass 400, 600 e 800; Overpass Mono 500). Hospedá-las no próprio servidor é uma decisão em aberto, do Jean. Os tamanhos são em `rem`, e a base do `rem` na casca é 75% (12 px com a fonte padrão do navegador, em porcentagem para respeitar quem aumentou a fonte). A escala tem seis degraus, em tokens do bloco "Densidade" de `casca.css` (nenhuma folha da casca escreve tamanho de letra solto): `--f-1` 11 px, `--f-2` 12 px (o corpo), `--f-3` 13 px, `--f-4` 14 px, `--f-5` 16 px e `--f-6` 20 px; o que a pessoa digita usa `--f-campo`, 14 px. O conteúdo reaproveitado da mesa segue por `--tipo: 0.92`. Esse bloco e o `--tipo` são os únicos números a mexer para aumentar ou diminuir a letra do celular. Pisos: nenhum texto abaixo de 11 px calculados e campo de texto com 14 px; o iOS dá zoom ao focar um campo abaixo de 16 px, e o Jean aceitou isso em troca de densidade.
 
 #### Hierarchy
-- **Display** (800, 1.875rem, 1.05): a frase da faixa do Início ("3 esperam você"), com `text-wrap: balance`.
-- **Headline** (800, 1.5rem, 1.2): o título da tela de atividade e de decisão; o título do documento no leitor sobe a 1.625rem.
-- **Title** (800, 1.375rem, 1.15): o título da primeira parada, aberta, no Início.
-- **Seção** (800, 1.0625rem, 1.2): título de seção, de dobra, da barra de dentro e da parada recolhida; 1.125rem nos grupos do Ler e nos estados vazios.
-- **Body** (400, 1.0625rem, 1.45): prosa. No leitor a entrelinha sobe para 1.5 a 1.55.
-- **Body menor** (400, 0.9375rem, 1.4): blocos de painel, listas de fatos, notas.
-- **Apoio** (600, 0.9375rem, 1.2): quem pede, estado em frase, a linha de estado da faixa; 0.8125rem nas legendas de lista.
-- **Botão** (800, 1rem, 1.1): botões; 0.9375rem nos menores e nos caminhos.
-- **Aba** (800, 0.875rem, 1): as abas do pé e a marca MIKOSHI na faixa (esta com 0.08em).
-- **Sigla** (800, 0.8125rem, 0.05em): as três letras do projeto.
-- **Etiqueta** (800, 0.8rem, 0.06em): a etiqueta de um aviso e a de contexto de uma mensagem.
-- **Parada** (600, 0.8rem, 0.02em): os nomes das paradas do trajeto; a parada atual em 800.
-- **Dado** (mono 500, 0.8125rem, números tabulares): tempo, custo, tamanho, contagem, sha; desce a 0.8rem na hora da mensagem (o piso de 12 px).
-- **Comando** (mono 500, 0.9375rem, 1.4): o bloco de comando; código em linha a 0.92em, nunca abaixo de 12 px.
+- **Display** (800, f-6, 1.05): a frase da faixa do Início ("3 esperam você"), com `text-wrap: balance`.
+- **Headline** (800, f-5, 1.2): o título da tela de atividade, de decisão e do documento no leitor.
+- **Title** (800, f-4, 1.15): o título da primeira parada, aberta, no Início, e da barra de dentro.
+- **Seção** (800, f-3, 1.2): título de seção, de dobra e da parada recolhida; os grupos do Ler e os estados vazios ficam em f-4.
+- **Body** (400, f-2, 1.45): prosa. No leitor a entrelinha sobe para 1.5 a 1.55.
+- **Body menor** (400, f-2 ou f-1, 1.4): blocos de painel, listas de fatos, notas.
+- **Apoio** (600, f-2, 1.2): quem pede, estado em frase, a linha de estado da faixa; f-1 nas legendas de lista.
+- **Botão** (800, f-2, 1.1): botões e caminhos.
+- **Aba** (800, f-1, 1): as abas do pé e a marca MIKOSHI na faixa (esta com 0.08em).
+- **Sigla** (800, f-1, 0.05em): as três letras do projeto.
+- **Etiqueta** (800, f-1, 0.06em): a etiqueta de um aviso e a de contexto de uma mensagem.
+- **Parada** (600, f-1, 0.02em): os nomes das paradas do trajeto; a parada atual em 800.
+- **Dado** (mono 500, f-1, números tabulares): tempo, custo, tamanho, contagem, sha.
+- **Comando** (mono 500, f-2, 1.4): o bloco de comando; código em linha a 0.92em, nunca abaixo de 11 px.
 
 #### Named Rules
 **A Regra do Ponto da Linha.** O glifo U+00B7 ("·") do Overpass tem avanço zero, e o ponto que separa as partes de um texto sairia colado na palavra seguinte. Por isso existe a face "Ponto da Linha": um `@font-face` de fontes do sistema com `unicode-range: U+00B7`, que entra na frente do Overpass em `--fonte`. Toda pilha de texto da casca começa por ela. A mono não precisa.
@@ -662,12 +661,12 @@ As fontes vêm do Google Fonts (Overpass 400, 600 e 800; Overpass Mono 500). Hos
 
 ### A Linha (até 860 px)
 
-Uma coluna só, de altura cheia e largura máxima de 30rem, centrada sobre o `fora`. De cima para baixo: a faixa de tinta (no Início, com a frase e a linha de estado) ou a barra de 56 px das telas de dentro, com o voltar; o miolo, que rola por dentro; quando há o que responder, a barra de ações presa embaixo; e as quatro abas do pé (Decidir, Conversar, Pedir, Ler), de 60 px. Atividade e projeto são caminhos que saem do Decidir, e é para ele que se volta.
+Uma coluna só, de altura cheia e largura máxima de 450 px (em px, não em rem: é medida de coluna e não anda com a letra), centrada sobre o `fora`. De cima para baixo: a faixa de tinta (no Início, com a frase e a linha de estado) ou a barra de 48 px das telas de dentro, com o voltar; o miolo, que rola por dentro; quando há o que responder, a barra de ações presa embaixo; e as quatro abas do pé (Decidir, Conversar, Pedir, Ler), de 44 px mais a área segura. Atividade e projeto são caminhos que saem do Decidir, e é para ele que se volta.
 
-A margem lateral é de 16 px ou a área segura do aparelho, a que for maior; o entalhe e a barra de gestos são pintados na cor da faixa. O ritmo usa 6, 8, 10, 12, 14 e 16 px, com 18 a 30 px entre seções. A largura que troca de mundo é 860 px (`(max-width: 860px)`), a mesma consulta na casca e na mesa.
+A margem lateral é de 12 px ou a área segura do aparelho, a que for maior (`--gl` e `--gr`); o entalhe e a barra de gestos são pintados na cor da faixa. O ritmo usa 4, 6, 8, 9, 11 e 12 px, com 14 a 23 px entre seções. A largura que troca de mundo é 860 px (`(max-width: 860px)`), a mesma consulta na casca e na mesa.
 
 #### Named Rules
-**A Regra do Toque.** Nada que se toca tem menos de 44 px. O padrão é 48 px; o botão que decide tem 52 px; linha de lista e dobra têm 56 a 60 px. O que na mesa só aparecia ao passar o mouse (copiar, fechar, hora) fica sempre à vista.
+**A Regra do Toque.** Nada que se toca tem menos de 40 px (`--alvo`). O botão que decide, o campo de texto e as abas do pé têm 44 px (`--alvo-g`); linha de lista e dobra têm 48 a 52 px. O que na mesa só aparecia ao passar o mouse (copiar, fechar, hora) fica sempre à vista.
 
 **A Regra da Página que Não Alarga.** Código, tabela, diff, resultado do Banco e fileira de conversas rolam por dentro do próprio bloco. A página nunca rola de lado.
 
@@ -696,7 +695,7 @@ A largura útil do conteúdo depende do divisor, e não da janela. Por isso tela
 
 ### A Linha (até 860 px)
 
-Não há sombra, em nenhum estado. A sinalização é impressa: o que se separa, se separa por contorno de 2 px em tinta, por fio de 1 px, por régua de 2 px em tinta no fim da seção ou pela troca de papel para painel. A ponte zera a sombra da gaveta, e o CSS da casca apaga a sombra de todo componente reaproveitado.
+Não há sombra, em nenhum estado. A sinalização é impressa: o que se separa, se separa por contorno de 1 px em tinta, por fio de 1 px, por régua de 2 px em tinta no fim da seção ou pela troca de papel para painel. A ponte zera a sombra da gaveta, e o CSS da casca apaga a sombra de todo componente reaproveitado.
 
 #### Named Rules
 **A Regra de Nenhuma Sombra.** Nenhum `box-shadow` projetado na Linha. O único uso da propriedade é o traço interno de 3 px que marca a aba ativa, que é marca e não elevação.
@@ -722,9 +721,9 @@ A mesa é plana. A profundidade vem de degraus de luminosidade: fundo (0.155) ab
 
 ### A Linha (até 860 px)
 
-Cantos curtos e poucos: 8 px em tudo que é controle ou bloco (botão, campo, painel, escolha, diálogo), 6 px na sigla, no bloco de comando e no anexo, 4 px na etiqueta e no código em linha, 2 px nos pontos pequenos. A mensagem do Jean tem 8 px com o canto de baixo à direita em 2 px. Fica reto o que encosta na borda: faixa, barra, abas do pé, avisos de topo e a barra de Desfazer.
+Cantos curtos e poucos: 6 px em tudo que é controle ou bloco (`--raio`: botão, campo, painel, escolha, diálogo, bloco de comando), 4 px na sigla, na etiqueta, no anexo e no código em linha (`--raio-p`), 2 px nos pontos pequenos. A mensagem do Jean tem 6 px com o canto de baixo à direita em 2 px. Fica reto o que encosta na borda: faixa, barra, abas do pé, avisos de topo e a barra de Desfazer.
 
-O contorno tem três pesos com três papéis: 2 px em tinta no que se clica, 2 px em trilho no campo e no desabilitado, 1 px em fio dentro do bloco. Círculo é parada: as seis do trajeto, o número da fase, o marcador de lista e o ponto ao vivo. Há um só nível de cartão, sem cartão dentro de cartão, e destaque nunca é barra grossa na lateral: é contorno inteiro.
+O contorno tem três papéis e uma assinatura: 1 px em tinta no que se clica (`--traco`), 1 px em trilho no campo e no desabilitado, 1 px em fio dentro do bloco; a assinatura é de 2 px (`--traco-forte`): o anel da parada onde a atividade espera e a régua preta sob o título de seção e sob a faixa. Círculo é parada: as seis do trajeto, o número da fase, o marcador de lista e o ponto ao vivo. Há um só nível de cartão, sem cartão dentro de cartão, e destaque nunca é barra grossa na lateral: é contorno inteiro.
 
 ### A mesa (acima de 860 px)
 
@@ -740,56 +739,56 @@ Destaque se faz com fio e tom em volta do bloco, nunca com barra colorida à esq
 
 #### Trajeto
 A assinatura: o método como uma linha de seis paradas.
-- **Forma:** grade de seis colunas; trilho de 2 px em `trilho`; o trecho percorrido com 6 px na cor da linha; cada parada é um disco de 12 px com anel de 3 px, na cor da linha se já passou.
-- **Marca (26 px), na parada onde a atividade está:** `vez` é disco amarelo com anel de 6 px em tinta; `anda` é disco cheio na cor da linha; `erro` é disco vermelho com o X; `fim` é disco de tinta com o visto; `parada` (registrada ou cancelada) é disco vazio com anel de 4 px em trilho.
+- **Forma:** grade de seis colunas; trilho de 2 px em `trilho`; o trecho percorrido com 4 px na cor da linha; cada parada é um disco de 10 px com anel de 2 px, na cor da linha se já passou.
+- **Marca (22 px), na parada onde a atividade está:** `vez` é disco amarelo com anel de 4 px em tinta; `anda` é disco cheio na cor da linha; `erro` é disco vermelho com o X; `fim` é disco de tinta com o visto; `parada` (registrada ou cancelada) é disco vazio com anel de 3 px em trilho.
 - **Rótulos:** os seis nomes em Parada; o atual em tinta e 800. Em execução, a parada FASES mostra "FASE n/total". Na versão curta, das linhas recolhidas, só o rótulo atual aparece.
 - **Leitura:** para o leitor de tela é uma imagem com a frase "Parada: X. A vez é sua."
 - **Movimento:** quando o estado muda, o trecho e a marca deslizam em 0,5 s. Durante os 5 segundos do Desfazer a marca não se move: só anda quando a resposta sai de fato.
 
 #### Parada (uma atividade na lista)
-- **Forma:** bloco sem moldura, fechado por régua de 2 px em tinta; cabeçalho com a sigla, o nome do projeto e, à direita, o tempo em mono; título; trajeto.
+- **Forma:** bloco sem moldura, fechado por régua de 2 px em tinta (assinatura); cabeçalho com a sigla, o nome do projeto e, à direita, o tempo em mono; título; trajeto.
 - **Aberta:** a primeira que espera o Jean, no Início, com título em Title, o rótulo do pedido em etiqueta amarela e a frase dele embaixo, os fatos em mono e um botão só, "Abrir o pedido". Responder acontece apenas na tela do pedido.
 - **Recolhida:** título em Seção e trajeto curto; a linha inteira leva ao pedido, se há um aberto, ou à atividade.
 - **Erro:** no Início o tempo vira a etiqueta vermelha "Parada por erro" e o motivo aparece numa linha, em 600 e erro-texto; na tela do projeto o tempo vira "parada" em erro-texto. Com pedido aberto, o rótulo dele é a etiqueta amarela.
 - **Cor no Início:** o trajeto sai em tinta; a cor do projeto fica só na sigla, e a vez e o erro são as únicas outras cores. Na lista de projetos, "espera você" leva antes um disco amarelo com anel de tinta, a parada da vez em miniatura.
 
 #### Sigla
-Três letras em 800 sobre a cor da linha: mínimo de 44 por 26 px, canto de 6 px. Na fileira de conversas desce para 34 por 22 px.
+Três letras em 800 sobre a cor da linha: mínimo de 36 por 20 px, canto de 4 px, letra f-1. Na fileira de conversas fica em 36 px de largura.
 
 #### Faixa e barra
-- **Faixa do Início:** fundo `faixa`; a marca e o ponto ao vivo em cima; a frase em Display, com a contagem em amarelo; a linha de estado das que andam, com alvo de 44 px.
-- **Barra de dentro:** 56 px, voltar de 48 px, título em Seção e, à direita, um dado em mono ou uma frase em Overpass. Na conversa, leva a sigla e duas linhas.
+- **Faixa do Início:** fundo `faixa`; a marca e o ponto ao vivo em cima; a frase em Display, com a contagem em amarelo; a linha de estado das que andam, com alvo de 40 px.
+- **Barra de dentro:** 48 px, voltar de 44 px, título em Seção e, à direita, um dado em mono ou uma frase em Overpass. Na conversa, leva a sigla e duas linhas.
 
 #### Abas do pé
-Quatro abas de texto em grade igual, 60 px, sobre `faixa`, em `faixa-tinta-2`. A atual (`aria-current`) tem fundo amarelo e tinta preta. A contagem do que espera é uma pílula amarela de 20 px, que inverte na aba atual.
+Quatro abas de texto em grade igual, 44 px mais a área segura, sobre `faixa`, em `faixa-tinta-2`. A atual (`aria-current`) tem fundo amarelo e tinta preta. A contagem do que espera é uma pílula amarela de 20 px, que inverte na aba atual.
 
 #### Buttons
-- **Forma:** 52 px de altura mínima, canto de 8 px, contorno de 2 px em tinta, texto em Botão, caixa normal.
+- **Forma:** 44 px de altura mínima (`--alvo-g`; 40 px nos menores), canto de 6 px, contorno de 1 px em tinta, texto em Botão, caixa normal.
 - **Cheio:** fundo `cheio`, tinta `cheio-tinta`. É o que age; o de contorno é a outra opção. Lado a lado em grade de 1.25fr e 1fr, ou em largura inteira.
 - **Ativo:** desce 1 px. **Hover (só com mouse):** o de contorno ganha o painel; o cheio vai a 0.86 de opacidade.
 - **Desabilitado, um jeito só:** texto `tinta-2` sobre `painel`, contorno `trilho`, sem opacidade (que deixaria o texto abaixo de 4,5:1). Vale para botão, campo e escolha, novos ou reaproveitados.
-- **Caminho:** linha de 48 px com texto em 800 e a seta à direita, para o que leva a outra tela.
-- **Ícones:** seis traçados (voltar, seguir, abrir, enviar, visto, X) em SVG de 24 px, traço de 2.5 ou 3, ponta quadrada, sem preenchimento, na cor do texto.
+- **Caminho:** linha de 44 px com texto em 800 e a seta à direita, para o que leva a outra tela.
+- **Ícones:** seis traçados (voltar, seguir, abrir, enviar, visto, X) em SVG de 20 px, traço de 2.5 ou 3, ponta quadrada, sem preenchimento, na cor do texto.
 
 #### Inputs / Fields
-- **Campo de texto:** fundo papel, contorno de 2 px em trilho, canto de 8 px, 48 px no mínimo, texto de 1rem (o iOS não dá zoom); cresce com o conteúdo até 8.5rem. O placeholder é tinta-2, sem opacidade.
+- **Campo de texto:** fundo papel, contorno de 1 px em trilho, canto de 6 px, 44 px no mínimo, texto de 14 px (`--f-campo`); cresce com o conteúdo até 8.5rem. O placeholder é tinta-2, sem opacidade.
 - **Foco:** o contorno vira tinta e entra o anel de 3 px em `foco`.
-- **Escolha:** rótulos de 52 px com contorno de tinta, em duas colunas; a marcada fica cheia e em 800.
-- **Erro:** frase em erro-texto, 600, abaixo do campo; a recusa de um diálogo tem contorno de 2 px em erro-texto.
+- **Escolha:** rótulos de 44 px com contorno de tinta, em duas colunas; a marcada fica cheia e em 800.
+- **Erro:** frase em erro-texto, 600, abaixo do campo; a recusa de um diálogo tem contorno de 1 px em erro-texto.
 
 #### Chamada e Desfazer
-- **Chamada:** bloco amarelo de 60 px, canto de 8 px, texto em 800 e seta, que leva ao pedido que espera.
-- **Desfazer:** ao decidir, uma barra amarela de 76 px cobre o pé por cinco segundos, com a frase do que foi respondido, o botão Desfazer (que recebe o foco) e um traço de 4 px que escoa. A resposta só sai no fim; se a tela é ocultada, sai na hora.
+- **Chamada:** bloco amarelo de 50 px, canto de 6 px, texto em 800 e seta, que leva ao pedido que espera.
+- **Desfazer:** ao decidir, uma barra amarela de 64 px cobre o pé por cinco segundos, com a frase do que foi respondido, o botão Desfazer (que recebe o foco) e um traço de 4 px que escoa. A resposta só sai no fim; se a tela é ocultada, sai na hora.
 
 #### Dobra e fases
-- **Dobra:** seção que abre no lugar: linha de 56 px com título em Seção, um dado em mono à direita e a seta, que gira ao abrir; fio de 1 px em cima.
-- **Fases:** as fases do plano são paradas de uma linha vertical: trilho de 2 px, disco de 32 px com o número; a que passou é cheia na cor da linha, a que anda tem o anel na cor da linha, a que falhou é cheia em erro.
+- **Dobra:** seção que abre no lugar: linha de 48 px com título em Seção, um dado em mono à direita e a seta, que gira ao abrir; fio de 1 px em cima.
+- **Fases:** as fases do plano são paradas de uma linha vertical: trilho de 2 px, disco de 26 px com o número; a que passou é cheia na cor da linha, a que anda tem o anel na cor da linha, a que falhou é cheia em erro.
 
 #### Conversa
 - **Mensagens:** a resposta do Claude não tem moldura, é o texto da página; a do Jean é um bloco cheio, à direita, com até 85% da largura. A hora vai em mono, sempre à vista.
 - **Avisos do acompanhamento:** um painel com a etiqueta no cabeçalho; a etiqueta amarela pede, a vermelha é erro, a de contorno só registra.
-- **Ação recomendada:** painel com contorno inteiro de 2 px em sinal; os botões são os da Linha.
-- **Troca de conversa:** fileira que rola de lado, de botões de 44 px com contorno de tinta; a atual ganha o painel.
+- **Ação recomendada:** painel com contorno inteiro de 1 px em sinal; os botões são os da Linha.
+- **Troca de conversa:** fileira que rola de lado, de botões de 40 px com contorno de tinta; a atual ganha o painel.
 
 #### Conteúdo reaproveitado
 O cartão do pedido vira a própria tela: papel e tinta, contorno em tinta, o pé com comentário e botões preso embaixo; na pergunta com opções, as opções é que ficam presas, uma por linha. Configuração perde a moldura dupla: o bloco vira título de trecho e só os itens têm contorno de 1 px em fio. Na Régua, a comparação rola por dentro com a primeira coluna fixa, e o que era `title` no hover fica escrito. Terminal e Banco são telas inteiras; o Terminal é sempre escuro.
@@ -881,7 +880,7 @@ Três durações (150ms para cor e borda, 240ms para deslocamentos e view transi
 - **Do** dar a cada projeto a cor de linha da posição dele na lista estável, a mesma em toda tela.
 - **Do** começar toda pilha de texto pela face "Ponto da Linha" (use `var(--fonte)`).
 - **Do** usar Overpass Mono, em 500, para comando, sha, tempo, custo e tamanho; o resto em Overpass 400, 600 ou 800.
-- **Do** dar 44 px ou mais a tudo que se toca, 48 px por padrão e 52 px ao botão que decide.
+- **Do** dar 40 px ou mais a tudo que se toca, e 44 px ao botão que decide, ao campo de texto e às abas do pé.
 - **Do** rolar código, tabela e diff por dentro do bloco.
 - **Do** desabilitar de um jeito só: `tinta-2` sobre `painel`, contorno `trilho`.
 - **Do** pôr toda classe nova com o prefixo `c-`, e toda correção de componente da mesa sob `.cel`.

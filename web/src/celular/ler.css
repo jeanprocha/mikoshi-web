@@ -6,23 +6,23 @@
   de leitura do celular, sob `.cel` e sem `!important`. Nada daqui alcança a mesa.
 */
 
-.cel .c-grupo h3 { margin-top: 8px; font: 800 1.125rem/1.2 var(--fonte); text-wrap: balance; }
+.cel .c-grupo h3 { margin-top: 6px; font: 800 var(--f-3)/1.2 var(--fonte); text-wrap: balance; }
 .cel .c-docs--solto { margin-top: 0; border-top: 0; }
 /* A dobra de um grupo de documentos (Fases, Registros…): o título é de seção, as linhas são as da lista. */
-.cel .c-dobra--grupo { margin-top: 18px; border-top: 2px solid var(--tinta); }
+.cel .c-dobra--grupo { margin-top: 14px; border-top: var(--traco-forte) solid var(--tinta); }
 .cel .c-dobra--grupo .c-docs { margin-top: 0; }
-.cel .c-dobra--grupo .c-doc { min-height: 56px; }
+.cel .c-dobra--grupo .c-doc { min-height: 48px; }
 
 /* ------------------------------------------------ o texto de leitura */
 .cel .c-ler { min-width: 0; overflow-wrap: anywhere; }
-.cel .c-ler > h1 { font-size: 1.375rem; text-wrap: balance; }
-.cel .c-ler > * + * { margin-top: 14px; }
+.cel .c-ler > h1 { font-size: var(--f-5); text-wrap: balance; }
+.cel .c-ler > * + * { margin-top: 11px; }
 .cel .c-ler > .c-dobra { margin-top: 0; }
-.cel .c-ler > .c-dobra:first-of-type { margin-top: 14px; }
-.cel .c-ler > .c-nota { padding-block: 8px; }
+.cel .c-ler > .c-dobra:first-of-type { margin-top: 11px; }
+.cel .c-ler > .c-nota { padding-block: 6px; }
 
 /* Markdown: 17 px e entrelinha de 1,5. A casca zera margens e listas de `p`, `ul` e `ol`; aqui elas voltam para o texto corrido. */
-.cel .doc { max-width: none; font-size: 1.0625rem; line-height: 1.5; overflow-wrap: anywhere; }
+.cel .doc { max-width: none; font-size: var(--f-2); line-height: 1.5; overflow-wrap: anywhere; }
 .cel .doc > :first-child { margin-top: 0; }
 .cel .doc p { margin: 0 0 0.8em; }
 .cel .doc :is(ul, ol) { margin: 0 0 0.8em; padding-left: 1.5em; }
@@ -31,40 +31,40 @@
 .cel .doc li + li { margin-top: 0.3em; }
 .cel .doc li::marker { color: var(--tinta); }
 .cel .doc :is(h1, h2, h3, h4) { margin: 1.3em 0 0.4em; font-family: var(--fonte); font-weight: 800; line-height: 1.2; letter-spacing: 0; text-transform: none; color: var(--tinta); }
-.cel .doc h1 { font-size: 1.375rem; margin-top: 0; }
-.cel .doc h2 { font-size: 1.25rem; }
-.cel .doc :is(h3, h4) { font-size: 1.0625rem; }
+.cel .doc h1 { font-size: var(--f-5); margin-top: 0; }
+.cel .doc h2 { font-size: var(--f-4); }
+.cel .doc :is(h3, h4) { font-size: var(--f-2); }
 .cel .doc strong { font-weight: 800; }
 .cel .doc a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-.cel .doc code { font: 500 0.9em var(--mono); overflow-wrap: anywhere; }
-.cel .doc pre { max-width: 100%; padding: 12px 14px; overflow-x: auto; border-radius: 6px; background: var(--painel); font-size: 0.875rem; line-height: 1.5; }
+.cel .doc code { font: 500 max(0.92em, 11px) var(--mono); overflow-wrap: anywhere; }
+.cel .doc pre { max-width: 100%; padding: 9px 11px; overflow-x: auto; border-radius: var(--raio); background: var(--painel); font-size: var(--f-1); line-height: 1.5; }
 .cel .doc pre code { padding: 0; background: none; overflow-wrap: normal; }
-.cel .doc blockquote { margin: 0 0 0.8em; padding: 12px 14px; border: 0; border-radius: 8px; background: var(--painel); color: var(--tinta); font-size: 1.0625rem; }
+.cel .doc blockquote { margin: 0 0 0.8em; padding: 9px 11px; border: 0; border-radius: var(--raio); background: var(--painel); color: var(--tinta); font-size: var(--f-2); }
 .cel .doc blockquote > :last-child { margin-bottom: 0; }
 .cel .doc hr { border: 0; border-top: 1px solid var(--fio); margin: 1.2em 0; }
 /* A tabela rola por dentro: a página não alarga. */
-.cel .doc table { display: block; max-width: 100%; overflow-x: auto; margin: 0 0 0.8em; border-collapse: collapse; font-size: 0.9375rem; }
-.cel .doc :is(td, th) { padding: 7px 14px 5px 0; border: 0; border-bottom: 1px solid var(--fio); text-align: left; vertical-align: top; }
+.cel .doc table { display: block; max-width: 100%; overflow-x: auto; margin: 0 0 0.8em; border-collapse: collapse; font-size: var(--f-2); }
+.cel .doc :is(td, th) { padding: 5px 11px 4px 0; border: 0; border-bottom: 1px solid var(--fio); text-align: left; vertical-align: top; }
 .cel .doc :is(td, th):last-child { padding-right: 0; }
 .cel .doc th { font-weight: 800; white-space: nowrap; }
 .cel .doc td { min-width: 9ch; }
 .cel .doc img { max-width: 100%; height: auto; }
-.cel .c-resumo-doc { font-size: 1.125rem; }
+.cel .c-resumo-doc { font-size: var(--f-3); }
 .cel .c-dobra__corpo .doc > :last-child { margin-bottom: 0; }
 
 /* ------------------------------------------------ o que vem de Leitor: diff, json, prompt e texto cru */
 .cel .c-leitor { min-width: 0; }
-.cel .c-leitor .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 12px; font: 500 0.8125rem/1.3 var(--mono); color: var(--tinta-2); overflow-wrap: anywhere; }
-.cel .c-leitor pre.json { margin: 0; padding: 12px 14px; overflow-x: auto; border-radius: 6px; background: var(--painel); color: var(--tinta); font: 500 0.8125rem/1.5 var(--mono); white-space: pre; word-break: normal; }
+.cel .c-leitor .meta { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-bottom: 9px; font: 500 var(--f-1)/1.3 var(--mono); color: var(--tinta-2); overflow-wrap: anywhere; }
+.cel .c-leitor pre.json { margin: 0; padding: 9px 11px; overflow-x: auto; border-radius: var(--raio); background: var(--painel); color: var(--tinta); font: 500 var(--f-1)/1.5 var(--mono); white-space: pre; word-break: normal; }
 
 /* O diff rola de lado, por dentro: as linhas não quebram e cada uma tem a largura do seu texto. */
 .cel .c-leitor:has(> .diff) { overflow-x: auto; overscroll-behavior-x: contain; }
-.cel .c-leitor .diff { padding-bottom: 8px; font: 500 0.8125rem/1.5 var(--mono); --diff-mais: var(--l-verde); --diff-menos: var(--erro-texto); }
-.cel .c-leitor .diff > .meta { margin-bottom: 4px; }
+.cel .c-leitor .diff { padding-bottom: 6px; font: 500 var(--f-1)/1.5 var(--mono); --diff-mais: var(--l-verde); --diff-menos: var(--erro-texto); }
+.cel .c-leitor .diff > .meta { margin-bottom: 3px; }
 .cel .c-leitor .diff .meta .mais { color: var(--diff-mais); font-weight: 800; }
 .cel .c-leitor .diff .meta .menos { color: var(--diff-menos); font-weight: 800; }
-.cel .c-leitor .diff .arq { position: static; width: max-content; min-width: 100%; margin: 16px 0 0; padding: 8px 0 6px; border-bottom: 2px solid var(--tinta); background: none; font: 500 0.875rem/1.3 var(--mono); letter-spacing: 0; color: var(--tinta); }
-.cel .c-leitor .diff .trecho { width: max-content; min-width: 100%; padding: 8px 0 2px 3.6rem; border-top: 1px dashed var(--trilho); font-size: 0.8rem; color: var(--tinta-2); }
+.cel .c-leitor .diff .arq { position: static; width: max-content; min-width: 100%; margin: 12px 0 0; padding: 6px 0 5px; border-bottom: var(--traco-forte) solid var(--tinta); background: none; font: 500 var(--f-1)/1.3 var(--mono); letter-spacing: 0; color: var(--tinta); }
+.cel .c-leitor .diff .trecho { width: max-content; min-width: 100%; padding: 6px 0 2px 3.6rem; border-top: 1px dashed var(--trilho); font-size: var(--f-1); color: var(--tinta-2); }
 .cel .c-leitor .diff .l { display: grid; grid-template-columns: 2.6rem 1rem max-content; width: max-content; min-width: 100%; white-space: pre; word-break: normal; box-shadow: none; }
 .cel .c-leitor .diff .l i { color: var(--tinta-2); }
 .cel .c-leitor .diff .l.ctx span { color: var(--tinta); }
@@ -77,57 +77,57 @@
 
 /* Um prompt: as seções são dobras, como as do resto da leitura. */
 .cel .c-leitor .prompt { display: grid; gap: 0; }
-.cel .c-leitor .prompt > pre.json { margin-bottom: 10px; }
+.cel .c-leitor .prompt > pre.json { margin-bottom: 8px; }
 .cel .prompt-secao { border: 0; border-top: 1px solid var(--fio); }
-.cel .prompt-secao summary { align-items: center; min-height: 56px; padding: 2px 0 0; font: 800 1rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
-.cel .prompt-secao summary .pm { font: 500 0.8125rem/1 var(--mono); color: var(--tinta-2); }
-.cel .prompt-secao pre.json { margin-bottom: 14px; padding: 12px 14px; border-top: 0; }
+.cel .prompt-secao summary { align-items: center; min-height: 48px; padding: 2px 0 0; font: 800 var(--f-2)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
+.cel .prompt-secao summary .pm { font: 500 var(--f-1)/1 var(--mono); color: var(--tinta-2); }
+.cel .prompt-secao pre.json { margin-bottom: 11px; padding: 9px 11px; border-top: 0; }
 
 /* ------------------------------------------------ o plano (quadro de fases) */
-.cel .quadro { gap: 14px; max-width: none; }
-.cel .quadro-cab { gap: 10px 16px; }
-.cel .quadro-cab strong { font: 800 1.0625rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
-.cel .quadro-modos { gap: 8px; }
-.cel .quadro-modos button { min-height: 44px; padding: 2px 14px 0; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); font: 800 0.875rem/1 var(--fonte); }
+.cel .quadro { gap: 11px; max-width: none; }
+.cel .quadro-cab { gap: 8px 12px; }
+.cel .quadro-cab strong { font: 800 var(--f-3)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
+.cel .quadro-modos { gap: 6px; }
+.cel .quadro-modos button { min-height: var(--alvo); padding: 2px 11px 0; border: var(--traco) solid var(--tinta); border-radius: var(--raio); background: transparent; color: var(--tinta); font: 800 var(--f-1)/1 var(--fonte); }
 .cel .quadro-modos button[aria-pressed="true"] { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
 @media (hover: hover) {
   .cel .quadro-modos button:not([aria-pressed="true"]):hover { background: var(--painel); color: var(--tinta); border-color: var(--tinta); }
 }
-.cel .quadro-fases { border-top: 2px solid var(--tinta); }
-.cel .quadro-fases li { grid-template-columns: 2rem minmax(0, 1fr); row-gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--fio); }
-.cel .quadro-fases .qn { font: 800 1rem/1.3 var(--fonte); color: var(--tinta-2); }
-.cel .quadro-fases .qf { font: 600 1rem/1.4 var(--fonte); overflow-wrap: anywhere; }
-.cel .quadro-fases .qe { grid-column: 2; font: 500 0.8125rem/1.3 var(--mono); white-space: normal; text-align: left; color: var(--tinta-2); }
-.cel .quadro-fases .qf small, .cel .quadro-fases .qe small { font: 500 0.8125rem/1.3 var(--mono); color: var(--tinta-2); }
+.cel .quadro-fases { border-top: var(--traco-forte) solid var(--tinta); }
+.cel .quadro-fases li { grid-template-columns: 2rem minmax(0, 1fr); row-gap: 3px; padding: 9px 0; border-bottom: 1px solid var(--fio); }
+.cel .quadro-fases .qn { font: 800 var(--f-2)/1.3 var(--fonte); color: var(--tinta-2); }
+.cel .quadro-fases .qf { font: 600 var(--f-2)/1.4 var(--fonte); overflow-wrap: anywhere; }
+.cel .quadro-fases .qe { grid-column: 2; font: 500 var(--f-1)/1.3 var(--mono); white-space: normal; text-align: left; color: var(--tinta-2); }
+.cel .quadro-fases .qf small, .cel .quadro-fases .qe small { font: 500 var(--f-1)/1.3 var(--mono); color: var(--tinta-2); }
 .cel .quadro-fases li[data-estado="pendente"] :is(.qn, .qf) { color: var(--tinta-2); }
 .cel .quadro-fases li[data-estado="em-curso"] .qe { color: var(--tinta); font-weight: 800; }
-.cel .quadro-fases .topico { display: block; margin-top: 4px; font: 400 0.9375rem/1.4 var(--fonte); color: var(--tinta-2); }
+.cel .quadro-fases .topico { display: block; margin-top: 3px; font: 400 var(--f-2)/1.4 var(--fonte); color: var(--tinta-2); }
 .cel .quadro-fases .topico b { color: var(--tinta); font-weight: 800; }
-.cel .quadro-topico { margin: 4px 0 12px; font-size: 1rem; }
-.cel .quadro-topico .quem { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
+.cel .quadro-topico { margin: 3px 0 9px; font-size: var(--f-2); }
+.cel .quadro-topico .quem { font: 800 var(--f-2)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
 .cel .quadro-topico ul { padding-left: 1.3em; list-style: disc; }
-.cel .quadro-mudou { font: 400 0.9375rem/1.45 var(--fonte); color: var(--tinta-2); }
+.cel .quadro-mudou { font: 400 var(--f-2)/1.45 var(--fonte); color: var(--tinta-2); }
 .cel .quadro-mudou b { color: var(--tinta); }
 
 /* ------------------------------------------------ o diário: hora e papel em cima, o fato embaixo, na largura inteira */
-.cel .diario { max-width: none; gap: 12px; }
-.cel .diario-cab p { font: 400 0.9375rem/1.4 var(--fonte); color: var(--tinta-2); }
-.cel .diario-cab label { min-height: 44px; gap: 10px; font: 600 0.9375rem/1.2 var(--fonte); color: var(--tinta); }
+.cel .diario { max-width: none; gap: 9px; }
+.cel .diario-cab p { font: 400 var(--f-2)/1.4 var(--fonte); color: var(--tinta-2); }
+.cel .diario-cab label { min-height: var(--alvo); gap: 8px; font: 600 var(--f-2)/1.2 var(--fonte); color: var(--tinta); }
 .cel .diario-cab input { width: 22px; height: 22px; accent-color: var(--tinta); }
 .cel .fato + .fato { border-top: 1px solid var(--fio); }
-.cel .fato-alvo { grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; min-height: 48px; padding: 10px 0; align-items: baseline; }
-.cel .fato .dh { grid-column: 1; font: 500 0.8125rem/1.3 var(--mono); color: var(--tinta-2); }
-.cel .fato .dq { grid-column: 2; font: 800 0.8125rem/1.3 var(--fonte); letter-spacing: 0.04em; color: var(--tinta-2); }
-.cel .fato .dt { grid-column: 1 / -1; font: 600 1rem/1.4 var(--fonte); color: var(--tinta); }
+.cel .fato-alvo { grid-template-columns: auto minmax(0, 1fr); gap: 2px 9px; min-height: var(--alvo-g); padding: 8px 0; align-items: baseline; }
+.cel .fato .dh { grid-column: 1; font: 500 var(--f-1)/1.3 var(--mono); color: var(--tinta-2); }
+.cel .fato .dq { grid-column: 2; font: 800 var(--f-1)/1.3 var(--fonte); letter-spacing: 0.04em; color: var(--tinta-2); }
+.cel .fato .dt { grid-column: 1 / -1; font: 600 var(--f-2)/1.4 var(--fonte); color: var(--tinta); }
 .cel .fato[data-nivel="2"] .dt { font-weight: 400; color: var(--tinta); }
 /* O amarelo do sinal não tem contraste como texto sobre o papel: o fato de um cartão se marca pelo peso. */
 .cel .fato[data-fonte="cartao"] .dq, .cel .fato[data-fonte="cartao"] .dt { color: var(--tinta); }
 .cel .fato[data-fonte="cartao"] .dt { font-weight: 800; }
-.cel .fato-texto { margin: 0 0 12px; padding: 12px 14px; border: 0; border-radius: 8px; background: var(--painel); font-size: 1rem; }
+.cel .fato-texto { margin: 0 0 9px; padding: 9px 11px; border: 0; border-radius: var(--raio); background: var(--painel); font-size: var(--f-2); }
 
 /* ------------------------------------------------ o traço (alertas e conferências): só o que cabe sem mexer no componente */
-.cel .c-ler .traco { gap: 18px; }
+.cel .c-ler .traco { gap: 14px; }
 .cel .traco-resumo { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
 .cel .traco-resumo > div { background: var(--painel); }
-.cel .traco-resumo span { font: 800 0.8125rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
-.cel .traco-resumo strong { font: 800 1.5rem/1.1 var(--fonte); }
+.cel .traco-resumo span { font: 800 var(--f-1)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+.cel .traco-resumo strong { font: 800 var(--f-5)/1.1 var(--fonte); }

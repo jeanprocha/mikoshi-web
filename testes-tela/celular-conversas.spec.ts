@@ -45,10 +45,10 @@ test('o botão mostra a conversa escolhida em cada uma das três conversas', asy
   await expect(seletor(page)).toContainText('conversa da atividade')
   // O voltar continua, separado do seletor.
   await expect(page.getByRole('link', { name: 'Voltar para a atividade' })).toBeVisible()
-  // Controle de verdade: alvo de 48 px e contorno de 2 px.
+  // Controle de verdade: alvo de 44 px e contorno de 1 px.
   const b = (await seletor(page).boundingBox())!
-  expect(b.height).toBeGreaterThanOrEqual(48)
-  await expect(seletor(page)).toHaveCSS('border-top-width', '2px')
+  expect(b.height).toBeGreaterThanOrEqual(44)
+  await expect(seletor(page)).toHaveCSS('border-top-width', '1px')
 })
 
 test('o painel lista a Principal, os projetos e as atividades em curso sob o projeto certo, e marca a atual', async ({ page }) => {
@@ -88,7 +88,7 @@ test('o painel lista a Principal, os projetos e as atividades em curso sob o pro
   if (primeiroSem >= 0) expect(projetos.slice(primeiroSem).every((p) => p.atividades === 0)).toBe(true)
 
   // Toque de 56 px em toda linha.
-  for (const l of await painel(page).locator('a.c-conv').all()) expect((await l.boundingBox())!.height).toBeGreaterThanOrEqual(56)
+  for (const l of await painel(page).locator('a.c-conv').all()) expect((await l.boundingBox())!.height).toBeGreaterThanOrEqual(48)
 })
 
 test('escolher um projeto leva à conversa dele, com a aba Conversar acesa, o painel fechado e a mesma sessão', async ({ page }) => {
@@ -154,7 +154,7 @@ test('o X e o Esc fecham o painel e devolvem o foco ao botão do seletor', async
 
   await abrirPainel(page)
   const x = painel(page).getByRole('button', { name: 'Fechar' })
-  expect((await x.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  expect((await x.boundingBox())!.height).toBeGreaterThanOrEqual(40)
   await x.click()
   await expect(painel(page)).toBeHidden()
   await expect(seletor(page)).toBeFocused()
@@ -213,7 +213,7 @@ async function chatsFalsos(page: Page, { outroEspera = false }: { outroEspera?: 
 const botaoChats = (page: Page) => page.locator('.cel .c-chats-botao')
 const listaDeChats = (page: Page) => page.locator('dialog.c-painel').filter({ has: page.getByRole('heading', { name: 'Chats' }) })
 
-test('sem a linha das abas: o botão Chats está na barra, à direita do seletor, quadrado de 48 px, sem o nome do chat', async ({ page }) => {
+test('sem a linha das abas: o botão Chats está na barra, à direita do seletor, com alvo de toque de 40 px, sem o nome do chat', async ({ page }) => {
   await chatsFalsos(page)
   for (const nome of ['conversa-principal', 'conversa-projeto']) {
     await abrir(page, telaDe(nome, true), true)
@@ -221,14 +221,14 @@ test('sem a linha das abas: o botão Chats está na barra, à direita do seletor
     await expect(page.locator('.cel .chat-aba')).toHaveCount(0)
     await expect(page.locator('.cel .chats-novo')).toHaveCount(0)
     const [s, b, barra] = await Promise.all([seletor(page).boundingBox(), botaoChats(page).boundingBox(), page.locator('.cel .c-barra--seletor').boundingBox()])
-    expect(b!.width).toBe(48)
-    expect(b!.height).toBe(48)
+    expect(b!.width).toBeGreaterThanOrEqual(40)
+    expect(b!.height).toBeGreaterThanOrEqual(40)
     expect(b!.x).toBeGreaterThanOrEqual(s!.x + s!.width)
     expect(Math.abs(b!.y + b!.height / 2 - (s!.y + s!.height / 2))).toBeLessThan(1)
     expect(b!.x + b!.width).toBeLessThanOrEqual(barra!.x + barra!.width)
     await expect(botaoChats(page)).toHaveAccessibleName('Chats')
     await expect(botaoChats(page)).toHaveText('')
-    await expect(botaoChats(page)).toHaveCSS('border-top-width', '2px')
+    await expect(botaoChats(page)).toHaveCSS('border-top-width', '1px')
     // O nome do chat aberto não aparece na barra.
     await expect(page.locator('.cel .c-barra--seletor')).not.toContainText('Revisar a migração')
   }
@@ -263,7 +263,7 @@ test('o botão Chats abre a lista em tela inteira: Novo chat no topo, Abertos e 
   expect(d.height).toBeGreaterThanOrEqual(811)
   const novo = lista.getByRole('button', { name: 'Novo chat', exact: true })
   const nb = (await novo.boundingBox())!
-  expect(nb.height).toBeGreaterThanOrEqual(48)
+  expect(nb.height).toBeGreaterThanOrEqual(44)
   await expect(lista.getByRole('heading', { name: 'Abertos' })).toBeVisible()
   await expect(lista.getByRole('heading', { name: 'Fechados' })).toBeVisible()
   // O Novo chat vem antes de tudo o que é lista.
@@ -273,7 +273,7 @@ test('o botão Chats abre a lista em tela inteira: Novo chat no topo, Abertos e 
   // Fechar só nos abertos, e só porque há mais de um.
   await expect(lista.locator('.chats-item').getByRole('button', { name: 'Fechar' })).toHaveCount(2)
   await expect(lista.locator('.chats-item:has-text("Ideias de teste")').getByRole('button', { name: 'Fechar' })).toHaveCount(0)
-  for (const b of await lista.locator('.chats-item-acoes button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  for (const b of await lista.locator('.chats-item-acoes button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(40)
 
   await page.keyboard.press('Escape')
   await expect(lista).toBeHidden()
@@ -299,9 +299,8 @@ test('"Novo chat" cria, fecha a lista e deixa o chat novo aberto; "Fechar" tira 
 })
 
 // ------------------------------------------------------------------ a caixa de envio recolhida
-
-/** Um toque que não cai em nada da conversa (uma imagem ou um link do transcrito abriria o visor): o cantinho direito da barra preta (o esquerdo é o voltar da atividade). */
-const tocarFora = (page: Page) => page.touchscreen.tap(page.viewportSize()!.width - 4, 4)
+/** Um toque que não cai em nada da conversa (uma imagem ou um link do transcrito abriria o visor): o cantinho direito da barra preta (o esquerdo é o voltar da atividade). Vai por mouse, não por toque: o toque do Chromium é aproximado ao botão mais próximo (o Chats fica a 8 px dali), e o clique de mouse cai exatamente no ponto. */
+const tocarFora = (page: Page) => page.mouse.click(page.viewportSize()!.width - 4, 4)
 const caixa = (page: Page) => page.locator('.cel .conversa-caixa')
 const campo = (page: Page) => caixa(page).locator('textarea')
 /** O que só aparece com a caixa aberta. */
@@ -310,9 +309,9 @@ const soAberta = (page: Page) => [caixa(page).getByRole('button', { name: 'Anexa
 for (const nome of ['conversa-principal', 'atividade-chat']) {
   test(`a caixa de envio fica recolhida em repouso, abre ao tocar no campo e segue aberta com texto (${nome})`, async ({ page }) => {
     await abrir(page, telaDe(nome, true), true)
-    // Em repouso: só o campo, de 48 px.
+    // Em repouso: só o campo, de 44 px.
     await expect(campo(page)).toBeVisible()
-    expect((await campo(page).boundingBox())!.height).toBe(48)
+    expect((await campo(page).boundingBox())!.height).toBe(44)
     for (const el of soAberta(page)) await expect(el).toBeHidden()
     await expect(caixa(page).locator('.situacao')).toHaveCount(0)
 
@@ -389,7 +388,7 @@ test('tocar no anel do uso do plano mostra o cartão inteiro dentro da tela, com
   expect(Math.abs(b.x - campoBox.x)).toBeLessThan(1)
   expect(Math.abs(b.width - campoBox.width)).toBeLessThan(1)
   expect(b.y + b.height).toBeLessThanOrEqual(campoBox.y)
-  await expect(cartao).toHaveCSS('border-top-width', '2px')
+  await expect(cartao).toHaveCSS('border-top-width', '1px')
   await expect(cartao).toHaveCSS('box-shadow', 'none')
   // A caixa segue aberta enquanto o cartão está aberto, mesmo sem foco no campo.
   await page.waitForTimeout(700)

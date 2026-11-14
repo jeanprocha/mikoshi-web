@@ -90,4 +90,4 @@ Há conversa com o Claude Code, mas ela acompanha e explica; quem conduz a ativi
 ## Accessibility & Inclusion
 
 - Respeitar `prefers-reduced-motion`: a tela fica aberta horas, e todo estado ao vivo precisa existir em texto, não só em animação.
-- No celular: legível no sol (contraste alto) e com par escuro para a noite; alvos de toque de pelo menos 44 px; estado nunca só por cor, sempre com texto ou forma junto.
+- No celular: legível no sol (contraste alto) e com par escuro para a noite; alvos de toque de pelo menos 40 px; estado nunca só por cor, sempre com texto ou forma junto.

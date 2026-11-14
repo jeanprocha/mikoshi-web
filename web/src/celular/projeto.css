@@ -2,26 +2,53 @@
    ganham a cara dos botões da Linha, e os avisos ganham o espaçamento certo. Tudo sob .cel. */
 
 /* A folha antiga põe caixa-alta e espaçamento de letras em todo .botao: aqui o texto volta ao normal (mesma voz dos c-botao). */
-.cel .c-registrada .registrada-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; }
-.cel .c-registrada .registrada-acoes .botao { display: grid; place-content: center; min-height: 48px; padding: 0 12px; border-radius: 8px; border: 2px solid var(--tinta); background: transparent; color: var(--tinta); font: 800 0.9375rem/1.15 var(--fonte); letter-spacing: 0; text-transform: none; text-align: center; opacity: 1; overflow-wrap: anywhere; }
+.cel .c-registrada .registrada-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 0; padding: 0; border: 0; }
+.cel .c-registrada .registrada-acoes .botao { display: grid; place-content: center; min-height: var(--alvo-g); padding: 0 9px; border-radius: var(--raio); border: var(--traco) solid var(--tinta); background: transparent; color: var(--tinta); font: 800 var(--f-2)/1.15 var(--fonte); letter-spacing: 0; text-transform: none; text-align: center; opacity: 1; overflow-wrap: anywhere; }
 .cel .c-registrada .registrada-acoes .botao.principal { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
 .cel .c-registrada .registrada-acoes .botao:disabled { border-color: var(--trilho); background: var(--painel); color: var(--tinta-2); cursor: not-allowed; opacity: 1; }
 .cel .c-registrada .registrada-acoes .botao:active:not(:disabled) { transform: translateY(1px); }
 /* Na confirmação há três botões: o "Assumir" (parado) ocupa a linha de cima e "Confirmar" e "Voltar" ficam lado a lado. */
 .cel .c-registrada .registrada-acoes:has(.botao:nth-of-type(3)) .botao.principal { grid-column: 1 / -1; }
 .cel .c-registrada .registrada-acoes .nota,
-.cel .c-registrada .registrada-acoes .recusa { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; font: 600 0.9375rem/1.4 var(--fonte); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.cel .c-registrada .registrada-acoes .recusa { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; font: 600 var(--f-2)/1.4 var(--fonte); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
 .cel .c-registrada .registrada-acoes .nota { color: var(--tinta-2); }
 .cel .c-registrada .registrada-acoes .recusa { color: var(--erro-texto); }
 
-.c-projeto-aviso { margin-top: 14px; }
+.c-projeto-aviso { margin-top: 11px; }
 .c-projeto-aviso b { font-weight: 800; }
-.c-pergunta-solta > p { margin-top: 14px; font-size: 0.9375rem; color: var(--tinta-2); }
-.c-mais { margin-top: 10px; }
+.c-pergunta-solta > p { margin-top: 11px; font-size: var(--f-2); color: var(--tinta-2); }
 .c-ocupada a { text-underline-offset: 2px; }
 
 /* As concluídas são linhas de uma lista, não texto de link: sem sublinhado (o Elo é um `<a>`), título em 800 e a linha dos fatos
    em mono pequeno, como no protótipo. */
 .cel a.c-concluida, .cel a.c-concluida:hover { text-decoration: none; color: var(--tinta); }
-.cel .c-concluida strong { font: 800 1rem/1.2 var(--fonte); text-decoration: none; }
-.cel .c-concluida small { font: 500 0.8rem/1.2 var(--mono); text-decoration: none; }
+.cel .c-concluida strong { font: 800 var(--f-4)/1.2 var(--fonte); text-decoration: none; }
+.cel .c-concluida small { font: 500 var(--f-1)/1.2 var(--mono); text-decoration: none; }
+
+/* Detalhes do projeto: um bloco no fluxo (sem cartão), notas em prosa e os fatos em duas colunas, rótulo pequeno em cima e valor
+   embaixo. A pasta e o que é longo ocupam a linha inteira e quebram onde for preciso. */
+/* Respiro antes das entradas, que abrem com um fio. */
+.cel .c-detalhes { padding-bottom: 18px; }
+.cel .c-detalhes__notas { margin-top: 12px; font: 400 var(--f-2)/1.45 var(--fonte); }
+.cel .c-fatos-proj { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-top: 12px; }
+.cel .c-fatos-proj > div { min-width: 0; }
+.cel .c-fatos-proj dt { font: 600 var(--f-1)/1.2 var(--fonte); color: var(--tinta-2); }
+.cel .c-fatos-proj dd { margin-top: 2px; font: 800 var(--f-3)/1.2 var(--fonte); color: var(--tinta); overflow-wrap: anywhere; }
+.cel .c-fatos-proj dd.c-fato-mono { font: 500 var(--f-2)/1.3 var(--mono); font-variant-numeric: tabular-nums; }
+.cel .c-fatos-proj .c-fato--largo { grid-column: 1 / -1; }
+
+/* A entrada das registradas e concluídas leva uma linha pequena com as contagens, no tom do apoio. */
+.cel .c-seguir__resumo { display: block; margin-top: 3px; font: 600 var(--f-1)/1.2 var(--fonte); color: var(--tinta-2); }
+
+/* A tela das registradas e concluídas: a troca de duas listas na largura inteira (a escolhida cheia, a outra com contorno) e o
+   filtro no topo da lista. A cabeça fica parada e só a lista rola. */
+.cel .c-atividades-cab { flex: none; padding-bottom: 12px; }
+.cel .c-troca { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+/* Flex, não o grid do botão: o texto e a contagem ficam na mesma linha. */
+.cel .c-troca .c-botao { display: flex; align-items: center; justify-content: center; }
+.cel .c-troca__n { color: inherit; margin-left: 6px; font: 500 var(--f-1)/1 var(--mono); font-variant-numeric: tabular-nums; }
+.cel .c-filtro { display: block; width: 100%; min-height: var(--alvo); margin-top: 12px; padding: 4px 12px 0; border: var(--traco) solid var(--trilho); border-radius: var(--raio); background: var(--papel); color: var(--tinta); font: 400 var(--f-campo)/1.3 var(--fonte); caret-color: var(--tinta); }
+/* O x nativo do campo de busca vem em azul de sistema, fora da paleta: o Backspace e o teclado do celular já apagam. */
+.cel .c-filtro::-webkit-search-cancel-button { appearance: none; display: none; }
+.cel .c-filtro::placeholder { color: var(--tinta-2); opacity: 1; }
+.cel .c-filtro:focus-visible { border-color: var(--tinta); outline-offset: 1px; }
