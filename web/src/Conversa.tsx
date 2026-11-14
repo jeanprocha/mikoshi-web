@@ -55,6 +55,8 @@ export function Conversa(p: {
   vazio: { titulo: string; texto: string }
   /** Sem o cabeçalho (título e sessão): o chat principal o tem na linha das abas. */
   semCabecalho?: boolean
+  /** Só o celular: a caixa de envio fica em repouso (só o campo) e abre ao tocar nele. Sem isto a caixa é sempre inteira, como na mesa. */
+  recolhe?: boolean
 }) {
   const { chave, agora, contexto } = p
   const { estado, linhas, conexao, erro, desdeVivo } = p.dados
@@ -69,6 +71,14 @@ export function Conversa(p: {
   const seletor = useRef<HTMLInputElement>(null)
   const proximo = useRef(1)
   const colarPuro = useRef(false)
+  // A caixa recolhida (celular): "foco" é a pessoa estar com o dedo ou o foco dentro da caixa; o cartão do uso do plano aberto
+  // também a mantém aberta. O recolher tem um atraso e olha onde o foco foi parar: no toque, o navegador pode tirar o foco do
+  // campo antes de o clique do botão (Anexar, Enviar, o anel) valer, e uma caixa que encolhe nesse meio tempo perde o clique.
+  const [foco, setFoco] = useState(false)
+  const [usoAberto, setUsoAberto] = useState(false)
+  const caixa = useRef<HTMLDivElement>(null)
+  const tocando = useRef(0) // quantos toques estão na caixa (ou acabaram de sair: o respiro do clique)
+  const recolher = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pergunta = estado?.perguntaAberta ?? null
   const anterior = useMemo(() => ultimaRespostaDoJean(linhas), [linhas])
   const subindo = anexos.some((a) => a.estado === 'enviando')
@@ -81,11 +91,44 @@ export function Conversa(p: {
     setTexto('')
     setAviso(null)
     setErroEnvio(null)
+    setFoco(false)
+    setUsoAberto(false)
     setAnexos((antes) => {
       soltarPrevias(antes)
       return []
     })
   }, [chave])
+  useEffect(() => () => clearTimeout(recolher.current), [])
+
+  // Enquanto houver texto ou anexo pendente a caixa não recolhe, mesmo sem foco: senão a pessoa digita, toca fora e perde o Enviar.
+  const recolhida = !!p.recolhe && !foco && !usoAberto && texto === '' && anexos.length === 0
+  const noFoco = () => {
+    clearTimeout(recolher.current)
+    setFoco(true)
+  }
+  const foraDoFoco = (e: React.FocusEvent) => {
+    if (e.relatedTarget instanceof Node && caixa.current?.contains(e.relatedTarget)) return
+    clearTimeout(recolher.current)
+    recolher.current = setTimeout(() => {
+      if (tocando.current === 0 && !caixa.current?.contains(document.activeElement)) setFoco(false)
+    }, 200)
+  }
+  // O dedo na caixa aberta a segura aberta até soltar (mais um respiro para o clique), tenha o navegador dado foco ao botão ou não.
+  // Só segura: abrir é do foco, porque a caixa crescer no meio do toque desloca o campo e o dedo solta em outro lugar.
+  const aoTocar = () => {
+    tocando.current++
+    clearTimeout(recolher.current)
+    const soltou = () => {
+      removeEventListener('pointerup', soltou)
+      removeEventListener('pointercancel', soltou)
+      setTimeout(() => {
+        tocando.current--
+        if (tocando.current === 0 && !caixa.current?.contains(document.activeElement)) setFoco(false)
+      }, 300)
+    }
+    addEventListener('pointerup', soltou)
+    addEventListener('pointercancel', soltou)
+  }
 
   useEffect(() => {
     if (estado) p.aoMudar?.()
@@ -233,7 +276,7 @@ export function Conversa(p: {
           </div>
         )}
 
-        <div className="conversa-caixa">
+        <div className="conversa-caixa" ref={caixa} data-recolhida={recolhida || undefined} {...(p.recolhe ? { onFocus: noFoco, onBlur: foraDoFoco, onPointerDown: aoTocar } : {})}>
           <div
             className="caixa-bloco"
             data-arrastando={arrastando || undefined}
@@ -315,7 +358,7 @@ export function Conversa(p: {
                     {erroEnvio}
                   </span>
                 )}
-                {!aviso && !erroEnvio && (onde ? <span className="situacao">{texto.trim() ? 'Ctrl+Enter envia · ' : ''}vai com a etiqueta “{onde}”</span> : texto.trim() ? <span className="situacao">Ctrl+Enter envia</span> : null)}
+                {!aviso && !erroEnvio && !recolhida && (onde ? <span className="situacao">{texto.trim() ? 'Ctrl+Enter envia · ' : ''}vai com a etiqueta “{onde}”</span> : texto.trim() ? <span className="situacao">Ctrl+Enter envia</span> : null)}
               </span>
               <button className="botao principal" disabled={enviando || subindo || (!texto.trim() && prontos.length === 0)} onClick={() => void enviar()}>
                 {enviando ? 'Enviando…' : subindo ? 'Anexando…' : 'Enviar'}
@@ -334,7 +377,7 @@ export function Conversa(p: {
               </button>
             )}
             <span className="rodape-direita">
-              <UsoDoPlano agora={agora} />
+              <UsoDoPlano agora={agora} {...(p.recolhe ? { aoAbrir: setUsoAberto } : {})} />
               <select className="modelo-conversa" aria-label="Modelo da Conversa" title={estado?.modeloEmUso ? `Sessão em ${modeloCurto(estado.modeloEmUso)}` : undefined} value={estado?.modelo ?? 'opus'} onChange={(e) => void trocarModelo(e.target.value as 'opus' | 'sonnet')} disabled={!estado}>
                 <option value="opus">{modeloCurto('claude-opus-5')}</option>
                 <option value="sonnet">{modeloCurto('claude-sonnet-5')}</option>

@@ -106,7 +106,7 @@
 }
 .cel .c-pedido-rolagem .campo-texto { gap: 4px; }
 .cel .c-pedido-rolagem .campo-texto span { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
-.cel .c-pedido-rolagem .comentario { min-height: 48px; border: 2px solid var(--tinta); font-size: 1.0625rem; }
+.cel .c-pedido-rolagem .comentario { min-height: 48px; border: 2px solid var(--tinta); font-size: 16px; }
 
 /* Os botões do pé em largura inteira: dois lado a lado quando cabem, um embaixo do outro quando não. */
 .cel .c-pedido-rolagem .pedido .acoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 8px; align-items: stretch; }

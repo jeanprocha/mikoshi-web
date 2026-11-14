@@ -39,7 +39,7 @@ function Anel({ j }: { j: JanelaDoPlano }) {
   )
 }
 
-export function UsoDoPlano({ agora }: { agora: number }) {
+export function UsoDoPlano({ agora, aoAbrir }: { agora: number; /** Quem precisa saber se o cartão está aberto (a caixa do celular não recolhe com ele aberto). */ aoAbrir?: (aberto: boolean) => void }) {
   const uso = useUsoDoPlano()
   const [aberto, setAberto] = useState(false)
   // Passar o mouse abre; o clique, em vez de fechar o que acabou de abrir, deixa o cartão fixo até o próximo clique.
@@ -55,6 +55,9 @@ export function UsoDoPlano({ agora }: { agora: number }) {
     }
     document.addEventListener('pointerdown', fora)
     return () => document.removeEventListener('pointerdown', fora)
+  }, [aberto])
+  useEffect(() => {
+    aoAbrir?.(aberto)
   }, [aberto])
   if (!uso) return null
   const principal = uso.janelas[0]!

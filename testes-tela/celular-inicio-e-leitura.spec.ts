@@ -159,3 +159,35 @@ test('Início: só a sigla leva a cor do projeto; o trajeto sai em tinta, o pedi
   await expect(page.locator('.c-decidir .c-parada__pede .c-etiqueta--vez').first()).toBeVisible()
   await expect(page.locator('.c-decidir .c-etiqueta--erro', { hasText: 'Parada por erro' })).toHaveCount(1)
 })
+
+test('Letra do celular: base de 15 px, nada de texto abaixo de 12 px, campo a partir de 16 px e abas com alvo de 44 px', async ({ page }) => {
+  await abrir(page, telaDe('home', true), true)
+  // A base é 93,75% do tamanho do navegador (15 px com o padrão de 16): é o único número que regula a letra da casca.
+  const px = (seletor: string) => page.evaluate<number>(`parseFloat(getComputedStyle(document.querySelector(${JSON.stringify(seletor)})).fontSize)`)
+  expect(await px('html')).toBe(15)
+  const corpo = await px('body')
+  expect(corpo).toBeGreaterThanOrEqual(15)
+  expect(corpo).toBeLessThanOrEqual(16.5)
+  // Piso de leitura: varre os nós de texto visíveis. `font-size: 0` é o rótulo escondido do trajeto curto, de propósito, e fica de fora.
+  const miudos = await page.evaluate<string[]>(`(() => {
+    const achados = []
+    const andador = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let no = andador.nextNode(); no; no = andador.nextNode()) {
+      const el = no.parentElement
+      if (!el || !no.textContent.trim() || el.closest('script, style, noscript')) continue
+      const estilo = getComputedStyle(el)
+      const caixa = el.getBoundingClientRect()
+      if (estilo.visibility === 'hidden' || estilo.display === 'none' || caixa.width === 0 || caixa.height === 0) continue
+      const tamanho = parseFloat(estilo.fontSize)
+      if (tamanho > 0 && tamanho < 12) achados.push(el.className + ' ' + tamanho + 'px: ' + no.textContent.trim().slice(0, 30))
+    }
+    return achados
+  })()`)
+  expect(miudos).toEqual([])
+  // As abas do pé são o alvo de toque mais usado: a letra menor não pode encolhê-las.
+  const abas = page.locator('.c-abas a')
+  for (let i = 0; i < (await abas.count()); i++) expect((await abas.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // Campo de texto com menos de 16 px faz o navegador do celular dar zoom ao focar.
+  await abrir(page, { nome: 'pedir', rota: '/#pedir', preparar: async (p) => void (await p.locator('.cel textarea').first().waitFor()) }, true)
+  expect(await px('.cel textarea')).toBeGreaterThanOrEqual(16)
+})

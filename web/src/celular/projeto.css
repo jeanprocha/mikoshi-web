@@ -24,4 +24,4 @@
    em mono pequeno, como no protótipo. */
 .cel a.c-concluida, .cel a.c-concluida:hover { text-decoration: none; color: var(--tinta); }
 .cel .c-concluida strong { font: 800 1rem/1.2 var(--fonte); text-decoration: none; }
-.cel .c-concluida small { font: 500 0.78rem/1.2 var(--mono); text-decoration: none; }
+.cel .c-concluida small { font: 500 0.8rem/1.2 var(--mono); text-decoration: none; }

@@ -87,11 +87,11 @@
 /* ------------------------------------------------ campos: rótulo em cima, 48 px ou mais, largura da coluna */
 .cel .c-cfg .campo-texto { display: grid; gap: 6px; }
 .cel .c-cfg .campo-texto > span { font: 800 0.9375rem/1.3 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
-.cel .c-cfg :is(input:not([type='checkbox'], [type='radio']), select, .campo-nome, .teste-select) { display: block; width: 100%; max-width: none; min-height: 48px; padding: 10px 12px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 600 1rem/1.3 var(--fonte); }
-.cel .c-cfg :is(.campo-token, .var-campos input) { font-family: var(--mono); font-weight: 500; font-size: 0.9375rem; }
-.cel .c-cfg :is(textarea, .comentario, .cfg-alvos) { display: block; width: 100%; max-width: none; min-height: 96px; max-height: none; padding: 12px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 600 1rem/1.4 var(--fonte); resize: vertical; field-sizing: fixed; }
+.cel .c-cfg :is(input:not([type='checkbox'], [type='radio']), select, .campo-nome, .teste-select) { display: block; width: 100%; max-width: none; min-height: 48px; padding: 10px 12px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 600 16px/1.3 var(--fonte); }
+.cel .c-cfg :is(.campo-token, .var-campos input) { font-family: var(--mono); font-weight: 500; font-size: 16px; }
+.cel .c-cfg :is(textarea, .comentario, .cfg-alvos) { display: block; width: 100%; max-width: none; min-height: 96px; max-height: none; padding: 12px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 600 16px/1.4 var(--fonte); resize: vertical; field-sizing: fixed; }
 .cel .c-cfg .qa-passos { white-space: pre; overflow-x: auto; font-family: var(--mono); font-weight: 500; font-size: 0.9375rem; }
-.cel .c-cfg .cfg-alvos { font-family: var(--mono); font-weight: 500; font-size: 0.9375rem; }
+.cel .c-cfg .cfg-alvos { font-family: var(--mono); font-weight: 500; font-size: 16px; }
 .cel .c-cfg :is(input, select, textarea):focus-visible { border-color: var(--tinta); outline-offset: 1px; }
 .cel .c-cfg :is(input, select, textarea)[disabled] { opacity: 1; border-color: var(--trilho); background: var(--painel); color: var(--tinta-2); }
 .cel .c-cfg .cfg-campo-curto { max-width: none; }

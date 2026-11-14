@@ -1389,7 +1389,7 @@
       },
       "linha-body": {
         "displayName": "Body (Linha)",
-        "purpose": "Prosa, 17 px."
+        "purpose": "Prosa, 1.0625rem: 16 px com a base de 15 px da casca (93,75% do tamanho do navegador, definida em html[data-casca=celular]; é o único número que regula a letra do celular)."
       },
       "linha-body-menor": {
         "displayName": "Body menor (Linha)",

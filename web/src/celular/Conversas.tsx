@@ -1,5 +1,5 @@
 // As conversas no celular: a principal (a aba Conversar, geral ou com a etiqueta de um projeto) e a de uma atividade (a parte
-// `#conversa` dela). O chat em si é o de hoje (`Conversa` e `ChatsPrincipais`): aqui entram só a barra com o seletor de conversa e
+// `#conversa` dela). O chat em si é o de hoje (`Conversa` e `ChatsPrincipais`): aqui entram só a barra com o seletor de conversa (e, na principal, o botão dos chats) e
 // o encaixe na altura da tela. O que muda no desenho do chat está em conversas.css, sob `.cel`.
 
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -177,17 +177,20 @@ function Seletor({ atual, apelido, titulo, linha, extra }: { atual: string; apel
 /** A aba Conversar: a conversa principal, geral ou com a etiqueta de um projeto, e o seletor que troca de conversa. */
 export function Conversar({ apelido }: { apelido: string | null }) {
   const { agora, projetos } = useDados()
+  // O botão "Chats" é do `ChatsPrincipais` (é ele quem sabe dos chats): a barra só lhe cede o lugar, à direita do seletor.
+  const [lugarDosChats, setLugarDosChats] = useState<HTMLElement | null>(null)
   return (
     <div className="c-tela">
       <header className={`c-barra c-barra--seletor${apelido ? ` ${corDaLinha(apelido, projetos)}` : ''}`}>
-        <Seletor atual={apelido ? `p:${apelido}` : 'principal'} apelido={apelido} titulo={apelido ? projeto(apelido) : 'Principal'} linha={apelido ? 'principal, com a etiqueta do projeto' : 'geral, todos os projetos'} />
+        <Seletor atual={apelido ? `p:${apelido}` : 'principal'} apelido={apelido} titulo={apelido ? projeto(apelido) : 'Principal'} linha={apelido ? 'principal, no projeto' : 'geral, todos os projetos'} />
+        <span className="c-chats-lugar" ref={setLugarDosChats} />
       </header>
       <h1 className="c-so-leitor" tabIndex={-1}>
         {apelido ? `Conversa principal no projeto ${projeto(apelido)}` : 'Conversa principal'}
       </h1>
       <div className="c-chat">
         {/* Uma sessão só: trocar de projeto muda a etiqueta que vai com a mensagem (`contexto`), não o chat. */}
-        <ChatsPrincipais contexto={apelido ? { tela: 'projeto', apelido } : { tela: 'home' }} agora={agora} />
+        <ChatsPrincipais contexto={apelido ? { tela: 'projeto', apelido } : { tela: 'home' }} agora={agora} celular={{ lugarDoBotao: lugarDosChats }} />
       </div>
     </div>
   )
@@ -247,7 +250,7 @@ export function ConversaDaAtividade({ detalhe, linhas, aoMudar }: { detalhe: Det
       <div className="c-chat">
         <FaixaDaConversa.Provider value={faixa}>
           <CartaoDaConversa.Provider value={cartaoNaConversa}>
-            <Conversa chave={`ca-${slug}`} dados={dados} contexto={null} titulo="Conversa da atividade" descricao="Claude Code na pasta do projeto, com a pasta desta atividade à vista. Nasceu com ela." agora={agora} aoMudar={aoMudar} semCabecalho vazio={{ titulo: 'A conversa desta atividade ainda não começou.', texto: 'Escreva embaixo: a sessão sobe na VPS, na pasta do projeto, lendo a pasta desta atividade. Ela acompanha e explica; quem conduz é a Arquiteta.' }} />
+            <Conversa chave={`ca-${slug}`} dados={dados} contexto={null} titulo="Conversa da atividade" descricao="Claude Code na pasta do projeto, com a pasta desta atividade à vista. Nasceu com ela." agora={agora} aoMudar={aoMudar} semCabecalho recolhe vazio={{ titulo: 'A conversa desta atividade ainda não começou.', texto: 'Escreva embaixo: a sessão sobe na VPS, na pasta do projeto, lendo a pasta desta atividade. Ela acompanha e explica; quem conduz é a Arquiteta.' }} />
           </CartaoDaConversa.Provider>
         </FaixaDaConversa.Provider>
       </div>

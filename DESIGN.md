@@ -152,13 +152,13 @@ typography:
     letterSpacing: "0.05em"
   linha-etiqueta:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "0.6875rem"
+    fontSize: "0.8rem"
     fontWeight: 800
     lineHeight: 1
     letterSpacing: "0.06em"
   linha-parada:
     fontFamily: "'Ponto da Linha', Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "0.75rem"
+    fontSize: "0.8rem"
     fontWeight: 600
     lineHeight: 1
     letterSpacing: "0.02em"
@@ -601,7 +601,7 @@ Uma rampa de cinzas neutros sem nenhum matiz, do grafite quase preto ao branco p
 
 **Character:** Uma família só, a da sinalização de estrada, em três pesos: 800 para o que se lê de longe, 600 para o apoio, 400 para a prosa. A mono entra só onde o texto é dado.
 
-As fontes vêm do Google Fonts (Overpass 400, 600 e 800; Overpass Mono 500). Hospedá-las no próprio servidor é uma decisão em aberto, do Jean. Os tamanhos são em `rem`; a prosa tem 17 px, e o conteúdo reaproveitado da mesa cresce por `--tipo: 1.06` com piso de 12px.
+As fontes vêm do Google Fonts (Overpass 400, 600 e 800; Overpass Mono 500). Hospedá-las no próprio servidor é uma decisão em aberto, do Jean. Os tamanhos são em `rem`, e a base do `rem` na casca é 93,75% (15 px com a fonte padrão do navegador, em porcentagem para respeitar quem aumentou a fonte): a prosa tem 1.0625rem, cerca de 16 px, e o conteúdo reaproveitado da mesa segue por `--tipo: 1`. Essa base e o `--tipo` (em `casca.css`) são os únicos números a mexer para aumentar ou diminuir a letra do celular. Pisos: nenhum texto abaixo de 12 px calculados (0.8rem) e campo de texto com 16 px ou mais, para o navegador do celular não dar zoom ao focar.
 
 #### Hierarchy
 - **Display** (800, 1.875rem, 1.05): a frase da faixa do Início ("3 esperam você"), com `text-wrap: balance`.
@@ -614,10 +614,10 @@ As fontes vêm do Google Fonts (Overpass 400, 600 e 800; Overpass Mono 500). Hos
 - **Botão** (800, 1rem, 1.1): botões; 0.9375rem nos menores e nos caminhos.
 - **Aba** (800, 0.875rem, 1): as abas do pé e a marca MIKOSHI na faixa (esta com 0.08em).
 - **Sigla** (800, 0.8125rem, 0.05em): as três letras do projeto.
-- **Etiqueta** (800, 0.6875rem, 0.06em): a etiqueta de um aviso e a de contexto de uma mensagem.
-- **Parada** (600, 0.75rem, 0.02em): os nomes das paradas do trajeto; a parada atual em 800.
-- **Dado** (mono 500, 0.8125rem, números tabulares): tempo, custo, tamanho, contagem, sha; desce a 0.75rem na hora da mensagem.
-- **Comando** (mono 500, 0.9375rem, 1.4): o bloco de comando; código em linha a 0.92em.
+- **Etiqueta** (800, 0.8rem, 0.06em): a etiqueta de um aviso e a de contexto de uma mensagem.
+- **Parada** (600, 0.8rem, 0.02em): os nomes das paradas do trajeto; a parada atual em 800.
+- **Dado** (mono 500, 0.8125rem, números tabulares): tempo, custo, tamanho, contagem, sha; desce a 0.8rem na hora da mensagem (o piso de 12 px).
+- **Comando** (mono 500, 0.9375rem, 1.4): o bloco de comando; código em linha a 0.92em, nunca abaixo de 12 px.
 
 #### Named Rules
 **A Regra do Ponto da Linha.** O glifo U+00B7 ("·") do Overpass tem avanço zero, e o ponto que separa as partes de um texto sairia colado na palavra seguinte. Por isso existe a face "Ponto da Linha": um `@font-face` de fontes do sistema com `unicode-range: U+00B7`, que entra na frente do Overpass em `--fonte`. Toda pilha de texto da casca começa por ela. A mono não precisa.

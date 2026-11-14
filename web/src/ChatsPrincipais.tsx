@@ -4,8 +4,12 @@
 // reabre, renomeia ou exclui. A lista mora na VPS (a mesma em qualquer dispositivo); a aba escolhida fica lembrada neste
 // navegador. Fechar uma aba para a sessão e a tira das abas; excluir a tira da lista e manda os arquivos para a lixeira da ponte.
 // O chat da atividade não tem abas.
+//
+// No celular (a prop `celular`) a linha das abas não existe: o botão "Chats" mora na barra preta da conversa (um elemento que a
+// casca entrega em `lugarDoBotao`) e a lista vira uma tela inteira, onde também ficam o "Novo chat" e o "Fechar" de cada chat aberto.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ChatPrincipal, ContextoDaConversa } from '../../compartilhado/tipos.ts'
 import { Conversa } from './Conversa.tsx'
 import { chatsApi, useConversa } from './dados.ts'
@@ -31,7 +35,9 @@ function guardar(chave: string) {
 
 const nomeDoChat = (c: ChatPrincipal) => c.titulo ?? 'Novo chat'
 
-export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number }) {
+export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number; celular?: { lugarDoBotao: HTMLElement | null } }) {
+  const celular = p.celular
+  const botaoDoCelular = useRef<HTMLButtonElement>(null)
   const [chats, setChats] = useState<ChatPrincipal[] | null>(null)
   const [escolhida, setEscolhida] = useState<string | null>(lembrada)
   const [erro, setErro] = useState<string | null>(null)
@@ -63,17 +69,22 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
   }
   const reler = () => setVersao((v) => v + 1)
 
-  async function novo() {
-    if (criando) return
+  /** Devolve a recusa, se houve: a lista do celular a mostra sem fechar. */
+  async function novo(): Promise<string | null> {
+    if (criando) return null
     setCriando(true)
     setErro(null)
     const r = await chatsApi.criar()
     setCriando(false)
-    if (!r.ok) return setErro(r.mensagem)
+    if (!r.ok) {
+      setErro(r.mensagem)
+      return r.mensagem
+    }
     setChats((l) => [...(l ?? []), r.chat])
     escolher(r.chat.chave)
     reler()
     setTimeout(() => document.querySelector<HTMLTextAreaElement>('.chats .conversa-caixa textarea')?.focus(), 80)
+    return null
   }
 
   async function fechar(c: ChatPrincipal) {
@@ -99,8 +110,52 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
   const e = dados.estado
   const resumo = e?.sessionId ? [`sessão ${e.sessionId.slice(0, 8)}`, e.criadaEm && `desde ${hora(e.criadaEm, false)}`, e.ultimaMensagemEm && `última ${haTempo(e.ultimaMensagemEm, p.agora)}`, e.custoTotalUsd > 0 && `total ${usd(e.custoTotalUsd)}`].filter(Boolean).join(' · ') : 'Claude Code na VPS: a mesma sessão na home e em todos os projetos.'
 
+  // Sem a linha das abas, o que diz que OUTRO chat espera você é o ponto no botão da barra.
+  const outroEspera = (chats ?? []).some((c) => c.chave !== ativa && c.esperaVoce)
+  const botaoLista = celular?.lugarDoBotao
+    ? createPortal(
+        <button ref={botaoDoCelular} type="button" className="c-chats-botao" aria-haspopup="dialog" aria-expanded={listaAberta} aria-label={outroEspera ? 'Chats: outro chat espera você' : 'Chats'} onClick={() => setListaAberta(true)}>
+          <svg className="c-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="square" />
+          </svg>
+          {outroEspera && <i className="c-vez-ponto" aria-hidden="true" />}
+        </button>,
+        celular.lugarDoBotao
+      )
+    : null
+
   return (
     <section className="chats" aria-label="Chat principal">
+      {botaoLista}
+      {celular && (dados.conexao === 'reconectando' || erro) && (
+        <div className="c-chats-avisos">
+          {dados.conexao === 'reconectando' && <span className="chats-aviso">sem conexão, tentando de novo</span>}
+          {erro && (
+            <span className="chats-erro" role="alert">
+              {erro}
+            </span>
+          )}
+        </div>
+      )}
+      {celular && listaAberta && (
+        <ListaDeChats
+          celular
+          ativa={ativa}
+          agora={p.agora}
+          aoFechar={() => {
+            setListaAberta(false)
+            botaoDoCelular.current?.focus()
+          }}
+          aoAbrir={(chave) => {
+            escolher(chave)
+            reler()
+          }}
+          aoMudar={reler}
+          aoNovo={novo}
+          aoFecharChat={fechar}
+        />
+      )}
+      {!celular && (
       <div className="chats-abas">
         <div className="chats-trilho" role="group" aria-label="Chats abertos">
           {(chats ?? []).map((c) => (
@@ -146,8 +201,9 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
           />
         )}
       </div>
+      )}
       {ativa ? (
-        <Conversa key={ativa} chave={ativa} dados={dados} contexto={p.contexto} titulo="Chat principal" descricao="" semCabecalho agora={p.agora} vazio={{ titulo: 'Nada neste chat ainda.', texto: 'Escreva embaixo: a primeira mensagem abre uma sessão do Claude Code na VPS. Ela sabe em que tela você está.' }} />
+        <Conversa key={ativa} chave={ativa} dados={dados} contexto={p.contexto} titulo="Chat principal" descricao="" semCabecalho recolhe={!!celular} agora={p.agora} vazio={{ titulo: 'Nada neste chat ainda.', texto: 'Escreva embaixo: a primeira mensagem abre uma sessão do Claude Code na VPS. Ela sabe em que tela você está.' }} />
       ) : (
         <div className="vazio">
           <strong>Abrindo os chats…</strong>
@@ -158,11 +214,13 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
 }
 
 /** A lista de todos os chats (os fechados também): abrir ou reabrir, renomear e excluir. Fecha com Esc ou clicando fora. */
-function ListaDeChats(p: { ativa: string | null; agora: number; aoFechar: () => void; aoAbrir: (chave: string) => void; aoMudar: () => void }) {
+function ListaDeChats(p: { ativa: string | null; agora: number; aoFechar: () => void; aoAbrir: (chave: string) => void; aoMudar: () => void; celular?: boolean; aoNovo?: () => Promise<string | null>; aoFecharChat?: (c: ChatPrincipal) => Promise<void> }) {
   const [todos, setTodos] = useState<ChatPrincipal[] | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [editando, setEditando] = useState<{ chave: string; titulo: string } | null>(null)
   const caixa = useRef<HTMLDivElement>(null)
+  const dialogo = useRef<HTMLDialogElement>(null)
+  const idTitulo = useId()
 
   const carregar = () =>
     chatsApi
@@ -173,8 +231,15 @@ function ListaDeChats(p: { ativa: string | null; agora: number; aoFechar: () => 
     void carregar()
   }, [])
 
+  // No celular a lista é um `<dialog>` em tela inteira: o Esc e o foco preso são do navegador, e o foco volta ao botão no `close`.
+  useEffect(() => {
+    if (p.celular && !dialogo.current?.open) dialogo.current?.showModal()
+  }, [])
+  const sair = () => dialogo.current?.close()
+
   // Fecha com Esc e com clique fora (o botão que a abriu também a fecha: ele está fora da caixa e alterna).
   useEffect(() => {
+    if (p.celular) return
     const tecla = (e: KeyboardEvent) => e.key === 'Escape' && !editando && p.aoFechar()
     const clique = (e: MouseEvent) => {
       const alvo = e.target as Node
@@ -194,6 +259,16 @@ function ListaDeChats(p: { ativa: string | null; agora: number; aoFechar: () => 
       if (!r.ok) return setErro(r.mensagem)
     }
     p.aoAbrir(c.chave)
+    if (p.celular) sair()
+  }
+  async function novoChat() {
+    const recusa = await p.aoNovo?.()
+    if (recusa) return setErro(recusa)
+    sair()
+  }
+  async function fecharChat(c: ChatPrincipal) {
+    await p.aoFecharChat?.(c)
+    await carregar()
   }
   async function salvarNome() {
     if (!editando) return
@@ -254,6 +329,11 @@ function ListaDeChats(p: { ativa: string | null; agora: number; aoFechar: () => 
           </button>
           <span className="chats-item-acoes">
             <button onClick={() => setEditando({ chave: c.chave, titulo: c.renomeado ? (c.titulo ?? '') : '' })}>Renomear</button>
+            {p.celular && !c.fechado && abertos.length > 1 && (
+              <button onClick={() => void fecharChat(c)} title="Fecha este chat: ele fica em Fechados e reabre de onde parou">
+                Fechar
+              </button>
+            )}
             <button className="perigo" onClick={() => void excluir(c)}>
               Excluir
             </button>
@@ -263,8 +343,8 @@ function ListaDeChats(p: { ativa: string | null; agora: number; aoFechar: () => 
     </li>
   )
 
-  return (
-    <div className="chats-lista" ref={caixa} role="dialog" aria-label="Lista de chats">
+  const conteudo = (
+    <>
       {erro && (
         <p className="chats-erro" role="alert">
           {erro}
@@ -280,6 +360,31 @@ function ListaDeChats(p: { ativa: string | null; agora: number; aoFechar: () => 
           {fechados.length ? <ul>{fechados.map(linha)}</ul> : <p className="chats-lista-vazia">Nenhum chat fechado.</p>}
         </>
       )}
-    </div>
+    </>
+  )
+  if (!p.celular)
+    return (
+      <div className="chats-lista" ref={caixa} role="dialog" aria-label="Lista de chats">
+        {conteudo}
+      </div>
+    )
+  // O "Novo chat" abre a lista: é a ação mais provável de quem toca em "Chats". O `c-botao` é o da casca (casca.css).
+  return (
+    <dialog ref={dialogo} className="c-painel" aria-labelledby={idTitulo} onClose={p.aoFechar} onCancel={(e) => editando && e.preventDefault()}>
+      <header className="c-painel__faixa">
+        <h2 id={idTitulo}>Chats</h2>
+        <button type="button" className="c-painel__fecha" aria-label="Fechar" onClick={sair}>
+          <svg className="c-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="square" />
+          </svg>
+        </button>
+      </header>
+      <div className="c-painel__corpo c-chats-corpo">
+        <button type="button" className="c-botao c-botao--cheio c-botao--larga c-chats-novo" onClick={() => void novoChat()} disabled={todos === null}>
+          Novo chat
+        </button>
+        {conteudo}
+      </div>
+    </dialog>
   )
 }
