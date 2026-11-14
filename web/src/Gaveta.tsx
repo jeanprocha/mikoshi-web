@@ -197,7 +197,7 @@ export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1
   )
 }
 
-function Leitor({ c }: { c: Conteudo }) {
+export function Leitor({ c }: { c: Conteudo }) {
   const meta = (
     <div className="meta">
       <span>{c.caminho}</span>

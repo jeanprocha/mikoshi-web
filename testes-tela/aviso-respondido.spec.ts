@@ -1,13 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { abrir, TELAS } from './telas.ts'
+import { abrir, telaDe } from './telas.ts'
 
 // 09/11 (pedido do Jean): no chat da atividade, o aviso e a recomendação de um cartão levam o nome dele por título; respondido o
 // cartão, o turno inteiro vira um cartão curto e cinza (o que era, o que o Jean fez, "Ver na dock"). O servidor de teste traz os dois:
 // o cartão cmd-0311, respondido com "Executar", e o cmd-0411, aberto.
 
 test('cartão respondido: o turno vira um cartão curto e cinza; o que espera tem o título e a cor', async ({ page }, info) => {
-  await abrir(page, TELAS.find((t) => t.nome === 'atividade-chat')!, info.project.name === 'celular')
+  await abrir(page, telaDe('atividade-chat', info.project.name === 'celular'), info.project.name === 'celular')
   // Respondido: três coisas e nada mais — o que era, o que o Jean fez e o "Ver na dock".
   const curto = page.locator('.msg-linha.cartao-resolvido')
   await expect(curto).toHaveCount(1)
@@ -35,7 +35,7 @@ test('cartão respondido: o turno vira um cartão curto e cinza; o que espera te
 })
 
 test('12/11: a mensagem pronta quebra a linha e nasce com 3 linhas; o "Por quê" nasce recolhido', async ({ page }, info) => {
-  await abrir(page, TELAS.find((t) => t.nome === 'atividade-chat')!, info.project.name === 'celular')
+  await abrir(page, telaDe('atividade-chat', info.project.name === 'celular'), info.project.name === 'celular')
   const bloco = page.locator('.bloco-codigo').filter({ hasText: 'pendencia_ctrle' })
   const pre = bloco.locator('pre')
   const medida = () => pre.evaluate((el) => ({ alto: el.clientHeight, todo: el.scrollHeight, largo: el.scrollWidth, cabe: el.clientWidth }))
@@ -61,7 +61,10 @@ test('12/11: a mensagem pronta quebra a linha e nasce com 3 linhas; o "Por quê"
 })
 
 test('"Ver na dock" do cartão respondido abre a cópia dele na dock, só para leitura', async ({ page }, info) => {
-  await abrir(page, TELAS.find((t) => t.nome === 'atividade-chat')!, info.project.name === 'celular')
+  // No celular não há dock: a casca guarda o cartão numa tela própria (#pedido) e não reabre um cartão já respondido. O que este teste
+  // mede é a gaveta da mesa.
+  test.skip(info.project.name === 'celular', 'a dock é só da mesa')
+  await abrir(page, telaDe('atividade-chat', info.project.name === 'celular'), info.project.name === 'celular')
   await page.locator('.msg-linha.cartao-resolvido').getByRole('button', { name: 'Ver na dock' }).click()
   const cartao = page.locator('#gaveta .pedido.respondido')
   await expect(cartao).toContainText('Posso ligar a VPN da REIN na VPS?')
@@ -77,4 +80,13 @@ test('"Ver na dock" do cartão respondido abre a cópia dele na dock, só para l
   // O cartão que espera o Jean continua a uma aba, e o "Ver na dock" do aviso dele volta para ele.
   await page.locator('#gaveta .indice .aba-pedido:not(.aba-respondido)').click()
   await expect(page.locator('#gaveta .pedido:not(.respondido) textarea')).toHaveCount(1)
+})
+
+test('celular: "Ver na dock" do aviso do pedido aberto leva ao #pedido, com o cartão na tela', async ({ page }, info) => {
+  test.skip(info.project.name !== 'celular', 'no desktop o botão abre a gaveta (teste acima)')
+  await abrir(page, telaDe('atividade-chat', true), true)
+  const aviso = page.locator('.msg-linha.do-aviso[data-nivel="pede"]')
+  await aviso.getByRole('button', { name: 'Ver na dock' }).click()
+  await expect(page).toHaveURL(/#pedido$/)
+  await expect(page.locator('.c-pedido-rolagem .pedido')).toBeVisible()
 })

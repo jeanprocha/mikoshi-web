@@ -1,0 +1,122 @@
+/*
+  A atividade no celular. Tudo sob `.cel` e com prefixo `c-`; as classes da folha antiga (`.pedido`, `.botao`, `.recado-*`…) só
+  aparecem aqui dentro de um seletor que começa por uma classe nossa, para a regra não alcançar a mesa. Sem `!important`: a
+  folha antiga perde pela especificidade (cada seletor abaixo tem uma classe a mais que o dela).
+*/
+
+.c-estado-frase--fase { margin-top: 4px; font-weight: 500; color: var(--tinta-2); }
+.cel .c-vazio h1 { font: 800 1.125rem/1.2 var(--fonte); text-wrap: balance; }
+
+/* ------------------------------------------------ fases */
+.c-fases__corpo .c-seguir { min-height: 44px; margin-top: 0; }
+
+/* ------------------------------------------------ botões que a mesa também usa (recado, registrada, cartão do pedido) */
+.cel .c-recado .botao,
+.cel .c-recado .botao:hover:not([disabled]),
+.cel .c-acoes-reg .botao,
+.cel .c-acoes-reg .botao:hover:not([disabled]),
+.cel .c-pedido-rolagem .pedido .botao,
+.cel .c-pedido-rolagem .pedido .botao:hover:not([disabled]) {
+  display: grid; place-content: center; min-height: 48px; padding: 3px 14px 0; border: 2px solid var(--tinta); border-radius: 8px;
+  background: transparent; color: var(--tinta); font: 800 0.9375rem/1.1 var(--fonte); letter-spacing: 0; text-transform: none; text-align: center;
+}
+.cel .c-recado .botao.principal,
+.cel .c-recado .botao.principal:hover:not([disabled]),
+.cel .c-acoes-reg .botao.principal,
+.cel .c-acoes-reg .botao.principal:hover:not([disabled]),
+.cel .c-pedido-rolagem .pedido .botao.principal,
+.cel .c-pedido-rolagem .pedido .botao.principal:hover:not([disabled]) {
+  background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta);
+}
+.cel .c-recado .botao[disabled], .cel .c-acoes-reg .botao[disabled], .cel .c-pedido-rolagem .pedido .botao[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+/* ------------------------------------------------ recado e cancelamento */
+.cel .c-recado .recado-botoes { grid-template-columns: 1fr 1fr; gap: 8px; }
+/* O botão do formulário aberto fica marcado, como o do protótipo. */
+.cel .c-recado .recado-botoes .botao[aria-pressed="true"],
+.cel .c-recado .recado-botoes .botao[aria-pressed="true"]:hover:not([disabled]) { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
+.cel .c-recado .recado-atividade { margin: 10px 0 0; padding: 0; border: 0; gap: 8px; }
+.cel .c-recado .recado-form { gap: 8px; }
+.cel .c-recado .recado-form .campo-texto { gap: 6px; }
+.cel .c-recado .recado-form .campo-texto span { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+.cel .c-recado .recado-acoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 8px; }
+.cel .c-recado .recado-atividade .nota { grid-column: 1 / -1; margin: 0; font: 600 0.9375rem/1.4 var(--fonte); color: var(--tinta-2); }
+.cel .c-recado .recado-aviso { font: 600 0.9375rem/1.4 var(--fonte); color: var(--tinta); }
+.cel .c-recado .recusa { border: 2px solid var(--erro); border-radius: 8px; font: 600 0.9375rem/1.4 var(--fonte); color: var(--erro-texto); }
+
+/* ------------------------------------------------ atividade registrada: assumir ou cancelar */
+.cel .c-acoes-reg .registrada-acoes { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cel .c-acoes-reg .registrada-acoes .nota,
+.cel .c-acoes-reg .registrada-acoes .recusa { grid-column: 1 / -1; margin: 0; font: 600 0.9375rem/1.4 var(--fonte); color: var(--tinta-2); }
+.cel .c-acoes-reg .registrada-acoes .recusa { padding: 10px 12px 8px; border: 2px solid var(--erro); border-radius: 8px; color: var(--erro-texto); }
+
+/* ------------------------------------------------ o cartão do pedido (o componente de hoje, na casca) */
+/* A tela inteira rola, o cartão cresce com o texto e o pé (comentário e botões) fica preso embaixo, sempre inteiro à vista. */
+.cel .c-pedido-rolagem { display: flex; flex-direction: column; }
+.cel .c-pedido-rolagem > .c-cabeca { flex: none; }
+
+/* O cartão antigo é uma caixa escura com tinta clara; aqui ele é a própria tela: papel e tinta, e o contorno é o trilho. As cores
+   de dentro (`--pede*`) são redefinidas só neste cartão, e o tamanho do texto sobe pelo `--tipo`, de que todos os tamanhos dele
+   dependem (corpo de 15 a 17 px, o menor 14 px). */
+.cel .c-pedido-rolagem .pedido {
+  --tipo: 1.22; --tipo-min: 14px;
+  --pede: var(--papel); --pede-tinta: var(--tinta); --pede-tinta-2: var(--tinta-2);
+  --pede-regua: var(--fio); --pede-contorno: var(--trilho);
+  --pede-acao: var(--cheio); --pede-acao-tinta: var(--cheio-tinta);
+  flex: 1 0 auto; display: flex; flex-direction: column; margin: 0; max-height: none; border-radius: 0;
+  background: var(--papel); color: var(--tinta); font-size: 1rem; line-height: 1.45;
+}
+.cel .c-pedido-rolagem .pedido > * { padding: 0; }
+
+/* O cabeçalho do cartão: quem pede e o que é, em frase (sem caixa-alta espaçada). */
+.cel .c-pedido-rolagem .pedido > .pedido-cab {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px var(--gr) 10px var(--gl);
+  border: 0; border-top: 1px solid var(--fio); border-bottom: 1px solid var(--fio);
+  font: 600 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none;
+}
+.cel .c-pedido-rolagem .pedido-cab .pedido-quem { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
+.cel .c-pedido-rolagem .pedido-cab .pedido-natureza { font: 600 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+.cel .c-pedido-rolagem .pedido-cab .pedido-ambiente { font: 500 0.8125rem/1 var(--mono); padding: 4px 6px; }
+/* A hora e os dois botões descem juntos para a própria linha; o toque é de 44 px. */
+.cel .c-pedido-rolagem .pedido-cab .pedido-cab-acoes { flex: 1 1 100%; margin-left: 0; gap: 8px; flex-wrap: wrap; }
+.cel .c-pedido-rolagem .pedido-cab .pedido-quando { margin-left: 0; margin-right: auto; font: 500 0.8125rem/1 var(--mono); color: var(--tinta-2); }
+.cel .c-pedido-rolagem .pedido-copiar,
+.cel .c-pedido-rolagem .pedido-alternar {
+  min-height: 44px; padding: 2px 12px 0; border: 2px solid var(--trilho); border-radius: 8px;
+  font: 800 0.875rem/1 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta);
+}
+
+.cel .c-pedido-rolagem .pedido > .corpo { flex: 1 0 auto; display: flex; flex-direction: column; gap: 0; overflow: visible; padding: 0; }
+.cel .c-pedido-rolagem .pedido > .corpo > .pedido-teste { margin: 12px var(--gr) 0 var(--gl); }
+.cel .c-pedido-rolagem .pedido-conteudo { flex: 1 0 auto; align-content: start; gap: 14px; padding: 16px var(--gr) 20px var(--gl); overflow-wrap: anywhere; }
+.cel .c-pedido-rolagem .pedido-titulo { font: 800 1.375rem/1.2 var(--fonte); letter-spacing: 0; }
+.cel .c-pedido-rolagem .pedido-conteudo :is(pre, table) { display: block; max-width: 100%; overflow-x: auto; }
+
+/* O pé: fica à vista, com o recuo do gesto de voltar do sistema. */
+.cel .c-pedido-rolagem .pedido-pe {
+  position: sticky; bottom: 0; z-index: 1; flex: none; gap: 8px; margin: 0;
+  padding: 10px var(--gr) max(12px, env(safe-area-inset-bottom, 0px)) var(--gl);
+  background: var(--papel); border-top: 2px solid var(--tinta); border-radius: 0; box-shadow: none;
+}
+.cel .c-pedido-rolagem .campo-texto { gap: 4px; }
+.cel .c-pedido-rolagem .campo-texto span { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+.cel .c-pedido-rolagem .comentario { min-height: 48px; font-size: 1.0625rem; }
+
+/* Os botões do pé em largura inteira: dois lado a lado quando cabem, um embaixo do outro quando não. */
+.cel .c-pedido-rolagem .pedido .acoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 8px; align-items: stretch; }
+.cel .c-pedido-rolagem .pedido .acoes .botao { min-height: 52px; font-size: 1rem; }
+.cel .c-pedido-rolagem .pedido .acoes .situacao { grid-column: 1 / -1; font: 600 0.9375rem/1.3 var(--fonte); color: var(--tinta-2); }
+.cel .c-pedido-rolagem .pedido .repeticao { padding: 12px 14px; border: 2px solid var(--tinta); border-radius: 8px; }
+.cel .c-pedido-rolagem .pedido .recusa { padding: 10px 12px 8px; border: 2px solid var(--erro); border-radius: 8px; font: 600 0.9375rem/1.4 var(--fonte); color: var(--erro-texto); }
+
+/* Pergunta com opções: uma por linha, cada uma um alvo inteiro. */
+.cel .c-pedido-rolagem .pedido .opcoes { grid-template-columns: 1fr; gap: 8px; }
+.cel .c-pedido-rolagem .pedido .opcao { min-height: 56px; align-content: center; align-items: center; padding: 12px 14px; border: 2px solid var(--trilho); border-radius: 8px; background: transparent; color: var(--tinta); }
+.cel .c-pedido-rolagem .pedido .opcao strong { font: 800 1rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
+.cel .c-pedido-rolagem .pedido .opcao .porque { font-size: 0.9375rem; }
+.cel .c-pedido-rolagem .pedido .opcao.principal,
+.cel .c-pedido-rolagem .pedido .opcao.escolhida { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
+/* Sem recomendada nem escolhida (a pergunta de permissão do Claude não traz recomendação), a primeira opção é a que se espera:
+   vem cheia, e as outras ficam só com o contorno. O texto do botão não muda, só a cor. */
+.cel .c-pedido-rolagem .pedido .opcoes:not(:has(.opcao.principal, .opcao.escolhida)) > .opcao:first-child:not([disabled]) { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
+.cel .c-pedido-rolagem .pedido .opcoes:not(:has(.opcao.principal, .opcao.escolhida)) > .opcao:first-child .porque { color: inherit; opacity: 0.78; }

@@ -1,0 +1,1447 @@
+<title>Mikoshi no celular</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@500&display=swap">
+<style>
+/* Uma tela de celular por vez: faixa de sinalização no topo, paradas no meio, quatro abas no pé. */
+:root {
+  --fora: #DEDED9;
+  --papel: #FFFFFF; --painel: #F0F0EC; --tinta: #111111; --tinta-2: #55554F; --fio: #D2D2CC; --trilho: #8E8E88;
+  --faixa: #111111; --faixa-tinta: #FFFFFF; --faixa-tinta-2: #C9C9C4;
+  --cheio: #111111; --cheio-tinta: #FFFFFF;
+  --sinal: #FFD100; --sinal-tinta: #111111;
+  --erro: #D4002A; --erro-tinta: #FFFFFF; --erro-texto: #B80024;
+  --foco: #0A5FD6; --vivo: #3CC47C;
+  --l-azul: #0057B8; --l-verde: #00843D; --l-laranja: #C2560A; --l-roxo: #7A3DB8; --l-petroleo: #00757F; --l-magenta: #B8006B; --l-marrom: #7A5230;
+  --sigla-tinta: #FFFFFF;
+  --fonte: Overpass, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'Overpass Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --gl: max(16px, env(safe-area-inset-left, 0px));
+  --gr: max(16px, env(safe-area-inset-right, 0px));
+  --saida: cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fora: #000000;
+    --papel: #141413; --painel: #222220; --tinta: #F4F4F1; --tinta-2: #B4B4AE; --fio: #3A3A37; --trilho: #7C7C75;
+    --faixa: #000000; --faixa-tinta: #FFFFFF; --faixa-tinta-2: #C9C9C4;
+    --cheio: #F4F4F1; --cheio-tinta: #111111;
+    --sinal: #FFD100; --sinal-tinta: #111111;
+    --erro: #E5173F; --erro-tinta: #FFFFFF; --erro-texto: #FF8A98;
+    --foco: #7DB4FF;
+    --l-azul: #5EA2FF; --l-verde: #3CC47C; --l-laranja: #FF9148; --l-roxo: #B88CFF; --l-petroleo: #2CC6D1; --l-magenta: #FF6EB4; --l-marrom: #C89B6E;
+    --sigla-tinta: #111111;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --fora: #000000;
+  --papel: #141413; --painel: #222220; --tinta: #F4F4F1; --tinta-2: #B4B4AE; --fio: #3A3A37; --trilho: #7C7C75;
+  --faixa: #000000; --faixa-tinta: #FFFFFF; --faixa-tinta-2: #C9C9C4;
+  --cheio: #F4F4F1; --cheio-tinta: #111111;
+  --sinal: #FFD100; --sinal-tinta: #111111;
+  --erro: #E5173F; --erro-tinta: #FFFFFF; --erro-texto: #FF8A98;
+  --foco: #7DB4FF;
+  --l-azul: #5EA2FF; --l-verde: #3CC47C; --l-laranja: #FF9148; --l-roxo: #B88CFF; --l-petroleo: #2CC6D1; --l-magenta: #FF6EB4; --l-marrom: #C89B6E;
+  --sigla-tinta: #111111;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: var(--fora); color: var(--tinta); font: 400 1.0625rem/1.45 var(--fonte); -webkit-text-size-adjust: 100%; }
+body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 10; background: var(--faixa); }
+body::before { top: 0; height: env(safe-area-inset-top, 0px); }
+body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
+::selection { background: var(--sinal); color: var(--sinal-tinta); }
+:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+h1, h2, h3, p, ol, ul, dl, dd { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+a { color: inherit; }
+button, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+code { font: 500 0.92em var(--mono); padding: 0.08em 0.3em; border-radius: 4px; background: color-mix(in srgb, var(--tinta) 9%, transparent); overflow-wrap: anywhere; }
+.i { width: 24px; height: 24px; flex: none; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.app { position: relative; height: 100%; max-width: 30rem; margin-inline: auto; background: var(--papel); display: flex; flex-direction: column; overflow: hidden; }
+.tela { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.rolagem { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--trilho) transparent; }
+.miolo { padding-left: var(--gl); padding-right: var(--gr); }
+h1:focus { outline: none; }
+
+/* Faixa de sinalização */
+.faixa { flex: none; background: var(--faixa); color: var(--faixa-tinta); padding-block: 14px 8px; }
+.faixa__topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 800 0.875rem/1 var(--fonte); letter-spacing: 0.08em; }
+.aovivo { display: inline-flex; align-items: center; gap: 6px; font: 500 0.75rem/1 var(--mono); letter-spacing: 0; color: var(--faixa-tinta-2); }
+.aovivo::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--vivo); }
+.faixa h1 { margin-top: 14px; font: 800 1.875rem/1.05 var(--fonte); text-wrap: balance; }
+.faixa h1 b { color: var(--sinal); }
+.faixa__estado { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 2px 0 0; border: 0; background: none; text-align: left; font: 600 0.9375rem/1.2 var(--fonte); color: var(--faixa-tinta-2); }
+.faixa__estado b { color: var(--faixa-tinta); font-weight: 800; }
+.faixa__estado .ponto { width: 10px; height: 10px; margin: 0 0 2px 8px; border-radius: 2px; background: var(--erro); flex: none; }
+.faixa__estado .i { width: 18px; height: 18px; margin-left: auto; }
+
+/* Barra das telas de dentro */
+.barra { flex: none; display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 4px; min-height: 56px; background: var(--faixa); color: var(--faixa-tinta); padding-left: calc(var(--gl) - 12px); padding-right: var(--gr); }
+.barra--aba { grid-template-columns: 1fr auto; padding-left: var(--gl); }
+.voltar { width: 48px; height: 48px; display: grid; place-content: center; text-decoration: none; }
+.barra strong { font: 800 1.0625rem/1.15 var(--fonte); padding-top: 2px; }
+.barra--conversa { grid-template-columns: auto 1fr; gap: 3px 10px; padding-block: 9px 8px; padding-left: var(--gl); }
+.barra--conversa .sigla { grid-row: 1 / 3; align-self: center; }
+.barra--conversa strong { grid-column: 2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barra--conversa small { grid-column: 2; }
+.barra--conversa.sem-sigla { grid-template-columns: 1fr; }
+.barra--conversa.sem-sigla strong, .barra--conversa.sem-sigla small { grid-column: 1; }
+.barra small { font: 500 0.75rem/1 var(--mono); color: var(--faixa-tinta-2); font-variant-numeric: tabular-nums; }
+
+/* Parada: uma atividade na lista */
+.parada { display: block; padding-block: 16px; border-bottom: 2px solid var(--tinta); text-decoration: none; }
+.parada__cab { display: flex; align-items: center; gap: 10px; font: 600 0.9375rem/1 var(--fonte); }
+.parada__cab span:nth-child(2) { padding-top: 2px; }
+.sigla { display: inline-grid; place-content: center; min-width: 44px; height: 26px; padding: 3px 8px 0; border-radius: 6px; background: var(--linha); color: var(--sigla-tinta); font: 800 0.8125rem/1 var(--fonte); letter-spacing: 0.05em; }
+.ha { margin-left: auto; padding-top: 2px; font: 500 0.78rem/1 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ha--erro { color: var(--erro-texto); font-weight: 500; }
+.parada h2 { margin-top: 10px; font: 800 1.375rem/1.15 var(--fonte); text-wrap: balance; }
+.parada h2 a { text-decoration: none; }
+.parada__pede { margin-top: 2px; font-weight: 600; font-size: 0.9375rem; color: var(--tinta-2); }
+.parada--curta { padding-block: 14px 12px; }
+.parada--curta h2 { font-size: 1.0625rem; margin-top: 9px; }
+.parada--curta .trajeto { margin-top: 10px; }
+.fatos { margin-top: 12px; font: 500 0.8125rem/1.5 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.azul { --linha: var(--l-azul); } .verde { --linha: var(--l-verde); } .laranja { --linha: var(--l-laranja); } .roxo { --linha: var(--l-roxo); } .petroleo { --linha: var(--l-petroleo); } .magenta { --linha: var(--l-magenta); } .marrom { --linha: var(--l-marrom); }
+
+/* A assinatura: o trajeto do método, com a marca na parada onde a atividade está */
+.trajeto { position: relative; margin-top: 14px; }
+.trajeto::before { content: ""; position: absolute; left: calc(100% / 12); right: calc(100% / 12); top: 12px; height: 2px; background: var(--trilho); }
+.trajeto__feito { position: absolute; left: calc(100% / 12); top: 10px; height: 6px; width: calc(var(--pos) * 100% / 6); background: var(--linha); transition: width 0.5s var(--saida); }
+.trajeto ol { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); }
+.trajeto li { display: grid; justify-items: center; gap: 6px; font: 600 0.75rem/1 var(--fonte); letter-spacing: 0.02em; color: var(--tinta-2); text-align: center; white-space: nowrap; }
+.trajeto li::before { content: ""; width: 12px; height: 12px; margin: 7px 0; border-radius: 50%; background: var(--papel); border: 3px solid var(--trilho); }
+.trajeto li.feita::before { border-color: var(--linha); }
+.trajeto li.aqui { color: var(--tinta); font-weight: 800; }
+.trajeto li.aqui::before { visibility: hidden; }
+.trajeto__marca { position: absolute; z-index: 1; top: 0; left: calc((var(--pos) + 0.5) * 100% / 6); width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; display: grid; place-content: center; transition: left 0.5s var(--saida), background-color 0.25s, border-width 0.25s; }
+.trajeto__marca svg { display: none; width: 16px; height: 16px; }
+.trajeto__marca.vez { border: 6px solid var(--tinta); background: var(--sinal); }
+.trajeto__marca.anda { border: 0 solid var(--tinta); background: var(--linha); }
+.trajeto__marca.erro { border: 0 solid var(--tinta); background: var(--erro); color: var(--erro-tinta); }
+.trajeto__marca.fim { border: 0 solid var(--tinta); background: var(--tinta); color: var(--papel); }
+.trajeto__marca.erro .i-x, .trajeto__marca.fim .i-ok { display: block; }
+.trajeto--curto li { font-size: 0; gap: 0; }
+.trajeto--curto li.aqui { font-size: 0.75rem; gap: 6px; }
+
+/* Controles */
+.comando { margin-top: 12px; padding: 12px 14px; border-radius: 6px; background: var(--faixa); color: var(--faixa-tinta); font: 500 0.9375rem/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+.botoes { display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px; margin-top: 14px; }
+.botao { display: grid; place-content: center; min-height: 52px; padding: 3px 14px 0; border-radius: 8px; border: 2px solid var(--tinta); background: transparent; color: var(--tinta); font: 800 1rem/1.1 var(--fonte); text-align: center; text-decoration: none; }
+.botao--cheio { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
+.botao--larga { width: 100%; margin-top: 10px; }
+.botao:active { transform: translateY(1px); }
+.botao:disabled { border-color: var(--fio); background: var(--painel); color: var(--tinta-2); cursor: not-allowed; transform: none; }
+@media (hover: hover) {
+  .botao:not(:disabled):hover { background: var(--painel); }
+  .botao--cheio:not(:disabled):hover { background: var(--cheio); opacity: 0.86; }
+}
+.seguir { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-top: 8px; padding-top: 2px; font: 800 0.9375rem/1 var(--fonte); text-decoration: none; }
+.titulo-secao { display: flex; align-items: baseline; gap: 8px; margin-top: 30px; padding-bottom: 8px; border-bottom: 2px solid var(--tinta); font: 800 1.0625rem/1.1 var(--fonte); scroll-margin-top: 12px; }
+.titulo-secao span { font: 500 0.8125rem/1 var(--mono); color: var(--tinta-2); }
+.lista-fim { padding-bottom: 28px; }
+.erro-frase { margin-top: 8px; font-size: 0.9375rem; font-weight: 600; color: var(--erro-texto); }
+
+/* Abas do pé */
+.abas { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--faixa); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+.abas a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 60px; padding-top: 2px; font: 800 0.875rem/1 var(--fonte); color: var(--faixa-tinta-2); text-decoration: none; }
+.abas a[aria-current] { background: var(--sinal); color: var(--sinal-tinta); }
+.abas a:focus-visible { outline-offset: -4px; }
+.conta { display: inline-grid; place-content: center; min-width: 20px; height: 20px; margin-top: -3px; padding: 2px 5px 0; border-radius: 10px; background: var(--sinal); color: var(--sinal-tinta); font: 800 0.75rem/1 var(--fonte); }
+.abas a[aria-current] .conta { background: var(--sinal-tinta); color: var(--sinal); }
+
+/* Tela de decisão */
+.cabeca { padding-block: 16px 18px; }
+.cabeca h1 { font: 800 1.5rem/1.2 var(--fonte); }
+h1 .sigla { margin-right: 6px; vertical-align: 0.2em; }
+.bloco { padding-block: 16px; border-top: 1px solid var(--fio); }
+.bloco > h2 { margin-bottom: 8px; font: 800 1rem/1.2 var(--fonte); }
+.bloco p + p { margin-top: 8px; }
+.dados { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 0.9375rem; }
+.dados dt { color: var(--tinta-2); font-weight: 600; }
+.dados dd { min-width: 0; overflow-wrap: anywhere; }
+.mono { font: 500 0.875rem/1.45 var(--mono); overflow-wrap: anywhere; }
+.recomenda { margin-top: 0; padding: 12px 14px; border-radius: 8px; background: var(--painel); font-size: 0.9375rem; }
+.recomenda strong { display: block; margin-bottom: 2px; font-weight: 800; font-size: 1rem; }
+.recomenda a { font-weight: 800; }
+.commits li { display: grid; grid-template-columns: 4.6rem 1fr; gap: 10px; padding-block: 8px; border-top: 1px solid var(--fio); font-size: 0.9375rem; }
+.commits li:first-child { border-top: 0; padding-top: 0; }
+.commits .mono { color: var(--tinta-2); padding-top: 1px; }
+.roteiro { counter-reset: passo; display: grid; gap: 8px; }
+.roteiro li { counter-increment: passo; display: grid; grid-template-columns: 1.4rem 1fr; gap: 6px; font-size: 0.9375rem; min-width: 0; }
+.roteiro li::before { content: counter(passo) "."; font-weight: 800; }
+.roteiro code { justify-self: start; }
+
+/* Fases do plano como paradas de uma linha vertical */
+.fases { position: relative; }
+.fases::before { content: ""; position: absolute; left: 15px; top: 28px; bottom: 28px; width: 2px; background: var(--trilho); }
+.fases summary, .fases__linha { position: relative; display: grid; grid-template-columns: 32px 1fr 24px; align-items: center; gap: 12px; min-height: 56px; cursor: pointer; list-style: none; }
+.fases summary::-webkit-details-marker, .dobra summary::-webkit-details-marker { display: none; }
+.fases__n { display: grid; place-content: center; width: 32px; height: 32px; padding-top: 2px; border-radius: 50%; border: 3px solid var(--trilho); background: var(--papel); font: 800 0.875rem/1 var(--fonte); }
+.fases__nome { padding-top: 2px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.fases__nome small { display: block; margin-top: 3px; font: 500 0.75rem/1.3 var(--mono); color: var(--tinta-2); }
+.fases__corpo { margin-left: 44px; padding: 2px 0 14px; font-size: 0.9375rem; display: grid; gap: 8px; }
+.fases__corpo b { display: block; font-weight: 800; font-size: 0.8125rem; color: var(--tinta-2); }
+details[open] > summary .i { transform: rotate(180deg); }
+summary .i { transition: transform 0.2s var(--saida); }
+
+/* Dobra: seção que abre no lugar */
+.dobra { border-top: 1px solid var(--fio); }
+.dobra summary { display: flex; align-items: center; gap: 10px; min-height: 56px; cursor: pointer; list-style: none; font: 800 1.0625rem/1.2 var(--fonte); }
+.dobra summary span { padding-top: 2px; }
+.dobra summary small { margin-left: auto; font: 500 0.8125rem/1 var(--mono); color: var(--tinta-2); }
+.dobra__corpo { padding-bottom: 18px; display: grid; gap: 10px; }
+.dobra__corpo h3 { margin-top: 4px; font: 800 0.9375rem/1.2 var(--fonte); color: var(--tinta-2); }
+.itens { display: grid; gap: 8px; }
+.itens li { display: grid; grid-template-columns: 0.9rem 1fr; gap: 4px; }
+.itens li::before { content: ""; width: 6px; height: 6px; margin-top: 0.62em; border-radius: 50%; background: var(--tinta); }
+.itens li > span { min-width: 0; }
+.criterios { display: grid; gap: 12px; }
+.criterios li { display: grid; grid-template-columns: 2.2rem 1fr; gap: 8px; }
+.criterios li b { font: 500 0.875rem/1.75 var(--mono); }
+.criterios li span { min-width: 0; }
+
+/* Barra de resposta das telas de decisão */
+.acoes { flex: none; padding-block: 10px 12px; border-top: 2px solid var(--tinta); background: var(--papel); }
+.app textarea { display: block; width: 100%; min-height: 48px; max-height: 8.5rem; padding: 12px 12px 8px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); font-size: 1rem; line-height: 1.35; resize: none; caret-color: var(--tinta); field-sizing: content; }
+.app textarea::placeholder { color: var(--tinta-2); opacity: 1; }
+.app textarea:focus-visible { border-color: var(--tinta); outline-offset: 1px; }
+.acoes .botoes { margin-top: 8px; }
+.acoes__aviso { margin-top: 6px; font-weight: 600; font-size: 0.9375rem; color: var(--erro-texto); }
+
+/* Desfazer: a resposta espera cinco segundos antes de sair */
+.desfazer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; min-height: 76px; padding-block: 12px; background: var(--sinal); color: var(--sinal-tinta); }
+.desfazer::before { content: ""; position: absolute; left: 0; top: 0; height: 4px; width: 100%; background: var(--sinal-tinta); transform-origin: left; animation: escoa 5s linear forwards; }
+@keyframes escoa { to { transform: scaleX(0); } }
+.desfazer p { font-weight: 800; line-height: 1.2; padding-top: 2px; }
+.desfazer p small { display: block; margin-top: 3px; font: 500 0.8125rem/1 var(--mono); }
+.desfazer .botao { min-height: 48px; border-color: var(--sinal-tinta); color: var(--sinal-tinta); }
+
+/* Conversa */
+.conversa { display: flex; flex-direction: column; gap: 14px; padding-block: 16px; }
+.hora { display: block; margin-top: 4px; font: 500 0.75rem/1 var(--mono); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.aviso { padding: 10px 12px 9px; border-radius: 8px; background: var(--painel); font-size: 0.9375rem; }
+.aviso p { margin-top: 6px; }
+.aviso--registro p { color: var(--tinta-2); }
+.etiqueta { display: inline-grid; place-content: center; height: 22px; padding: 2px 8px 0; border-radius: 4px; border: 1.5px solid var(--tinta); font: 800 0.6875rem/1 var(--fonte); letter-spacing: 0.06em; }
+.etiqueta--vez { background: var(--sinal); border-color: var(--sinal); color: var(--sinal-tinta); }
+.etiqueta--erro { background: var(--erro); border-color: var(--erro); color: var(--erro-tinta); }
+.msg--jean { align-self: flex-end; max-width: 85%; padding: 10px 14px 7px; border-radius: 8px 8px 2px 8px; background: var(--cheio); color: var(--cheio-tinta); }
+.msg--jean .hora { color: inherit; opacity: 0.75; text-align: right; }
+.msg--claude { display: grid; gap: 6px; line-height: 1.5; min-width: 0; }
+.msg--claude h3 { margin-top: 8px; font: 800 0.9375rem/1.2 var(--fonte); }
+.msg--claude h3:first-child { margin-top: 0; }
+.msg--claude .dobra summary { min-height: 48px; font-size: 0.9375rem; }
+.pronta { padding: 12px 14px; border-radius: 8px; background: var(--painel); font-size: 0.9375rem; display: grid; gap: 8px; }
+.tabela { overflow-x: auto; }
+.tabela table { border-collapse: collapse; font-size: 0.9375rem; min-width: 60%; }
+.tabela th, .tabela td { padding: 7px 14px 5px 0; text-align: left; border-bottom: 1px solid var(--fio); }
+.tabela th { font-weight: 800; }
+.compor { flex: none; display: grid; grid-template-columns: 1fr 48px; align-items: end; gap: 8px; padding-block: 8px; border-top: 2px solid var(--tinta); background: var(--papel); }
+.enviar { width: 48px; height: 48px; display: grid; place-content: center; border: 0; border-radius: 8px; background: var(--cheio); color: var(--cheio-tinta); }
+
+/* Ler */
+.grupo { padding-top: 18px; }
+.grupo h2 { margin-top: 8px; font: 800 1.125rem/1.2 var(--fonte); }
+.docs { margin-top: 8px; border-top: 2px solid var(--tinta); }
+.doc { display: grid; grid-template-columns: 1fr 24px; align-items: center; gap: 10px; min-height: 60px; padding-top: 2px; border-bottom: 1px solid var(--fio); text-decoration: none; }
+.doc b { display: block; font-weight: 800; }
+.doc small { display: block; margin-top: 3px; font: 500 0.78rem/1 var(--mono); color: var(--tinta-2); }
+.doc .vez { color: var(--tinta); }
+.nota { padding-block: 22px; font-size: 0.9375rem; color: var(--tinta-2); }
+.leitura { padding-block: 18px 40px; line-height: 1.55; }
+.leitura h1 { font: 800 1.625rem/1.2 var(--fonte); }
+.resumo { margin-top: 14px; font-size: 1.125rem; line-height: 1.5; }
+.leitura .fatos { margin-bottom: 18px; }
+.leitura blockquote { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--painel); font-size: 1.0625rem; }
+
+/* Segunda rodada: atividade, projeto e Pedir */
+a.sigla { text-decoration: none; }
+.de { color: var(--tinta-2); font-weight: 600; font-size: 0.9375rem; }
+.parada--curta h3 { margin-top: 9px; font: 800 1.0625rem/1.15 var(--fonte); text-wrap: balance; }
+.estado-frase { margin-top: 14px; font-weight: 600; }
+.cabeca .erro-frase { margin-top: 14px; }
+.cabeca .botoes { margin-top: 16px; }
+.chama { display: grid; grid-template-columns: 1fr 24px; align-items: center; gap: 10px; min-height: 60px; margin-top: 14px; padding: 10px 14px 8px; border-radius: 8px; background: var(--sinal); color: var(--sinal-tinta); font-weight: 800; line-height: 1.2; text-decoration: none; }
+.chama small { display: block; margin-top: 4px; font: 500 0.78rem/1 var(--mono); }
+.bloco--links { padding-block: 4px; }
+.bloco--links .seguir { margin-top: 0; }
+.bloco--links .seguir + .seguir { border-top: 1px solid var(--fio); }
+.citado { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--painel); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fases__linha { cursor: default; }
+.fases__n svg { width: 16px; height: 16px; margin-top: -2px; }
+.fases__n.ok { border-color: var(--linha); background: var(--linha); color: var(--sigla-tinta); }
+.fases__n.vai { border-color: var(--linha); }
+.fases__n.falha { border-color: var(--erro); background: var(--erro); color: var(--erro-tinta); }
+.fases__nome small.falha { color: var(--erro-texto); }
+.botoes--iguais { grid-template-columns: 1fr 1fr; }
+.botao--menor { min-height: 46px; font-size: 0.9375rem; }
+#recado .botoes { margin-top: 0; }
+#recado-form { margin-top: 10px; }
+#recado-form .botoes { margin-top: 8px; }
+.nota-curta { margin-top: 8px; font-size: 0.9375rem; font-weight: 600; }
+.sem { padding-block: 16px; font-size: 0.9375rem; color: var(--tinta-2); }
+.proj { display: grid; grid-template-columns: auto 1fr 24px; align-items: center; gap: 12px; min-height: 62px; border-bottom: 1px solid var(--fio); text-decoration: none; }
+.proj strong { display: block; padding-top: 2px; font-weight: 800; }
+.proj small { display: block; margin-top: 3px; font: 500 0.78rem/1 var(--mono); color: var(--tinta-2); }
+.proj small b { color: var(--tinta); font-weight: 500; }
+.registrada { padding-block: 14px; border-bottom: 1px solid var(--fio); }
+.registrada h3 { font: 800 1.0625rem/1.2 var(--fonte); }
+.registrada .botoes { margin-top: 10px; }
+.concluida { display: grid; gap: 4px; padding-block: 12px 10px; border-bottom: 1px solid var(--fio); }
+.concluida strong { font-weight: 800; line-height: 1.2; }
+.concluida small { font: 500 0.78rem/1.2 var(--mono); color: var(--tinta-2); }
+.trocas { flex: none; display: flex; gap: 8px; padding-block: 10px; overflow-x: auto; border-bottom: 1px solid var(--fio); scrollbar-width: none; }
+.troca { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 15rem; padding: 2px 12px 0; border: 2px solid var(--fio); border-radius: 8px; font: 800 0.875rem/1 var(--fonte); text-decoration: none; white-space: nowrap; }
+.troca__t { min-width: 0; padding-top: 2px; overflow: hidden; text-overflow: ellipsis; }
+.troca .sigla { flex: none; min-width: 34px; height: 22px; padding-inline: 6px; margin-top: -2px; font-size: 0.6875rem; }
+.troca[aria-current] { border-color: var(--tinta); background: var(--painel); }
+.vazio { padding-block: 28px; display: grid; gap: 8px; }
+.vazio h2 { font: 800 1.125rem/1.2 var(--fonte); text-wrap: balance; }
+.vazio p { color: var(--tinta-2); }
+.contexto { display: inline-block; margin-bottom: 6px; padding: 3px 7px 1px; border: 1.5px solid currentColor; border-radius: 4px; font: 800 0.6875rem/1 var(--fonte); letter-spacing: 0.04em; }
+.anexos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.anexo { padding: 5px 8px 3px; border: 1.5px solid currentColor; border-radius: 6px; font: 500 0.78rem/1 var(--mono); }
+.pedir { display: grid; gap: 10px; padding-block: 18px 28px; }
+.pedir fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.pedir legend, .pedir > label { padding: 0; margin: 8px 0 8px; font: 800 1.0625rem/1.2 var(--fonte); }
+.pedir > label { margin-bottom: 0; }
+.pedir textarea { min-height: 9.5rem; }
+.escolha { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.escolha label { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 2px 8px 0 10px; border: 2px solid var(--fio); border-radius: 8px; font-weight: 600; cursor: pointer; }
+.escolha input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.escolha .nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.escolha label:has(input:checked) { border-color: var(--cheio); background: var(--cheio); color: var(--cheio-tinta); font-weight: 800; }
+.escolha label:has(input:focus-visible) { outline: 3px solid var(--foco); outline-offset: 2px; }
+.ocupada { padding: 12px 14px; border-radius: 8px; background: var(--painel); font-size: 0.9375rem; }
+.ocupada a { font-weight: 800; }
+.entregue { display: grid; gap: 10px; padding-block: 28px; }
+.entregue h2 { font: 800 1.5rem/1.15 var(--fonte); }
+.entregue h2:focus { outline: none; }
+.entregue .botao--larga { margin-top: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-volta" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></symbol>
+    <symbol id="i-segue" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></symbol>
+    <symbol id="i-abre" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></symbol>
+    <symbol id="i-envia" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></symbol>
+    <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+
+  <!-- ============ DECIDIR ============ -->
+  <section class="tela" id="tela-decidir">
+    <header class="faixa miolo">
+      <div class="faixa__topo">MIKOSHI <span class="aovivo">ao vivo</span></div>
+      <h1 id="manchete" tabindex="-1"><b>3</b> esperam você</h1>
+      <button class="faixa__estado" id="ir-em-curso" type="button">
+        <span><b id="conta-curso">3</b> em curso</span>
+        <span class="ponto" aria-hidden="true"></span><span><b>1</b> parada por erro</span>
+        <svg class="i" aria-hidden="true"><use href="#i-abre"/></svg>
+      </button>
+    </header>
+
+    <div class="rolagem">
+      <div class="miolo" id="lista-vez">
+
+        <article class="parada laranja" data-item="comando">
+          <div class="parada__cab"><span class="sigla">LAB</span><span>Laboratório</span><span class="ha">há 50 min</span></div>
+          <h2><a href="#comando">Tarefas vencidas (simulada)</a></h2>
+          <p class="parada__pede">O Techlead pede para rodar um comando na homologação.</p>
+          <div class="trajeto" style="--pos:3" data-trajeto="comando" role="img" aria-label="Parada: fase 3 de 5. A vez é sua.">
+            <span class="trajeto__feito"></span><span class="trajeto__marca vez"></span>
+            <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="feita">PLANO</li><li class="aqui">FASE 3/5</li><li>QA</li><li>MERGE</li></ol>
+          </div>
+          <div class="comando" tabindex="0" role="group" aria-label="Comando">php artisan migrate --pretend</div>
+          <div class="botoes">
+            <button class="botao botao--cheio" type="button" data-pedido="comando" data-resposta="Executar" data-pos="3" data-marca="anda">Executar</button>
+            <button class="botao" type="button" data-pedido="comando" data-resposta="Não executar" data-pos="3" data-marca="anda">Não executar</button>
+          </div>
+          <a class="seguir" href="#comando">Ver o pedido inteiro <svg class="i" aria-hidden="true"><use href="#i-segue"/></svg></a>
+        </article>
+
+        <a class="parada parada--curta verde" href="#plano" data-item="plano">
+          <div class="parada__cab"><span class="sigla">DEM</span><span>Demo</span><span class="ha">há 34 min</span></div>
+          <h2>Renomear uma tarefa</h2>
+          <p class="parada__pede">Plano para aprovar</p>
+          <div class="trajeto trajeto--curto" style="--pos:2" data-trajeto="plano" role="img" aria-label="Parada: plano. A vez é sua.">
+            <span class="trajeto__feito"></span><span class="trajeto__marca vez"></span>
+            <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="aqui">PLANO</li><li>FASES</li><li>QA</li><li>MERGE</li></ol>
+          </div>
+        </a>
+
+        <a class="parada parada--curta azul" href="#merge" data-item="merge">
+          <div class="parada__cab"><span class="sigla">REI</span><span>rein</span><span class="ha">há 12 min</span></div>
+          <h2>Tarefas vencidas na listagem</h2>
+          <p class="parada__pede">Merge na base</p>
+          <div class="trajeto trajeto--curto" style="--pos:5" data-trajeto="merge" role="img" aria-label="Parada: merge. A vez é sua.">
+            <span class="trajeto__feito"></span><span class="trajeto__marca vez"><svg class="i-ok" aria-hidden="true"><use href="#i-ok"/></svg></span>
+            <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="feita">PLANO</li><li class="feita">FASES</li><li class="feita">QA</li><li class="aqui">MERGE</li></ol>
+          </div>
+        </a>
+      </div>
+
+      <div class="miolo" id="lista-curso">
+        <h2 class="titulo-secao" id="em-curso">Em curso <span id="conta-curso-2">3</span></h2>
+        <!-- Entram aqui depois de respondidas -->
+        <a class="parada parada--curta laranja" data-curso="comando" hidden href="#a-lab">
+          <div class="parada__cab"><span class="sigla">LAB</span><span>Laboratório</span><span class="ha">Techlead · agora</span></div>
+          <h2>Tarefas vencidas (simulada)</h2>
+          <div class="trajeto trajeto--curto" style="--pos:3" role="img" aria-label="Parada: fase 3 de 5. O Techlead segue.">
+            <span class="trajeto__feito"></span><span class="trajeto__marca anda"></span>
+            <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="feita">PLANO</li><li class="aqui">FASE 3/5</li><li>QA</li><li>MERGE</li></ol>
+          </div>
+        </a>
+        <a class="parada parada--curta verde" data-curso="plano" hidden href="#a-dem">
+          <div class="parada__cab"><span class="sigla">DEM</span><span>Demo</span><span class="ha" data-quem>Techlead · agora</span></div>
+          <h2>Renomear uma tarefa</h2>
+          <div class="trajeto trajeto--curto" style="--pos:3" data-trajeto-curso="plano" role="img" aria-label="Em curso depois da sua resposta.">
+            <span class="trajeto__feito"></span><span class="trajeto__marca anda"></span>
+            <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="feita">PLANO</li><li class="aqui">FASE 1/3</li><li>QA</li><li>MERGE</li></ol>
+          </div>
+        </a>
+        <a class="parada parada--curta azul" data-curso="merge" hidden href="#a-rei">
+          <div class="parada__cab"><span class="sigla">REI</span><span>rein</span><span class="ha" data-quem>concluída agora</span></div>
+          <h2>Tarefas vencidas na listagem</h2>
+          <div class="trajeto trajeto--curto" style="--pos:5" data-trajeto-curso="merge" role="img" aria-label="Depois da sua resposta.">
+            <span class="trajeto__feito"></span><span class="trajeto__marca fim"><svg class="i-ok" aria-hidden="true"><use href="#i-ok"/></svg></span>
+            <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="feita">PLANO</li><li class="feita">FASES</li><li class="feita">QA</li><li class="aqui">MERGE</li></ol>
+          </div>
+        </a>
+
+        <a class="parada parada--curta roxo" href="#a-vps">
+          <div class="parada__cab"><span class="sigla">VPS</span><span>vps-teste</span><span class="ha ha--erro">parada há 6 min</span></div>
+          <h2>Etiquetas nas tarefas</h2>
+          <p class="erro-frase">O teste da fase 3 falhou. A Arquiteta está avaliando.</p>
+          <div class="trajeto trajeto--curto" style="--pos:3" role="img" aria-label="Parada por erro na fase 3 de 4.">
+            <span class="trajeto__feito"></span><span class="trajeto__marca erro"><svg class="i-x" aria-hidden="true"><use href="#i-x"/></svg></span>
+            <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="feita">PLANO</li><li class="aqui">FASE 3/4</li><li>QA</li><li>MERGE</li></ol>
+          </div>
+        </a>
+
+        <a class="parada parada--curta azul" href="#a-readme">
+          <div class="parada__cab"><span class="sigla">REI</span><span>rein</span><span class="ha">Arquiteta · 2 min</span></div>
+          <h2>README: vencidas e todas</h2>
+          <div class="trajeto trajeto--curto" style="--pos:1" role="img" aria-label="Parada: SPEC. A Arquiteta está escrevendo.">
+            <span class="trajeto__feito"></span><span class="trajeto__marca anda"></span>
+            <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="aqui">SPEC</li><li>PLANO</li><li>FASES</li><li>QA</li><li>MERGE</li></ol>
+          </div>
+        </a>
+
+        <a class="parada parada--curta petroleo" href="#a-ctr">
+          <div class="parada__cab"><span class="sigla">CTR</span><span>ctrle2</span><span class="ha">QA · 8 min</span></div>
+          <h2>Renomear uma tarefa</h2>
+          <div class="trajeto trajeto--curto" style="--pos:4" role="img" aria-label="Parada: QA, 3 de 4 critérios provados.">
+            <span class="trajeto__feito"></span><span class="trajeto__marca anda"></span>
+            <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="feita">PLANO</li><li class="feita">FASES</li><li class="aqui">QA 3/4</li><li>MERGE</li></ol>
+          </div>
+        </a>
+
+      </div>
+
+      <div class="miolo lista-fim">
+        <h2 class="titulo-secao">Projetos</h2>
+        <div id="lista-projetos"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DECISÃO: COMANDO ============ -->
+  <section class="tela" id="tela-comando" hidden>
+    <header class="barra">
+      <a class="voltar" data-voltar href="#decidir" aria-label="Voltar para Decidir"><svg class="i" aria-hidden="true"><use href="#i-volta"/></svg></a>
+      <strong>Comando no servidor</strong><small>há 50 min</small>
+    </header>
+    <div class="rolagem">
+      <div class="miolo cabeca laranja">
+        <h1 tabindex="-1"><span class="sigla" role="img" aria-label="Laboratório:">LAB</span> Tarefas vencidas (simulada)</h1>
+        <div class="trajeto" style="--pos:3" data-trajeto="comando" role="img" aria-label="Parada: fase 3 de 5. A vez é sua.">
+          <span class="trajeto__feito"></span><span class="trajeto__marca vez"></span>
+          <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="feita">PLANO</li><li class="aqui">FASE 3/5</li><li>QA</li><li>MERGE</li></ol>
+        </div>
+      </div>
+      <div class="miolo">
+        <section class="bloco">
+          <p>O Techlead quer rodar este comando, na fase 3.</p>
+          <div class="comando" tabindex="0" role="group" aria-label="Comando">php artisan migrate --pretend</div>
+        </section>
+        <section class="bloco">
+          <dl class="dados">
+            <dt>Ambiente</dt><dd>homologacao</dd>
+            <dt>Pasta</dt><dd class="mono">/var/www/api</dd>
+            <dt>Por quê</dt><dd>Conferir o SQL da migração antes de publicar.</dd>
+          </dl>
+        </section>
+        <section class="bloco">
+          <div class="recomenda">
+            <strong>O Claude recomenda executar</strong>
+            É só leitura: o <code>--pretend</code> mostra o SQL e não grava nada no banco.
+            <a href="#c-lab">Ver na conversa</a>
+          </div>
+        </section>
+        <section class="bloco">
+          <p>Só o botão Executar roda o comando, uma vez. Qualquer outra resposta não executa.</p>
+        </section>
+        <section class="bloco bloco--links"><a class="seguir" href="#a-lab">Ver a atividade <svg class="i" aria-hidden="true"><use href="#i-segue"/></svg></a></section>
+      </div>
+    </div>
+    <div class="acoes miolo">
+      <label class="so-leitor" for="comentario-comando">Comentário ou resposta em texto</label>
+      <textarea id="comentario-comando" rows="1" placeholder="Comentário (opcional)"></textarea>
+      <p class="acoes__aviso" id="aviso-comando" role="alert" hidden></p>
+      <div class="botoes">
+        <button class="botao botao--cheio" type="button" data-pedido="comando" data-resposta="Executar" data-pos="3" data-marca="anda">Executar</button>
+        <button class="botao" type="button" data-pedido="comando" data-resposta="Não executar" data-pos="3" data-marca="anda">Não executar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DECISÃO: PLANO ============ -->
+  <section class="tela" id="tela-plano" hidden>
+    <header class="barra">
+      <a class="voltar" data-voltar href="#decidir" aria-label="Voltar para Decidir"><svg class="i" aria-hidden="true"><use href="#i-volta"/></svg></a>
+      <strong>Plano para aprovar</strong><small>há 34 min</small>
+    </header>
+    <div class="rolagem">
+      <div class="miolo cabeca verde">
+        <h1 tabindex="-1"><span class="sigla" role="img" aria-label="Demo:">DEM</span> Renomear uma tarefa</h1>
+        <div class="trajeto" style="--pos:2" data-trajeto="plano" role="img" aria-label="Parada: plano. A vez é sua.">
+          <span class="trajeto__feito"></span><span class="trajeto__marca vez"></span>
+          <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="aqui">PLANO</li><li>FASES</li><li>QA</li><li>MERGE</li></ol>
+        </div>
+      </div>
+      <div class="miolo">
+        <section class="bloco">
+          <p>Três fases em sequência e QA no fim. O plano atende os quatro critérios da SPEC.</p>
+        </section>
+        <section class="bloco">
+          <h2>Fases</h2>
+          <ol class="fases">
+            <li><details>
+              <summary><span class="fases__n">1</span><span class="fases__nome">renomear() em tarefas.js</span><svg class="i" aria-hidden="true"><use href="#i-abre"/></svg></summary>
+              <div class="fases__corpo">
+                <p><b>O que faz</b>Exporta <code>renomear(tarefa, titulo)</code> em <code>src/tarefas.js</code>, com a mesma régua de <code>criar</code>, e seis casos novos de domínio em <code>testar.mjs</code>.</p>
+                <p><b>Teste</b><code>node testar.mjs</code> termina com <code>todos os casos passaram</code> e sai 0. O diff mostra só <code>src/tarefas.js</code> e <code>testar.mjs</code>.</p>
+              </div>
+            </details></li>
+            <li><details>
+              <summary><span class="fases__n">2</span><span class="fases__nome">comando renomear em tarefa.js<small>atende C1, C2, C3, C4 · depende da 1</small></span><svg class="i" aria-hidden="true"><use href="#i-abre"/></svg></summary>
+              <div class="fases__corpo">
+                <p><b>O que faz</b>Acrescenta <code>case 'renomear'</code> em <code>bin/tarefa.js</code>, no molde de <code>cancelar</code>, e quatro casos de linha de comando com arquivo temporário.</p>
+                <p><b>Teste</b><code>node testar.mjs</code> sai 0 com os quatro casos novos. À mão, <code>renomear 1 Nome novo</code> e depois <code>listar</code> mostra o nome novo com o mesmo número.</p>
+              </div>
+            </details></li>
+            <li><details>
+              <summary><span class="fases__n">3</span><span class="fases__nome">README documenta renomear<small>depende da 2</small></span><svg class="i" aria-hidden="true"><use href="#i-abre"/></svg></summary>
+              <div class="fases__corpo">
+                <p><b>O que faz</b>Acrescenta o exemplo à lista de "Rodar" e um parágrafo curto no tom dos existentes.</p>
+                <p><b>Teste</b><code>grep -c "renomear" README.md</code> devolve pelo menos 2 e <code>node testar.mjs</code> continua verde.</p>
+              </div>
+            </details></li>
+          </ol>
+        </section>
+        <section class="bloco">
+          <h2>QA</h2>
+          <p>Exigida: a renomeação se prova pela linha de comando.</p>
+          <p>Roda no Haiku, porque as provas são só saída de comando, sem tela nem API.</p>
+        </section>
+        <details class="dobra">
+          <summary><span>Critérios de aceite</span><small>4</small><svg class="i" aria-hidden="true"><use href="#i-abre"/></svg></summary>
+          <div class="dobra__corpo">
+            <ol class="criterios">
+              <li><b>C1</b><span><code>renomear N Pagar o boleto</code> numa tarefa existente troca o título, mantém estado, prazo, prioridade e dependência, imprime <code>renomeada: Pagar o boleto</code> e sai 0.</span></li>
+              <li><b>C2</b><span>Numa tarefa concluída ou cancelada funciona igual, sem mudar o estado.</span></li>
+              <li><b>C3</b><span>Título vazio ou só de espaços imprime <code>erro: tarefa precisa de título</code> e sai 1, sem alterar a tarefa.</span></li>
+              <li><b>C4</b><span>Quando N não existe, imprime <code>erro: não existe a tarefa N</code> e sai 1.</span></li>
+            </ol>
+          </div>
+        </details>
+        <section class="bloco bloco--links"><a class="seguir" href="#a-dem">Ver a atividade <svg class="i" aria-hidden="true"><use href="#i-segue"/></svg></a></section>
+      </div>
+    </div>
+    <div class="acoes miolo">
+      <label class="so-leitor" for="comentario-plano">Comentário</label>
+      <textarea id="comentario-plano" rows="1" placeholder="Comentário (obrigatório para devolver)"></textarea>
+      <p class="acoes__aviso" id="aviso-plano" role="alert" hidden></p>
+      <div class="botoes">
+        <button class="botao botao--cheio" type="button" data-pedido="plano" data-resposta="Aprovar plano" data-pos="3" data-marca="anda" data-rotulo="FASE 1/3" data-quem="Techlead · agora">Aprovar plano</button>
+        <button class="botao" type="button" data-pedido="plano" data-resposta="Devolver" data-exige data-pos="2" data-marca="anda" data-quem="Arquiteta · agora">Devolver</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DECISÃO: MERGE ============ -->
+  <section class="tela" id="tela-merge" hidden>
+    <header class="barra">
+      <a class="voltar" data-voltar href="#decidir" aria-label="Voltar para Decidir"><svg class="i" aria-hidden="true"><use href="#i-volta"/></svg></a>
+      <strong>Merge na base</strong><small>há 12 min</small>
+    </header>
+    <div class="rolagem">
+      <div class="miolo cabeca azul">
+        <h1 tabindex="-1"><span class="sigla" role="img" aria-label="rein:">REI</span> Tarefas vencidas na listagem</h1>
+        <div class="trajeto" style="--pos:5" data-trajeto="merge" role="img" aria-label="Parada: merge. A vez é sua.">
+          <span class="trajeto__feito"></span><span class="trajeto__marca vez"><svg class="i-ok" aria-hidden="true"><use href="#i-ok"/></svg></span>
+          <ol aria-hidden="true"><li class="feita">PEDIDO</li><li class="feita">SPEC</li><li class="feita">PLANO</li><li class="feita">FASES</li><li class="feita">QA</li><li class="aqui">MERGE</li></ol>
+        </div>
+        <p class="fatos">2 commits · QA 6 de 6 critérios · US$ 4,22</p>
+      </div>
+      <div class="miolo">
+        <section class="bloco">
+          <h2>Repositório laboratorio</h2>
+          <dl class="dados">
+            <dt>De</dt><dd class="mono">mikoshi/rein-2026-10-27-tarefas-vencidas</dd>
+            <dt>Para</dt><dd class="mono">main</dd>
+          </dl>
+        </section>
+        <section class="bloco">
+          <h2>Commits</h2>
+          <ol class="commits">
+            <li><span class="mono">4be1c07</span><span>vencida() e ordenarPorPrazo() no domínio</span></li>
+            <li><span class="mono">9a77d3e</span><span>marca "vencida" na linha da listagem</span></li>
+          </ol>
+        </section>
+        <section class="bloco">
+          <h2>Roteiro para você testar</h2>
+          <ol class="roteiro">
+            <li><code>node bin/tarefa.js listar --vencidas</code></li>
+            <li><code>node bin/tarefa.js listar --ordem prazo</code></li>
+          </ol>
+        </section>
+        <section class="bloco">
+          <h2>Fica de fora</h2>
+          <p>O README sobre <code>--vencidas</code> com <code>--todas</code> virou atividade registrada.</p>
+        </section>
+        <section class="bloco bloco--links"><a class="seguir" href="#a-rei">Ver a atividade <svg class="i" aria-hidden="true"><use href="#i-segue"/></svg></a></section>
+      </div>
+    </div>
+    <div class="acoes miolo">
+      <label class="so-leitor" for="comentario-merge">Comentário</label>
+      <textarea id="comentario-merge" rows="1" placeholder="Comentário (obrigatório para devolver)"></textarea>
+      <p class="acoes__aviso" id="aviso-merge" role="alert" hidden></p>
+      <div class="botoes">
+        <button class="botao botao--cheio" type="button" data-pedido="merge" data-resposta="Fazer o merge" data-pos="5" data-marca="fim" data-quem="concluída agora" data-conclui>Fazer o merge</button>
+        <button class="botao" type="button" data-pedido="merge" data-resposta="Devolver" data-exige data-pos="3" data-marca="anda" data-rotulo="FASES" data-quem="Techlead · agora">Devolver</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CONVERSAR ============ -->
+  <section class="tela" id="tela-conversar" hidden>
+    <header class="barra barra--conversa sem-sigla" id="conversa-cab">
+      <span class="sigla" id="conversa-sigla" hidden></span>
+      <strong id="conversa-titulo">Principal</strong>
+      <small id="conversa-sub">uma sessão para todos os projetos</small>
+    </header>
+    <h1 class="so-leitor" tabindex="-1" id="conversa-h1">Conversa principal</h1>
+    <nav class="trocas miolo" id="trocas" aria-label="Conversas"></nav>
+    <div class="rolagem" id="rolagem-conversa">
+      <div class="miolo conversa" data-conversa="principal">
+        <div class="msg--jean">
+          <span class="contexto">EM LABORATÓRIO</span><br>
+          Veja o print e o log: o erro é o mesmo?
+          <div class="anexos"><span class="anexo">print.png</span><span class="anexo">texto-colado-0133.txt · 96 B</span></div>
+          <span class="hora">11:42</span>
+        </div>
+        <div class="msg--claude">
+          <p>Sim: o log mostra <code>SemSessaoDoLegadoException</code> saindo de <code>GerarPendenciaDaOs</code>, e o print é a mesma tela de erro.</p>
+          <span class="hora">11:42 · 9 s · US$ 0,12</span>
+        </div>
+      </div>
+      <div class="miolo conversa" data-conversa="lab" hidden>
+
+        <div class="aviso aviso--registro">
+          <span class="etiqueta">PERGUNTA · RESPONDIDA</span>
+          <p>O Techlead perguntou se podia ligar a VPN da REIN na VPS. Você respondeu Executar.</p>
+          <span class="hora">11:01</span>
+        </div>
+
+        <div class="aviso aviso--registro">
+          <span class="etiqueta">DECISÃO</span>
+          <p>O Techlead: divido em duas fases.</p>
+          <span class="hora">11:04</span>
+        </div>
+
+        <div class="aviso">
+          <span class="etiqueta etiqueta--vez">PERGUNTA</span>
+          <p>O Techlead pergunta se pode rodar <code>php artisan migrate --pretend</code>.</p>
+          <span class="hora">11:11</span>
+        </div>
+
+        <div class="msg--claude">
+          <h3>O que aconteceu</h3>
+          <p>O Techlead quer rodar <code>php artisan migrate --pretend</code> na homologação.</p>
+          <h3>Avaliação</h3>
+          <p>É só leitura: o <code>--pretend</code> mostra o SQL e não grava nada no banco.</p>
+          <h3>Ação recomendada</h3>
+          <p>Liberar o comando.</p>
+          <button class="botao botao--cheio botao--larga" type="button" data-pedido="comando" data-resposta="Executar" data-pos="3" data-marca="anda">Responder ao pedido: Executar</button>
+          <details class="dobra">
+            <summary><span>Por quê</span><svg class="i" aria-hidden="true" style="margin-left:auto"><use href="#i-abre"/></svg></summary>
+            <div class="dobra__corpo"><p>O <code>--pretend</code> não grava nada; negar só atrasa a fase 3.</p></div>
+          </details>
+          <div class="tabela" tabindex="0" role="group" aria-label="Critérios">
+            <table>
+              <thead><tr><th>Critério</th><th>Situação</th></tr></thead>
+              <tbody><tr><td>C1</td><td>provado</td></tr><tr><td>C2</td><td>falta a tela</td></tr></tbody>
+            </table>
+          </div>
+          <span class="hora">11:12 · US$ 0,12</span>
+        </div>
+
+        <div class="aviso">
+          <span class="etiqueta etiqueta--erro">ALGO DEU ERRADO</span>
+          <p>A fase 3 (marca "vencida" na linha) terminou com o teste falhando.</p>
+          <span class="hora">11:20</span>
+        </div>
+
+        <div class="msg--jean">e se a migração falhar?<span class="hora">11:30</span></div>
+
+        <div class="msg--claude">
+          <p>Nada muda no banco: o <code>--pretend</code> só imprime o SQL.</p>
+          <span class="hora">11:31 · US$ 0,04</span>
+        </div>
+      </div>
+    </div>
+    <form class="compor miolo" id="compor">
+      <label class="so-leitor" for="mensagem">Mensagem para o Claude</label>
+      <textarea id="mensagem" rows="1" placeholder="Escreva para o Claude"></textarea>
+      <button class="enviar" type="submit" aria-label="Enviar mensagem"><svg class="i" aria-hidden="true"><use href="#i-envia"/></svg></button>
+    </form>
+  </section>
+
+  <!-- ============ PEDIR ============ -->
+  <section class="tela" id="tela-pedir" hidden>
+    <header class="barra barra--aba"><strong>Pedir</strong><small>atividade nova</small></header>
+    <div class="rolagem">
+      <form class="miolo pedir" id="pedir-form">
+        <h1 class="so-leitor" tabindex="-1">Pedir uma atividade nova</h1>
+        <fieldset>
+          <legend>Em qual projeto</legend>
+          <div class="escolha" id="pedir-projetos"></div>
+        </fieldset>
+        <p class="ocupada" id="pedir-ocupada" hidden></p>
+        <label for="pedir-texto">O que a Arquiteta deve fazer</label>
+        <textarea id="pedir-texto" rows="6" placeholder="O que você quer, por quê, e o que deixa para ela decidir. Ela responde com a SPEC e o plano para o seu ok."></textarea>
+        <button class="botao botao--cheio botao--larga" type="submit" id="pedir-entregar" disabled>Entregar à Arquiteta</button>
+      </form>
+      <div class="miolo entregue" id="pedir-entregue" hidden>
+        <h2 tabindex="-1">Pedido entregue</h2>
+        <p id="pedir-entregue-texto"></p>
+        <a class="botao botao--cheio botao--larga" id="pedir-ver" href="#decidir">Ver a atividade</a>
+        <button class="botao botao--larga" type="button" id="pedir-outro">Fazer outro pedido</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ LER: LISTA ============ -->
+  <section class="tela" id="tela-ler" hidden>
+    <header class="barra barra--aba"><strong>Ler</strong><small>documentos das atividades</small></header>
+    <div class="rolagem">
+      <div class="miolo">
+        <h1 class="so-leitor" tabindex="-1">Ler</h1>
+        <section class="grupo verde">
+          <div class="parada__cab"><span class="sigla">DEM</span><span>Demo</span></div>
+          <h2>Renomear uma tarefa</h2>
+          <div class="docs">
+            <a class="doc" href="#spec"><span><b>SPEC</b><small>aprovada · 4 critérios</small></span><svg class="i" aria-hidden="true"><use href="#i-segue"/></svg></a>
+            <a class="doc" href="#plano"><span><b>Plano</b><small class="vez">espera o seu ok · 3 fases</small></span><svg class="i" aria-hidden="true"><use href="#i-segue"/></svg></a>
+          </div>
+        </section>
+        <section class="grupo azul">
+          <div class="parada__cab"><span class="sigla">REI</span><span>rein</span></div>
+          <h2>Tarefas vencidas na listagem</h2>
+          <div class="docs">
+            <a class="doc" href="#merge"><span><b>Pedido de merge</b><small class="vez">espera o seu ok · 2 commits</small></span><svg class="i" aria-hidden="true"><use href="#i-segue"/></svg></a>
+          </div>
+        </section>
+        <p class="nota">No protótipo, só estes três documentos abrem.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ LER: SPEC ============ -->
+  <section class="tela" id="tela-spec" hidden>
+    <header class="barra">
+      <a class="voltar" data-voltar href="#ler" aria-label="Voltar para a lista de documentos"><svg class="i" aria-hidden="true"><use href="#i-volta"/></svg></a>
+      <strong>SPEC</strong><small>aprovada</small>
+    </header>
+    <div class="rolagem">
+      <article class="miolo leitura verde">
+        <h1 tabindex="-1"><span class="sigla" role="img" aria-label="Demo:">DEM</span> Renomear uma tarefa</h1>
+        <p class="resumo">Trocar o título de uma tarefa já criada com <code>renomear N &lt;novo título&gt;</code>, sem cancelar e recriar, para não perder prazo, prioridade, dependência e a posição na lista.</p>
+        <p class="fatos">4 critérios · 4 itens dentro · 3 fora · 6 decisões</p>
+
+        <details class="dobra">
+          <summary><span>O pedido</span><svg class="i" aria-hidden="true" style="margin-left:auto"><use href="#i-abre"/></svg></summary>
+          <div class="dobra__corpo"><blockquote>Errei o nome da tarefa e quero corrigir sem perder o número dela.</blockquote></div>
+        </details>
+
+        <details class="dobra" id="dobra-criterios">
+          <summary><span>Como saber que ficou certo</span><small>4</small><svg class="i" aria-hidden="true"><use href="#i-abre"/></svg></summary>
+          <div class="dobra__corpo">
+            <ol class="criterios">
+              <li><b>C1</b><span>Quando <code>renomear N Pagar o boleto</code> for chamado numa tarefa existente, a tarefa N deve ficar com o título novo, mantendo estado, prazo, prioridade e dependência, e o comando deve imprimir <code>renomeada: Pagar o boleto</code> e sair 0.</span></li>
+              <li><b>C2</b><span>Quando <code>renomear N</code> for chamado numa tarefa concluída ou cancelada, deve funcionar igual, sem mudar o estado.</span></li>
+              <li><b>C3</b><span>Quando o título novo for vazio ou só espaços, o comando deve imprimir <code>erro: tarefa precisa de título</code> e sair 1, sem alterar a tarefa.</span></li>
+              <li><b>C4</b><span>Quando N não existir, o comando deve imprimir <code>erro: não existe a tarefa N</code> e sair 1.</span></li>
+            </ol>
+          </div>
+        </details>
+
+        <details class="dobra">
+          <summary><span>Escopo</span><small>4 dentro · 3 fora</small><svg class="i" aria-hidden="true"><use href="#i-abre"/></svg></summary>
+          <div class="dobra__corpo">
+            <h3>Dentro</h3>
+            <ul class="itens">
+              <li><span>função de domínio <code>renomear(tarefa, titulo)</code> em <code>src/tarefas.js</code></span></li>
+              <li><span>comando <code>renomear &lt;N&gt; &lt;novo título&gt;</code> em <code>bin/tarefa.js</code>, com a linha de uso atualizada</span></li>
+              <li><span>casos novos em <code>testar.mjs</code>, do domínio e do CLI</span></li>
+              <li><span>um parágrafo no <code>README.md</code></span></li>
+            </ul>
+            <h3>Fora</h3>
+            <ul class="itens">
+              <li><span>histórico de nomes anteriores</span></li>
+              <li><span>renomear em lote ou por busca</span></li>
+              <li><span>qualquer mudança em <code>criar</code>, <code>linha()</code>, <code>lista()</code>, <code>listaPadrao()</code> ou na numeração</span></li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="dobra">
+          <summary><span>Decisões já tomadas</span><small>6</small><svg class="i" aria-hidden="true"><use href="#i-abre"/></svg></summary>
+          <div class="dobra__corpo">
+            <ul class="itens">
+              <li><span>o título novo passa pela mesma régua de <code>criar</code>, e vazio lança <code>tarefa precisa de título</code></span></li>
+              <li><span>qualquer estado pode ser renomeado, inclusive concluída e cancelada: renomear não muda o que a tarefa é, só como se chama</span></li>
+              <li><span><code>renomear</code> devolve objeto novo, sem mutar o original</span></li>
+              <li><span>o título é o resto dos argumentos juntado por espaço, para aceitar nomes com espaços sem aspas</span></li>
+              <li><span>a regra mora no domínio; a porta só resolve o índice e deixa o erro subir</span></li>
+              <li><span>nenhuma dependência nova no <code>package.json</code></span></li>
+            </ul>
+          </div>
+        </details>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ ATIVIDADE e PROJETO: desenhadas pelo script, a partir dos dados de exemplo ============ -->
+  <section class="tela" id="tela-atividade" hidden></section>
+  <section class="tela" id="tela-projeto" hidden></section>
+
+  <nav class="abas" id="abas" aria-label="Seções">
+    <a href="#decidir" aria-current="page">Decidir <span class="conta" id="conta-vez">3</span></a>
+    <a href="#conversar">Conversar</a>
+    <a href="#pedir">Pedir</a>
+    <a href="#ler">Ler</a>
+  </nav>
+
+  <div class="desfazer miolo" id="desfazer" hidden>
+    <p><span id="desfazer-texto"></span><small id="desfazer-conta" aria-hidden="true"></small></p>
+    <button class="botao" type="button" id="desfazer-botao">Desfazer</button>
+  </div>
+  <p class="so-leitor" role="status" id="anuncio"></p>
+</div>
+
+<script>
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const icone = (nome, classe = 'i') => `<svg class="${classe}" aria-hidden="true"><use href="#i-${nome}"/></svg>`;
+
+  const TELAS = ['decidir', 'conversar', 'pedir', 'ler', 'comando', 'plano', 'merge', 'spec'];
+  const ABA = { decidir: 'decidir', conversar: 'conversar', pedir: 'pedir', ler: 'ler', spec: 'ler', atividade: 'decidir', projeto: 'decidir' };
+  const PARADAS = ['PEDIDO', 'SPEC', 'PLANO', 'FASES', 'QA', 'MERGE'];
+  const DO_PEDIDO = { comando: 'lab', plano: 'dem', merge: 'rei' };
+  const ESPERA_MS = 5000;
+
+  // Dados de exemplo, tirados dos dados de teste da mikoshi-web.
+  const PROJETOS = {
+    lab: {
+      sigla: 'LAB', nome: 'Laboratório', cor: 'laranja',
+      sobre: 'O laboratório da Mikoshi: CLI de tarefas em Node puro, para testar o ciclo da Arquiteta.',
+      concluidas: [
+        ['Tarefas vencidas na listagem', '7/7 fases · 15 de set · US$ 5,68'],
+        ['Etiquetas nas tarefas', '7/7 fases · 14 de set · US$ 4,48'],
+        ['Renomear uma tarefa', '3/3 fases · 14 de set · US$ 2,61']
+      ]
+    },
+    dem: { sigla: 'DEM', nome: 'Demo', cor: 'verde' },
+    rei: { sigla: 'REI', nome: 'rein', cor: 'azul' },
+    vps: { sigla: 'VPS', nome: 'vps-teste', cor: 'roxo' },
+    ctr: { sigla: 'CTR', nome: 'ctrle2', cor: 'petroleo' },
+    san: { sigla: 'SAN', nome: 'sandbox', cor: 'magenta' },
+    dkt: { sigla: 'DKT', nome: 'DKT', cor: 'marrom', registradas: ['Exemplo registrado sem fases'] }
+  };
+  const ATIVIDADES = {
+    lab: {
+      p: 'lab', titulo: 'Tarefas vencidas (simulada)', pos: 3, marca: 'vez', rotulo: 'FASE 3/5', custo: 'US$ 1,55', quem: 'Techlead',
+      pede: { tela: 'comando', tipo: 'Comando no servidor', ha: 'há 50 min' },
+      frase: 'O Techlead está na fase 3 de 5 e pede um comando na homologação.',
+      fases: [
+        { nome: 'vencida() no domínio', estado: 'ok', info: 'passou · 1 min 05 s' },
+        { nome: 'ordenarPorPrazo() no domínio', estado: 'ok', info: 'passou · 47 s' },
+        { nome: 'marca "vencida" na linha', estado: 'vai', info: 'em andamento · espera o comando' },
+        { nome: 'listar --vencidas na porta' },
+        { nome: 'README documenta vencidas e ordem' }
+      ]
+    },
+    dem: {
+      p: 'dem', titulo: 'Renomear uma tarefa', pos: 2, marca: 'vez', custo: 'US$ 0,41', quem: 'Arquiteta',
+      pede: { tela: 'plano', tipo: 'Plano para aprovar', ha: 'há 34 min' },
+      frase: 'A Arquiteta escreveu o plano e espera o seu ok.',
+      fases: [{ nome: 'renomear() em tarefas.js' }, { nome: 'comando renomear em tarefa.js' }, { nome: 'README documenta renomear' }]
+    },
+    rei: {
+      p: 'rei', titulo: 'Tarefas vencidas na listagem', pos: 5, marca: 'vez', custo: 'US$ 4,22', quem: 'Arquiteta',
+      pede: { tela: 'merge', tipo: 'Merge na base', ha: 'há 12 min' },
+      frase: 'As seis fases passaram e a QA provou os 6 critérios. Falta o seu ok no merge.',
+      fases: [
+        { nome: 'vencida() no domínio', estado: 'ok', info: 'passou · 1 min 05 s' },
+        { nome: 'ordenarPorPrazo() no domínio', estado: 'ok', info: 'passou · 47 s' },
+        { nome: 'marca "vencida" na linha', estado: 'ok', info: 'passou na 2ª tentativa · 50 s · US$ 0,37', nota: 'Correto e dentro do esperado. linha(), lista() e listaPadrao() não sofreram outras mudanças. Suíte verde.' },
+        { nome: 'listar --vencidas na porta', estado: 'ok', info: 'passou · 58 s' },
+        { nome: 'listar --ordem prazo na porta', estado: 'ok', info: 'passou · 44 s' },
+        { nome: 'README documenta vencidas e ordem', estado: 'ok', info: 'passou · 31 s' }
+      ]
+    },
+    vps: {
+      p: 'vps', titulo: 'Etiquetas nas tarefas', pos: 3, marca: 'erro', rotulo: 'FASE 3/4', custo: 'US$ 2,75', quem: 'Arquiteta', ha: 'parada há 6 min', erro: true,
+      frase: 'O teste da fase 3 falhou. A Arquiteta está avaliando.',
+      fases: [
+        { nome: 'etiquetas no domínio: criar e ler', estado: 'ok', info: 'passou · 1 min 12 s' },
+        { nome: 'etiquetar() no domínio', estado: 'ok', info: 'passou · 52 s' },
+        { nome: 'porta: nova --etiqueta, etiquetar e listar --etiqueta', estado: 'falha', info: 'teste falhou · 2ª tentativa', nota: 'O caso "listar --etiqueta casa" saiu com código 1: a porta ainda não passa a etiqueta ao filtro.' },
+        { nome: 'README documenta etiquetas' }
+      ]
+    },
+    readme: {
+      p: 'rei', titulo: 'README: vencidas e todas', pos: 1, marca: 'anda', custo: 'US$ 0,18', quem: 'Arquiteta', ha: 'Arquiteta · 2 min',
+      frase: 'A Arquiteta está escrevendo a SPEC.', agora: 'Arquiteta · lendo README.md · há 12 s', fases: []
+    },
+    ctr: {
+      p: 'ctr', titulo: 'Renomear uma tarefa', pos: 4, marca: 'anda', rotulo: 'QA 3/4', custo: 'US$ 2,10', quem: 'QA', ha: 'QA · 8 min',
+      frase: 'As três fases passaram. A QA provou 3 dos 4 critérios.', agora: 'QA · provando o C4 pela linha de comando · há 40 s',
+      fases: [
+        { nome: 'renomear() em tarefas.js', estado: 'ok', info: 'passou · 54 s' },
+        { nome: 'comando renomear em tarefa.js', estado: 'ok', info: 'passou · 1 min 20 s' },
+        { nome: 'README documenta renomear', estado: 'ok', info: 'passou · 28 s' }
+      ]
+    }
+  };
+
+  const abas = $('#abas');
+  const respondidos = new Set();
+  const pilha = [];
+  let pendente = null;
+  let concluidas = 0;
+  let pedirProjeto = 'san';
+  let novas = 0;
+  let recado = { modo: 'fechado', id: null };
+
+  /* ---------- Trajeto ---------- */
+  function rotulos(a) {
+    return PARADAS.map((r, i) => (i === a.pos && a.rotulo ? a.rotulo : r));
+  }
+  function trajeto(a, curto) {
+    const nomes = rotulos(a);
+    const fala = `Parada: ${nomes[a.pos]}. ${{ vez: 'A vez é sua.', erro: 'Parada por erro.', fim: 'Concluída.', anda: 'Em andamento.' }[a.marca]}`;
+    const dentro = a.marca === 'erro' ? icone('x', 'i-x') : a.marca === 'fim' ? icone('ok', 'i-ok') : '';
+    const itens = nomes.map((r, i) => `<li class="${i < a.pos ? 'feita' : i === a.pos ? 'aqui' : ''}">${esc(r)}</li>`).join('');
+    return `<div class="trajeto${curto ? ' trajeto--curto' : ''}" style="--pos:${a.pos}" role="img" aria-label="${esc(fala)}"><span class="trajeto__feito"></span><span class="trajeto__marca ${a.marca}">${dentro}</span><ol aria-hidden="true">${itens}</ol></div>`;
+  }
+  // Guarda o estado de antes para o Desfazer devolver a marca à parada.
+  function lerTrajeto(el) {
+    const marca = $('.trajeto__marca', el);
+    return {
+      pos: Number(el.style.getPropertyValue('--pos')),
+      marca: ['vez', 'anda', 'erro', 'fim'].find((c) => marca.classList.contains(c)),
+      rotulos: $$('li', el).map((li) => li.textContent)
+    };
+  }
+  function porTrajeto(el, { pos, marca, rotulos: nomes, rotulo }) {
+    el.style.setProperty('--pos', pos);
+    const m = $('.trajeto__marca', el);
+    m.classList.remove('vez', 'anda', 'erro', 'fim');
+    m.classList.add(marca);
+    $$('li', el).forEach((li, i) => {
+      li.classList.toggle('feita', i < pos);
+      li.classList.toggle('aqui', i === pos);
+      if (nomes) li.textContent = nomes[i];
+      if (rotulo && i === pos) li.textContent = rotulo;
+    });
+  }
+
+  /* ---------- Listas ---------- */
+  const emAberto = () => Object.entries(ATIVIDADES).filter(([, a]) => a.marca !== 'fim');
+  const esperando = (pid) => emAberto().find(([, a]) => a.p === pid && a.pede);
+
+  function linhaDaAtividade(id, a) {
+    const destino = a.pede ? a.pede.tela : 'a-' + id;
+    const de = a.pede ? a.pede.tipo : a.quem;
+    const quando = a.pede ? a.pede.ha : a.ha || 'agora';
+    return `<a class="parada parada--curta" href="#${destino}"><div class="parada__cab"><span class="de">${esc(de)}</span><span class="ha${a.erro ? ' ha--erro' : ''}">${esc(quando)}</span></div><h3>${esc(a.titulo)}</h3>${a.erro ? `<p class="erro-frase">${esc(a.frase)}</p>` : ''}${trajeto(a, true)}</a>`;
+  }
+  function linhaDoInicio(id, a) {
+    const p = PROJETOS[a.p];
+    return `<a class="parada parada--curta ${p.cor}" href="#a-${id}"><div class="parada__cab"><span class="sigla">${p.sigla}</span><span>${esc(p.nome)}</span><span class="ha">${esc(a.ha)}</span></div><h2>${esc(a.titulo)}</h2>${trajeto(a, true)}</a>`;
+  }
+  function desenharProjetosDoInicio() {
+    $('#lista-projetos').innerHTML = Object.entries(PROJETOS)
+      .map(([id, p]) => {
+        const dele = emAberto().filter(([, a]) => a.p === id);
+        const vez = dele.filter(([, a]) => a.pede).length;
+        const curso = dele.length - vez;
+        const partes = [];
+        if (vez) partes.push(`<b>${vez} ${vez === 1 ? 'espera' : 'esperam'} você</b>`);
+        if (curso) partes.push(`${curso} em curso`);
+        if (!partes.length) partes.push('nada em curso');
+        return `<a class="proj ${p.cor}" href="#p-${id}"><span class="sigla">${p.sigla}</span><span><strong>${esc(p.nome)}</strong><small>${partes.join(' · ')}</small></span>${icone('segue')}</a>`;
+      })
+      .join('');
+  }
+
+  /* ---------- Tela da atividade ---------- */
+  function fasesHtml(a) {
+    if (!a.fases.length) return '<p class="sem">Ainda sem plano. As fases aparecem quando você aprovar o plano.</p>';
+    return `<ol class="fases">${a.fases
+      .map((f, i) => {
+        const marca = f.estado === 'ok' ? icone('ok', 'm') : f.estado === 'falha' ? icone('x', 'm') : i + 1;
+        const cab = `<span class="fases__n ${f.estado || ''}">${marca}</span><span class="fases__nome">${esc(f.nome)}<small class="${f.estado === 'falha' ? 'falha' : ''}">${esc(f.info || 'a fazer')}</small></span>`;
+        return f.nota
+          ? `<li><details><summary>${cab}${icone('abre')}</summary><div class="fases__corpo"><p>${esc(f.nota)}</p></div></details></li>`
+          : `<li><div class="fases__linha">${cab}</div></li>`;
+      })
+      .join('')}</ol>`;
+  }
+  function desenharAtividade(id) {
+    const a = ATIVIDADES[id];
+    const p = PROJETOS[a.p];
+    recado = { modo: 'fechado', id };
+    $('#tela-atividade').innerHTML = `
+      <header class="barra"><a class="voltar" data-voltar href="#decidir" aria-label="Voltar">${icone('volta')}</a><strong>Atividade</strong><small>${esc(a.custo)}</small></header>
+      <div class="rolagem ${p.cor}">
+        <div class="miolo cabeca">
+          <h1 tabindex="-1"><a class="sigla" href="#p-${a.p}" aria-label="Projeto ${esc(p.nome)}">${p.sigla}</a> ${esc(a.titulo)}</h1>
+          ${trajeto(a, false)}
+          <p class="${a.erro ? 'erro-frase' : 'estado-frase'}">${esc(a.frase)}</p>
+          ${a.pede ? `<a class="chama" href="#${a.pede.tela}"><span>A vez é sua: ${esc(a.pede.tipo)}<small>${esc(a.pede.ha)}</small></span>${icone('segue')}</a>` : ''}
+        </div>
+        <div class="miolo">
+          ${a.agora ? `<section class="bloco"><h2>Agora</h2><p class="mono">${esc(a.agora)}</p></section>` : ''}
+          ${a.pedido ? `<section class="bloco"><h2>O pedido</h2><blockquote class="citado">${esc(a.pedido)}</blockquote></section>` : ''}
+          <section class="bloco"><h2>Fases</h2>${fasesHtml(a)}</section>
+          <section class="bloco bloco--links">
+            <a class="seguir" href="#c-${id}">Conversa da atividade ${icone('segue')}</a>
+            <a class="seguir" href="#ler">Documentos ${icone('segue')}</a>
+          </section>
+          <section class="bloco" id="recado">
+            <div class="botoes botoes--iguais">
+              <button class="botao botao--menor" type="button" data-recado="recado">Mandar recado</button>
+              <button class="botao botao--menor" type="button" data-recado="cancelar">Cancelar atividade</button>
+            </div>
+            <div id="recado-form" hidden>
+              <label class="so-leitor" for="recado-texto">Texto do recado</label>
+              <textarea id="recado-texto" rows="2"></textarea>
+              <p class="nota-curta" id="recado-nota" role="alert" hidden></p>
+              <div class="botoes">
+                <button class="botao botao--cheio botao--menor" type="button" id="recado-envia">Enviar recado</button>
+                <button class="botao botao--menor" type="button" id="recado-fecha">Fechar</button>
+              </div>
+            </div>
+            <p class="nota-curta" id="recado-feito" role="status" hidden></p>
+          </section>
+        </div>
+      </div>`;
+  }
+  function abrirRecado(modo) {
+    recado.modo = modo;
+    const campo = $('#recado-texto');
+    $('#recado-form').hidden = false;
+    $('#recado-feito').hidden = true;
+    $('#recado-nota').hidden = true;
+    campo.placeholder = modo === 'recado' ? 'O que ela deve levar em conta. Ela lê na próxima volta, sem parar o que está fazendo.' : 'O motivo, em poucas palavras. A Arquiteta o registra na história da atividade.';
+    $('#recado-envia').textContent = modo === 'recado' ? 'Enviar recado' : 'Pedir o cancelamento';
+    campo.focus();
+  }
+  function enviarRecado() {
+    const campo = $('#recado-texto');
+    const nota = $('#recado-nota');
+    if (!campo.value.trim()) {
+      nota.textContent = recado.modo === 'recado' ? 'Escreva o recado antes de enviar.' : 'Diga o motivo do cancelamento.';
+      nota.hidden = false;
+      return campo.focus();
+    }
+    if (recado.modo === 'cancelar') {
+      recado.modo = 'confirmar';
+      nota.textContent = 'Isto manda a Arquiteta encerrar a atividade sem concluir. Confirma?';
+      nota.hidden = false;
+      $('#recado-envia').textContent = 'Confirmar o cancelamento';
+      return;
+    }
+    const feito = $('#recado-feito');
+    feito.textContent = recado.modo === 'recado' ? 'Recado enviado. A Arquiteta lê na próxima volta.' : 'Pedido de cancelamento enviado. Só a Arquiteta cancela: ela encerra a atividade e registra o que foi tentado.';
+    feito.hidden = false;
+    campo.value = '';
+    $('#recado-form').hidden = true;
+    recado.modo = 'fechado';
+  }
+
+  /* ---------- Tela do projeto ---------- */
+  function desenharProjeto(id) {
+    const p = PROJETOS[id];
+    const dele = emAberto().filter(([, a]) => a.p === id);
+    const vez = dele.filter(([, a]) => a.pede);
+    const curso = dele.filter(([, a]) => !a.pede);
+    const arquiteta = vez.length ? 'espera você' : curso.length ? 'trabalhando' : 'livre';
+    const secao = (titulo, n, corpo) => (n ? `<h2 class="titulo-secao">${titulo} <span>${n}</span></h2>${corpo}` : '');
+    const registradas = (p.registradas || [])
+      .map((t, i) => `<div class="registrada" data-registrada="${id}-${i}"><h3>${esc(t)}</h3><p class="de">ainda sem rodar</p><div class="botoes botoes--iguais"><button class="botao botao--cheio botao--menor" type="button" data-assumir>Assumir agora</button><button class="botao botao--menor" type="button" data-cancelar-registrada>Cancelar</button></div><p class="nota-curta" role="status" hidden></p></div>`)
+      .join('');
+    const concluidasHtml = (p.concluidas || []).map(([t, d]) => `<div class="concluida"><strong>${esc(t)}</strong><small>${esc(d)}</small></div>`).join('');
+    const vazio = !dele.length && !registradas && !concluidasHtml;
+    $('#tela-projeto').innerHTML = `
+      <header class="barra"><a class="voltar" data-voltar href="#decidir" aria-label="Voltar">${icone('volta')}</a><strong>Projeto</strong><small>Arquiteta: ${arquiteta}</small></header>
+      <div class="rolagem ${p.cor}">
+        <div class="miolo cabeca">
+          <h1 tabindex="-1"><span class="sigla">${p.sigla}</span> ${esc(p.nome)}</h1>
+          ${p.sobre ? `<p class="estado-frase">${esc(p.sobre)}</p>` : ''}
+          <div class="botoes">
+            <a class="botao botao--cheio" href="#pedir" data-pedir="${id}">Pedir neste projeto</a>
+            <a class="botao" href="#conversar">Conversar</a>
+          </div>
+        </div>
+        <div class="miolo lista-fim">
+          ${secao('Sua vez', vez.length, vez.map(([i, a]) => linhaDaAtividade(i, a)).join(''))}
+          ${secao('Em curso', curso.length, curso.map(([i, a]) => linhaDaAtividade(i, a)).join(''))}
+          ${secao('Registradas', (p.registradas || []).length, registradas)}
+          ${secao('Concluídas', (p.concluidas || []).length, concluidasHtml)}
+          ${vazio ? '<p class="sem">Nenhuma atividade neste projeto ainda. A primeira começa pelo Pedir.</p>' : ''}
+        </div>
+      </div>`;
+  }
+
+  /* ---------- Conversas ---------- */
+  function corpoDaConversa(id) {
+    const rolagem = $('#rolagem-conversa');
+    let corpo = $(`[data-conversa="${id}"]`, rolagem);
+    if (!corpo) {
+      corpo = document.createElement('div');
+      corpo.className = 'miolo conversa';
+      corpo.dataset.conversa = id;
+      corpo.innerHTML = '<div class="vazio"><h2>A conversa desta atividade ainda não começou.</h2><p>Escreva embaixo: o Claude lê a pasta desta atividade, acompanha e explica. Quem conduz é a Arquiteta.</p></div>';
+      rolagem.append(corpo);
+    }
+    return corpo;
+  }
+  function desenharConversa(id) {
+    const a = ATIVIDADES[id];
+    const cab = $('#conversa-cab');
+    const sigla = $('#conversa-sigla');
+    cab.className = 'barra barra--conversa ' + (a ? PROJETOS[a.p].cor : 'sem-sigla');
+    sigla.hidden = !a;
+    sigla.textContent = a ? PROJETOS[a.p].sigla : '';
+    $('#conversa-titulo').textContent = a ? a.titulo : 'Principal';
+    $('#conversa-sub').textContent = a ? 'conversa da atividade' : 'uma sessão para todos os projetos';
+    $('#conversa-h1').textContent = a ? 'Conversa da atividade ' + a.titulo : 'Conversa principal';
+    const troca = (href, rotulo, atual, cor = '', s = '') => `<a class="troca ${cor}" href="#${href}"${atual ? ' aria-current="page"' : ''}>${s ? `<span class="sigla">${s}</span>` : ''}<span class="troca__t">${esc(rotulo)}</span></a>`;
+    $('#trocas').innerHTML = troca('conversar', 'Principal', id === 'principal') + emAberto().map(([i, x]) => troca('c-' + i, x.titulo, i === id, PROJETOS[x.p].cor, PROJETOS[x.p].sigla)).join('');
+    const corpo = corpoDaConversa(id);
+    for (const c of $$('#rolagem-conversa .conversa')) c.hidden = c !== corpo;
+    $('#trocas [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+
+  /* ---------- Pedir ---------- */
+  function desenharPedir() {
+    $('#pedir-projetos').innerHTML = Object.entries(PROJETOS)
+      .map(([id, p]) => `<label class="${p.cor}"><input type="radio" name="projeto" value="${id}"${id === pedirProjeto ? ' checked' : ''}><span class="sigla">${p.sigla}</span><span class="nome">${esc(p.nome)}</span></label>`)
+      .join('');
+    conferirPedir();
+  }
+  function conferirPedir() {
+    const ocupada = esperando(pedirProjeto);
+    const aviso = $('#pedir-ocupada');
+    if (ocupada) aviso.innerHTML = `A Arquiteta de ${esc(PROJETOS[pedirProjeto].nome)} espera uma resposta sua em <a href="#${ocupada[1].pede.tela}">${esc(ocupada[1].titulo)}</a>. Responda antes de abrir outra.`;
+    aviso.hidden = !ocupada;
+    $('#pedir-entregar').disabled = !!ocupada || !$('#pedir-texto').value.trim();
+  }
+  function entregarPedido() {
+    const texto = $('#pedir-texto').value.trim();
+    if (!texto || esperando(pedirProjeto)) return;
+    novas += 1;
+    const id = 'nova' + novas;
+    const p = PROJETOS[pedirProjeto];
+    ATIVIDADES[id] = { p: pedirProjeto, titulo: 'Pedido novo', pos: 0, marca: 'anda', custo: 'US$ 0,00', quem: 'Arquiteta', ha: 'Arquiteta · agora', frase: 'A Arquiteta recebeu o pedido e vai responder com a SPEC.', pedido: texto, fases: [] };
+    $('#em-curso').insertAdjacentHTML('afterend', linhaDoInicio(id, ATIVIDADES[id]));
+    contarListas(false);
+    $('#pedir-entregue-texto').textContent = `A Arquiteta de ${p.nome} recebeu o pedido. Quando ela registrar a atividade, ela ganha nome e segue em Em curso.`;
+    $('#pedir-ver').href = '#a-' + id;
+    $('#pedir-texto').value = '';
+    $('#pedir-form').hidden = true;
+    $('#pedir-entregue').hidden = false;
+    $('#pedir-entregue h2').focus({ preventScroll: true });
+  }
+
+  /* ---------- Navegação ---------- */
+  function rota() {
+    const h = location.hash.slice(1);
+    if (TELAS.includes(h) && !respondidos.has(h)) return h === 'conversar' ? { tela: 'conversar', id: 'principal' } : { tela: h };
+    const tipo = h.slice(0, 2);
+    const id = h.slice(2);
+    if (tipo === 'a-' && ATIVIDADES[id]) return { tela: 'atividade', id };
+    if (tipo === 'p-' && PROJETOS[id]) return { tela: 'projeto', id };
+    if (tipo === 'c-' && ATIVIDADES[id]) return { tela: 'conversar', id };
+    return { tela: 'decidir' };
+  }
+  function mostrar(focar) {
+    const r = rota();
+    if (r.tela === 'atividade') desenharAtividade(r.id);
+    if (r.tela === 'projeto') desenharProjeto(r.id);
+    if (r.tela === 'conversar') desenharConversa(r.id);
+    if (r.tela === 'pedir') conferirPedir();
+    if (r.tela === 'decidir') desenharProjetosDoInicio();
+    for (const t of $$('.tela')) t.hidden = t.id !== 'tela-' + r.tela;
+    const aba = ABA[r.tela];
+    abas.hidden = !aba;
+    for (const a of $$('a', abas)) {
+      if (a.getAttribute('href') === '#' + aba) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    }
+    const tela = $('#tela-' + r.tela);
+    const rolagem = $('.rolagem', tela);
+    if (r.tela === 'conversar') rolagem.scrollTop = rolagem.scrollHeight;
+    else if (r.tela !== 'decidir') rolagem.scrollTop = 0;
+    if (focar) $('h1', tela)?.focus({ preventScroll: true });
+  }
+  function registrarNaPilha() {
+    const h = location.hash.slice(1) || 'decidir';
+    if (pilha[pilha.length - 1] !== h) pilha.push(h);
+  }
+
+  /* ---------- Responder, com cinco segundos para desfazer ---------- */
+  function agendar(botao) {
+    if (pendente) concluir();
+    const id = botao.dataset.pedido;
+    const campo = $('#comentario-' + id);
+    const comentario = campo ? campo.value.trim() : '';
+    const aviso = $('#aviso-' + id);
+    if ('exige' in botao.dataset && !comentario) {
+      aviso.textContent = 'Para devolver, diga o porquê no comentário.';
+      aviso.hidden = false;
+      campo.focus();
+      return;
+    }
+    if (aviso) aviso.hidden = true;
+    const trajetos = $$(`[data-trajeto="${id}"]`);
+    pendente = {
+      id,
+      resposta: botao.dataset.resposta,
+      destino: { pos: Number(botao.dataset.pos), marca: botao.dataset.marca, rotulo: botao.dataset.rotulo },
+      quem: botao.dataset.quem,
+      conclui: 'conclui' in botao.dataset,
+      antes: trajetos.map(lerTrajeto),
+      trajetos,
+      resta: ESPERA_MS / 1000
+    };
+    for (const t of trajetos) porTrajeto(t, pendente.destino);
+    for (const b of $$(`[data-pedido="${id}"]`)) b.disabled = true;
+    $('#desfazer-texto').textContent = 'Resposta: ' + pendente.resposta + (comentario ? ', com comentário' : '');
+    const barra = $('#desfazer');
+    barra.hidden = true;
+    void barra.offsetWidth; // reinicia a contagem desenhada
+    barra.hidden = false;
+    contar();
+    pendente.relogio = setInterval(contar, 1000);
+    $('#anuncio').textContent = 'Resposta ' + pendente.resposta + ' sai em cinco segundos. Você pode desfazer.';
+    $('#desfazer-botao').focus({ preventScroll: true });
+  }
+  function contar() {
+    if (pendente.resta <= 0) return concluir();
+    $('#desfazer-conta').textContent = 'sai em ' + pendente.resta + ' s';
+    pendente.resta -= 1;
+  }
+  function desfazer() {
+    if (!pendente) return;
+    clearInterval(pendente.relogio);
+    pendente.trajetos.forEach((t, i) => porTrajeto(t, pendente.antes[i]));
+    for (const b of $$(`[data-pedido="${pendente.id}"]`)) b.disabled = false;
+    $('#desfazer').hidden = true;
+    $('#anuncio').textContent = 'Resposta desfeita. O pedido continua esperando você.';
+    pendente = null;
+  }
+  function concluir() {
+    const p = pendente;
+    clearInterval(p.relogio);
+    pendente = null;
+    respondidos.add(p.id);
+    $('#desfazer').hidden = true;
+
+    const a = ATIVIDADES[DO_PEDIDO[p.id]];
+    const mudouDeParada = a.pos !== p.destino.pos;
+    a.pos = p.destino.pos;
+    a.marca = p.destino.marca;
+    if (p.destino.rotulo) a.rotulo = p.destino.rotulo;
+    else if (mudouDeParada) delete a.rotulo;
+    a.pede = null;
+    for (const f of a.fases) if (f.estado === 'vai') f.info = 'em andamento';
+    if (p.id === 'plano' && a.pos === 3) Object.assign(a.fases[0], { estado: 'vai', info: 'em andamento' });
+    a.quem = (p.quem || a.quem).split(' · ')[0];
+    a.ha = p.quem || a.quem + ' · agora';
+    a.frase = p.conclui ? 'Merge feito. A atividade está concluída.' : `Sua resposta (${p.resposta}) saiu agora.`;
+
+    for (const item of $$(`[data-item="${p.id}"]`)) item.hidden = true;
+    const linha = $(`[data-curso="${p.id}"]`);
+    const curso = $('[data-trajeto-curso]', linha);
+    if (curso) porTrajeto(curso, p.destino);
+    const quem = $('[data-quem]', linha);
+    if (quem && p.quem) quem.textContent = p.quem;
+    linha.hidden = false;
+    for (const b of $$(`[data-pedido="${p.id}"]`)) {
+      if (b.closest('.msg--claude')) b.textContent = 'Respondido: ' + p.resposta;
+    }
+    contarListas(p.conclui);
+    $('#anuncio').textContent = 'Resposta ' + p.resposta + ' enviada.';
+    if (location.hash.slice(1) === p.id) location.hash = 'decidir';
+    else mostrar(false);
+  }
+  function contarListas(concluiu) {
+    if (concluiu) concluidas += 1;
+    const vez = $$('[data-item]').filter((el) => !el.hidden).length;
+    const curso = $$('#lista-curso .parada').filter((el) => !el.hidden).length - concluidas;
+    $('#manchete').innerHTML = vez === 0 ? 'Nada espera você' : vez === 1 ? '<b>1</b> espera você' : '<b>' + vez + '</b> esperam você';
+    $('#conta-vez').textContent = vez;
+    $('#conta-vez').hidden = vez === 0;
+    $('#conta-curso').textContent = curso;
+    $('#conta-curso-2').textContent = curso;
+    desenharProjetosDoInicio();
+  }
+
+  /* ---------- Eventos ---------- */
+  document.addEventListener('click', (e) => {
+    const alvo = e.target;
+    const resposta = alvo.closest('[data-resposta]');
+    if (resposta && !resposta.disabled) return agendar(resposta);
+
+    const voltar = alvo.closest('[data-voltar]');
+    if (voltar) {
+      e.preventDefault();
+      pilha.pop();
+      const antes = pilha.pop();
+      const destino = antes || voltar.getAttribute('href').slice(1);
+      if (location.hash.slice(1) === destino) mostrar(true);
+      else location.hash = destino;
+      return;
+    }
+    const pedir = alvo.closest('[data-pedir]');
+    if (pedir) {
+      pedirProjeto = pedir.dataset.pedir;
+      $('#pedir-form').hidden = false;
+      $('#pedir-entregue').hidden = true;
+      desenharPedir();
+      return;
+    }
+    const abre = alvo.closest('[data-recado]');
+    if (abre) return abrirRecado(abre.dataset.recado);
+    if (alvo.closest('#recado-envia')) return enviarRecado();
+    if (alvo.closest('#recado-fecha')) {
+      $('#recado-form').hidden = true;
+      recado.modo = 'fechado';
+      return;
+    }
+    const registrada = alvo.closest('.registrada');
+    if (registrada && alvo.closest('button')) {
+      const nota = $('.nota-curta', registrada);
+      const botoes = $$('button', registrada);
+      if (alvo.closest('[data-assumir]') && registrada.dataset.confirmando) {
+        delete registrada.dataset.confirmando;
+        botoes[0].textContent = 'Assumir agora';
+        botoes[1].textContent = 'Cancelar';
+        nota.hidden = true;
+        return;
+      }
+      if (alvo.closest('[data-assumir]')) {
+        nota.textContent = 'Entregue à Arquiteta. Ela começa pela SPEC.';
+        botoes.forEach((b) => (b.disabled = true));
+      } else if (registrada.dataset.confirmando) {
+        nota.textContent = 'Cancelada. Foi para o backlog.';
+        botoes.forEach((b) => (b.disabled = true));
+      } else {
+        registrada.dataset.confirmando = '1';
+        nota.textContent = 'Cancelar fecha esta atividade sem rodar e a manda para o backlog. Não dá para desfazer pela tela.';
+        botoes[0].textContent = 'Voltar';
+        botoes[1].textContent = 'Confirmar o cancelamento';
+      }
+      nota.hidden = false;
+    }
+  });
+  $('#desfazer-botao').addEventListener('click', desfazer);
+  $('#ir-em-curso').addEventListener('click', () => {
+    const reduzido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('#em-curso').scrollIntoView({ behavior: reduzido ? 'auto' : 'smooth', block: 'start' });
+  });
+  $('#compor').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const campo = $('#mensagem');
+    const texto = campo.value.trim();
+    if (!texto) return campo.focus();
+    const corpo = $$('#rolagem-conversa .conversa').find((c) => !c.hidden);
+    $('.vazio', corpo)?.remove();
+    const msg = document.createElement('div');
+    msg.className = 'msg--jean';
+    msg.textContent = texto;
+    const hora = document.createElement('span');
+    hora.className = 'hora';
+    hora.textContent = 'agora';
+    msg.append(hora);
+    corpo.append(msg);
+    campo.value = '';
+    const rolagem = $('#rolagem-conversa');
+    rolagem.scrollTop = rolagem.scrollHeight;
+  });
+  $('#pedir-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    entregarPedido();
+  });
+  $('#pedir-form').addEventListener('change', (e) => {
+    if (e.target.name !== 'projeto') return;
+    pedirProjeto = e.target.value;
+    conferirPedir();
+  });
+  $('#pedir-texto').addEventListener('input', conferirPedir);
+  $('#pedir-outro').addEventListener('click', () => {
+    $('#pedir-form').hidden = false;
+    $('#pedir-entregue').hidden = true;
+    conferirPedir();
+    $('#pedir-texto').focus();
+  });
+  document.addEventListener('input', (e) => {
+    const campo = e.target;
+    if (campo.tagName !== 'TEXTAREA' || CSS.supports('field-sizing', 'content')) return;
+    campo.style.height = 'auto';
+    campo.style.height = campo.scrollHeight + 4 + 'px';
+  });
+  addEventListener('hashchange', () => {
+    registrarNaPilha();
+    mostrar(true);
+  });
+
+  desenharPedir();
+  registrarNaPilha();
+  mostrar(false);
+})();
+</script>

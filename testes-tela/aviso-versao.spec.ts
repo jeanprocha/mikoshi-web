@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, TELAS } from './telas.ts'
+import { abrir, telaDe } from './telas.ts'
 
 // A aba está na versão anterior: o index.html que o fetch recebe aponta para outro build. A navegação da página continua no real,
 // senão ela mesma "nasceria" na versão nova.
@@ -15,7 +15,7 @@ const novaNoServidor = (page: Page) =>
 const conferirDeNovo = (page: Page) => page.evaluate(`window.dispatchEvent(new Event('focus'))`)
 
 test('sem deploy novo não há aviso', async ({ page }, info) => {
-  await abrir(page, TELAS.find((t) => t.nome === 'home')!, info.project.name === 'celular')
+  await abrir(page, telaDe('home', info.project.name === 'celular'), info.project.name === 'celular')
   const lido = page.waitForResponse((r) => new URL(r.url()).pathname === '/' && r.request().resourceType() === 'fetch')
   await conferirDeNovo(page)
   await lido
@@ -24,7 +24,7 @@ test('sem deploy novo não há aviso', async ({ page }, info) => {
 
 test('versão nova: avisa com a gaveta aberta, sem cobrir os botões do cartão', async ({ page }, info) => {
   await novaNoServidor(page)
-  await abrir(page, TELAS.find((t) => t.nome === 'cartao-comando')!, info.project.name === 'celular')
+  await abrir(page, telaDe('cartao-comando', info.project.name === 'celular'), info.project.name === 'celular')
   const aviso = page.locator('.aviso-versao')
   await expect(aviso).toContainText('Saiu uma versão nova da Mikoshi.')
   await page.screenshot({ path: info.outputPath('aviso.png') })
@@ -33,17 +33,21 @@ test('versão nova: avisa com a gaveta aberta, sem cobrir os botões do cartão'
   expect(violations.map((v) => v.id)).toEqual([])
 
   const caixa = await aviso.boundingBox()
-  const fechar = await page.locator('.gaveta button', { hasText: 'Fechar' }).boundingBox()
   const cobre = (a: NonNullable<typeof caixa>, b: NonNullable<typeof caixa>) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-  if (info.project.name === 'desktop') {
-    for (const botao of await page.locator('.gaveta .pedido-pe button').all()) expect(cobre(caixa!, (await botao.boundingBox())!)).toBe(false)
-    expect(cobre(caixa!, fechar!)).toBe(false)
+  if (info.project.name === 'celular') {
+    // Sem gaveta: o pé do cartão (comentário e botões) é o que o aviso não pode cobrir, 
+    // e o aviso fica à vista (a barra das abas do pé fica por baixo dele, sem tomar o lugar dos botões).
+    for (const botao of await page.locator('.c-pedido-rolagem .pedido-pe button').all()) expect(cobre(caixa!, (await botao.boundingBox())!)).toBe(false)
+    return
   }
+  const fechar = await page.locator('.gaveta button', { hasText: 'Fechar' }).boundingBox()
+  for (const botao of await page.locator('.gaveta .pedido-pe button').all()) expect(cobre(caixa!, (await botao.boundingBox())!)).toBe(false)
+  expect(cobre(caixa!, fechar!)).toBe(false)
 })
 
 test('"Agora não" some até o próximo deploy, e Recarregar recarrega', async ({ page }, info) => {
   await novaNoServidor(page)
-  await abrir(page, TELAS.find((t) => t.nome === 'home')!, info.project.name === 'celular')
+  await abrir(page, telaDe('home', info.project.name === 'celular'), info.project.name === 'celular')
   const aviso = page.locator('.aviso-versao')
   await page.getByRole('button', { name: 'Agora não' }).click()
   await expect(aviso).toHaveCount(0)

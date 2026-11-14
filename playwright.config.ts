@@ -15,7 +15,8 @@ export default defineConfig({
   use: { baseURL: 'http://127.0.0.1:47861', locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', colorScheme: 'dark' },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1500, height: 900 } } },
-    { name: 'celular', use: { viewport: { width: 375, height: 812 }, hasTouch: true } }
+    // A cena principal do celular é o sol (a pessoa na rua): o tema claro; o desktop segue no escuro.
+    { name: 'celular', use: { viewport: { width: 375, height: 812 }, hasTouch: true, colorScheme: 'light' } }
   ],
   webServer: { command: 'npm run web:build && node testes-tela/servidor.ts', url: 'http://127.0.0.1:47861/api/saude', reuseExistingServer: true, timeout: 180_000 }
 })

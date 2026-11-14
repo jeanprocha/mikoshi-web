@@ -29,10 +29,32 @@ import { ChatsPrincipais } from './ChatsPrincipais.tsx'
 import { Dividido } from './Dividido.tsx'
 import { AbaNova, Projeto } from './Projeto.tsx'
 import { Trabalho } from './Trabalho.tsx'
+import { AppCelular } from './celular/AppCelular.tsx'
+import { useCelular, useVisao } from './celular/rota.ts'
 
 const CHAVE_RECOLHIDA = 'mikoshi-web:baia-recolhida'
 
+/**
+ * Até 860 px de largura a casca do celular (web/src/celular/) cuida da tela; Configuração e Régua ainda não têm tela lá e
+ * seguem na mesa. Acima disso, ou nessas duas, nada mudou: é `AppMesa`, a tela de sempre.
+ */
 export function App() {
+  const celular = useCelular()
+  const visao = useVisao()
+  if (celular && visao.tela !== 'mesa') {
+    return (
+      <>
+        <AvisoDeLogin />
+        <AvisoDeVersao />
+        <AppCelular visao={visao} />
+        <Liberar />
+      </>
+    )
+  }
+  return <AppMesa />
+}
+
+function AppMesa() {
   const { lista, erro, reler } = useLista()
   const { projetos, erro: erroProjetos, reler: relerProjetos } = useProjetos()
   const [rota, ir] = useRota()

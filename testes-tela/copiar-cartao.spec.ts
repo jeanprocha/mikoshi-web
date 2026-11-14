@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { abrir, TELAS } from './telas.ts'
+import { abrir, telaDe } from './telas.ts'
 
 // O botão de copiar do cartão copia a versão aberta: resumo ou completa, sem os botões do cartão nem a caixa alta da folha.
 
@@ -12,7 +12,7 @@ async function lerCopiado(page: Page): Promise<string> {
 test('copiar o cartão: resumo e completo', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop', 'o cartão é o mesmo no celular')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await abrir(page, TELAS.find((t) => t.nome === 'cartao-plano')!, false)
+  await abrir(page, telaDe('cartao-plano', false), false)
   const copiar = page.locator('.gaveta .pedido-copiar')
   const lido = () => lerCopiado(page)
 
@@ -71,7 +71,7 @@ test('copiar o cartão: SPEC com perguntas, a opção marcada e a lista', async 
     }
     await rota.fulfill({ response: r, json: d })
   })
-  await abrir(page, TELAS.find((t) => t.nome === 'cartao-plano')!, false)
+  await abrir(page, telaDe('cartao-plano', false), false)
   const copiar = page.locator('.gaveta .pedido-copiar')
   const lido = () => lerCopiado(page)
 
@@ -98,7 +98,7 @@ test('copiar o cartão: SPEC com perguntas, a opção marcada e a lista', async 
 
 test('cabeçalho do cartão: o texto e os botões no mesmo eixo', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'no celular o cabeçalho quebra em duas linhas')
-  await abrir(page, TELAS.find((t) => t.nome === 'cartao-merge')!, false)
+  await abrir(page, telaDe('cartao-merge', false), false)
   // O centro de cada caixa, que com a caixa aparada na altura da maiúscula é o centro da letra.
   const centros = await page.evaluate<number[]>(`[...document.querySelectorAll('.gaveta .pedido-cab :is(.forma, .pedido-quem > span, .pedido-natureza, .pedido-quando, .pedido-copiar > span, .pedido-alternar > span)')].map((e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2 })`)
   expect(centros.length).toBe(6)

@@ -1,0 +1,24 @@
+/* O que as telas Projeto e Pedir precisam além da casca: as ações da registrada (peça de hoje, com a classe da folha antiga)
+   ganham a cara dos botões da Linha, e os avisos ganham o espaçamento certo. Tudo sob .cel. */
+
+.cel .c-registrada .registrada-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; }
+.cel .c-registrada .registrada-acoes .botao { display: grid; place-content: center; min-height: 46px; padding: 3px 12px 0; border-radius: 8px; border: 2px solid var(--tinta); background: transparent; color: var(--tinta); font: 800 0.9375rem/1.1 var(--fonte); text-align: center; }
+.cel .c-registrada .registrada-acoes .botao.principal { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
+.cel .c-registrada .registrada-acoes .botao:disabled { border-color: var(--fio); background: var(--painel); color: var(--tinta-2); cursor: not-allowed; }
+.cel .c-registrada .registrada-acoes .botao:active:not(:disabled) { transform: translateY(1px); }
+.cel .c-registrada .registrada-acoes .nota,
+.cel .c-registrada .registrada-acoes .recusa { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; font-size: 0.9375rem; font-weight: 600; }
+.cel .c-registrada .registrada-acoes .nota { color: var(--tinta-2); }
+.cel .c-registrada .registrada-acoes .recusa { color: var(--erro-texto); }
+
+.c-projeto-aviso { margin-top: 14px; }
+.c-projeto-aviso b { font-weight: 800; }
+.c-pergunta-solta > p { margin-top: 14px; font-size: 0.9375rem; color: var(--tinta-2); }
+.c-mais { margin-top: 10px; }
+.c-ocupada a { text-underline-offset: 2px; }
+
+/* As concluídas são linhas de uma lista, não texto de link: sem sublinhado (o Elo é um `<a>`), título em 800 e a linha dos fatos
+   em mono pequeno, como no protótipo. */
+.cel a.c-concluida, .cel a.c-concluida:hover { text-decoration: none; color: var(--tinta); }
+.cel .c-concluida strong { font: 800 1rem/1.2 var(--fonte); text-decoration: none; }
+.cel .c-concluida small { font: 500 0.78rem/1.2 var(--mono); text-decoration: none; }
