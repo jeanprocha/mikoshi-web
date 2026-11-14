@@ -128,12 +128,12 @@ export function DocumentosDaAtividade({ slug, detalhe, doc }: { slug: string; de
   return doc ? <DocumentoAberto key={doc} slug={slug} detalhe={detalhe} caminho={doc} /> : <ListaDeDocumentos slug={slug} detalhe={detalhe} />
 }
 
-function LinhaDoDoc({ slug, caminho, nome, fatos, destaque }: { slug: string; caminho: string; nome: string; fatos: string; destaque?: boolean }) {
+function LinhaDoDoc({ slug, caminho, nome, fatos, destaque, dado }: { slug: string; caminho: string; nome: string; fatos: string; destaque?: boolean; dado?: boolean }) {
   return (
     <Elo para={enderecoDoDoc(slug, caminho)} className="c-doc">
       <span>
         <b>{nome}</b>
-        <small className={destaque ? 'vez' : undefined}>{fatos}</small>
+        <small className={[destaque ? 'vez' : '', dado ? 'c-dado' : ''].filter(Boolean).join(' ') || undefined}>{fatos}</small>
       </span>
       <Icone nome="segue" />
     </Elo>
@@ -166,7 +166,7 @@ function ListaDeDocumentos({ slug, detalhe }: { slug: string; detalhe: DetalheCo
           <div className="c-docs">
             <LinhaDoDoc slug={slug} caminho={ABA_DIARIO} nome="Diário" fatos={entradasDiario > 0 ? `o que aconteceu · ${entradasDiario} fatos` : 'o que aconteceu'} />
             {doTopo.map((d) => (
-              <LinhaDoDoc key={d.caminho} slug={slug} caminho={d.caminho} nome={nomeNaTela(d.caminho)} fatos={fatosDoDoc(d, detalhe)} />
+              <LinhaDoDoc key={d.caminho} slug={slug} caminho={d.caminho} nome={nomeNaTela(d.caminho)} fatos={fatosDoDoc(d, detalhe)} dado />
             ))}
           </div>
 
@@ -185,7 +185,7 @@ function ListaDeDocumentos({ slug, detalhe }: { slug: string; detalhe: DetalheCo
                 <div className="c-docs c-docs--solto">
                   {comTraco && <LinhaDoDoc slug={slug} caminho={ABA_TRACO} nome="Traço" fatos="alertas e conferências da atividade" />}
                   {doGrupo.map((d) => (
-                    <LinhaDoDoc key={d.caminho} slug={slug} caminho={d.caminho} nome={nomeNaTela(d.caminho)} fatos={fatosDoDoc(d, detalhe)} />
+                    <LinhaDoDoc key={d.caminho} slug={slug} caminho={d.caminho} nome={nomeNaTela(d.caminho)} fatos={fatosDoDoc(d, detalhe)} dado />
                   ))}
                 </div>
               </details>
@@ -232,7 +232,7 @@ function DocumentoAberto({ slug, detalhe, caminho }: { slug: string; detalhe: De
 
   return (
     <div className="c-tela">
-      <Barra titulo={nome} lateral={lateral} voltarPara={`/a/${slug}#docs`} />
+      <Barra titulo={nome} lateral={lateral} lateralEhDado voltarPara={`/a/${slug}#docs`} />
       <div className="c-rolagem">
         <article className={`c-miolo c-leitura c-ler ${corDaLinha(r.apelido, projetos)}`}>
           <h1 tabIndex={-1}>
@@ -258,7 +258,7 @@ function DocumentoAberto({ slug, detalhe, caminho }: { slug: string; detalhe: De
               <QuadroDoPlano fases={detalhe.atividade.fases} resumo={detalhe.resumoDoPlano ?? {}} topicos={detalhe.topicosDoPlano ?? {}} objetivo={objetivo} criterios={detalhe.atividade.criterios ?? []} conteudo={conteudo.conteudo} />
             </div>
           ) : conteudo.tipo === 'markdown' && !conteudo.caminho.startsWith('prompts/') ? (
-            <MarkdownEmDobras conteudo={conteudo.conteudo} cortado={conteudo.cortado} />
+            <MarkdownEmDobras conteudo={conteudo.conteudo} cortado={conteudo.cortado} titulo={r.titulo} />
           ) : (
             // O diff rola de lado (linhas longas, sem quebra): quem rola tem de ser alcançável pelo teclado, e o leitor antigo não
             // põe foco nele. Quem rola é este invólucro, que ganha o foco e um nome.
@@ -277,8 +277,14 @@ function DocumentoAberto({ slug, detalhe, caminho }: { slug: string; detalhe: De
  * Objetivo, o que se vem ler) e as outras são dobras fechadas, que
  * abre no lugar. Sem seções, o texto inteiro. O `#` do arquivo vira `##`: a tela já tem o seu `h1`.
  */
-function MarkdownEmDobras({ conteudo, cortado }: { conteudo: string; cortado: boolean }) {
-  const { cabeca, secoes } = useMemo(() => secoesDoMarkdown(conteudo), [conteudo])
+function MarkdownEmDobras({ conteudo, cortado, titulo }: { conteudo: string; cortado: boolean; titulo: string }) {
+  const { cabeca, secoes } = useMemo(() => {
+    const d = secoesDoMarkdown(conteudo)
+    // A tela já abre com o título da atividade: o `# título` do documento, quando é o mesmo, não se repete logo abaixo.
+    const igual = (a: string, b: string) => a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase()
+    const m = /^\s*#[ \t]+(.+?)[ \t]*(?:\r?\n|$)/.exec(d.cabeca)
+    return m && igual(m[1]!, titulo) ? { ...d, cabeca: d.cabeca.slice(m[0].length) } : d
+  }, [conteudo, titulo])
   const comoH2 = { h1: 'h2' } as const
   return (
     <>

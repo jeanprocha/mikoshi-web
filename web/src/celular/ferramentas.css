@@ -4,6 +4,7 @@
   Tudo sob `.cel .c-ferr`, sem `!important`; a especificidade extra ganha das classes simples da folha antiga.
 */
 
+/* `--fonte` com a face do ponto "·" na frente (ver atividade.css): o glifo do Overpass tem largura zero e o ponto sai colado. */
 .cel .c-ferr { --term-fundo: #0b0b0b; max-height: var(--vv-alto, none); }
 .cel .c-ferr[hidden] { display: none; }
 
@@ -24,7 +25,7 @@
   font: 800 1rem/1.1 var(--fonte); letter-spacing: 0; text-transform: none;
 }
 .cel .c-ferr .botao.principal { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
-.cel .c-ferr .botao[disabled] { opacity: 1; border-color: var(--fio); background: var(--painel); color: var(--tinta-2); }
+.cel .c-ferr .botao[disabled] { opacity: 1; border-color: var(--trilho); background: var(--painel); color: var(--tinta-2); }
 
 /* ------------------------------------------------ Terminal */
 .cel .c-ferr--terminal .terminal-gaveta { background: var(--term-fundo); }
@@ -34,7 +35,8 @@
 .cel .c-ferr--terminal .terminal-abas {
   background: var(--faixa); border-bottom: 1px solid var(--faixa-tinta-2);
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
-  padding-left: calc(var(--gl) - 12px);
+  /* Mesma margem lateral das outras telas: o "+" (e a primeira aba) começam em --gl, não encostam na borda. */
+  padding-left: var(--gl); padding-right: var(--gr);
 }
 .cel .c-ferr--terminal .terminal-abas::-webkit-scrollbar { display: none; }
 .cel .c-ferr--terminal .terminal-aba-botao { flex: none; border-right: 0; }
@@ -45,7 +47,9 @@
 .cel .c-ferr--terminal .terminal-aba-botao[data-ativa] { background: var(--term-fundo); box-shadow: inset 0 -3px 0 var(--sinal); }
 .cel .c-ferr--terminal .terminal-aba-botao[data-ativa] > button { color: var(--faixa-tinta); }
 .cel .c-ferr--terminal .terminal-nova { flex: none; min-width: 48px; min-height: 48px; padding: 0 12px; font-size: 1.5rem; color: var(--faixa-tinta); }
-.cel .c-ferr--terminal .terminal-nova[disabled] { opacity: 0.4; }
+/* Desabilitado dentro do terminal (escuro nos dois temas): sem fundo claro da casca; cinza #7a7a76 dá ~4,3:1 sobre o fundo
+   da faixa (#111/#000), visível mas abaixo das abas. */
+.cel .c-ferr--terminal .terminal-nova[disabled] { opacity: 1; border-radius: 8px; background: transparent; color: #7a7a76; box-shadow: inset 0 0 0 1px #7a7a76; }
 
 /* A tela xterm ocupa o que sobra. O espaçamento sai por `inset` (não por padding) para a caixa medida pelo ajuste do xterm ser
    exatamente a que ele pinta. */
@@ -65,7 +69,7 @@
 .cel .c-ferr--banco .banco-cab-acoes { display: block; }
 .cel .c-ferr--banco .banco-ambiente {
   display: block; width: 100%; max-width: none; min-height: 48px; padding: 8px 10px;
-  border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 500 0.9375rem/1.2 var(--mono);
+  border: 2px solid var(--tinta); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 500 0.9375rem/1.2 var(--mono);
 }
 .cel .c-ferr--banco .banco-aviso { margin: 16px var(--gr) 16px var(--gl); font: 400 1rem/1.5 var(--fonte); }
 .cel .c-ferr--banco .banco-aviso[role="alert"] { color: var(--erro-texto); }
@@ -74,7 +78,7 @@
 .cel .c-ferr--banco .banco-corpo { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .cel .c-ferr--banco .banco-corpo[hidden] { display: none; }
 .cel .c-ferr--banco .banco-esquema { max-height: 9.5rem; border-right: 0; border-bottom: 1px solid var(--fio); background: var(--painel); overscroll-behavior: contain; padding: 8px 0; }
-.cel .c-ferr--banco .banco-filtro { width: calc(100% - var(--gl) - var(--gr)); margin: 0 var(--gr) 6px var(--gl); min-height: 44px; padding: 6px 10px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 400 1rem/1.2 var(--fonte); }
+.cel .c-ferr--banco .banco-filtro { width: calc(100% - var(--gl) - var(--gr)); margin: 0 var(--gr) 6px var(--gl); min-height: 44px; padding: 6px 10px; border: 2px solid var(--tinta); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 400 1rem/1.2 var(--fonte); }
 .cel .c-ferr--banco .banco-esquema-msg { margin: 6px var(--gr) 6px var(--gl); font: 400 0.9375rem/1.45 var(--fonte); color: var(--tinta-2); }
 .cel .c-ferr--banco .banco-esquema-msg.erro { color: var(--erro-texto); }
 .cel .c-ferr--banco .banco-esquema-conta { margin: 2px var(--gr) 4px var(--gl); font: 400 0.8125rem/1.3 var(--mono); color: var(--tinta-2); }
@@ -118,4 +122,4 @@
 .cel .c-ferr--banco .banco-escrita-acoes { gap: 8px; margin-top: 8px; }
 .cel .c-ferr--banco .banco-escrita-acoes .botao { flex: 1 1 0; }
 .cel .c-ferr--banco .banco-escrita .botao.perigo { background: var(--erro); border-color: var(--erro); color: var(--erro-tinta); }
-.cel .c-ferr--banco .banco-escrita .botao.perigo[disabled] { background: var(--painel); border-color: var(--fio); color: var(--tinta-2); }
+.cel .c-ferr--banco .banco-escrita .botao.perigo[disabled] { background: var(--painel); border-color: var(--trilho); color: var(--tinta-2); }

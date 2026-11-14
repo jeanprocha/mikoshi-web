@@ -10,7 +10,7 @@
 /* ------------------------------------------------ a lista das seções */
 .cel .c-cfg-lista .c-doc { padding-block: 12px; align-items: start; }
 .cel .c-cfg-lista .c-doc .c-i { margin-top: 2px; }
-.cel .c-cfg-lista .c-doc small { margin-top: 5px; font: 500 0.9375rem/1.4 var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg-lista .c-doc small { margin-top: 5px; font: 400 0.9375rem/1.4 var(--fonte); color: var(--tinta-2); }
 .cel .c-cfg-erro { overflow-wrap: anywhere; }
 
 /* ------------------------------------------------ a seção aberta: o invólucro da mesa vira bloco comum */
@@ -33,7 +33,7 @@
 .cel .c-cfg :is(.cfg-linha, .cfg-nota, .cfg-ok, .cfg-nada, .cfg-check, .teste-nota, .teste-aviso, .var-desc, .var-valor, .var-previa, .cfg-fila, .cfg-repo-estado, .cfg-tabela, .cfg-documento) { font-family: var(--fonte); font-size: 1rem; line-height: 1.45; color: var(--tinta-2); }
 .cel .c-cfg :is(.cfg-linha b, .cfg-fila b, .cfg-repo-nome b) { color: var(--tinta); font-weight: 800; font-size: 1rem; }
 .cel .c-cfg .cfg-nota { font-size: 0.9375rem; }
-.cel .c-cfg .cfg-ok { color: var(--tinta); font-weight: 600; }
+.cel .c-cfg .cfg-ok { color: var(--tinta); font-weight: 400; }
 .cel .c-cfg .cfg-nada { font-size: 0.9375rem; }
 .cel .c-cfg code,
 .cel .c-cfg.pagina-config code,
@@ -43,7 +43,7 @@
 /* Comandos e blocos de código rolam por dentro; a página não alarga. */
 .cel .c-cfg pre { max-width: 100%; margin: 0; padding: 12px 14px; overflow-x: auto; border-radius: 6px; background: var(--painel); color: var(--tinta); font: 500 0.875rem/1.5 var(--mono); white-space: pre; }
 .cel .c-cfg .cfg-extras pre { white-space: pre; color: var(--tinta); }
-.cel .c-cfg .cfg-extras summary { display: flex; align-items: center; min-height: 48px; font: 700 1rem var(--fonte); color: var(--tinta); }
+.cel .c-cfg .cfg-extras summary { display: flex; align-items: center; min-height: 48px; font: 800 1rem var(--fonte); color: var(--tinta); }
 .cel .c-cfg .comando { max-width: 100%; overflow-x: auto; }
 .cel .c-cfg .cfg-documento { max-width: none; font-size: 1rem; line-height: 1.5; color: var(--tinta); }
 .cel .c-cfg .cfg-documento :is(h1, h2, h3) { font-family: var(--fonte); font-weight: 800; line-height: 1.2; letter-spacing: 0; text-transform: none; color: var(--tinta); }
@@ -60,7 +60,7 @@
 .cel .c-cfg .cfg-grupo { margin-top: 26px; display: grid; gap: 3px; padding-top: 10px; border-top: 2px solid var(--tinta); }
 .cel .c-cfg .cfg-grupo::after { content: none; }
 .cel .c-cfg .cfg-grupo span { font: 800 1.125rem/1.25 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
-.cel .c-cfg .cfg-grupo small { display: block; font: 500 0.9375rem/1.35 var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg .cfg-grupo small { display: block; font: 400 0.9375rem/1.35 var(--fonte); color: var(--tinta-2); }
 .cel .c-cfg .cfg-grupo + .cfg-bloco { margin-top: 12px; }
 
 /* O bloco da mesa é um cartão com o rótulo numa coluna ao lado. Aqui ele perde a moldura (os itens dentro dele é que têm) e o
@@ -77,23 +77,23 @@
 
 /* ------------------------------------------------ tabela de fatos: rótulo em cima, valor embaixo */
 .cel .c-cfg .cfg-tabela { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
-.cel .c-cfg .cfg-tabela dt { margin-top: 10px; font: 700 0.9375rem/1.3 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+.cel .c-cfg .cfg-tabela dt { margin-top: 10px; font: 800 0.9375rem/1.3 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
 .cel .c-cfg .cfg-tabela dt:first-child { margin-top: 0; }
 .cel .c-cfg .cfg-tabela dd { margin: 0; color: var(--tinta); }
-.cel .c-cfg .cfg-integracoes li { padding: 6px 10px; border-radius: 6px; font: 500 0.9375rem var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg .cfg-integracoes li { padding: 6px 10px; border-radius: 6px; font: 400 0.9375rem var(--fonte); color: var(--tinta-2); }
 .cel .c-cfg .cfg-integracoes li b { font: 800 0.9375rem var(--fonte); letter-spacing: 0; text-transform: none; }
 .cel .c-cfg .cfg-nomes code { padding: 4px 8px; border-radius: 6px; }
 
 /* ------------------------------------------------ campos: rótulo em cima, 48 px ou mais, largura da coluna */
 .cel .c-cfg .campo-texto { display: grid; gap: 6px; }
-.cel .c-cfg .campo-texto > span { font: 700 0.9375rem/1.3 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
-.cel .c-cfg :is(input:not([type='checkbox'], [type='radio']), select, .campo-nome, .teste-select) { display: block; width: 100%; max-width: none; min-height: 48px; padding: 10px 12px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 500 1rem/1.3 var(--fonte); }
-.cel .c-cfg :is(.campo-token, .var-campos input) { font-family: var(--mono); font-size: 0.9375rem; }
-.cel .c-cfg :is(textarea, .comentario, .cfg-alvos) { display: block; width: 100%; max-width: none; min-height: 96px; max-height: none; padding: 12px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 500 1rem/1.4 var(--fonte); resize: vertical; field-sizing: fixed; }
-.cel .c-cfg .qa-passos { white-space: pre; overflow-x: auto; font-family: var(--mono); font-size: 0.9375rem; }
-.cel .c-cfg .cfg-alvos { font-family: var(--mono); font-size: 0.9375rem; }
+.cel .c-cfg .campo-texto > span { font: 800 0.9375rem/1.3 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+.cel .c-cfg :is(input:not([type='checkbox'], [type='radio']), select, .campo-nome, .teste-select) { display: block; width: 100%; max-width: none; min-height: 48px; padding: 10px 12px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 600 1rem/1.3 var(--fonte); }
+.cel .c-cfg :is(.campo-token, .var-campos input) { font-family: var(--mono); font-weight: 500; font-size: 0.9375rem; }
+.cel .c-cfg :is(textarea, .comentario, .cfg-alvos) { display: block; width: 100%; max-width: none; min-height: 96px; max-height: none; padding: 12px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 600 1rem/1.4 var(--fonte); resize: vertical; field-sizing: fixed; }
+.cel .c-cfg .qa-passos { white-space: pre; overflow-x: auto; font-family: var(--mono); font-weight: 500; font-size: 0.9375rem; }
+.cel .c-cfg .cfg-alvos { font-family: var(--mono); font-weight: 500; font-size: 0.9375rem; }
 .cel .c-cfg :is(input, select, textarea):focus-visible { border-color: var(--tinta); outline-offset: 1px; }
-.cel .c-cfg :is(input, select, textarea)[disabled] { opacity: 1; border-color: var(--fio); background: var(--painel); color: var(--tinta-2); }
+.cel .c-cfg :is(input, select, textarea)[disabled] { opacity: 1; border-color: var(--trilho); background: var(--painel); color: var(--tinta-2); }
 .cel .c-cfg .cfg-campo-curto { max-width: none; }
 .cel .c-cfg .cfg-base select.campo-nome { width: 100%; min-width: 0; }
 .cel .c-cfg .cfg-lista-gh { max-height: 320px; border-radius: 8px; border-color: var(--fio); }
@@ -124,8 +124,8 @@
 .cel .c-cfg .botao { display: grid; place-content: center; min-height: 48px; padding: 3px 16px 0; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); font: 800 1rem/1.1 var(--fonte); letter-spacing: 0; text-transform: none; text-align: center; }
 .cel .c-cfg .botao:active { transform: translateY(1px); }
 .cel .c-cfg .botao.principal { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
-.cel .c-cfg .botao[disabled] { opacity: 1; border-color: var(--fio); background: var(--painel); color: var(--tinta-2); transform: none; }
-.cel .c-cfg .botao .rec { font: 500 0.875rem var(--fonte); margin-left: 6px; opacity: 1; }
+.cel .c-cfg .botao[disabled] { opacity: 1; border-color: var(--trilho); background: var(--painel); color: var(--tinta-2); transform: none; }
+.cel .c-cfg .botao .rec { font: 600 0.875rem var(--fonte); margin-left: 6px; opacity: 1; }
 .cel .c-cfg .cfg-cabeca .botao { width: 100%; color: var(--tinta); }
 .cel .c-cfg .var-modelos .botao { color: var(--tinta); padding: 3px 16px 0; }
 @media (hover: hover) {
@@ -133,7 +133,7 @@
   .cel .c-cfg .botao.principal:not([disabled]):hover { background: var(--cheio); color: var(--cheio-tinta); opacity: 0.86; }
 }
 /* Botão em forma de link ("editar", "apagar", "tirar"): alvo de 48 px, sublinhado como a casca faz. */
-.cel .c-cfg .link { display: inline-flex; align-items: center; min-height: 48px; padding-inline: 4px; font: 700 1rem var(--fonte); color: var(--tinta); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.cel .c-cfg .link { display: inline-flex; align-items: center; min-height: 48px; padding-inline: 4px; font: 800 1rem var(--fonte); color: var(--tinta); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .cel .c-cfg .link[disabled] { color: var(--tinta-2); text-decoration: none; cursor: not-allowed; }
 .cel .c-cfg .cfg-nota.link { font-size: 0.9375rem; }
 .cel .c-cfg .cfg-fila-tirar, .cel .c-cfg .cfg-fila-conf { margin-left: 0; }
@@ -144,15 +144,15 @@
 .cel .c-cfg :is(.nivel, .opcao-projeto) { min-height: 56px; padding: 12px 14px; border: 2px solid var(--trilho); border-radius: 8px; color: var(--tinta-2); text-align: left; }
 .cel .c-cfg .nivel { display: grid; gap: 4px; }
 .cel .c-cfg .nivel strong { font: 800 1rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
-.cel .c-cfg .nivel strong .rec { font: 500 0.875rem var(--fonte); opacity: 1; margin-left: 8px; }
-.cel .c-cfg .nivel span { font: 500 0.9375rem/1.4 var(--fonte); }
+.cel .c-cfg .nivel strong .rec { font: 600 0.875rem var(--fonte); opacity: 1; margin-left: 8px; }
+.cel .c-cfg .nivel span { font: 400 0.9375rem/1.4 var(--fonte); }
 .cel .c-cfg .escolha { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.cel .c-cfg .opcao-projeto { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font: 700 1rem/1.2 var(--fonte); color: var(--tinta); }
+.cel .c-cfg .opcao-projeto { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font: 800 1rem/1.2 var(--fonte); color: var(--tinta); }
 .cel .c-cfg .opcao-projeto b { font: 800 0.9375rem var(--fonte); letter-spacing: 0; color: var(--tinta-2); }
-.cel .c-cfg .opcao-projeto small { font: 500 0.875rem var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg .opcao-projeto small { font: 400 0.875rem var(--fonte); color: var(--tinta-2); }
 .cel .c-cfg :is(.nivel, .opcao-projeto)[aria-checked='true'] { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
 .cel .c-cfg :is(.nivel, .opcao-projeto)[aria-checked='true'] :is(strong, b, small, span) { color: var(--cheio-tinta); opacity: 1; }
-.cel .c-cfg .nivel[disabled] { border-style: dashed; border-color: var(--fio); opacity: 1; color: var(--tinta-2); }
+.cel .c-cfg .nivel[disabled] { border-style: dashed; border-color: var(--trilho); opacity: 1; color: var(--tinta-2); }
 @media (hover: hover) {
   .cel .c-cfg :is(.nivel, .opcao-projeto):hover:not([disabled]):not([aria-checked='true']) { border-color: var(--tinta); }
 }
@@ -187,9 +187,9 @@
 /* O resultado de um teste (banco, VPN): lista de passos legível, sem corte. */
 .cel .c-cfg .teste-cab { flex-wrap: wrap; }
 .cel .c-cfg .teste-cab strong { font: 800 1rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
-.cel .c-cfg .teste-cab small { margin-left: 0; font: 500 0.875rem var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg .teste-cab small { margin-left: 0; font: 400 0.875rem var(--fonte); color: var(--tinta-2); }
 .cel .c-cfg .teste-cab .marca { width: 12px; height: 12px; }
-.cel .c-cfg .teste ul { font: 500 0.9375rem/1.45 var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg .teste ul { font: 400 0.9375rem/1.45 var(--fonte); color: var(--tinta-2); }
 .cel .c-cfg .teste li { padding-left: 20px; }
 .cel .c-cfg .teste li[data-ok='true'] { color: var(--tinta); }
 .cel .c-cfg .teste li[data-ok='false'] { color: var(--erro-texto); font-weight: 800; }

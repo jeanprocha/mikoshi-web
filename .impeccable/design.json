@@ -1,12 +1,762 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-16T11:12:11.950Z",
+  "generatedAt": "2026-11-14T12:34:23.176Z",
   "title": "Design System: Mikoshi",
   "extensions": {
     "colorMeta": {
+      "fora": {
+        "role": "neutral",
+        "displayName": "Fora (Linha)",
+        "canonical": "#DEDED9",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "papel": {
+        "role": "neutral",
+        "displayName": "Papel (Linha)",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "painel": {
+        "role": "neutral",
+        "displayName": "Painel (Linha)",
+        "canonical": "#F0F0EC",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "tinta": {
+        "role": "neutral",
+        "displayName": "Tinta (Linha)",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "tinta-2": {
+        "role": "neutral",
+        "displayName": "Tinta-2 (Linha)",
+        "canonical": "#55554F",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "fio": {
+        "role": "neutral",
+        "displayName": "Fio (Linha)",
+        "canonical": "#D2D2CC",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "trilho": {
+        "role": "neutral",
+        "displayName": "Trilho (Linha)",
+        "canonical": "#8E8E88",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "faixa": {
+        "role": "neutral",
+        "displayName": "Faixa (Linha)",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "faixa-tinta": {
+        "role": "neutral",
+        "displayName": "Tinta da Faixa (Linha)",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "faixa-tinta-2": {
+        "role": "neutral",
+        "displayName": "Tinta Secundária da Faixa (Linha)",
+        "canonical": "#C9C9C4",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "cheio": {
+        "role": "neutral",
+        "displayName": "Cheio (Linha)",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "cheio-tinta": {
+        "role": "neutral",
+        "displayName": "Tinta do Cheio (Linha)",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "sinal": {
+        "role": "primary",
+        "displayName": "Amarelo de Sinal (Linha)",
+        "canonical": "#FFD100",
+        "tonalRamp": [
+          "oklch(0.15 0.081 93)",
+          "oklch(0.26 0.125 93)",
+          "oklch(0.38 0.161 93)",
+          "oklch(0.49 0.179 93)",
+          "oklch(0.61 0.179 93)",
+          "oklch(0.72 0.152 93)",
+          "oklch(0.84 0.098 93)",
+          "oklch(0.95 0.045 93)"
+        ]
+      },
+      "sinal-tinta": {
+        "role": "primary",
+        "displayName": "Tinta do Sinal (Linha)",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "erro": {
+        "role": "tertiary",
+        "displayName": "Vermelho de Erro (Linha)",
+        "canonical": "#D4002A",
+        "tonalRamp": [
+          "oklch(0.15 0.090 23)",
+          "oklch(0.26 0.140 23)",
+          "oklch(0.38 0.180 23)",
+          "oklch(0.49 0.200 23)",
+          "oklch(0.61 0.200 23)",
+          "oklch(0.72 0.170 23)",
+          "oklch(0.84 0.110 23)",
+          "oklch(0.95 0.050 23)"
+        ]
+      },
+      "erro-tinta": {
+        "role": "tertiary",
+        "displayName": "Tinta do Erro (Linha)",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "erro-texto": {
+        "role": "tertiary",
+        "displayName": "Vermelho de Erro em Texto (Linha)",
+        "canonical": "#B80024",
+        "tonalRamp": [
+          "oklch(0.15 0.090 23)",
+          "oklch(0.26 0.140 23)",
+          "oklch(0.38 0.179 23)",
+          "oklch(0.49 0.199 23)",
+          "oklch(0.61 0.199 23)",
+          "oklch(0.72 0.169 23)",
+          "oklch(0.84 0.110 23)",
+          "oklch(0.95 0.050 23)"
+        ]
+      },
+      "foco": {
+        "role": "tertiary",
+        "displayName": "Azul de Foco (Linha)",
+        "canonical": "#0A5FD6",
+        "tonalRamp": [
+          "oklch(0.15 0.089 259)",
+          "oklch(0.26 0.138 259)",
+          "oklch(0.38 0.178 259)",
+          "oklch(0.49 0.197 259)",
+          "oklch(0.61 0.197 259)",
+          "oklch(0.72 0.168 259)",
+          "oklch(0.84 0.109 259)",
+          "oklch(0.95 0.049 259)"
+        ]
+      },
+      "ao-vivo": {
+        "role": "tertiary",
+        "displayName": "Verde Ao Vivo (Linha)",
+        "canonical": "#3CC47C",
+        "tonalRamp": [
+          "oklch(0.15 0.071 156)",
+          "oklch(0.26 0.110 156)",
+          "oklch(0.38 0.141 156)",
+          "oklch(0.49 0.157 156)",
+          "oklch(0.61 0.157 156)",
+          "oklch(0.72 0.133 156)",
+          "oklch(0.84 0.086 156)",
+          "oklch(0.95 0.039 156)"
+        ]
+      },
+      "l-azul": {
+        "role": "secondary",
+        "displayName": "Linha Azul (Linha)",
+        "canonical": "#0057B8",
+        "tonalRamp": [
+          "oklch(0.15 0.076 257)",
+          "oklch(0.26 0.118 257)",
+          "oklch(0.38 0.152 257)",
+          "oklch(0.49 0.169 257)",
+          "oklch(0.61 0.169 257)",
+          "oklch(0.72 0.144 257)",
+          "oklch(0.84 0.093 257)",
+          "oklch(0.95 0.042 257)"
+        ]
+      },
+      "l-verde": {
+        "role": "secondary",
+        "displayName": "Linha Verde (Linha)",
+        "canonical": "#00843D",
+        "tonalRamp": [
+          "oklch(0.15 0.066 151)",
+          "oklch(0.26 0.102 151)",
+          "oklch(0.38 0.131 151)",
+          "oklch(0.49 0.146 151)",
+          "oklch(0.61 0.146 151)",
+          "oklch(0.72 0.124 151)",
+          "oklch(0.84 0.080 151)",
+          "oklch(0.95 0.036 151)"
+        ]
+      },
+      "l-laranja": {
+        "role": "secondary",
+        "displayName": "Linha Laranja (Linha)",
+        "canonical": "#C2560A",
+        "tonalRamp": [
+          "oklch(0.15 0.071 47)",
+          "oklch(0.26 0.110 47)",
+          "oklch(0.38 0.141 47)",
+          "oklch(0.49 0.157 47)",
+          "oklch(0.61 0.157 47)",
+          "oklch(0.72 0.133 47)",
+          "oklch(0.84 0.086 47)",
+          "oklch(0.95 0.039 47)"
+        ]
+      },
+      "l-roxo": {
+        "role": "secondary",
+        "displayName": "Linha Roxa (Linha)",
+        "canonical": "#7A3DB8",
+        "tonalRamp": [
+          "oklch(0.15 0.084 303)",
+          "oklch(0.26 0.130 303)",
+          "oklch(0.38 0.168 303)",
+          "oklch(0.49 0.186 303)",
+          "oklch(0.61 0.186 303)",
+          "oklch(0.72 0.158 303)",
+          "oklch(0.84 0.102 303)",
+          "oklch(0.95 0.047 303)"
+        ]
+      },
+      "l-petroleo": {
+        "role": "secondary",
+        "displayName": "Linha Petróleo (Linha)",
+        "canonical": "#00757F",
+        "tonalRamp": [
+          "oklch(0.15 0.039 205)",
+          "oklch(0.26 0.061 205)",
+          "oklch(0.38 0.079 205)",
+          "oklch(0.49 0.088 205)",
+          "oklch(0.61 0.088 205)",
+          "oklch(0.72 0.075 205)",
+          "oklch(0.84 0.048 205)",
+          "oklch(0.95 0.022 205)"
+        ]
+      },
+      "l-magenta": {
+        "role": "secondary",
+        "displayName": "Linha Magenta (Linha)",
+        "canonical": "#B8006B",
+        "tonalRamp": [
+          "oklch(0.15 0.090 356)",
+          "oklch(0.26 0.140 356)",
+          "oklch(0.38 0.180 356)",
+          "oklch(0.49 0.200 356)",
+          "oklch(0.61 0.200 356)",
+          "oklch(0.72 0.170 356)",
+          "oklch(0.84 0.110 356)",
+          "oklch(0.95 0.050 356)"
+        ]
+      },
+      "l-marrom": {
+        "role": "secondary",
+        "displayName": "Linha Marrom (Linha)",
+        "canonical": "#7A5230",
+        "tonalRamp": [
+          "oklch(0.15 0.033 60)",
+          "oklch(0.26 0.051 60)",
+          "oklch(0.38 0.065 60)",
+          "oklch(0.49 0.072 60)",
+          "oklch(0.61 0.072 60)",
+          "oklch(0.72 0.062 60)",
+          "oklch(0.84 0.040 60)",
+          "oklch(0.95 0.018 60)"
+        ]
+      },
+      "sigla-tinta": {
+        "role": "secondary",
+        "displayName": "Tinta da Sigla (Linha)",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "fora-escuro": {
+        "role": "neutral",
+        "displayName": "Fora (Linha, tema escuro)",
+        "canonical": "#000000",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "papel-escuro": {
+        "role": "neutral",
+        "displayName": "Papel (Linha, tema escuro)",
+        "canonical": "#141413",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "painel-escuro": {
+        "role": "neutral",
+        "displayName": "Painel (Linha, tema escuro)",
+        "canonical": "#222220",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "tinta-escuro": {
+        "role": "neutral",
+        "displayName": "Tinta (Linha, tema escuro)",
+        "canonical": "#F4F4F1",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "tinta-2-escuro": {
+        "role": "neutral",
+        "displayName": "Tinta-2 (Linha, tema escuro)",
+        "canonical": "#B4B4AE",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "fio-escuro": {
+        "role": "neutral",
+        "displayName": "Fio (Linha, tema escuro)",
+        "canonical": "#3A3A37",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "trilho-escuro": {
+        "role": "neutral",
+        "displayName": "Trilho (Linha, tema escuro)",
+        "canonical": "#7C7C75",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "faixa-escuro": {
+        "role": "neutral",
+        "displayName": "Faixa (Linha, tema escuro)",
+        "canonical": "#000000",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "cheio-escuro": {
+        "role": "neutral",
+        "displayName": "Cheio (Linha, tema escuro)",
+        "canonical": "#F4F4F1",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "cheio-tinta-escuro": {
+        "role": "neutral",
+        "displayName": "Tinta do Cheio (Linha, tema escuro)",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "erro-escuro": {
+        "role": "tertiary",
+        "displayName": "Vermelho de Erro (Linha, tema escuro)",
+        "canonical": "#E5173F",
+        "tonalRamp": [
+          "oklch(0.15 0.090 20)",
+          "oklch(0.26 0.140 20)",
+          "oklch(0.38 0.180 20)",
+          "oklch(0.49 0.200 20)",
+          "oklch(0.61 0.200 20)",
+          "oklch(0.72 0.170 20)",
+          "oklch(0.84 0.110 20)",
+          "oklch(0.95 0.050 20)"
+        ]
+      },
+      "erro-texto-escuro": {
+        "role": "tertiary",
+        "displayName": "Vermelho de Erro em Texto (Linha, tema escuro)",
+        "canonical": "#FF8A98",
+        "tonalRamp": [
+          "oklch(0.15 0.064 13)",
+          "oklch(0.26 0.099 13)",
+          "oklch(0.38 0.128 13)",
+          "oklch(0.49 0.142 13)",
+          "oklch(0.61 0.142 13)",
+          "oklch(0.72 0.121 13)",
+          "oklch(0.84 0.078 13)",
+          "oklch(0.95 0.035 13)"
+        ]
+      },
+      "foco-escuro": {
+        "role": "tertiary",
+        "displayName": "Azul de Foco (Linha, tema escuro)",
+        "canonical": "#7DB4FF",
+        "tonalRamp": [
+          "oklch(0.15 0.055 256)",
+          "oklch(0.26 0.086 256)",
+          "oklch(0.38 0.111 256)",
+          "oklch(0.49 0.123 256)",
+          "oklch(0.61 0.123 256)",
+          "oklch(0.72 0.105 256)",
+          "oklch(0.84 0.068 256)",
+          "oklch(0.95 0.031 256)"
+        ]
+      },
+      "l-azul-escuro": {
+        "role": "secondary",
+        "displayName": "Linha Azul (Linha, tema escuro)",
+        "canonical": "#5EA2FF",
+        "tonalRamp": [
+          "oklch(0.15 0.069 257)",
+          "oklch(0.26 0.107 257)",
+          "oklch(0.38 0.138 257)",
+          "oklch(0.49 0.153 257)",
+          "oklch(0.61 0.153 257)",
+          "oklch(0.72 0.130 257)",
+          "oklch(0.84 0.084 257)",
+          "oklch(0.95 0.038 257)"
+        ]
+      },
+      "l-verde-escuro": {
+        "role": "secondary",
+        "displayName": "Linha Verde (Linha, tema escuro)",
+        "canonical": "#3CC47C",
+        "tonalRamp": [
+          "oklch(0.15 0.071 156)",
+          "oklch(0.26 0.110 156)",
+          "oklch(0.38 0.141 156)",
+          "oklch(0.49 0.157 156)",
+          "oklch(0.61 0.157 156)",
+          "oklch(0.72 0.133 156)",
+          "oklch(0.84 0.086 156)",
+          "oklch(0.95 0.039 156)"
+        ]
+      },
+      "l-laranja-escuro": {
+        "role": "secondary",
+        "displayName": "Linha Laranja (Linha, tema escuro)",
+        "canonical": "#FF9148",
+        "tonalRamp": [
+          "oklch(0.15 0.071 52)",
+          "oklch(0.26 0.111 52)",
+          "oklch(0.38 0.142 52)",
+          "oklch(0.49 0.158 52)",
+          "oklch(0.61 0.158 52)",
+          "oklch(0.72 0.134 52)",
+          "oklch(0.84 0.087 52)",
+          "oklch(0.95 0.040 52)"
+        ]
+      },
+      "l-roxo-escuro": {
+        "role": "secondary",
+        "displayName": "Linha Roxa (Linha, tema escuro)",
+        "canonical": "#B88CFF",
+        "tonalRamp": [
+          "oklch(0.15 0.075 300)",
+          "oklch(0.26 0.116 300)",
+          "oklch(0.38 0.149 300)",
+          "oklch(0.49 0.166 300)",
+          "oklch(0.61 0.166 300)",
+          "oklch(0.72 0.141 300)",
+          "oklch(0.84 0.091 300)",
+          "oklch(0.95 0.042 300)"
+        ]
+      },
+      "l-petroleo-escuro": {
+        "role": "secondary",
+        "displayName": "Linha Petróleo (Linha, tema escuro)",
+        "canonical": "#2CC6D1",
+        "tonalRamp": [
+          "oklch(0.15 0.054 202)",
+          "oklch(0.26 0.084 202)",
+          "oklch(0.38 0.109 202)",
+          "oklch(0.49 0.121 202)",
+          "oklch(0.61 0.121 202)",
+          "oklch(0.72 0.103 202)",
+          "oklch(0.84 0.066 202)",
+          "oklch(0.95 0.030 202)"
+        ]
+      },
+      "l-magenta-escuro": {
+        "role": "secondary",
+        "displayName": "Linha Magenta (Linha, tema escuro)",
+        "canonical": "#FF6EB4",
+        "tonalRamp": [
+          "oklch(0.15 0.085 353)",
+          "oklch(0.26 0.133 353)",
+          "oklch(0.38 0.171 353)",
+          "oklch(0.49 0.190 353)",
+          "oklch(0.61 0.190 353)",
+          "oklch(0.72 0.161 353)",
+          "oklch(0.84 0.104 353)",
+          "oklch(0.95 0.047 353)"
+        ]
+      },
+      "l-marrom-escuro": {
+        "role": "secondary",
+        "displayName": "Linha Marrom (Linha, tema escuro)",
+        "canonical": "#C89B6E",
+        "tonalRamp": [
+          "oklch(0.15 0.036 66)",
+          "oklch(0.26 0.057 66)",
+          "oklch(0.38 0.073 66)",
+          "oklch(0.49 0.081 66)",
+          "oklch(0.61 0.081 66)",
+          "oklch(0.72 0.069 66)",
+          "oklch(0.84 0.044 66)",
+          "oklch(0.95 0.020 66)"
+        ]
+      },
+      "sigla-tinta-escuro": {
+        "role": "secondary",
+        "displayName": "Tinta da Sigla (Linha, tema escuro)",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "term-fundo": {
+        "role": "neutral",
+        "displayName": "Fundo do Terminal (Linha)",
+        "canonical": "#0b0b0b",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "term-desabilitado": {
+        "role": "neutral",
+        "displayName": "Desabilitado do Terminal (Linha)",
+        "canonical": "#7a7a76",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
       "fundo": {
         "role": "neutral",
-        "displayName": "Grafite de Mesa",
+        "displayName": "Grafite de Mesa (mesa)",
         "canonical": "oklch(0.155 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -21,7 +771,7 @@
       },
       "baia": {
         "role": "neutral",
-        "displayName": "Grafite de Baia",
+        "displayName": "Grafite de Baia (mesa)",
         "canonical": "oklch(0.18 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -36,7 +786,7 @@
       },
       "gaveta": {
         "role": "neutral",
-        "displayName": "Grafite de Gaveta",
+        "displayName": "Grafite de Gaveta (mesa)",
         "canonical": "oklch(0.19 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -51,7 +801,7 @@
       },
       "superficie": {
         "role": "neutral",
-        "displayName": "Superfície",
+        "displayName": "Superfície (mesa)",
         "canonical": "oklch(0.205 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -66,8 +816,23 @@
       },
       "linha": {
         "role": "neutral",
-        "displayName": "Régua",
+        "displayName": "Régua (mesa)",
         "canonical": "oklch(0.27 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "linha-media": {
+        "role": "neutral",
+        "displayName": "Régua Média (mesa)",
+        "canonical": "oklch(0.36 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
           "oklch(0.26 0 0)",
@@ -81,8 +846,8 @@
       },
       "linha-forte": {
         "role": "neutral",
-        "displayName": "Régua Forte",
-        "canonical": "oklch(0.38 0 0)",
+        "displayName": "Régua Forte (mesa)",
+        "canonical": "oklch(0.51 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
           "oklch(0.26 0 0)",
@@ -96,8 +861,8 @@
       },
       "tracejado": {
         "role": "neutral",
-        "displayName": "Tracejado",
-        "canonical": "oklch(0.44 0 0)",
+        "displayName": "Tracejado (mesa)",
+        "canonical": "oklch(0.52 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
           "oklch(0.26 0 0)",
@@ -111,7 +876,7 @@
       },
       "texto": {
         "role": "neutral",
-        "displayName": "Tinta",
+        "displayName": "Tinta (mesa)",
         "canonical": "oklch(0.95 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -126,7 +891,7 @@
       },
       "texto-2": {
         "role": "neutral",
-        "displayName": "Tinta Secundária",
+        "displayName": "Tinta Secundária (mesa)",
         "canonical": "oklch(0.76 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -141,7 +906,7 @@
       },
       "texto-3": {
         "role": "neutral",
-        "displayName": "Tinta Terciária",
+        "displayName": "Tinta Terciária (mesa)",
         "canonical": "oklch(0.60 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -156,7 +921,7 @@
       },
       "ficha": {
         "role": "neutral",
-        "displayName": "Ficha Baixa",
+        "displayName": "Ficha Baixa (mesa)",
         "canonical": "oklch(0.25 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -171,7 +936,7 @@
       },
       "ficha-tinta": {
         "role": "neutral",
-        "displayName": "Tinta da Ficha Baixa",
+        "displayName": "Tinta da Ficha Baixa (mesa)",
         "canonical": "oklch(0.86 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -186,7 +951,7 @@
       },
       "ficha-tinta-2": {
         "role": "neutral",
-        "displayName": "Tinta Apagada da Ficha",
+        "displayName": "Tinta Apagada da Ficha (mesa)",
         "canonical": "oklch(0.64 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -201,8 +966,8 @@
       },
       "ficha-regua": {
         "role": "neutral",
-        "displayName": "Régua da Ficha Baixa",
-        "canonical": "oklch(1 0 0 / 0.09)",
+        "displayName": "Régua da Ficha Baixa (mesa)",
+        "canonical": "oklch(1 0 0 / 0.14)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
           "oklch(0.26 0 0)",
@@ -216,7 +981,7 @@
       },
       "vivo": {
         "role": "secondary",
-        "displayName": "Ficha Acesa",
+        "displayName": "Ficha Acesa (mesa)",
         "canonical": "oklch(0.90 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -231,7 +996,7 @@
       },
       "vivo-tinta": {
         "role": "secondary",
-        "displayName": "Tinta Acesa",
+        "displayName": "Tinta Acesa (mesa)",
         "canonical": "oklch(0.14 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -246,7 +1011,7 @@
       },
       "vivo-tinta-2": {
         "role": "secondary",
-        "displayName": "Tinta Acesa Secundária",
+        "displayName": "Tinta Acesa Secundária (mesa)",
         "canonical": "oklch(0.40 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -261,7 +1026,7 @@
       },
       "vivo-regua": {
         "role": "secondary",
-        "displayName": "Régua Acesa",
+        "displayName": "Régua Acesa (mesa)",
         "canonical": "oklch(0 0 0 / 0.16)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -276,7 +1041,7 @@
       },
       "vivo-ind": {
         "role": "secondary",
-        "displayName": "Bloco Indicador",
+        "displayName": "Bloco Indicador (mesa)",
         "canonical": "oklch(0.14 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -291,7 +1056,7 @@
       },
       "vivo-ind-tinta": {
         "role": "secondary",
-        "displayName": "Tinta do Bloco Indicador",
+        "displayName": "Tinta do Bloco Indicador (mesa)",
         "canonical": "oklch(0.97 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -306,7 +1071,7 @@
       },
       "pede": {
         "role": "primary",
-        "displayName": "Branco de Chamada",
+        "displayName": "Branco de Chamada (mesa)",
         "canonical": "oklch(0.99 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -321,7 +1086,7 @@
       },
       "pede-tinta": {
         "role": "primary",
-        "displayName": "Tinta de Chamada",
+        "displayName": "Tinta de Chamada (mesa)",
         "canonical": "oklch(0.10 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -336,7 +1101,7 @@
       },
       "pede-tinta-2": {
         "role": "primary",
-        "displayName": "Tinta de Chamada Secundária",
+        "displayName": "Tinta de Chamada Secundária (mesa)",
         "canonical": "oklch(0.38 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -351,8 +1116,23 @@
       },
       "pede-regua": {
         "role": "primary",
-        "displayName": "Régua de Chamada",
+        "displayName": "Régua de Chamada (mesa)",
         "canonical": "oklch(0 0 0 / 0.18)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "pede-contorno": {
+        "role": "primary",
+        "displayName": "Contorno de Chamada (mesa)",
+        "canonical": "oklch(0.62 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
           "oklch(0.26 0 0)",
@@ -366,7 +1146,7 @@
       },
       "pede-acao": {
         "role": "primary",
-        "displayName": "Botão de Chamada",
+        "displayName": "Botão de Chamada (mesa)",
         "canonical": "oklch(0.10 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -381,7 +1161,7 @@
       },
       "pede-acao-tinta": {
         "role": "primary",
-        "displayName": "Tinta do Botão de Chamada",
+        "displayName": "Tinta do Botão de Chamada (mesa)",
         "canonical": "oklch(0.99 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -396,7 +1176,7 @@
       },
       "marca-mais": {
         "role": "neutral",
-        "displayName": "Marca de Acréscimo",
+        "displayName": "Marca de Acréscimo (mesa)",
         "canonical": "oklch(1 0 0 / 0.07)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -411,7 +1191,7 @@
       },
       "veu": {
         "role": "neutral",
-        "displayName": "Véu",
+        "displayName": "Véu (mesa)",
         "canonical": "oklch(0 0 0 / 0.5)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -426,7 +1206,7 @@
       },
       "selecao": {
         "role": "neutral",
-        "displayName": "Seleção",
+        "displayName": "Seleção (mesa)",
         "canonical": "oklch(0.90 0 0)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
@@ -441,8 +1221,143 @@
       },
       "selecao-tinta": {
         "role": "neutral",
-        "displayName": "Tinta da Seleção",
+        "displayName": "Tinta da Seleção (mesa)",
         "canonical": "oklch(0.12 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "sinal-verde": {
+        "role": "tertiary",
+        "displayName": "Sinal Verde (mesa)",
+        "canonical": "oklch(0.78 0.17 152)",
+        "tonalRamp": [
+          "oklch(0.15 0.077 152)",
+          "oklch(0.26 0.119 152)",
+          "oklch(0.38 0.153 152)",
+          "oklch(0.49 0.170 152)",
+          "oklch(0.61 0.170 152)",
+          "oklch(0.72 0.145 152)",
+          "oklch(0.84 0.094 152)",
+          "oklch(0.95 0.043 152)"
+        ]
+      },
+      "sinal-amarelo": {
+        "role": "tertiary",
+        "displayName": "Sinal Amarelo (mesa)",
+        "canonical": "oklch(0.86 0.15 88)",
+        "tonalRamp": [
+          "oklch(0.15 0.068 88)",
+          "oklch(0.26 0.105 88)",
+          "oklch(0.38 0.135 88)",
+          "oklch(0.49 0.150 88)",
+          "oklch(0.61 0.150 88)",
+          "oklch(0.72 0.128 88)",
+          "oklch(0.84 0.083 88)",
+          "oklch(0.95 0.037 88)"
+        ]
+      },
+      "sinal-vermelho": {
+        "role": "tertiary",
+        "displayName": "Sinal Vermelho (mesa)",
+        "canonical": "oklch(0.68 0.2 27)",
+        "tonalRamp": [
+          "oklch(0.15 0.090 27)",
+          "oklch(0.26 0.140 27)",
+          "oklch(0.38 0.180 27)",
+          "oklch(0.49 0.200 27)",
+          "oklch(0.61 0.200 27)",
+          "oklch(0.72 0.170 27)",
+          "oklch(0.84 0.110 27)",
+          "oklch(0.95 0.050 27)"
+        ]
+      },
+      "sinal-neutro": {
+        "role": "neutral",
+        "displayName": "Sinal Neutro (mesa)",
+        "canonical": "oklch(0.60 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "chat-claude": {
+        "role": "neutral",
+        "displayName": "Superfície do Claude (mesa)",
+        "canonical": "oklch(0.195 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "chat-jean": {
+        "role": "neutral",
+        "displayName": "Superfície do Jean (mesa)",
+        "canonical": "oklch(0.265 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "chat-poco": {
+        "role": "neutral",
+        "displayName": "Poço (mesa)",
+        "canonical": "oklch(0.125 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "chat-fio": {
+        "role": "neutral",
+        "displayName": "Fio do Chat (mesa)",
+        "canonical": "oklch(1 0 0 / 0.07)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.26 0 0)",
+          "oklch(0.38 0 0)",
+          "oklch(0.49 0 0)",
+          "oklch(0.61 0 0)",
+          "oklch(0.72 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "chat-fio-forte": {
+        "role": "neutral",
+        "displayName": "Fio Forte do Chat (mesa)",
+        "canonical": "oklch(1 0 0 / 0.13)",
         "tonalRamp": [
           "oklch(0.15 0 0)",
           "oklch(0.26 0 0)",
@@ -456,239 +1371,418 @@
       }
     },
     "typographyMeta": {
+      "linha-display": {
+        "displayName": "Display (Linha)",
+        "purpose": "A frase da faixa do Início."
+      },
+      "linha-headline": {
+        "displayName": "Headline (Linha)",
+        "purpose": "Título da tela de atividade e de decisão."
+      },
+      "linha-title": {
+        "displayName": "Title (Linha)",
+        "purpose": "Título da primeira parada, aberta, no Início."
+      },
+      "linha-secao": {
+        "displayName": "Seção (Linha)",
+        "purpose": "Título de seção, de dobra, da barra de dentro e da parada recolhida."
+      },
+      "linha-body": {
+        "displayName": "Body (Linha)",
+        "purpose": "Prosa, 17 px."
+      },
+      "linha-body-menor": {
+        "displayName": "Body menor (Linha)",
+        "purpose": "Blocos de painel, listas de fatos, notas."
+      },
+      "linha-apoio": {
+        "displayName": "Apoio (Linha)",
+        "purpose": "Quem pede, estado em frase, linha de estado da faixa."
+      },
+      "linha-botao": {
+        "displayName": "Botão (Linha)",
+        "purpose": "Botões, em caixa normal."
+      },
+      "linha-aba": {
+        "displayName": "Aba (Linha)",
+        "purpose": "Abas do pé e a marca na faixa."
+      },
+      "linha-sigla": {
+        "displayName": "Sigla (Linha)",
+        "purpose": "As três letras do projeto sobre a cor da linha."
+      },
+      "linha-etiqueta": {
+        "displayName": "Etiqueta (Linha)",
+        "purpose": "Etiqueta de aviso e de contexto."
+      },
+      "linha-parada": {
+        "displayName": "Parada (Linha)",
+        "purpose": "Os nomes das paradas do trajeto."
+      },
+      "linha-dado": {
+        "displayName": "Dado (Linha)",
+        "purpose": "Tempo, custo, tamanho, contagem e sha, em mono 500."
+      },
+      "linha-comando": {
+        "displayName": "Comando (Linha)",
+        "purpose": "O bloco de comando."
+      },
       "display": {
-        "displayName": "Display",
+        "displayName": "Display (mesa)",
         "purpose": "Título da atividade na ficha grande."
       },
       "headline": {
-        "displayName": "Headline",
-        "purpose": "Fase e nome na faixa AGORA; número do fixo na rota."
+        "displayName": "Headline (mesa)",
+        "purpose": "Títulos de seção e de gaveta."
       },
       "title": {
-        "displayName": "Title",
+        "displayName": "Title (mesa)",
         "purpose": "Nome da atividade na ficha da baia."
       },
       "body": {
-        "displayName": "Body",
+        "displayName": "Body (mesa)",
         "purpose": "Prosa da frequência e da interface, com números tabulares."
       },
       "body-doc": {
-        "displayName": "Body (documento)",
+        "displayName": "Body de documento (mesa)",
         "purpose": "Leitor de documentos da gaveta, até 72ch."
       },
       "label": {
-        "displayName": "Label",
-        "purpose": "Rótulos em caixa alta: grupos da baia, AGORA, frequência, quem fala."
+        "displayName": "Label (mesa)",
+        "purpose": "Rótulos em caixa alta: grupos da baia, cabeçalho da Linha de passos, quem fala."
       },
       "label-button": {
-        "displayName": "Label (botão)",
+        "displayName": "Label de botão (mesa)",
         "purpose": "Botões do bloco de chamada, em caixa alta."
       },
       "marca": {
-        "displayName": "Marca",
+        "displayName": "Marca (mesa)",
         "purpose": "A palavra MIKOSHI no topo da baia."
       },
-      "numeral-agora": {
-        "displayName": "Numeral do AGORA",
-        "purpose": "Relógio da fase em curso."
-      },
       "numeral": {
-        "displayName": "Numeral",
+        "displayName": "Numeral (mesa)",
         "purpose": "Tempo, Custo e Critérios na ficha grande."
       },
       "data": {
-        "displayName": "Data",
+        "displayName": "Data (mesa)",
         "purpose": "Horas, durações, custos, slugs e contagens."
       },
       "code": {
-        "displayName": "Code",
+        "displayName": "Code (mesa)",
         "purpose": "Código inline; blocos e diff a 12px."
       }
     },
     "shadows": [
       {
-        "name": "gaveta-sombra",
-        "value": "-28px 0 60px -24px oklch(0 0 0 / 0.9)",
-        "purpose": "Única sombra do sistema: borda esquerda da gaveta aberta."
+        "name": "linha-nenhuma",
+        "value": "none",
+        "purpose": "Linha (até 860 px): nenhuma sombra projetada; a ponte zera --gaveta-sombra."
       },
       {
-        "name": "regua-em-curso",
-        "value": "inset 0 -2px 0 oklch(0.95 0 0)",
-        "purpose": "Régua inferior do fixo da fase em curso (marca, não elevação)."
+        "name": "linha-aba-ativa",
+        "value": "inset 0 -3px 0 #FFD100",
+        "purpose": "Linha: traço interno que marca a aba ativa do Terminal (em tinta nas abas dos chats). É marca, não elevação."
+      },
+      {
+        "name": "fio-de-luz",
+        "value": "inset 0 1px 0 oklch(1 0 0 / 0.05)",
+        "purpose": "Mesa: a borda de cima das superfícies (ficha, ficha grande, projeto, blocos da Configuração)."
+      },
+      {
+        "name": "sombra-de-resposta",
+        "value": "0 8px 18px -12px oklch(0 0 0 / 0.9)",
+        "purpose": "Mesa: só no hover da ficha e do cartão de projeto."
+      },
+      {
+        "name": "gaveta-sombra",
+        "value": "-28px 0 60px -24px oklch(0 0 0 / 0.9)",
+        "purpose": "Mesa: borda esquerda da gaveta aberta, junto com o véu."
+      },
+      {
+        "name": "sombra-da-mensagem",
+        "value": "0 1px 2px oklch(0 0 0 / 0.25)",
+        "purpose": "Mesa: a mensagem do chat."
+      },
+      {
+        "name": "sombra-do-cartao",
+        "value": "0 12px 32px oklch(0 0 0 / 0.45), 0 2px 6px oklch(0 0 0 / 0.3)",
+        "purpose": "Mesa: o cartão de limites do uso do plano."
+      },
+      {
+        "name": "anel-da-caixa",
+        "value": "0 0 0 3px oklch(1 0 0 / 0.05)",
+        "purpose": "Mesa: o foco da caixa de escrever."
       }
     ],
     "motion": [
       {
+        "name": "linha-trajeto",
+        "value": "0.5s cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Linha: o trecho percorrido e a marca do trajeto deslizam quando o estado muda."
+      },
+      {
+        "name": "linha-marca-cor",
+        "value": "0.25s",
+        "purpose": "Linha: troca de cor e de anel da marca."
+      },
+      {
+        "name": "linha-dobra",
+        "value": "0.2s cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Linha: a seta da dobra gira ao abrir."
+      },
+      {
+        "name": "linha-desfazer",
+        "value": "5s linear, uma vez",
+        "purpose": "Linha: o traço da barra de Desfazer escoa enquanto a resposta espera."
+      },
+      {
         "name": "rapido",
         "value": "150ms",
-        "purpose": "Cor, fundo e borda em hover e troca de estado."
+        "purpose": "Mesa: cor, fundo e borda em hover e troca de estado."
       },
       {
         "name": "medio",
         "value": "240ms",
-        "purpose": "Deslocamentos (ficha pede você, linha nova) e View Transitions."
+        "purpose": "Mesa: deslocamentos e View Transitions."
       },
       {
         "name": "gaveta-t",
         "value": "300ms",
-        "purpose": "Gaveta deslizando e véu aparecendo."
+        "purpose": "Mesa: gaveta deslizando e véu aparecendo."
       },
       {
         "name": "saida",
         "value": "cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Curva única de saída do sistema."
-      },
-      {
-        "name": "pulso",
-        "value": "2.4s ease-in-out infinite (opacidade 1 → 0.3)",
-        "purpose": "Ponto do AGORA; o único laço."
+        "purpose": "A curva de saída, a mesma nos dois mundos."
       },
       {
         "name": "chega",
         "value": "1.6s, fundo marca-mais → transparente, uma vez",
-        "purpose": "Destaque único da linha nova na frequência."
+        "purpose": "Mesa: destaque único da linha nova na frequência."
       },
       {
         "name": "leitor-sai-entra",
-        "value": "120ms ease-in (sai, sobe 6px) / 220ms saida (entra, desce de 8px)",
-        "purpose": "Troca de documento na gaveta via View Transition."
+        "value": "120ms (sai, sobe) / 220ms saida (entra, desce)",
+        "purpose": "Mesa: troca de documento na gaveta via View Transition."
       }
     ],
     "breakpoints": [
       {
-        "name": "estreito",
-        "value": "1180px"
-      },
-      {
-        "name": "tablet",
-        "value": "1100px"
-      },
-      {
-        "name": "coluna-unica",
+        "name": "linha-ate",
         "value": "860px"
+      },
+      {
+        "name": "mesa-empilha",
+        "value": "1100px"
       }
     ]
   },
   "components": [
     {
-      "name": "Ficha executando",
+      "name": "Trajeto (Linha)",
+      "kind": "custom",
+      "refersTo": "linha-sigla",
+      "description": "A assinatura: seis paradas, trecho percorrido na cor da linha e a marca amarela na parada onde a vez é do Jean.",
+      "html": "<div class=\"ds-trajeto-caixa\"><div class=\"ds-trajeto\" style=\"--pos:2\" role=\"img\" aria-label=\"Parada: PLANO. A vez é sua.\"><span class=\"ds-feito\"></span><span class=\"ds-marca\"></span><ol aria-hidden=\"true\"><li class=\"ds-feita\">PEDIDO</li><li class=\"ds-feita\">SPEC</li><li class=\"ds-aqui\">PLANO</li><li>FASES</li><li>QA</li><li>MERGE</li></ol></div></div>",
+      "css": ".ds-trajeto-caixa{width:340px;padding:4px 16px 16px;background:#FFFFFF}.ds-trajeto{position:relative;margin-top:14px;--cor:#0057B8}.ds-trajeto::before{content:\"\";position:absolute;left:calc(100% / 12);right:calc(100% / 12);top:12px;height:2px;background:#8E8E88}.ds-trajeto .ds-feito{position:absolute;left:calc(100% / 12);top:10px;height:6px;width:calc(var(--pos) * 100% / 6);background:var(--cor)}.ds-trajeto ol{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin:0;padding:0;list-style:none}.ds-trajeto li{display:grid;justify-items:center;gap:6px;font:600 0.75rem/1 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;letter-spacing:0.02em;color:#55554F;text-align:center;white-space:nowrap}.ds-trajeto li::before{content:\"\";width:12px;height:12px;margin:7px 0;border-radius:50%;background:#FFFFFF;border:3px solid #8E8E88}.ds-trajeto li.ds-feita::before{border-color:var(--cor)}.ds-trajeto li.ds-aqui{color:#111111;font-weight:800}.ds-trajeto li.ds-aqui::before{visibility:hidden}.ds-trajeto .ds-marca{position:absolute;z-index:1;top:0;left:calc((var(--pos) + 0.5) * 100% / 6);width:26px;height:26px;margin-left:-13px;border-radius:50%;box-sizing:border-box;border:6px solid #111111;background:#FFD100}"
+    },
+    {
+      "name": "Parada (Linha)",
+      "kind": "card",
+      "refersTo": "linha-sigla",
+      "description": "Uma atividade na lista: sigla na cor da linha, tempo em mono, título e trajeto, fechada por régua de 2 px em tinta.",
+      "html": "<a class=\"ds-parada\" href=\"#\"><span class=\"ds-cab\"><span class=\"ds-sigla\">LAB</span><span>Laboratório</span><span class=\"ds-ha\">há 12 min</span></span><strong>Notas na tarefa e comando ver</strong><span class=\"ds-pede\">Plano para aprovar</span><span class=\"ds-trajeto\" style=\"--pos:2\"><span class=\"ds-feito\"></span><span class=\"ds-marca\"></span><ol aria-hidden=\"true\"><li class=\"ds-feita\">PEDIDO</li><li class=\"ds-feita\">SPEC</li><li class=\"ds-aqui\">PLANO</li><li>FASES</li><li>QA</li><li>MERGE</li></ol></span></a>",
+      "css": ".ds-parada{display:block;width:340px;padding:16px;background:#FFFFFF;color:#111111;border-bottom:2px solid #111111;text-decoration:none;font:400 1.0625rem/1.45 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}.ds-parada:focus-visible{outline:3px solid #0A5FD6;outline-offset:2px}.ds-parada .ds-cab{display:flex;align-items:center;gap:10px;font:600 0.9375rem/1 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}.ds-parada .ds-sigla{display:inline-grid;place-content:center;min-width:44px;height:26px;padding:3px 8px 0;border-radius:6px;background:#0057B8;color:#FFFFFF;font:800 0.8125rem/1 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;letter-spacing:0.05em}.ds-parada .ds-ha{margin-left:auto;font:500 0.78rem/1 'Overpass Mono',ui-monospace,'Cascadia Mono',Consolas,monospace;color:#55554F;font-variant-numeric:tabular-nums}.ds-parada strong{display:block;margin-top:10px;font:800 1.375rem/1.15 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}.ds-parada .ds-pede{display:block;margin-top:2px;font-weight:600;font-size:0.9375rem;color:#55554F}.ds-parada .ds-trajeto{display:block}.ds-trajeto{position:relative;margin-top:14px;--cor:#0057B8}.ds-trajeto::before{content:\"\";position:absolute;left:calc(100% / 12);right:calc(100% / 12);top:12px;height:2px;background:#8E8E88}.ds-trajeto .ds-feito{position:absolute;left:calc(100% / 12);top:10px;height:6px;width:calc(var(--pos) * 100% / 6);background:var(--cor)}.ds-trajeto ol{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin:0;padding:0;list-style:none}.ds-trajeto li{display:grid;justify-items:center;gap:6px;font:600 0.75rem/1 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;letter-spacing:0.02em;color:#55554F;text-align:center;white-space:nowrap}.ds-trajeto li::before{content:\"\";width:12px;height:12px;margin:7px 0;border-radius:50%;background:#FFFFFF;border:3px solid #8E8E88}.ds-trajeto li.ds-feita::before{border-color:var(--cor)}.ds-trajeto li.ds-aqui{color:#111111;font-weight:800}.ds-trajeto li.ds-aqui::before{visibility:hidden}.ds-trajeto .ds-marca{position:absolute;z-index:1;top:0;left:calc((var(--pos) + 0.5) * 100% / 6);width:26px;height:26px;margin-left:-13px;border-radius:50%;box-sizing:border-box;border:6px solid #111111;background:#FFD100}"
+    },
+    {
+      "name": "Botão cheio (Linha)",
+      "kind": "button",
+      "refersTo": "linha-botao-cheio",
+      "description": "O botão que age: 52 px, cheio de tinta, texto em 800 e caixa normal.",
+      "html": "<button class=\"ds-l-botao-cheio\">Abrir o pedido</button>",
+      "css": ".ds-l-botao-cheio{display:grid;place-content:center;min-height:52px;min-width:220px;padding:3px 14px 0;border-radius:8px;border:2px solid #111111;background:#111111;color:#FFFFFF;font:800 1rem/1.1 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;cursor:pointer}.ds-l-botao-cheio:hover{opacity:0.86}.ds-l-botao-cheio:active{transform:translateY(1px)}.ds-l-botao-cheio:focus-visible{outline:3px solid #0A5FD6;outline-offset:2px}"
+    },
+    {
+      "name": "Botão de contorno e desabilitado (Linha)",
+      "kind": "button",
+      "refersTo": "linha-botao",
+      "description": "A outra opção: contorno de 2 px em tinta. O desabilitado tem um jeito só: tinta-2 sobre painel, contorno de trilho, sem opacidade.",
+      "html": "<div class=\"ds-l-par\"><button class=\"ds-l-botao\">Devolver</button><button class=\"ds-l-botao\" disabled>Devolver</button></div>",
+      "css": ".ds-l-par{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:320px;padding:12px;background:#FFFFFF}.ds-l-botao{display:grid;place-content:center;min-height:52px;padding:3px 14px 0;border-radius:8px;border:2px solid #111111;background:transparent;color:#111111;font:800 1rem/1.1 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;cursor:pointer}.ds-l-botao:not(:disabled):hover{background:#F0F0EC}.ds-l-botao:active{transform:translateY(1px)}.ds-l-botao:focus-visible{outline:3px solid #0A5FD6;outline-offset:2px}.ds-l-botao:disabled{border-color:#8E8E88;background:#F0F0EC;color:#55554F;cursor:not-allowed;transform:none}"
+    },
+    {
+      "name": "Abas do pé (Linha)",
+      "kind": "nav",
+      "refersTo": "linha-aba",
+      "description": "Quatro abas de texto sobre a faixa de tinta; a atual em amarelo de sinal, com a contagem do que espera.",
+      "html": "<nav class=\"ds-l-abas\" aria-label=\"Seções\"><a href=\"#\" aria-current=\"page\">Decidir <span class=\"ds-conta\">3</span></a><a href=\"#\">Conversar</a><a href=\"#\">Pedir</a><a href=\"#\">Ler</a></nav>",
+      "css": ".ds-l-abas{display:grid;grid-template-columns:repeat(4,1fr);width:360px;background:#111111}.ds-l-abas a{display:flex;align-items:center;justify-content:center;gap:6px;min-height:60px;padding-top:2px;font:800 0.875rem/1 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#C9C9C4;text-decoration:none}.ds-l-abas a:hover{color:#FFFFFF}.ds-l-abas a[aria-current]{background:#FFD100;color:#111111}.ds-l-abas a:focus-visible{outline:3px solid #0A5FD6;outline-offset:-4px}.ds-l-abas .ds-conta{display:inline-grid;place-content:center;min-width:20px;height:20px;margin-top:-3px;padding:2px 5px 0;border-radius:10px;background:#111111;color:#FFD100;font:800 0.75rem/1 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}"
+    },
+    {
+      "name": "Campo de texto (Linha)",
+      "kind": "input",
+      "refersTo": "linha-campo",
+      "description": "Campo de 48 px com contorno de 2 px em trilho; no foco o contorno vira tinta e entra o anel azul.",
+      "html": "<div class=\"ds-l-campo-caixa\"><textarea class=\"ds-l-campo\" rows=\"1\" placeholder=\"Comentário para a Arquiteta\"></textarea></div>",
+      "css": ".ds-l-campo-caixa{width:320px;padding:10px 16px 12px;background:#FFFFFF;border-top:2px solid #111111}.ds-l-campo{display:block;width:100%;box-sizing:border-box;min-height:48px;max-height:8.5rem;padding:12px 12px 8px;border:2px solid #8E8E88;border-radius:8px;background:#FFFFFF;color:#111111;font:400 1rem/1.35 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;resize:none;caret-color:#111111}.ds-l-campo::placeholder{color:#55554F;opacity:1}.ds-l-campo:focus-visible{border-color:#111111;outline:3px solid #0A5FD6;outline-offset:1px}"
+    },
+    {
+      "name": "Desfazer (Linha)",
+      "kind": "custom",
+      "refersTo": "linha-desfazer",
+      "description": "A resposta espera cinco segundos antes de sair: barra amarela com o traço que escoa e o botão Desfazer.",
+      "html": "<div class=\"ds-l-desfazer\"><p>Plano aprovado<small>sai em 5 s</small></p><button>Desfazer</button></div>",
+      "css": ".ds-l-desfazer{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;width:328px;min-height:76px;padding:12px 16px;background:#FFD100;color:#111111;font:400 1.0625rem/1.45 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}.ds-l-desfazer::before{content:\"\";position:absolute;left:0;top:0;height:4px;width:100%;background:#111111;transform-origin:left;animation:ds-l-escoa 5s linear forwards}@keyframes ds-l-escoa{to{transform:scaleX(0)}}.ds-l-desfazer p{margin:0;font-weight:800;line-height:1.2;padding-top:2px}.ds-l-desfazer p small{display:block;margin-top:3px;font:500 0.8125rem/1 'Overpass Mono',ui-monospace,'Cascadia Mono',Consolas,monospace}.ds-l-desfazer button{min-height:48px;padding:3px 14px 0;border-radius:8px;border:2px solid #111111;background:transparent;color:#111111;font:800 1rem/1.1 'Ponto da Linha',Overpass,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;cursor:pointer}.ds-l-desfazer button:hover{background:#111111;color:#FFD100}.ds-l-desfazer button:active{transform:translateY(1px)}.ds-l-desfazer button:focus-visible{outline:3px solid #111111;outline-offset:2px}@media (prefers-reduced-motion:reduce){.ds-l-desfazer::before{animation:none}}"
+    },
+    {
+      "name": "Ficha executando (mesa)",
       "kind": "card",
       "refersTo": "ficha-executando",
       "description": "Atividade em execução na baia: ficha clara com bloco indicador cheio preto.",
       "html": "<button class=\"ds-ficha-executando\"><span class=\"ds-ind\">LAB<small>2/5</small></span><span class=\"ds-nome\">Notas na tarefa e comando ver</span><span class=\"ds-num\"><b>há 12 min</b>US$ 2,14</span></button>",
-      "css": ".ds-ficha-executando{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:oklch(0.90 0 0);color:oklch(0.14 0 0);border:1px solid oklch(0 0 0 / 0.16);border-radius:0;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;}.ds-ficha-executando:hover{border-color:oklch(0.38 0 0)}.ds-ficha-executando:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-executando>span{padding:8px 10px}.ds-ficha-executando .ds-ind{background:oklch(0.14 0 0);color:oklch(0.97 0 0);border-right:1px solid oklch(0 0 0 / 0.16);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-executando .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-executando .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-executando .ds-num{border-left:1px solid oklch(0 0 0 / 0.16);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.40 0 0);min-width:80px}.ds-ficha-executando .ds-num b{font-weight:500;color:oklch(0.14 0 0)}"
+      "css": ".ds-ficha-executando{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:oklch(0.90 0 0);color:oklch(0.14 0 0);border:1px solid oklch(0 0 0 / 0.16);border-radius:8px;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;}.ds-ficha-executando:hover{border-color:oklch(0.51 0 0)}.ds-ficha-executando:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-executando>span{padding:8px 10px}.ds-ficha-executando .ds-ind{background:oklch(0.14 0 0);color:oklch(0.97 0 0);border-right:1px solid oklch(0 0 0 / 0.16);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-executando .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-executando .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-executando .ds-num{border-left:1px solid oklch(0 0 0 / 0.16);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.40 0 0);min-width:80px}.ds-ficha-executando .ds-num b{font-weight:500;color:oklch(0.14 0 0)}"
     },
     {
-      "name": "Ficha pede você",
+      "name": "Ficha pede você (mesa)",
       "kind": "card",
       "refersTo": "ficha-pede",
       "description": "A única ficha branca pura: espera o Jean, indicador invertido, deslocada 14px para fora da baia.",
       "html": "<button class=\"ds-ficha-pede\"><span class=\"ds-ind\">CTE<small>0/4</small></span><span class=\"ds-nome\">Gate do plano aguardando o seu ok</span><span class=\"ds-num\"><b>há 3 min</b>US$ 0,61</span></button>",
-      "css": ".ds-ficha-pede{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:oklch(0.99 0 0);color:oklch(0.10 0 0);border:1px solid oklch(0 0 0 / 0.18);border-radius:0;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;transform:translateX(14px);}.ds-ficha-pede:hover{border-color:oklch(0.38 0 0)}.ds-ficha-pede:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-pede>span{padding:8px 10px}.ds-ficha-pede .ds-ind{background:oklch(0.10 0 0);color:oklch(0.99 0 0);border-right:1px solid oklch(0 0 0 / 0.18);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-pede .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-pede .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-pede .ds-num{border-left:1px solid oklch(0 0 0 / 0.18);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.38 0 0);min-width:80px}.ds-ficha-pede .ds-num b{font-weight:500;color:oklch(0.10 0 0)}"
+      "css": ".ds-ficha-pede{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:oklch(0.99 0 0);color:oklch(0.10 0 0);border:1px solid oklch(0 0 0 / 0.18);border-radius:8px;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;transform:translateX(14px);}.ds-ficha-pede:hover{border-color:oklch(0.51 0 0)}.ds-ficha-pede:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-pede>span{padding:8px 10px}.ds-ficha-pede .ds-ind{background:oklch(0.10 0 0);color:oklch(0.99 0 0);border-right:1px solid oklch(0 0 0 / 0.18);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-pede .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-pede .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-pede .ds-num{border-left:1px solid oklch(0 0 0 / 0.18);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.38 0 0);min-width:80px}.ds-ficha-pede .ds-num b{font-weight:500;color:oklch(0.10 0 0)}"
     },
     {
-      "name": "Ficha concluída",
-      "kind": "card",
-      "refersTo": "ficha-concluida",
-      "description": "Atividade concluída: ficha baixa de tinta apagada, indicador sem preenchimento.",
-      "html": "<button class=\"ds-ficha-concluida\"><span class=\"ds-ind\">LAB<small>5/5</small></span><span class=\"ds-nome\">Comando listar com filtros</span><span class=\"ds-num\"><b>14 out</b>US$ 3,80</span></button>",
-      "css": ".ds-ficha-concluida{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:oklch(0.25 0 0);color:oklch(0.86 0 0);border:1px solid oklch(1 0 0 / 0.09);border-radius:0;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;}.ds-ficha-concluida:hover{border-color:oklch(0.38 0 0)}.ds-ficha-concluida:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-concluida>span{padding:8px 10px}.ds-ficha-concluida .ds-ind{background:transparent;color:oklch(0.86 0 0);border-right:1px solid oklch(1 0 0 / 0.09);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-concluida .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-concluida .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-concluida .ds-num{border-left:1px solid oklch(1 0 0 / 0.09);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.64 0 0);min-width:80px}.ds-ficha-concluida .ds-num b{font-weight:500;color:oklch(0.86 0 0)}"
-    },
-    {
-      "name": "Ficha registrada",
+      "name": "Ficha registrada (mesa)",
       "kind": "card",
       "refersTo": "ficha-registrada",
       "description": "Atividade registrada, ainda sem rodar: só contorno tracejado, sem preenchimento.",
       "html": "<button class=\"ds-ficha-registrada\"><span class=\"ds-ind\">LAB<small>0/0</small></span><span class=\"ds-nome\">Achado de outra atividade, esperando a vez</span><span class=\"ds-num\"><b>há 2 h</b>US$ 0,00</span></button>",
-      "css": ".ds-ficha-registrada{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:transparent;color:oklch(0.76 0 0);border:1px solid oklch(0.44 0 0);border-radius:0;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;border-style:dashed;}.ds-ficha-registrada:hover{border-color:oklch(0.38 0 0)}.ds-ficha-registrada:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-registrada>span{padding:8px 10px}.ds-ficha-registrada .ds-ind{background:transparent;color:oklch(0.76 0 0);border-right:1px solid oklch(0.44 0 0);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-registrada .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-registrada .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-registrada .ds-num{border-left:1px solid oklch(0.44 0 0);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.60 0 0);min-width:80px}.ds-ficha-registrada .ds-num b{font-weight:500;color:oklch(0.76 0 0)}"
+      "css": ".ds-ficha-registrada{display:grid;grid-template-columns:44px 1fr auto;min-height:60px;width:300px;background:transparent;color:oklch(0.76 0 0);border:1px solid oklch(0.52 0 0);border-radius:8px;text-align:left;padding:0;cursor:pointer;transition:transform 240ms cubic-bezier(0.16,1,0.3,1),background 150ms,color 150ms;border-style:dashed;}.ds-ficha-registrada:hover{border-color:oklch(0.51 0 0)}.ds-ficha-registrada:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-ficha-registrada>span{padding:8px 10px}.ds-ficha-registrada .ds-ind{background:transparent;color:oklch(0.76 0 0);border-right:1px solid oklch(0.52 0 0);display:grid;place-content:center;text-align:center;gap:3px;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:12px;line-height:1;letter-spacing:0.08em}.ds-ficha-registrada .ds-ind small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:0;opacity:0.75}.ds-ficha-registrada .ds-nome{display:grid;align-content:center;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1.15;letter-spacing:0.01em}.ds-ficha-registrada .ds-num{border-left:1px solid oklch(0.52 0 0);display:grid;align-content:center;justify-items:end;gap:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.60 0 0);min-width:80px}.ds-ficha-registrada .ds-num b{font-weight:500;color:oklch(0.76 0 0)}"
     },
     {
-      "name": "Faixa AGORA",
-      "kind": "custom",
-      "refersTo": "agora",
-      "description": "O que a Arquiteta está fazendo neste instante; o ponto quadrado é o único laço do sistema.",
-      "html": "<section class=\"ds-agora\"><div class=\"ds-rot\"><span class=\"ds-ponto\"></span>Agora</div><div class=\"ds-oque\"><strong>Fase 2 · Comando ver</strong><p>Executor: <code>src/ver.ts</code></p></div><div class=\"ds-tempo\">04:12<small>nesta fase</small></div></section>",
-      "css": ".ds-agora{display:grid;grid-template-columns:104px minmax(0,1fr) auto;width:640px;background:oklch(0.155 0 0);color:oklch(0.95 0 0);border-top:1px solid oklch(0.95 0 0);border-bottom:1px solid oklch(0.27 0 0);font-family:'Barlow',system-ui,sans-serif;font-size:15px}.ds-agora>*{padding:14px 0}.ds-rot{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:11px;line-height:1.2;letter-spacing:0.18em;text-transform:uppercase;color:oklch(0.76 0 0);display:flex;align-items:center;gap:8px}.ds-ponto{width:7px;height:7px;background:oklch(0.95 0 0);animation:ds-pulso 2.4s ease-in-out infinite}@keyframes ds-pulso{50%{opacity:0.3}}.ds-oque{padding-right:16px}.ds-oque strong{display:block;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:20px;line-height:1.2}.ds-oque p{margin:4px 0 0;color:oklch(0.76 0 0);font-size:14px}.ds-oque code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;color:oklch(0.95 0 0)}.ds-tempo{display:grid;align-content:center;justify-items:end;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:26px;line-height:1}.ds-tempo small{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:10.5px;letter-spacing:0.16em;color:oklch(0.60 0 0);text-transform:uppercase;margin-top:6px}@media (prefers-reduced-motion:reduce){.ds-ponto{animation:none}}"
-    },
-    {
-      "name": "Botão principal",
+      "name": "Botão principal (mesa)",
       "kind": "button",
       "refersTo": "botao-principal",
       "description": "Ação recomendada dentro do bloco de chamada branco: preto com tinta branca pura.",
       "html": "<div class=\"ds-chamada\"><button class=\"ds-btn-principal\">Aprovar plano</button></div>",
-      "css": ".ds-chamada{background:oklch(0.99 0 0);padding:16px 18px;display:inline-block}.ds-btn-principal{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:13px;line-height:1;letter-spacing:0.1em;text-transform:uppercase;padding:10px 14px;background:oklch(0.10 0 0);color:oklch(0.99 0 0);border:1px solid oklch(0.10 0 0);border-radius:0;cursor:pointer;transition:background 150ms,color 150ms,transform 150ms}.ds-btn-principal:active{transform:translateY(1px)}.ds-btn-principal:focus-visible{outline:2px solid oklch(0.10 0 0);outline-offset:2px}"
+      "css": ".ds-chamada{background:oklch(0.99 0 0);padding:16px 18px;display:inline-block}.ds-btn-principal{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:13px;line-height:1;letter-spacing:0.1em;text-transform:uppercase;padding:10px 14px;background:oklch(0.10 0 0);color:oklch(0.99 0 0);border:1px solid oklch(0.10 0 0);border-radius:6px;cursor:pointer;transition:background 150ms,color 150ms,transform 150ms}.ds-btn-principal:active{transform:translateY(1px)}.ds-btn-principal:focus-visible{outline:2px solid oklch(0.10 0 0);outline-offset:2px}"
     },
     {
-      "name": "Botão secundário",
-      "kind": "button",
-      "refersTo": "botao",
-      "description": "Outra opção dentro do bloco de chamada: transparente com contorno na tinta.",
-      "html": "<div class=\"ds-chamada-2\"><button class=\"ds-btn\">Devolver com comentário</button></div>",
-      "css": ".ds-chamada-2{background:oklch(0.99 0 0);color:oklch(0.10 0 0);padding:16px 18px;display:inline-block}.ds-btn{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:13px;line-height:1;letter-spacing:0.1em;text-transform:uppercase;padding:10px 14px;background:transparent;color:inherit;border:1px solid currentColor;border-radius:0;cursor:pointer;transition:background 150ms,transform 150ms}.ds-btn:hover{background:oklch(0 0 0 / 0.18)}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:2px solid oklch(0.10 0 0);outline-offset:2px}.ds-btn[disabled]{opacity:0.4;cursor:not-allowed}"
-    },
-    {
-      "name": "Botão Documentos",
+      "name": "Botão Documentos (mesa)",
       "kind": "button",
       "refersTo": "chamar-pasta",
       "description": "Chama a gaveta de documentos; contorno forte que inverte no hover, atalho D.",
       "html": "<button class=\"ds-chamar\"><strong>Documentos<kbd>D</kbd></strong><span>6 arquivos</span></button>",
-      "css": ".ds-chamar{display:grid;align-content:center;justify-items:start;gap:6px;padding:14px 18px;min-width:132px;background:oklch(0.155 0 0);color:oklch(0.95 0 0);border:1px solid oklch(0.38 0 0);border-radius:0;text-align:left;cursor:pointer;transition:background 150ms,color 150ms}.ds-chamar:hover{background:oklch(0.95 0 0);color:oklch(0.155 0 0)}.ds-chamar:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-chamar strong{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1;letter-spacing:0.08em;text-transform:uppercase}.ds-chamar span{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;opacity:0.7}.ds-chamar kbd{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:500;font-size:10px;border:1px solid currentColor;padding:1px 4px;margin-left:6px;opacity:0.8}"
+      "css": ".ds-chamar{display:grid;align-content:center;justify-items:start;gap:6px;padding:14px 18px;min-width:132px;background:oklch(0.155 0 0);color:oklch(0.95 0 0);border:1px solid oklch(0.51 0 0);border-radius:8px;text-align:left;cursor:pointer;transition:background 150ms,color 150ms}.ds-chamar:hover{background:oklch(0.95 0 0);color:oklch(0.155 0 0)}.ds-chamar:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-chamar strong{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;font-size:15px;line-height:1;letter-spacing:0.08em;text-transform:uppercase}.ds-chamar span{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;opacity:0.7}.ds-chamar kbd{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:500;font-size:10px;border:1px solid currentColor;padding:1px 4px;margin-left:6px;opacity:0.8}"
     },
     {
-      "name": "Rota de fases",
-      "kind": "nav",
-      "refersTo": "fixo",
-      "description": "Fixos do plano: em curso com régua inferior de 2px, filtrada invertida, pendente apagada.",
-      "html": "<nav class=\"ds-rota\"><button class=\"ds-fixo\"><span class=\"ds-n\">1</span><span class=\"ds-t\">Modelo de notas</span><span class=\"ds-d\"><span>passou</span><span>03:40</span></span></button><button class=\"ds-fixo ds-ativo\" aria-pressed=\"true\"><span class=\"ds-n\">2</span><span class=\"ds-t\">Comando ver</span><span class=\"ds-d\"><span>ok</span><span>05:02</span></span></button><button class=\"ds-fixo ds-curso\"><span class=\"ds-n\">3</span><span class=\"ds-t\">Testes</span><span class=\"ds-d\"><span>em curso</span><span>01:15</span></span></button><button class=\"ds-fixo ds-pendente\"><span class=\"ds-n\">4</span><span class=\"ds-t\">README</span><span class=\"ds-d\"><span>pendente</span><span>—</span></span></button></nav>",
-      "css": ".ds-rota{display:flex;width:560px;background:oklch(0.155 0 0);color:oklch(0.95 0 0);border-top:1px solid oklch(0.27 0 0);border-bottom:1px solid oklch(0.27 0 0)}.ds-fixo{flex:1 0 124px;display:grid;gap:6px;padding:10px 12px 12px;background:none;color:inherit;border:0;border-radius:0;text-align:left;cursor:pointer;transition:background 150ms,color 150ms}.ds-fixo+.ds-fixo{border-left:1px solid oklch(0.27 0 0)}.ds-fixo:hover{background:oklch(1 0 0 / 0.07)}.ds-fixo:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-n{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;font-size:20px;line-height:1}.ds-t{font-family:'Barlow',system-ui,sans-serif;font-weight:500;font-size:13px;line-height:1.25;color:oklch(0.76 0 0)}.ds-d{display:flex;justify-content:space-between;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;color:oklch(0.60 0 0)}.ds-ativo{background:oklch(0.95 0 0);color:oklch(0.155 0 0)}.ds-ativo:hover{background:oklch(0.95 0 0)}.ds-ativo .ds-t,.ds-ativo .ds-d{color:inherit}.ds-curso{box-shadow:inset 0 -2px 0 oklch(0.95 0 0)}.ds-pendente .ds-n,.ds-pendente .ds-t{color:oklch(0.60 0 0)}"
-    },
-    {
-      "name": "Índice da gaveta",
+      "name": "Índice da gaveta (mesa)",
       "kind": "chip",
       "refersTo": "indice-item",
       "description": "Seletor de documento na gaveta; o aberto inverte.",
       "html": "<nav class=\"ds-indice\"><button class=\"ds-doc\" aria-pressed=\"true\">SPEC</button><button class=\"ds-doc\">PLAN</button><button class=\"ds-doc\">fase 2 · diff</button><button class=\"ds-doc\">REVIEW</button></nav>",
-      "css": ".ds-indice{display:flex;flex-wrap:wrap;gap:4px;padding:12px 22px;background:oklch(0.19 0 0)}.ds-doc{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:1;padding:6px 8px;background:none;border:1px solid oklch(0.27 0 0);border-radius:0;color:oklch(0.76 0 0);cursor:pointer;transition:border-color 150ms,color 150ms,background 150ms}.ds-doc:hover{border-color:oklch(0.38 0 0);color:oklch(0.95 0 0)}.ds-doc:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-doc[aria-pressed=\"true\"]{background:oklch(0.95 0 0);border-color:oklch(0.95 0 0);color:oklch(0.19 0 0)}"
+      "css": ".ds-indice{display:flex;flex-wrap:wrap;gap:4px;padding:12px 22px;background:oklch(0.19 0 0)}.ds-doc{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:1;padding:6px 8px;background:none;border:1px solid oklch(0.51 0 0);border-radius:6px;color:oklch(0.76 0 0);cursor:pointer;transition:border-color 150ms,color 150ms,background 150ms}.ds-doc:hover{border-color:oklch(0.51 0 0);color:oklch(0.95 0 0)}.ds-doc:focus-visible{outline:2px solid oklch(0.95 0 0);outline-offset:2px}.ds-doc[aria-pressed=\"true\"]{background:oklch(0.95 0 0);border-color:oklch(0.95 0 0);color:oklch(0.19 0 0)}"
     },
     {
-      "name": "Campo de comentário",
+      "name": "Campo de comentário (mesa)",
       "kind": "input",
       "refersTo": "comentario",
       "description": "Comentário para devolver o plano, dentro do bloco de chamada branco.",
       "html": "<div class=\"ds-chamada-3\"><textarea class=\"ds-comentario\" placeholder=\"Para devolver o plano, diga o que mudar.\"></textarea></div>",
-      "css": ".ds-chamada-3{background:oklch(0.99 0 0);padding:16px 18px;width:420px}.ds-comentario{width:100%;min-height:60px;resize:vertical;font-family:'Barlow',system-ui,sans-serif;font-size:14px;color:oklch(0.10 0 0);background:transparent;border:1px solid oklch(0 0 0 / 0.18);border-radius:0;padding:8px 10px}.ds-comentario::placeholder{color:oklch(0.38 0 0)}.ds-comentario:focus-visible{outline:2px solid oklch(0.10 0 0);outline-offset:2px}"
+      "css": ".ds-chamada-3{background:oklch(0.99 0 0);padding:16px 18px;width:420px}.ds-comentario{width:100%;min-height:60px;resize:vertical;font-family:'Barlow',system-ui,sans-serif;font-size:14px;color:oklch(0.10 0 0);background:transparent;border:1px solid oklch(0.62 0 0);border-radius:6px;padding:8px 10px}.ds-comentario::placeholder{color:oklch(0.38 0 0)}.ds-comentario:focus-visible{outline:2px solid oklch(0.10 0 0);outline-offset:2px}"
     }
   ],
   "narrative": {
-    "northStar": "A Mesa de Fichas em Grafite",
-    "overview": "A Mikoshi é a mesa de um controlador de tráfego aéreo, só que os voos são as atividades da Arquiteta. Cada atividade é uma ficha de progresso de voo numa baia à esquerda; a atividade aberta vira uma ficha grande no topo da mesa; abaixo dela, a faixa AGORA diz o que está acontecendo neste instante, a rota de fases mostra os fixos do plano, e a frequência (o histórico) corre como uma escuta de rádio até o fim da tela. O vocabulário do código é o da mesa: baia, ficha, rota, fixo, frequência, gaveta.\n\nNão existe cor. Todo estado se diz em tom, contorno e inversão sobre uma escala de cinza pura em OKLCH (croma 0), num fundo grafite quase preto. A urgência sobe do contorno tracejado (registrada) à ficha baixa e apagada (concluída), à ficha clara com bloco indicador preto (executando), até a única coisa branca pura da tela: a ficha que pede o Jean, deslocada para fora da baia. A densidade é de instrumento, não de painel: linhas finas de 1px, zero cantos arredondados, nenhum card flutuando, números em mono tabular.\n\nA tela fica aberta o dia inteiro num segundo monitor, então a mesa é calma por padrão: o único movimento em laço é o pulso lento do ponto do AGORA; o resto só se move quando algo mudou. Os documentos não ocupam coluna fixa: ficam numa gaveta que desliza sobre a mesa quando chamada. O sistema recusa o painel de cards com sidebar e a coluna fixa de documentos.\n\nA folha de estilos também carrega um tema claro \"papel\" (`data-tema=\"papel\"`), de uma variação que não foi escolhida; ele não faz parte deste sistema.",
+    "northStar": "A Sinalização da Linha",
+    "overview": "A Mikoshi tem hoje dois mundos visuais ao mesmo tempo, separados pela largura da tela, por decisão do Jean. **Até 860 px vale a Linha**, que é a direção do sistema daqui em diante. **Acima de 860 px vale a mesa**, o sistema anterior, sem mudança, até ser derivada da Linha (\"o desktop deriva do celular, depois\"). Cada seção deste documento traz primeiro a Linha e depois a mesa; os tokens das duas estão no cabeçalho, os da Linha com os nomes das propriedades da casca e o prefixo `linha-` onde o nome colidiria.\n\nNa Linha, cada atividade é uma linha de transporte e o método da Arquiteta é o trajeto dela. A tela responde a uma pergunta só: em que parada a atividade está e se a vez é do Jean. O material é o da sinalização de transporte: painel branco, faixas de tinta preta, uma cor de linha por projeto, amarelo de sinal para a vez dele e vermelho para a parada por erro. O uso é de rua: celular numa mão, um ou dois minutos, às vezes no sol. Por isso o claro é o padrão, o contorno é de 2 px em tinta, o alvo de toque tem 44 px ou mais e nada depende de passar o mouse.\n\nO tema escuro existe pela preferência do sistema, sem botão: os mesmos papéis, com valores próprios. A casca só vale com `data-casca=\"celular\"` no `<html>`; toda classe nova leva o prefixo `c-`. As telas de navegação (Decidir, Conversar, Pedir, Ler, atividade, projeto) são novas. O conteúdo (cartão do pedido, chat, leitores, Configuração, Régua, Terminal, Banco) é o da mesa, reaproveitado dentro da casca e revestido pela ponte de tokens e por CSS com escopo.\n\nO sistema anterior, \"Mikoshi — Strips Mono\", continua valendo sem mudança acima de 860 px (`web/src/estilos.css`). O que segue sob \"A mesa\", aqui e em cada seção, é o registro confirmado dele. Onde ele fala de \"abaixo de 860px\", a regra continua na folha, mas a casca da Linha é quem cuida dessa largura.\n\nA mesa (acima de 860 px): \"A Mesa de Fichas em Grafite\".\n\nA Mikoshi é a mesa de um controlador de tráfego aéreo, só que os voos são as atividades da Arquiteta. Os projetos são fichas numa baia à esquerda; cada projeto tem as suas abas; a tela se divide entre o chat, à esquerda, e o trabalho, à direita. Na atividade, a direita é a Linha de passos: o que aconteceu, perna a perna e fase a fase. O vocabulário do código é o da mesa: baia, ficha, frequência, gaveta.\n\nA cor é quase toda tom. A rampa é de cinzas puros em OKLCH sobre um grafite quase preto, e o estado se diz em tom, contorno e inversão. A urgência sobe do contorno tracejado (registrada) à ficha baixa (concluída), à ficha clara com bloco indicador (executando), até a única coisa branca pura da tela: o que pede o Jean. Três matizes de sinal dizem status (trabalhando, esperando, erro), sempre com uma palavra junto.\n\nHá dois mundos. **A mesa** tem densidade de instrumento: réguas de 1px, contorno que se enxerga em quem é clicável e cantos em quatro degraus. **O chat** é macio, a pedido do Jean em 03/11: mensagens em superfícies cheias, cantos suaves, sem contorno claro. As três vozes tipográficas e os rótulos condensados valem nos dois.\n\nA tela fica aberta o dia inteiro num segundo monitor, então a mesa é calma por padrão: só pontos pequenos de status se movem em laço; o resto só se move quando algo mudou. Os documentos, o terminal e o banco ficam em gavetas que deslizam quando chamadas.\n\nEste documento é a referência; o styleguide navegável (https://claude.ai/artifact/LNANQZJMVgNVCMNiSkkuqb) mostra tokens e componentes renderizados.",
     "keyCharacteristics": [
-      "Escala de cinza pura (croma 0) em OKLCH; o estado é tom, contorno e inversão.",
+      "Painel branco e tinta preta; faixa de tinta no topo e no pé.",
+      "Uma cor de linha por projeto, na sigla e no trecho percorrido; sete cores, nenhuma amarela ou vermelha.",
+      "Amarelo é sinal da vez do Jean; vermelho é só erro.",
+      "O trajeto de seis paradas (PEDIDO, SPEC, PLANO, FASES, QA, MERGE) é a assinatura.",
+      "Overpass em três pesos (400, 600, 800); Overpass Mono só para o que é medido ou endereçado.",
+      "Nenhuma sombra; contorno de 2 px em tinta, cantos de 4 a 8 px.",
+      "Alvos de 44 px ou mais; a página nunca alarga.",
+      "Cinzas puros em OKLCH; o estado é tom, contorno e inversão, e três matizes de sinal dizem status.",
       "Branco puro só para o que espera o Jean.",
-      "Fichas retangulares de cantos vivos, divididas por réguas de 1px.",
+      "Mesa densa, de cantos moderados e contorno de 3:1 no que se clica; chat de superfícies cheias, sem contorno claro em volta da mensagem.",
       "Três vozes tipográficas: Barlow Condensed (rótulos, títulos, fichas), Barlow (prosa), JetBrains Mono (tempo, dinheiro, slugs, código, diff).",
-      "Mesa plana; a única sombra é a da gaveta.",
-      "Um só movimento em laço (o ponto do AGORA); destaque único quando chega linha nova."
+      "Mesa plana; a sombra só aparece na gaveta e nos elementos do chat.",
+      "Movimento só quando algo mudou, além dos pontos de status."
     ],
     "rules": [
       {
-        "name": "A Regra do Croma Zero",
-        "body": "Toda cor do sistema é `oklch(L 0 0)`, com ou sem alfa. Nenhum matiz entra, nem para sucesso, erro, diff ou seleção; se um estado precisa de cor para ser lido, ele está mal desenhado.",
+        "name": "A Regra do Sinal Reservado",
+        "body": "Amarelo e vermelho são sinais e nunca viram cor de linha, enfeite nem estado de sistema. O amarelo é a vez do Jean e o lugar onde ele está; o vermelho é erro. O aviso do uso do plano, por exemplo, fica em tinta, e só o crítico usa o vermelho. O amarelo nunca é cor de texto sobre o papel: ali o destaque se faz pelo peso.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra da Cor da Linha",
+        "body": "A cor de um projeto vem da posição dele na lista estável de projetos, a mesma por onde ele aparecer, sem repetir enquanto houver cor livre. Ela só pinta a sigla, o trecho percorrido, a marca de quem anda e a fase que passou; nunca texto, fundo de bloco ou botão.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra da Ponte",
+        "body": "Componente da mesa que entra na casca lê os tokens antigos e recebe os valores da Linha pela ponte. O que a ponte não alcança se corrige em CSS sob `.cel`, com uma classe a mais de especificidade e sem `!important`. Nenhuma regra da casca alcança a mesa.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra dos Dois Tons de Texto",
+        "body": "Na Linha há tinta e tinta-2, e mais nenhum. Não existe terceiro tom que passe de 4,5:1 sobre o papel e o painel; quem pedia `texto-3` recebe tinta-2.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra do Terminal Sempre Escuro",
+        "body": "O Terminal não acompanha o tema: fundo `term-fundo`, letra `faixa-tinta`, aba ativa com traço de 3 px em sinal. O editor de consulta do Banco segue o mesmo princípio.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra dos Três Sinais",
+        "body": "Fora dos cinzas, só existem sinal-verde, sinal-amarelo e sinal-vermelho, e cada um quer dizer uma coisa. Nenhum outro matiz entra, nem azul para link. Um sinal nunca fala sozinho: vem com uma palavra, ou com o + e o − no diff.",
         "section": "colors"
       },
       {
         "name": "A Regra do Branco que Age",
-        "body": "O branco puro (pede, pede-acao-tinta) pertence só ao que espera uma ação do Jean: a ficha que pede você, o bloco de pergunta ou gate e o botão principal dentro dele. A cópia de uma pergunta aberta no histórico é contornada (linha-forte), nunca branca.",
+        "body": "O branco puro (pede, pede-acao-tinta) pertence só ao que espera uma ação do Jean: a ficha que pede você, o cartão do pedido, a faixa Esperando você, a faixa de login expirado e o botão principal dentro deles. Em fundo `pede`, o hover é `pede-regua` por cima do branco; sozinha, ela é translúcida e deixa ver a página.",
         "section": "colors"
       },
       {
         "name": "A Regra da Escala de Urgência",
-        "body": "Do mais quieto ao mais alto: registrada é só contorno tracejado, sem preenchimento; concluída é ficha baixa de tinta apagada; executando é ficha clara com bloco indicador cheio; pede você é ficha branca pura, com o bloco indicador invertido, deslocada para fora da baia. Nenhum outro recurso (cor, ícone, selo colorido) entra nessa escala.",
+        "body": "Do mais quieto ao mais alto: registrada é só contorno tracejado, sem preenchimento; concluída é ficha baixa de tinta apagada; executando é ficha clara com bloco indicador cheio; pede você é ficha branca pura, com o bloco indicador invertido, deslocada para fora da baia.",
         "section": "colors"
+      },
+      {
+        "name": "A Regra do Texto-3",
+        "body": "`texto-3` serve sobre fundo, baia, superficie e chat-claude. Numa superfície que clareia (passo aberto, cartão de limites), ele é redefinido para 0.67 dentro dela. Sobre ficha e chat-jean, use `texto-2`: ali `texto-3` fica abaixo de 4,5:1.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra do Ponto da Linha",
+        "body": "O glifo U+00B7 (\"·\") do Overpass tem avanço zero, e o ponto que separa as partes de um texto sairia colado na palavra seguinte. Por isso existe a face \"Ponto da Linha\": um `@font-face` de fontes do sistema com `unicode-range: U+00B7`, que entra na frente do Overpass em `--fonte`. Toda pilha de texto da casca começa por ela. A mono não precisa.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra do Mono Medido",
+        "body": "Overpass Mono só para comando, sha, tempo, custo e tamanho, e sempre em 500, o único peso carregado. Frase é Overpass, inclusive a que traz um número no meio.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra dos Três Pesos",
+        "body": "Só 400, 600 e 800. O negrito do navegador (700) não é carregado: `strong`, `b` e `th` do conteúdo reaproveitado são forçados a 800.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra da Frase em Caixa Normal",
+        "body": "Rótulo é frase em caixa normal, peso 800, sem espaço entre as letras. A caixa alta espaçada da mesa é desfeita em todo componente reaproveitado. Caixa alta só no que já é sigla ou nome de parada: a sigla do projeto, as paradas do trajeto, a marca MIKOSHI e as etiquetas.",
+        "section": "typography"
       },
       {
         "name": "A Regra das Três Vozes",
         "body": "Barlow Condensed para rótulos, títulos e fichas; Barlow para prosa; JetBrains Mono para tempo, dinheiro, slugs, código e diff. Um número medido nunca aparece em Barlow, e uma frase da Arquiteta nunca aparece em mono.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra do Tempo Escrito",
+        "body": "Duração sempre com unidade (`44 s`, `3 min 32 s`, `1 h 25 min`), para não se confundir com a hora do relógio (`19:33:27`). Dinheiro como `US$ 5,14`.",
         "section": "typography"
       },
       {
@@ -697,55 +1791,112 @@
         "section": "typography"
       },
       {
-        "name": "A Regra do Agora Sempre Presente",
-        "body": "Enquanto uma atividade executa, a faixa AGORA está na tela. Quando há pergunta ou gate aberto, ela encolhe para a versão compacta logo acima do bloco de chamada, mas não some.",
+        "name": "A Regra do Toque",
+        "body": "Nada que se toca tem menos de 44 px. O padrão é 48 px; o botão que decide tem 52 px; linha de lista e dobra têm 56 a 60 px. O que na mesa só aparecia ao passar o mouse (copiar, fechar, hora) fica sempre à vista.",
+        "section": "layout"
+      },
+      {
+        "name": "A Regra da Página que Não Alarga",
+        "body": "Código, tabela, diff, resultado do Banco e fileira de conversas rolam por dentro do próprio bloco. A página nunca rola de lado.",
+        "section": "layout"
+      },
+      {
+        "name": "A Regra do Pé Preso",
+        "body": "O que decide fica no terço de baixo, ao alcance do polegar: os botões da decisão e a caixa de envio ficam presos no pé, inteiros à vista, e o conteúdo rola acima deles.",
+        "section": "layout"
+      },
+      {
+        "name": "A Regra do Nada Cobre Nada",
+        "body": "Os avisos de topo (login expirado, versão nova, Só leitura) não são fixos: entram empilhados no fluxo, na ordem da gravidade, cada um com a sua altura, e a casca ocupa o que sobra. Gaveta não existe: Terminal, Banco e documentos são telas, sem véu e sem deslizar.",
+        "section": "layout"
+      },
+      {
+        "name": "A Regra da Mesma Largura",
+        "body": "Na página do projeto, o cartão, os botões e as listas começam e terminam na mesma vertical.",
         "section": "layout"
       },
       {
         "name": "A Regra da Ordem do Relógio",
-        "body": "A frequência está sempre em ordem cronológica; uma linha nova entra no lugar do seu horário, nunca no topo. Clicar numa fase da rota só filtra a frequência para aquela fase (e clicar de novo, ou em \"ver tudo\", desfaz); não reordena nem abre nada.",
+        "body": "O histórico está sempre em ordem cronológica; uma linha nova entra no lugar do seu horário, nunca no topo.",
+        "section": "layout"
+      },
+      {
+        "name": "A Regra do Nascer Recolhido",
+        "body": "Os passos da Linha de passos nascem fechados, inclusive o que está em curso; só o Jean abre. O que está em curso ganha a marca e a rolagem.",
         "section": "layout"
       },
       {
         "name": "A Regra da Gaveta Chamada",
-        "body": "Os documentos só aparecem quando chamados: pelo botão Documentos, pela tecla D ou por \"ver diff\" numa fase. A gaveta desliza da direita sobre a mesa, com véu; fecha com Esc, com o botão Fechar ou com clique no véu, e devolve o foco a quem a abriu.",
+        "body": "Documentos, Terminal e Banco só aparecem quando chamados: pelo botão, pela tecla D ou por \"ver diff\". A gaveta desliza da direita sobre a mesa, com véu; fecha com Esc, com o botão Fechar ou com clique no véu, e devolve o foco a quem a abriu. A exceção é um pedido aberto, que abre a gaveta no cartão.",
         "section": "layout"
       },
       {
+        "name": "A Regra de Nenhuma Sombra",
+        "body": "Nenhum `box-shadow` projetado na Linha. O único uso da propriedade é o traço interno de 3 px que marca a aba ativa, que é marca e não elevação.",
+        "section": "elevation"
+      },
+      {
         "name": "A Regra da Mesa Plana",
-        "body": "Fichas, faixas, blocos e botões não têm sombra. Um elemento que precisa se destacar sobe na escala de tom ou se inverte; nunca ganha sombra.",
+        "body": "Em repouso, a mesa não tem sombra projetada: só o Fio de Luz. A Sombra de Resposta aparece no hover de quem é clicável. Um elemento que precisa se destacar sobe na escala de tom ou se inverte.",
         "section": "elevation"
       },
       {
         "name": "A Regra do Deslocamento",
-        "body": "A ficha que pede o Jean é a única que sai do alinhamento da baia: desliza 14px para a direita (8px abaixo de 860px). O deslocamento é parte da urgência, não decoração, e nenhum outro elemento o usa.",
+        "body": "A ficha que pede o Jean é a única que sai do alinhamento da baia: desliza 14px para a direita (8px abaixo de 860px). O deslocamento é parte da urgência, e nenhum outro elemento o usa.",
         "section": "elevation"
       },
       {
-        "name": "A Regra do Pulso Único",
-        "body": "Só o ponto do AGORA se move em laço. Toda outra animação é resposta a uma mudança real (linha nova, troca de documento, gaveta chamada) e acontece uma vez.",
+        "name": "A Regra do Pulso Pequeno",
+        "body": "Em laço, só pontos pequenos de status (trabalhando, esperando, mudando), e devagar. Texto, ficha e cartão nunca pulsam. Toda outra animação é resposta a uma mudança real (linha nova, troca de documento, gaveta chamada) e acontece uma vez.",
         "section": "components"
       }
     ],
     "dos": [
-      "**Do** escrever toda cor nova como `oklch(L 0 0)`, escolhendo a luminosidade pela posição na Escala de Urgência.",
-      "**Do** reservar o branco puro (0.99) para a ficha que pede você, o bloco de pergunta ou gate e o botão principal dentro dele.",
+      "**Do** escrever toda cor da casca por um token de `casca.css`, e dar par escuro a todo token novo que não seja o sinal.",
+      "**Do** usar o amarelo como fundo com tinta preta por cima, para a vez do Jean e para a aba onde ele está.",
+      "**Do** dar a cada projeto a cor de linha da posição dele na lista estável, a mesma em toda tela.",
+      "**Do** começar toda pilha de texto pela face \"Ponto da Linha\" (use `var(--fonte)`).",
+      "**Do** usar Overpass Mono, em 500, para comando, sha, tempo, custo e tamanho; o resto em Overpass 400, 600 ou 800.",
+      "**Do** dar 44 px ou mais a tudo que se toca, 48 px por padrão e 52 px ao botão que decide.",
+      "**Do** rolar código, tabela e diff por dentro do bloco.",
+      "**Do** desabilitar de um jeito só: `tinta-2` sobre `painel`, contorno `trilho`.",
+      "**Do** pôr toda classe nova com o prefixo `c-`, e toda correção de componente da mesa sob `.cel`.",
+      "**Do** dizer o estado em frase, além da marca: o trajeto tem sempre a sua leitura em texto.",
+      "**Do** escrever cor nova como `oklch(L 0 0)`, escolhendo a luminosidade pela posição na Escala de Urgência; matiz, só os três sinais.",
+      "**Do** reservar o branco puro (0.99) para o que espera o Jean.",
       "**Do** dizer estado com tom, contorno, tracejado, inversão e deslocamento, e sempre também em texto.",
-      "**Do** dividir fichas e seções com réguas de 1px e manter todos os cantos em 0px.",
+      "**Do** escrever todo tamanho de fonte por `--tipo`.",
       "**Do** usar Barlow Condensed para rótulos, títulos e fichas, Barlow para prosa e JetBrains Mono para tempo, dinheiro, slugs, código e diff.",
-      "**Do** manter a faixa AGORA na tela enquanto a atividade executa, compacta acima do bloco de chamada quando houver um.",
-      "**Do** abrir a gaveta só quando chamada (botão, D, ver diff), fechar com Esc, botão ou véu, e devolver o foco.",
-      "**Do** inserir linhas novas da frequência na posição do seu horário."
+      "**Do** escrever duração com unidade.",
+      "**Do** rodar `npm run test:tela` depois de mexer na folha: ela é uma só, e uma regra pode vazar para outra tela. Mudança de propósito se aprova gerando a referência de novo e olhando a imagem.",
+      "**Do** abrir a gaveta só quando chamada, fechar com Esc, botão ou véu, e devolver o foco.",
+      "**Do** inserir linhas novas do histórico na posição do seu horário."
     ],
     "donts": [
-      "**Don't** usar matiz nenhum: nem verde para passou, nem vermelho para falhou ou para linha removida no diff.",
+      "**Don't** usar amarelo ou vermelho como cor de linha, nem amarelo como cor de texto sobre o papel.",
+      "**Don't** usar sombra projetada, véu de gaveta ou painel que desliza.",
+      "**Don't** usar opacidade para desabilitar, nem para apagar texto secundário.",
+      "**Don't** criar um terceiro tom de texto: é tinta ou tinta-2.",
+      "**Don't** usar caixa alta espaçada em rótulo, botão ou título; ela é da mesa.",
+      "**Don't** usar 700: o peso não é carregado.",
+      "**Don't** pôr frase em mono, nem número medido em Overpass quando ele está sozinho.",
+      "**Don't** fixar aviso por cima da tela, nem deixar a página rolar de lado.",
+      "**Don't** destacar bloco com barra grossa na lateral, nem pôr cartão dentro de cartão.",
+      "**Don't** depender de hover para mostrar uma ação.",
+      "**Don't** mover a marca do trajeto antes de a resposta sair.",
+      "**Don't** escrever regra da casca que alcance a mesa, nem usar `!important` para vencer a folha antiga.",
+      "**Don't** usar outro matiz além dos três sinais, nem deixar um sinal falar sozinho.",
+      "**Don't** usar `pede-regua` como fundo fora de um fundo `pede`.",
       "**Don't** pintar de branco a cópia de uma pergunta no histórico; ela é contornada.",
-      "**Don't** pôr sombra em ficha, faixa, bloco ou botão; a única sombra é a da gaveta.",
-      "**Don't** criar animação em laço além do pulso do ponto do AGORA.",
-      "**Don't** abrir a gaveta sozinha nem ao clicar numa fase; clicar numa fase só filtra a frequência.",
-      "**Don't** reordenar a frequência por fase, por tipo ou com o mais novo no topo.",
-      "**Don't** voltar ao painel de cards com sidebar nem fixar uma coluna de documentos ao lado da mesa.",
-      "**Don't** arredondar cantos."
+      "**Don't** pôr sombra projetada em repouso na mesa; ela só responde ao hover de quem é clicável.",
+      "**Don't** escrever raio solto: use um dos quatro degraus. Nem arredondar o que encosta na borda da tela.",
+      "**Don't** deixar controle com contorno abaixo de 3:1, nem subir bloco que só mostra para a Régua Forte.",
+      "**Don't** usar barra colorida grossa à esquerda de um bloco.",
+      "**Don't** usar borda clara em volta da mensagem do chat.",
+      "**Don't** abrir um passo sozinho, nem mostrar custo na linha fechada.",
+      "**Don't** criar animação em laço fora dos pontos de status.",
+      "**Don't** reordenar o histórico por fase, por tipo ou com o mais novo no topo.",
+      "**Don't** usar `role=\"tab\"` em quem navega entre telas ou tem o × junto: é `aria-current`."
     ]
   }
 }

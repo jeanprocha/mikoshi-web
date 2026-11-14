@@ -57,11 +57,38 @@ export function useDados(): Dados {
 const LINHAS = ['c-l-azul', 'c-l-verde', 'c-l-laranja', 'c-l-roxo', 'c-l-petroleo', 'c-l-magenta', 'c-l-marrom'] as const
 
 /**
- * A cor de um projeto pela posição dele na lista de projetos: a mesma cor por onde ele aparecer. Amarelo e vermelho nunca são
- * cor de linha, porque são sinais (a vez é sua, deu erro). Projeto que a lista ainda não trouxe usa um hash do apelido, para
- * a cor não piscar quando a lista chega.
+ * Os projetos que a casca conhece: os registrados, na ordem em que vêm, e depois os apelidos que só aparecem nas atividades (a
+ * mesa os lista também, ver Baia.tsx), em ordem alfabética para a lista não mudar de lugar quando uma atividade nova chega. É a
+ * base estável da cor da linha e da lista de projetos do Início.
+ */
+export function apelidosDaCasca(lista: Lista | null, projetos: readonly { apelido: string }[] | null): string[] {
+  const vistos = new Set<string>()
+  const todos: string[] = []
+  for (const p of projetos ?? []) if (!vistos.has(p.apelido)) (vistos.add(p.apelido), todos.push(p.apelido))
+  const soAtividades = new Set<string>()
+  for (const a of [...(lista?.emCurso ?? []), ...(lista?.backlog ?? [])]) if (!vistos.has(a.apelido)) soAtividades.add(a.apelido)
+  return [...todos, ...[...soAtividades].sort((x, y) => x.localeCompare(y, 'pt-BR'))]
+}
+
+/**
+ * A ordem das linhas que `corDaLinha` usa. Mora fora do React porque `corDaLinha` é chamada em dezenas de pontos (cada tela, cada
+ * linha) só com o apelido e a lista de registrados; a casca a atualiza a cada leitura de dados, antes de pintar os filhos, com
+ * um valor derivado (o mesmo para os mesmos dados), então ler dela durante o render não dá resultado diferente entre passadas.
+ */
+let ordemDasLinhas: readonly string[] = []
+export function definirOrdemDasLinhas(apelidos: readonly string[]) {
+  ordemDasLinhas = apelidos
+}
+
+/**
+ * A cor de um projeto pela posição dele na união estável de projetos (`apelidosDaCasca`): a mesma cor por onde ele aparecer, e
+ * sem repetir cor enquanto houver cor livre (são sete). Amarelo e vermelho nunca são cor de linha, porque são sinais (a vez é
+ * sua, deu erro). Projeto que a lista ainda não trouxe (a primeira pintura) usa a lista de registrados, e depois um hash do
+ * apelido, para a cor não piscar quando a lista chega.
  */
 export function corDaLinha(apelido: string, projetos: readonly { apelido: string }[] | null): string {
+  const j = ordemDasLinhas.indexOf(apelido)
+  if (j >= 0) return LINHAS[j % LINHAS.length]!
   const i = projetos?.findIndex((p) => p.apelido === apelido) ?? -1
   if (i >= 0) return LINHAS[i % LINHAS.length]!
   let h = 0
@@ -242,6 +269,9 @@ export function LinhaDaAtividade({ resumo: r, comProjeto, pedido }: { resumo: Re
   const espera = r.perguntaAberta ? (pedido ?? { rotulo: rotuloCurtoDoPedido({ tipo: r.perguntaAberta.tipo }) }) : null
   const ativa = ESTADOS_ATIVOS.includes(r.estado)
   const quem = ATOR[r.agente]
+  // No Início o erro vira etiqueta cheia no lugar da palavra "parada" (a hora de uma parada por erro não é a que importa); no
+  // projeto o cabeçalho segue com o rótulo e o tempo, onde a etiqueta desalinharia a coluna.
+  const etiquetaDeErro = comProjeto === true && no.marca === 'erro' && !espera
   const quando = espera ? haCurto(pedido?.em, agora) : no.marca === 'erro' ? 'parada' : comProjeto && ativa ? quem : ESTADO[r.estado]
   const motivo = no.marca === 'erro' ? sinalDe(r, p).motivo : null
   return (
@@ -255,10 +285,14 @@ export function LinhaDaAtividade({ resumo: r, comProjeto, pedido }: { resumo: Re
         ) : (
           <span className="c-de">{espera ? espera.rotulo : quem}</span>
         )}
-        <span className={no.marca === 'erro' ? 'c-ha c-ha--erro' : 'c-ha'}>{quando}</span>
+        {etiquetaDeErro ? <span className="c-etiqueta c-etiqueta--erro c-ha-etiqueta">Parada por erro</span> : <span className={no.marca === 'erro' ? 'c-ha c-ha--erro' : 'c-ha'}>{quando}</span>}
       </div>
       <h3>{r.titulo}</h3>
-      {comProjeto && espera && <p className="c-parada__pede">{espera.rotulo}</p>}
+      {comProjeto && espera && (
+        <p className="c-parada__pede">
+          <span className="c-etiqueta c-etiqueta--vez">{espera.rotulo}</span>
+        </p>
+      )}
       {motivo && <p className="c-erro-frase">{umaLinha(motivo)}</p>}
       <Trajeto no={no} curto />
     </Elo>
@@ -271,7 +305,18 @@ export function LinhaDaAtividade({ resumo: r, comProjeto, pedido }: { resumo: Re
  * A barra preta das telas de dentro. Com `voltarPara` ganha o botão de voltar (volta pelo histórico da casca; aberta direto por
  * um link, vai para esse endereço); sem ele é a barra de uma aba.
  */
-export function Barra({ titulo, lateral, voltarPara }: { titulo: ReactNode; lateral?: ReactNode; voltarPara?: string }) {
+export function Barra({
+  titulo,
+  lateral,
+  lateralEhDado,
+  voltarPara,
+}: {
+  titulo: ReactNode
+  lateral?: ReactNode
+  /** O texto lateral é tempo, custo ou tamanho (vai em mono); frase continua em Overpass. */
+  lateralEhDado?: boolean
+  voltarPara?: string
+}) {
   return (
     <header className={voltarPara === undefined ? 'c-barra c-barra--aba' : 'c-barra'}>
       {voltarPara !== undefined && (
@@ -288,7 +333,7 @@ export function Barra({ titulo, lateral, voltarPara }: { titulo: ReactNode; late
         </Elo>
       )}
       <strong>{titulo}</strong>
-      {lateral != null && <small>{lateral}</small>}
+      {lateral != null && <small className={lateralEhDado ? 'c-dado' : undefined}>{lateral}</small>}
     </header>
   )
 }

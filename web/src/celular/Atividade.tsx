@@ -216,7 +216,7 @@ function TelaDoResumo({ slug, detalhe, linhas, aoMudar }: { slug: string; detalh
 
   return (
     <div className="c-tela">
-      <Barra titulo="Atividade" voltarPara="/" lateral={`${r.custo.aoVivo ? '≈ ' : ''}${usd(r.custo.totalUsd)}`} />
+      <Barra titulo="Atividade" voltarPara="/" lateralEhDado lateral={`${r.custo.aoVivo ? '≈ ' : ''}${usd(r.custo.totalUsd)}`} />
       <div className={`c-rolagem ${corDaLinha(r.apelido, projetos)}`}>
         <Cabeca
           detalhe={detalhe}
@@ -413,7 +413,7 @@ function TelaDoPedido({ slug, detalhe, linhas, entregar, aoResponder }: { slug: 
   const ha = haCurto(pergunta.em, agora)
   return (
     <div className="c-tela">
-      <Barra titulo={rotuloCurtoDoPedido(pergunta)} voltarPara={`/a/${slug}`} lateral={ha || undefined} />
+      <Barra titulo={rotuloCurtoDoPedido(pergunta)} voltarPara={`/a/${slug}`} lateral={ha || undefined} lateralEhDado />
       <div className={`c-rolagem c-pedido-rolagem ${corDaLinha(r.apelido, projetos)}`}>
         <Cabeca detalhe={detalhe} />
         <Pedido

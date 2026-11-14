@@ -7,19 +7,54 @@
 */
 
 /* ------------------------------------------------ a altura: o chat ocupa o que sobra entre a barra e as abas do pé */
+/* A face do ponto "·" (ver atividade.css): o glifo do Overpass tem largura zero e o ponto sai colado na palavra seguinte. */
 .cel .c-chat { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .cel .c-chat > .chats, .cel .c-chat > .conversa { flex: 1; min-height: 0; min-width: 0; }
 .cel .chats > .conversa { flex: 1; min-height: 0; }
 .cel .conversa .conversa-corpo { flex: 1; min-height: 0; margin-top: 0; }
 
-/* A barra da conversa de uma atividade tem o botão de voltar: a sigla e o título andam uma coluna. */
-.cel .c-barra--conversa.c-com-volta { grid-template-columns: 48px auto 1fr; gap: 3px 6px; padding-left: calc(var(--gl) - 12px); }
-.cel .c-barra--conversa.c-com-volta .c-voltar { grid-row: 1 / 3; grid-column: 1; }
-.cel .c-barra--conversa.c-com-volta .c-sigla { grid-column: 2; }
-.cel .c-barra--conversa.c-com-volta strong, .cel .c-barra--conversa.c-com-volta small { grid-column: 3; min-width: 0; }
-.cel .c-barra--conversa small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A fileira de conversas rola de lado: a barra de rolagem de lado só atrapalha. */
-.cel .c-trocas::-webkit-scrollbar { display: none; }
+/* ------------------------------------------------ a barra da conversa: o botão que escolhe a conversa */
+/* O botão ocupa o que sobra da barra; na conversa de uma atividade o voltar fica à esquerda, separado. */
+.cel .c-barra--seletor { display: flex; align-items: center; gap: 4px; min-height: 64px; padding: 8px var(--gr) 8px var(--gl); }
+.cel .c-barra--seletor.c-com-volta { padding-left: calc(var(--gl) - 12px); }
+/* Contorno de 2 px na tinta da faixa e cantos de 8 px: é o que faz o botão ler como controle, e não só como título. */
+.cel .c-seletor { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 4px 10px 3px 12px; border: 2px solid var(--faixa-tinta); border-radius: 8px; background: transparent; color: var(--faixa-tinta); text-align: left; }
+.cel .c-seletor[aria-expanded="true"] { background: color-mix(in srgb, var(--faixa-tinta) 16%, transparent); }
+/* O azul de foco some sobre a faixa preta: aqui o anel é da cor do texto da faixa. */
+.cel .c-seletor:focus-visible, .cel .c-painel__fecha:focus-visible { outline-color: var(--faixa-tinta); }
+.cel .c-seletor .c-sigla { flex: none; }
+.cel .c-seletor__txt { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.cel .c-seletor__txt strong, .cel .c-seletor__txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cel .c-seletor > .c-i { width: 20px; height: 20px; }
+
+/* ------------------------------------------------ o painel das conversas: a casca inteira, por cima das abas do pé */
+/* O `<dialog>` modal fica na camada de cima da página, então ocupa a janela; a largura máxima é a da casca. Só quando aberto leva
+   `display: flex`: um `display` fixo na regra base manteria o painel à vista depois do `close()`. */
+.cel .c-painel { position: fixed; inset: 0; width: 100%; max-width: 30rem; height: 100%; max-height: none; margin: 0 auto; padding: 0; border: 0; background: var(--papel); color: var(--tinta); overflow: hidden; }
+.cel .c-painel[open] { display: flex; flex-direction: column; }
+.cel .c-painel::backdrop { background: var(--fora, #DEDED9); }
+.cel .c-painel__faixa { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: env(safe-area-inset-top, 0px) var(--gr) 0 var(--gl); background: var(--faixa); color: var(--faixa-tinta); }
+.cel .c-painel__faixa h2 { padding-top: 2px; font: 800 1.0625rem/1.15 var(--fonte); }
+.cel .c-painel__fecha { width: 48px; height: 48px; display: grid; place-content: center; margin-right: -12px; border: 0; background: transparent; color: inherit; }
+.cel .c-painel__corpo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--trilho) transparent; padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* Uma linha por conversa; o grupo de cada projeto é separado do anterior por um fio, sem moldura em volta. */
+.cel .c-conv-lista > li { border-top: 1px solid var(--fio); }
+.cel .c-conv-lista > li:first-child { border-top: 0; }
+.cel .c-conv { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px var(--gr) 8px var(--gl); text-decoration: none; }
+.cel .c-conv[aria-current] { background: var(--painel); }
+.cel .c-conv:focus-visible { outline-offset: -3px; }
+.cel .c-conv > .c-i { flex: none; width: 22px; height: 22px; }
+.cel .c-conv__txt { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.cel .c-conv strong { font: 800 1rem/1.2 var(--fonte); overflow-wrap: anywhere; }
+.cel .c-conv small { font: 600 0.8125rem/1.25 var(--fonte); color: var(--tinta-2); }
+.cel .c-conv__projeto { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cel .c-conv__projeto .c-sigla { flex: none; width: 48px; min-width: 0; }
+/* As atividades andam sob o nome do projeto: o texto delas começa na mesma coluna dele (a sigla de 48 px + o vão de 12). */
+.cel .c-conv--atividade { padding-left: calc(var(--gl) + 60px); }
+.cel .c-conv__titulo { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; }
+.cel .c-conv--atividade small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.cel .c-conv--atividade small .c-etiqueta { letter-spacing: 0; }
 
 /* ------------------------------------------------ as cores do chat: a Linha no lugar do grafite */
 .cel .conversa {
@@ -41,7 +76,7 @@
 .cel .chats-trilho { scrollbar-width: none; }
 .cel .chats-trilho::-webkit-scrollbar { display: none; }
 .cel .chat-aba { max-width: 14rem; border-right: 1px solid var(--fio); }
-.cel .chat-aba > .chat-aba-abrir { min-height: 48px; padding: 2px 6px 0 14px; font: 700 0.9375rem/1 var(--fonte); color: var(--tinta-2); transition: none; }
+.cel .chat-aba > .chat-aba-abrir { min-height: 48px; padding: 2px 6px 0 14px; font: 600 0.9375rem/1 var(--fonte); color: var(--tinta-2); transition: none; }
 .cel .chat-aba[data-ativa] { background: var(--papel); box-shadow: inset 0 -3px 0 var(--tinta); }
 .cel .chat-aba[data-ativa] > .chat-aba-abrir { color: var(--tinta); font-weight: 800; }
 .cel .chat-aba .bolinha { width: 12px; height: 12px; border: 2px solid var(--tinta); background: var(--sinal); }
@@ -64,7 +99,7 @@
 .cel .chats-item-nome { font: 800 1rem/1.2 var(--fonte); }
 .cel .chats-item-abrir small { font: 500 0.8125rem/1.2 var(--mono); color: var(--tinta-2); }
 .cel .chats-item-acoes { opacity: 1; gap: 0; }
-.cel .chats-item-acoes button { min-width: 44px; min-height: 44px; padding: 2px 8px 0; font: 700 0.875rem/1 var(--fonte); color: var(--tinta); }
+.cel .chats-item-acoes button { min-width: 44px; min-height: 44px; padding: 2px 8px 0; font: 800 0.875rem/1 var(--fonte); color: var(--tinta); }
 .cel .chats-item-acoes button.perigo { color: var(--erro-texto); }
 .cel .chats-renomear { flex-wrap: wrap; padding: 8px 0; }
 .cel .chats-renomear input { min-height: 48px; padding: 8px 12px; border: 2px solid var(--trilho); border-radius: 8px; font: 400 1rem/1.3 var(--fonte); }
@@ -106,7 +141,7 @@
 .cel .freq.chat .fala .bloco-codigo > pre { border: 0; border-radius: 6px; background: var(--painel); color: var(--tinta); font-size: 0.875rem; line-height: 1.5; }
 .cel .freq.chat .fala .bloco-codigo > pre code { font-size: inherit; background: none; }
 .cel .freq.chat .bloco-codigo > .msg-copiar { background: var(--painel); opacity: 1; }
-.cel .bloco-expandir { min-height: 44px; padding: 0 2px; font: 600 0.875rem/1 var(--mono); color: var(--tinta-2); }
+.cel .bloco-expandir { min-height: 44px; padding: 0 2px; font: 600 0.9375rem/1 var(--fonte); color: var(--tinta-2); }
 .cel .freq.chat .fala table, .cel .msg .fala table { display: block; max-width: 100%; overflow-x: auto; margin: 4px 0 10px; border: 0; font-size: 0.9375rem; }
 .cel .freq.chat .fala :is(th, td) { padding: 7px 14px 5px 0; border-bottom: 1px solid var(--fio); }
 .cel .freq.chat .fala th { font: 800 0.875rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
@@ -123,7 +158,7 @@
 .cel .acao-junto { font-size: 0.9375rem; }
 .cel .acao-junto > b { font: 800 0.8125rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
 .cel .fala-titulo { font: 800 0.8125rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
-.cel .como-conferi > summary { display: flex; align-items: center; min-height: 44px; font: 600 0.875rem/1 var(--mono); color: var(--tinta-2); }
+.cel .como-conferi > summary { display: flex; align-items: center; min-height: 44px; font: 600 0.9375rem/1 var(--fonte); color: var(--tinta-2); }
 
 /* O pé de cada mensagem (copiar, hora, etiqueta de onde a pessoa estava): sempre à vista, sem depender do mouse. */
 .cel .msg-linha .msg-pe { opacity: 1; padding: 0; font: 500 0.75rem/1 var(--mono); color: var(--tinta-2); }
@@ -142,7 +177,7 @@
    lado a lado, e o rótulo sem quebra passava por cima do resto. */
 .cel .aviso-cab { flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 500 0.75rem/1.2 var(--mono); color: var(--tinta-2); }
 .cel .freq.chat .msg-linha.do-aviso:is([data-nivel="erro"], [data-nivel="pede"]) .aviso-cab { color: var(--tinta-2); }
-.cel .freq.chat .aviso-rotulo { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; padding: 4px 8px 2px; border-radius: 4px; background: transparent; border: 1.5px solid var(--tinta); font: 800 0.75rem/1.15 var(--fonte); letter-spacing: 0.04em; text-transform: uppercase; color: var(--tinta); overflow-wrap: anywhere; }
+.cel .freq.chat .aviso-rotulo { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; padding: 4px 8px 2px; border-radius: 4px; background: transparent; border: 1.5px solid var(--tinta); font: 800 0.8125rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); overflow-wrap: anywhere; }
 .cel .freq.chat .aviso-rotulo::before { content: none; }
 .cel .freq.chat .msg-linha.do-aviso[data-nivel="pede"] .aviso-rotulo { background: var(--sinal); border-color: var(--sinal); color: var(--sinal-tinta); }
 .cel .freq.chat .msg-linha.do-aviso[data-nivel="erro"] .aviso-rotulo { background: var(--erro); border-color: var(--erro); color: var(--erro-tinta); }
@@ -185,11 +220,12 @@
 .cel .conversa .caixa-bloco[data-arrastando] textarea.comentario { background: var(--painel); border-style: dashed; }
 /* O texto da caixa não é mais "sempre branco" (a regra da folha antiga era para o fundo preto). */
 .cel .conversa .caixa-bloco textarea.comentario, .cel .conversa .caixa-bloco textarea.comentario:disabled {
-  width: 100%; min-height: 48px; max-height: 8.5rem; padding: 12px 12px 10px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); outline: 0; resize: none;
+  width: 100%; min-height: 48px; max-height: 8.5rem; padding: 12px 12px 10px; border: 2px solid var(--tinta); border-radius: 8px; background: var(--papel); outline: 0; resize: none;
   color: var(--tinta); -webkit-text-fill-color: var(--tinta); caret-color: var(--tinta); font: 400 1rem/1.4 var(--fonte); field-sizing: content;
 }
 .cel .conversa .caixa-bloco textarea.comentario:focus-visible { border-color: var(--tinta); outline: 3px solid var(--foco); outline-offset: 2px; }
-.cel .conversa .caixa-bloco textarea.comentario:disabled { opacity: 0.6; }
+/* Desabilitado, o jeito da casca: texto `--tinta-2` sobre `--painel`, contorno `--trilho`, sem opacidade. */
+.cel .conversa .caixa-bloco textarea.comentario:disabled { opacity: 1; background: var(--painel); border-color: var(--trilho); color: var(--tinta-2); -webkit-text-fill-color: var(--tinta-2); }
 /* Vazia, a caixa teria a altura da frase sugerida (que é longa): fica de uma linha e a frase corta no fim com reticências. */
 .cel .conversa .caixa-bloco textarea.comentario:placeholder-shown { field-sizing: fixed; height: 48px; overflow: hidden; text-overflow: ellipsis; }
 .cel .conversa .caixa-bloco textarea.comentario::placeholder { color: var(--tinta-2); -webkit-text-fill-color: var(--tinta-2); opacity: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
@@ -200,8 +236,8 @@
 .cel .conversa .recusa { padding: 8px 10px 6px; border: 0; border-radius: 8px; background: var(--painel); color: var(--erro-texto); font: 600 0.9375rem/1.35 var(--fonte); }
 /* Anexar e Enviar: frase normal (não caixa-alta), 48 px de altura. */
 .cel .conversa .caixa-linha .botao { display: grid; place-content: center; min-height: 48px; padding: 2px 12px 0; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); font: 800 0.9375rem/1 var(--fonte); letter-spacing: 0; text-transform: none; }
-.cel .conversa .caixa-linha .botao.principal { min-width: 0; margin-left: 0; background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
-.cel .conversa .caixa-linha .botao:disabled { border-color: var(--fio); background: var(--painel); color: var(--tinta-2); cursor: not-allowed; }
+.cel .conversa .caixa-linha .botao.principal { min-width: 88px; margin-left: 0; background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
+.cel .conversa .caixa-linha .botao:disabled { opacity: 1; border-color: var(--trilho); background: var(--painel); color: var(--tinta-2); cursor: not-allowed; }
 .cel .conversa .caixa-linha .botao:active:not(:disabled) { transform: translateY(1px); }
 
 /* Os anexos da mensagem que se escreve. */
@@ -216,8 +252,8 @@
 .cel .conversa-rodape { gap: 8px; padding-top: 0; }
 .cel .conversa-rodape .botao { min-height: 44px; padding: 2px 14px 0; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); font: 800 0.9375rem/1 var(--fonte); }
 .cel .conversa-rodape .uso-plano { margin-left: auto; }
-.cel .conversa-rodape select.modelo-conversa { min-height: 44px; padding: 2px 8px 0; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 700 0.875rem/1 var(--fonte); }
-.cel .uso-botao { width: 44px; height: 44px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); }
+.cel .conversa-rodape select.modelo-conversa { min-height: 44px; padding: 2px 8px 0; border: 2px solid var(--tinta); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 600 0.875rem/1 var(--fonte); }
+.cel .uso-botao { width: 44px; height: 44px; border: 2px solid var(--tinta); border-radius: 8px; background: var(--papel); }
 .cel .uso-botao:hover, .cel .uso-botao[aria-expanded="true"] { background: var(--painel); }
 .cel .uso-anel-trilho { stroke: var(--fio); }
 .cel .uso-anel-arco { stroke: var(--tinta); }
@@ -232,6 +268,28 @@
 .cel .uso-cartao li[data-severidade="critico"] .uso-barra i { background: var(--erro); }
 .cel .uso-cartao li[data-severidade="critico"] .uso-pct { color: var(--erro-texto); }
 
-/* A ordem da fileira: campo, aviso, e só então os botões (no HTML o aviso fica entre o Anexar e o Enviar). */
+/* A ordem da fileira: campo, aviso, e só então os botões (no HTML o aviso fica entre o Anexar e o Enviar). O Enviar vai por último,
+   na ponta direita (o anel e o modelo, que têm `margin-left: auto`, ficam entre o Anexar e ele). */
 .cel .conversa .caixa-linha .nova-pe-texto { order: 1; }
 .cel .conversa .caixa-linha .botao, .cel .conversa-rodape .botao, .cel .conversa-rodape .uso-plano, .cel .conversa-rodape select.modelo-conversa { order: 2; }
+.cel .conversa .caixa-linha .botao.principal { order: 3; }
+
+/* O anel de uso do plano: tinta nos estados normais e no aviso; só o crítico usa o vermelho de erro. O amarelo é só da vez do Jean.
+   A folha antiga pinta o aviso de amarelo e o crítico de vermelho com especificidade maior que a do `.uso-anel-arco` acima. */
+.cel .uso-anel[data-severidade="aviso"] .uso-anel-arco { stroke: var(--tinta); }
+.cel .uso-anel[data-severidade="critico"] .uso-anel-arco { stroke: var(--erro); }
+
+/* ------------------------------------------------ a voz antiga do chat
+   Os rótulos do chat (Fim do turno, Claude perguntou, Jean respondeu, Agora, o tipo do cartão) vinham em caixa-alta espaçada. Aqui
+   são frase em caixa normal, peso 800, sem espaço entre as letras. */
+.cel .conversa :is(.quem, .separador, .cartao-era, .faixa-rotulo, .acao-junto > b, .perna-cab strong, .sub-quem, .sub-conta, .topico b) {
+  font-family: var(--fonte); font-weight: 800; letter-spacing: 0; text-transform: none;
+}
+.cel .conversa .quem { font-size: 0.9375rem; line-height: 1.25; }
+.cel .conversa .quem .pm { font-family: var(--fonte); font-weight: 800; letter-spacing: 0; text-transform: none; }
+.cel .conversa .separador { font-size: 0.9375rem; }
+.cel .conversa .cartao-era, .cel .conversa .faixa-rotulo { font-size: 0.8125rem; line-height: 1.2; }
+.cel .conversa .botao { letter-spacing: 0; text-transform: none; }
+.cel .conversa :is(strong, th) { font-weight: 800; }
+/* O nome da ferramenta ("Write") é comando, então segue em mono; o Overpass Mono só tem o peso 500. */
+.cel .conversa .quem b { font-weight: 500; }

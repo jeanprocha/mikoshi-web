@@ -24,7 +24,9 @@ test('Início: atividade só registrada conta como "registrada", nunca como "em 
   await expect(linha('sandbox')).toHaveText('2 registradas')
   await expect(linha('demo')).toHaveText('1 espera você · 1 registrada')
   await expect(linha('laboratorio')).toHaveText('1 espera você')
-  await expect(page.locator('a.c-proj small', { hasText: 'em curso' })).toHaveCount(0)
+  // Só nos projetos deste teste: o Início agora lista também os apelidos que existem só pelas atividades (VPS teste, Ctrl-e), e
+  // esses têm atividade em curso de verdade.
+  await expect(page.locator('a.c-proj:is([href="/p/sandbox"], [href="/p/demo"]) small', { hasText: 'em curso' })).toHaveCount(0)
 })
 
 test('Projeto: 8 registradas mostram 5, "Mostrar as outras 3" abre as 8 e os botões são de toque, sem caixa-alta', async ({ page }) => {
@@ -130,4 +132,30 @@ test('Os três avisos do topo juntos (360 × 740): nenhum cobre o outro, a casca
     const dono = await page.evaluate<boolean>(`(() => { const el = document.elementFromPoint(${b.x + b.width / 2}, ${b.y + b.height / 2}); return !!el && !!el.closest('button, a, .so-leitura') })()`)
     expect(dono).toBe(true)
   }
+})
+
+test('Início: só a sigla leva a cor do projeto; o trajeto sai em tinta, o pedido é etiqueta da vez e o erro é etiqueta de erro', async ({ page }) => {
+  // O Início mistura projetos: a cor de linha fica na sigla e o trajeto em tinta, para o amarelo e o vermelho não disputarem com ela.
+  // Os dados de exemplo não trazem atividade com erro: uma em execução no sandbox, com a sessão da Arquiteta dele caída, é o que o sinal lê como erro.
+  await page.route('**/api/atividades', async (rota) => {
+    const r = await rota.fetch()
+    const lista = await r.json()
+    lista.emCurso.push({ ...lista.emCurso[0], apelido: 'sandbox', slug: 'sandbox-com-erro', titulo: 'Atividade com erro', estado: 'executando', perguntaAberta: null, fases: { ok: 1, total: 3, emCurso: 0 } })
+    await rota.fulfill({ response: r, json: lista })
+  })
+  await page.route('**/api/projetos', async (rota) => {
+    const r = await rota.fetch()
+    const projetos = await r.json()
+    const alvo = projetos.find((p: { apelido: string }) => p.apelido === 'sandbox')
+    if (alvo) alvo.falhou = { mensagem: 'A sessão caiu: o login expirou', em: '2026-11-04T10:00:00Z', login: true }
+    await rota.fulfill({ response: r, json: projetos })
+  })
+  await abrir(page, telaDe('home', true), true)
+  // Fundo calculado de um elemento do primeiro cartão; a tinta, resolvida pelo navegador no mesmo formato (rgb).
+  const fundo = (seletor: string) => page.evaluate<string>(`getComputedStyle(document.querySelector(".c-decidir .c-parada ${seletor}")).backgroundColor`)
+  const tinta = await page.evaluate<string>(`(() => { const t = document.createElement("i"); t.style.color = getComputedStyle(document.querySelector(".cel")).getPropertyValue("--tinta"); document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return c })()`)
+  expect(await fundo('.c-trajeto__feito')).toBe(tinta)
+  expect(await fundo('.c-sigla')).not.toBe(tinta)
+  await expect(page.locator('.c-decidir .c-parada__pede .c-etiqueta--vez').first()).toBeVisible()
+  await expect(page.locator('.c-decidir .c-etiqueta--erro', { hasText: 'Parada por erro' })).toHaveCount(1)
 })

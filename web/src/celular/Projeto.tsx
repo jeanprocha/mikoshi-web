@@ -93,7 +93,7 @@ export function Projeto({ apelido }: { apelido: string }) {
               <Elo para={`/p/${apelido}/nova`} className="c-botao c-botao--cheio">
                 Pedir neste projeto
               </Elo>
-              <Elo para="/#conversar" className="c-botao">
+              <Elo para={`/p/${apelido}#conversa`} className="c-botao">
                 Conversar
               </Elo>
             </div>

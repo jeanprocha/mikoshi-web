@@ -11,7 +11,7 @@ import { Conversar } from './Conversas.tsx'
 import { BancoDoCelular, TerminalDoCelular } from './Ferramentas.tsx'
 import { Inicio } from './Inicio.tsx'
 import { Ler } from './Ler.tsx'
-import { type Dados, DadosDaCasca } from './pecas.tsx'
+import { apelidosDaCasca, type Dados, DadosDaCasca, definirOrdemDasLinhas } from './pecas.tsx'
 import { Pedir } from './Pedir.tsx'
 import { Projeto } from './Projeto.tsx'
 import { ReguaDoCelular } from './Regua.tsx'
@@ -19,8 +19,11 @@ import { Elo, type Visao } from './rota.ts'
 
 type Aba = 'decidir' | 'conversar' | 'pedir' | 'ler'
 
-/** Projeto, atividade, Configuração e Régua são caminhos que saem do Decidir: é dele que se volta. */
-const ABA_DA_TELA: Record<Exclude<Visao['tela'], 'terminal' | 'banco'>, Aba> = { inicio: 'decidir', projeto: 'decidir', atividade: 'decidir', config: 'decidir', regua: 'decidir', conversar: 'conversar', pedir: 'pedir', ler: 'ler' }
+/**
+ * Projeto e atividade são caminhos que saem do Decidir: é dele que se volta. Os documentos e o leitor (`#docs`, `#doc=`) são do
+ * domínio do Ler. Configuração e Régua não são de aba nenhuma: ficam sem aba acesa (null).
+ */
+const ABA_DA_TELA: Record<Exclude<Visao['tela'], 'terminal' | 'banco'>, Aba | null> = { inicio: 'decidir', projeto: 'decidir', atividade: 'decidir', config: null, regua: null, conversar: 'conversar', pedir: 'pedir', ler: 'ler' }
 
 const ABAS: { aba: Aba; para: string; nome: string }[] = [
   { aba: 'decidir', para: '/', nome: 'Decidir' },
@@ -43,11 +46,14 @@ export function AppCelular({ visao }: { visao: Visao }) {
     }
   }, [])
 
+  // A ordem das cores das linhas vem da união dos projetos; precisa estar pronta antes de qualquer filho pintar uma sigla.
+  definirOrdemDasLinhas(useMemo(() => apelidosDaCasca(lista, projetos), [lista, projetos]))
+
   // `reler` e `relerProjetos` ficam de fora das dependências: trocam a cada render, mas só sobem um contador (função estável na prática).
   const dados = useMemo<Dados>(() => ({ lista, projetos, agora, reler, relerProjetos, erro: erroLista ?? erroProjetos }), [lista, projetos, agora, erroLista, erroProjetos])
 
   const esperam = lista?.emCurso.filter(pede).length ?? 0
-  const aba = visao.tela === 'terminal' || visao.tela === 'banco' ? null : ABA_DA_TELA[visao.tela]
+  const aba = visao.tela === 'terminal' || visao.tela === 'banco' ? null : visao.tela === 'atividade' && visao.parte === 'docs' ? 'ler' : ABA_DA_TELA[visao.tela]
   // O cartão do pedido e a conversa da atividade têm a barra de resposta no pé, e o Terminal e o Banco são telas de trabalho com
   // teclado (o teclado do celular já come metade da tela): nelas as abas saem do lugar.
   const semAbas = visao.tela === 'terminal' || visao.tela === 'banco' || (visao.tela === 'atividade' && (visao.parte === 'pedido' || visao.parte === 'conversa'))
@@ -61,9 +67,9 @@ export function AppCelular({ visao }: { visao: Visao }) {
 
   const tituloDaAtividade = visao.tela === 'atividade' ? [...(lista?.emCurso ?? []), ...(lista?.backlog ?? [])].find((a) => a.slug === visao.slug)?.titulo : undefined
   useEffect(() => {
-    const parte = visao.tela === 'atividade' ? (tituloDaAtividade ?? 'Atividade') : visao.tela === 'projeto' ? projeto(visao.apelido) : visao.tela === 'conversar' ? 'Conversar' : visao.tela === 'pedir' ? 'Pedir' : visao.tela === 'ler' ? 'Ler' : visao.tela === 'config' ? `Configuração · ${projeto(visao.apelido)}` : visao.tela === 'regua' ? (visao.referencia ? `Régua ${visao.referencia}` : 'Régua') : visao.tela === 'terminal' ? 'Terminal' : visao.tela === 'banco' ? `Banco · ${projeto(visao.apelido)}` : null
+    const parte = visao.tela === 'atividade' ? (tituloDaAtividade ?? 'Atividade') : visao.tela === 'projeto' ? projeto(visao.apelido) : visao.tela === 'conversar' ? (visao.apelido ? `Conversar · ${projeto(visao.apelido)}` : 'Conversar') : visao.tela === 'pedir' ? 'Pedir' : visao.tela === 'ler' ? 'Ler' : visao.tela === 'config' ? `Configuração · ${projeto(visao.apelido)}` : visao.tela === 'regua' ? (visao.referencia ? `Régua ${visao.referencia}` : 'Régua') : visao.tela === 'terminal' ? 'Terminal' : visao.tela === 'banco' ? `Banco · ${projeto(visao.apelido)}` : null
     document.title = parte ? `${parte} · Mikoshi` : 'Mikoshi'
-  }, [visao.tela, visao.tela === 'atividade' ? visao.slug : null, visao.tela === 'projeto' || visao.tela === 'config' || visao.tela === 'banco' ? visao.apelido : null, visao.tela === 'regua' ? visao.referencia : null, tituloDaAtividade, projetos])
+  }, [visao.tela, visao.tela === 'atividade' ? visao.slug : null, visao.tela === 'projeto' || visao.tela === 'config' || visao.tela === 'banco' || visao.tela === 'conversar' ? visao.apelido : null, visao.tela === 'regua' ? visao.referencia : null, tituloDaAtividade, projetos])
 
   // A cada troca de tela o foco vai para o título dela: quem usa leitor de tela ouve onde chegou, e o teclado começa de lá.
   // A tela da atividade carrega depois do clique: se o título ainda não existe, espera ele nascer (até 4 s).
@@ -96,7 +102,7 @@ export function AppCelular({ visao }: { visao: Visao }) {
     <DadosDaCasca.Provider value={dados}>
       <div className="cel" ref={raiz}>
         {visao.tela === 'conversar' ? (
-          <Conversar />
+          <Conversar apelido={visao.apelido} />
         ) : visao.tela === 'ler' ? (
           <Ler />
         ) : visao.tela === 'pedir' ? (

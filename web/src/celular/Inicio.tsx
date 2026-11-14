@@ -6,7 +6,7 @@ import { ESTADOS_ATIVOS, type Resumo } from '../../../compartilhado/tipos.ts'
 import { pede } from '../Ficha.tsx'
 import { plural, projeto, usd } from '../formatos.ts'
 import { NovoProjeto } from '../NovoProjeto.tsx'
-import { corDaLinha, haCurto, Icone, LinhaDaAtividade, noTrajeto, type PedidoAberto, rotuloCurtoDoPedido, Sigla, Trajeto, useDados, usePedidosAbertos } from './pecas.tsx'
+import { apelidosDaCasca, corDaLinha, haCurto, Icone, LinhaDaAtividade, noTrajeto, type PedidoAberto, rotuloCurtoDoPedido, Sigla, Trajeto, useDados, usePedidosAbertos } from './pecas.tsx'
 import { Elo, ir } from './rota.ts'
 
 const SEM_RESUMOS: Resumo[] = []
@@ -45,9 +45,21 @@ export function Inicio() {
   const andando = useMemo(() => emCurso.filter((a) => !pede(a) && ESTADOS_ATIVOS.includes(a.estado)).sort((a, b) => Date.parse(b.criadaEm) - Date.parse(a.criadaEm)), [emCurso])
   const emErro = useMemo(() => andando.filter((a) => noTrajeto(a, projetos?.find((p) => p.apelido === a.apelido)).marca === 'erro').length, [andando, projetos])
 
-  // Quem pede você primeiro, depois quem trabalha, depois o resto; dentro de cada grupo, o mais recente antes (a mesma ordem da mesa).
-  const ORDEM: Record<string, number> = { 'espera-voce': 0, trabalhando: 1 }
-  const ordenados = [...(projetos ?? [])].sort((a, b) => (ORDEM[a.arquiteta] ?? 2) - (ORDEM[b.arquiteta] ?? 2) || Date.parse(b.ultimaEm ?? '') - Date.parse(a.ultimaEm ?? '') || 0)
+  // Os projetos são a união da mesa (Baia.tsx): os registrados e os apelidos que só aparecem nas atividades. O que não é registrado
+  // não tem estado da Arquiteta nem data da última atividade da sessão: entra só pelas contagens, e a data vem da atividade mais recente.
+  const ordenados = useMemo(() => {
+    const todas = [...emCurso, ...(lista?.backlog ?? SEM_RESUMOS)]
+    const linhas = apelidosDaCasca(lista, projetos).map((apelido) => {
+      const registrado = projetos?.find((p) => p.apelido === apelido) ?? null
+      const dele = todas.filter((a) => a.apelido === apelido)
+      const ultima = Math.max(0, ...dele.map((a) => Date.parse(a.criadaEm) || 0))
+      const espera = registrado ? registrado.arquiteta === 'espera-voce' : dele.some(pede)
+      const trabalha = registrado?.arquiteta === 'trabalhando'
+      return { apelido, registrado, ordem: espera ? 0 : trabalha ? 1 : 2, ultima: registrado?.ultimaEm ? Date.parse(registrado.ultimaEm) || ultima : ultima }
+    })
+    // Quem pede você primeiro, depois quem trabalha, depois o resto; dentro de cada grupo, o mais recente antes (a mesma ordem da mesa).
+    return linhas.sort((a, b) => a.ordem - b.ordem || b.ultima - a.ultima)
+  }, [lista, projetos, emCurso])
 
   const carregando = lista === null && erro === null
   const semConexao = lista === null && erro !== null
@@ -59,7 +71,7 @@ export function Inicio() {
   }
 
   return (
-    <section className="c-tela" aria-label="Decidir">
+    <section className="c-tela c-decidir" aria-label="Decidir">
       <header className="c-faixa c-miolo">
         <div className="c-faixa__topo">
           MIKOSHI <span className={erro !== null ? 'c-aovivo c-aovivo--fora' : 'c-aovivo'}>{erro !== null ? 'sem conexão' : 'ao vivo'}</span>
@@ -146,16 +158,22 @@ export function Inicio() {
 
         <div className="c-miolo c-lista-fim">
           <h2 className="c-titulo-secao">Projetos</h2>
-          {projetos !== null && projetos.length === 0 && <p className="c-sem">Nenhum projeto registrado ainda.</p>}
+          {projetos !== null && lista !== null && ordenados.length === 0 && <p className="c-sem">Nenhum projeto registrado ainda.</p>}
           {ordenados.map((x) => {
             const dele = emCurso.filter((a) => a.apelido === x.apelido)
             // Três contas separadas, as mesmas da faixa e da tela do projeto: quem espera você, quem anda (estado ativo, sem pedido)
             // e quem só está registrada (ainda sem rodar). Somar tudo como "em curso" dizia "46 em curso" sob uma faixa "Nada em curso".
             const vez = lista ? dele.filter(pede).length : 0
-            const curso = lista ? dele.filter((a) => !pede(a) && ESTADOS_ATIVOS.includes(a.estado)).length : x.emCurso
+            const curso = lista ? dele.filter((a) => !pede(a) && ESTADOS_ATIVOS.includes(a.estado)).length : (x.registrado?.emCurso ?? 0)
             const registradas = lista ? dele.filter((a) => !pede(a) && a.estado === 'registrada').length : 0
             const partes: ReactNode[] = []
-            if (vez > 0) partes.push(<b key="vez">{vez === 1 ? '1 espera você' : `${vez} esperam você`}</b>)
+            if (vez > 0)
+              partes.push(
+                <b key="vez">
+                  <span className="c-vez-ponto" aria-hidden="true" />
+                  {vez === 1 ? '1 espera você' : `${vez} esperam você`}
+                </b>,
+              )
             if (curso > 0) partes.push(`${curso} em curso`)
             if (registradas > 0) partes.push(plural(registradas, 'registrada', 'registradas'))
             return (
@@ -223,7 +241,7 @@ function PedidoEmDestaque({ resumo: r, pedido }: { resumo: Resumo; pedido: Pedid
       </div>
       <h2>{r.titulo}</h2>
       <p className="c-parada__pede">
-        {rotulo}
+        <span className="c-etiqueta c-etiqueta--vez">{rotulo}</span>
         {pedido?.frase && <span className="c-parada__frase">{pedido.frase}</span>}
       </p>
       <Trajeto no={no} />

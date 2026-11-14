@@ -88,6 +88,7 @@ export const TELAS_CELULAR: Tela[] = [
   { nome: 'cartao-merge', rota: `/a/${REIN}#pedido`, preparar: esperar('.c-pedido-rolagem .pedido') },
   { nome: 'atividade-chat', rota: `/a/${LAB}#conversa`, preparar: esperar('.msg-linha') },
   { nome: 'conversa-principal', rota: '/#conversar', preparar: esperar('.msg-linha') },
+  { nome: 'conversa-projeto', rota: '/p/laboratorio#conversa', preparar: esperar('.msg-linha') },
   { nome: 'ler', rota: '/#ler' },
   { nome: 'documentos', rota: `/a/${REIN}#docs` },
   { nome: 'spec', rota: `/a/${REIN}#doc=SPEC.md`, preparar: esperar('.c-dobra') },

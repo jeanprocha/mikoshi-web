@@ -3,6 +3,8 @@
 // `#`, que a mesa ignora: /#conversar, /#pedir, /#ler, /a/<slug>#pedido, #conversa, #docs e #doc=<caminho>.
 // Configuração e Régua têm o caminho da mesa (/p/<apelido>/config[/<seção>] e /regua[/<referência>]); o Terminal e o Banco, que
 // na mesa são gavetas, aqui são telas e vão depois do `#`: /#terminal e /p/<apelido>#banco.
+// A conversa principal tem duas portas, a mesma sessão com etiquetas diferentes: /#conversar (geral) e /p/<apelido>#conversa
+// (com a etiqueta do projeto, como na mesa); a conversa de uma atividade é /a/<slug>#conversa.
 
 import { type AnchorHTMLAttributes, createElement, useEffect, useState } from 'react'
 
@@ -10,7 +12,7 @@ export type ParteDaAtividade = 'resumo' | 'pedido' | 'conversa' | 'docs'
 
 export type Visao =
   | { tela: 'inicio' }
-  | { tela: 'conversar' }
+  | { tela: 'conversar'; apelido: string | null }
   | { tela: 'ler' }
   | { tela: 'pedir'; apelido: string | null }
   | { tela: 'projeto'; apelido: string }
@@ -34,13 +36,14 @@ export function visaoDoEndereco(): Visao {
   if (p) {
     if (p[2] === 'nova') return { tela: 'pedir', apelido: p[1]! }
     if (p[2] === 'config') return { tela: 'config', apelido: p[1]!, secao: p[3] ?? null }
-    return marca === 'banco' ? { tela: 'banco', apelido: p[1]! } : { tela: 'projeto', apelido: p[1]! }
+    if (marca === 'banco') return { tela: 'banco', apelido: p[1]! }
+    return marca === 'conversa' ? { tela: 'conversar', apelido: p[1]! } : { tela: 'projeto', apelido: p[1]! }
   }
   // A mesma expressão da mesa (navegacao.ts): a referência de uma rodada da Régua.
   const g = /^\/regua(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,79}))?\/?$/.exec(caminho)
   if (g) return { tela: 'regua', referencia: g[1] ?? null }
   if (marca === 'terminal') return { tela: 'terminal' }
-  if (marca === 'conversar') return { tela: 'conversar' }
+  if (marca === 'conversar') return { tela: 'conversar', apelido: null }
   if (marca === 'ler') return { tela: 'ler' }
   if (marca === 'pedir') return { tela: 'pedir', apelido: null }
   return { tela: 'inicio' }

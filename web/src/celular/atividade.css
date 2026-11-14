@@ -4,7 +4,7 @@
   folha antiga perde pela especificidade (cada seletor abaixo tem uma classe a mais que o dela).
 */
 
-.c-estado-frase--fase { margin-top: 4px; font-weight: 500; color: var(--tinta-2); }
+.c-estado-frase--fase { margin-top: 4px; font-weight: 600; color: var(--tinta-2); }
 .cel .c-vazio h1 { font: 800 1.125rem/1.2 var(--fonte); text-wrap: balance; }
 
 /* ------------------------------------------------ fases */
@@ -28,7 +28,13 @@
 .cel .c-pedido-rolagem .pedido .botao.principal:hover:not([disabled]) {
   background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta);
 }
-.cel .c-recado .botao[disabled], .cel .c-acoes-reg .botao[disabled], .cel .c-pedido-rolagem .pedido .botao[disabled] { opacity: 0.45; cursor: not-allowed; }
+/* Desabilitado, um jeito só na casca: texto `--tinta-2` sobre `--painel`, contorno `--trilho`, sem opacidade (que deixaria o texto abaixo de 4,5:1). */
+.cel .c-recado .botao[disabled], .cel .c-recado .botao[disabled]:hover,
+.cel .c-acoes-reg .botao[disabled], .cel .c-acoes-reg .botao[disabled]:hover,
+.cel .c-pedido-rolagem .pedido .botao[disabled], .cel .c-pedido-rolagem .pedido .botao[disabled]:hover,
+.cel .c-pedido-rolagem .pedido .botao.principal[disabled], .cel .c-pedido-rolagem .pedido .botao.principal[disabled]:hover {
+  opacity: 1; background: var(--painel); border-color: var(--trilho); color: var(--tinta-2); cursor: not-allowed;
+}
 
 /* ------------------------------------------------ recado e cancelamento */
 .cel .c-recado .recado-botoes { grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -55,13 +61,13 @@
 .cel .c-pedido-rolagem { display: flex; flex-direction: column; }
 .cel .c-pedido-rolagem > .c-cabeca { flex: none; }
 
-/* O cartão antigo é uma caixa escura com tinta clara; aqui ele é a própria tela: papel e tinta, e o contorno é o trilho. As cores
+/* O cartão antigo é uma caixa escura com tinta clara; aqui ele é a própria tela: papel e tinta, e o contorno é a tinta. As cores
    de dentro (`--pede*`) são redefinidas só neste cartão, e o tamanho do texto sobe pelo `--tipo`, de que todos os tamanhos dele
    dependem (corpo de 15 a 17 px, o menor 14 px). */
 .cel .c-pedido-rolagem .pedido {
   --tipo: 1.22; --tipo-min: 14px;
   --pede: var(--papel); --pede-tinta: var(--tinta); --pede-tinta-2: var(--tinta-2);
-  --pede-regua: var(--fio); --pede-contorno: var(--trilho);
+  --pede-regua: var(--fio); --pede-contorno: var(--tinta);
   --pede-acao: var(--cheio); --pede-acao-tinta: var(--cheio-tinta);
   flex: 1 0 auto; display: flex; flex-direction: column; margin: 0; max-height: none; border-radius: 0;
   background: var(--papel); color: var(--tinta); font-size: 1rem; line-height: 1.45;
@@ -70,19 +76,19 @@
 
 /* O cabeçalho do cartão: quem pede e o que é, em frase (sem caixa-alta espaçada). */
 .cel .c-pedido-rolagem .pedido > .pedido-cab {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px var(--gr) 10px var(--gl);
+  flex: none; align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px var(--gr) 10px var(--gl);
   border: 0; border-top: 1px solid var(--fio); border-bottom: 1px solid var(--fio);
   font: 600 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none;
 }
 .cel .c-pedido-rolagem .pedido-cab .pedido-quem { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
-.cel .c-pedido-rolagem .pedido-cab .pedido-natureza { font: 600 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+/* O tipo do pedido e o "há …" já estão na barra preta: o cabeçalho fica com quem pede, o ambiente e os dois botões. */
+.cel .c-pedido-rolagem .pedido-cab .pedido-natureza, .cel .c-pedido-rolagem .pedido-cab .pedido-quando { display: none; }
 .cel .c-pedido-rolagem .pedido-cab .pedido-ambiente { font: 500 0.8125rem/1 var(--mono); padding: 4px 6px; }
-/* A hora e os dois botões descem juntos para a própria linha; o toque é de 44 px. */
+/* Os dois botões descem juntos para a própria linha; o toque é de 44 px. */
 .cel .c-pedido-rolagem .pedido-cab .pedido-cab-acoes { flex: 1 1 100%; margin-left: 0; gap: 8px; flex-wrap: wrap; }
-.cel .c-pedido-rolagem .pedido-cab .pedido-quando { margin-left: 0; margin-right: auto; font: 500 0.8125rem/1 var(--mono); color: var(--tinta-2); }
 .cel .c-pedido-rolagem .pedido-copiar,
 .cel .c-pedido-rolagem .pedido-alternar {
-  min-height: 44px; padding: 2px 12px 0; border: 2px solid var(--trilho); border-radius: 8px;
+  min-height: 44px; padding: 2px 12px 0; border: 2px solid var(--tinta); border-radius: 8px;
   font: 800 0.875rem/1 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta);
 }
 
@@ -100,7 +106,7 @@
 }
 .cel .c-pedido-rolagem .campo-texto { gap: 4px; }
 .cel .c-pedido-rolagem .campo-texto span { font: 800 0.9375rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
-.cel .c-pedido-rolagem .comentario { min-height: 48px; font-size: 1.0625rem; }
+.cel .c-pedido-rolagem .comentario { min-height: 48px; border: 2px solid var(--tinta); font-size: 1.0625rem; }
 
 /* Os botões do pé em largura inteira: dois lado a lado quando cabem, um embaixo do outro quando não. */
 .cel .c-pedido-rolagem .pedido .acoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 8px; align-items: stretch; }
@@ -109,9 +115,26 @@
 .cel .c-pedido-rolagem .pedido .repeticao { padding: 12px 14px; border: 2px solid var(--tinta); border-radius: 8px; }
 .cel .c-pedido-rolagem .pedido .recusa { padding: 10px 12px 8px; border: 2px solid var(--erro); border-radius: 8px; font: 600 0.9375rem/1.4 var(--fonte); color: var(--erro-texto); }
 
+/* Pergunta com opções (comando, permissão): o que se decide são as OPÇÕES, então elas é que ficam presas no pé, e o campo de texto
+   (o caminho raro) rola com o conteúdo, logo acima delas. Na marcação do `Pedido` as opções moram dentro do `.pedido-conteudo`
+   e o campo no `.pedido-pe`, irmão dele, e um elemento preso não sai do pai: por isso o conteúdo vira `display: contents` (os
+   filhos dele passam a ser filhos diretos do corpo, onde `order` põe o campo antes das opções e o preso vale até o fim do corpo).
+   O recuo e o espaço entre os blocos, que eram do `.pedido-conteudo`, passam para o corpo. Os cartões sem opções (plano, merge,
+   SPEC) não casam com `:has(.opcoes)` e seguem com o pé de sempre. */
+.cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo { gap: 14px; padding: 16px var(--gr) 0 var(--gl); }
+.cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo > .pedido-teste { margin: 0; }
+.cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo > .pedido-conteudo { display: contents; }
+.cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo > .pedido-pe { order: 1; position: static; padding: 0 0 20px; border-top: 0; background: none; }
+.cel .c-pedido-rolagem .pedido:has(.opcoes) > .corpo > .pedido-conteudo > .opcoes {
+  order: 2; position: sticky; bottom: 0; z-index: 1; max-height: 55dvh; overflow-y: auto; overscroll-behavior: contain;
+  margin: 0 calc(-1 * var(--gr)) 0 calc(-1 * var(--gl));
+  padding: 10px var(--gr) max(12px, env(safe-area-inset-bottom, 0px)) var(--gl);
+  background: var(--papel); border-top: 2px solid var(--tinta);
+}
+
 /* Pergunta com opções: uma por linha, cada uma um alvo inteiro. */
 .cel .c-pedido-rolagem .pedido .opcoes { grid-template-columns: 1fr; gap: 8px; }
-.cel .c-pedido-rolagem .pedido .opcao { min-height: 56px; align-content: center; align-items: center; padding: 12px 14px; border: 2px solid var(--trilho); border-radius: 8px; background: transparent; color: var(--tinta); }
+.cel .c-pedido-rolagem .pedido .opcao { min-height: 56px; align-content: center; align-items: center; padding: 12px 14px; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); }
 .cel .c-pedido-rolagem .pedido .opcao strong { font: 800 1rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
 .cel .c-pedido-rolagem .pedido .opcao .porque { font-size: 0.9375rem; }
 .cel .c-pedido-rolagem .pedido .opcao.principal,
@@ -145,3 +168,12 @@
 .cel .vpn-erro { color: var(--erro-texto); font: 500 0.8125rem/1.4 var(--mono); }
 .cel .vpn-renovar { min-height: 44px; color: var(--tinta); font: 600 0.9375rem/1.2 var(--fonte); }
 
+
+/* ------------------------------------------------ a voz antiga do conteúdo reaproveitado
+   Os rótulos do cartão (Descrição breve, Objetivo, Fases, Por quê, o cabeçalho do merge e da QA) vinham em caixa-alta espaçada,
+   a voz do mundo antigo. Aqui são frase em caixa normal, peso 800, sem espaço entre as letras. */
+.cel .c-pedido-rolagem .pedido :is(.quem, .merge-cab strong, .merge-qa-cab strong, .pedido-aviso strong, .pedido-aviso em, .registro summary, .selo, .passo .r, .sub-quem, .sub-conta, .topico b) {
+  font: 800 0.9375rem/1.25 var(--fonte); letter-spacing: 0; text-transform: none;
+}
+/* O navegador põe 700 em negrito e a página não carrega esse peso. */
+.cel .c-pedido-rolagem .pedido :is(strong, b, th) { font-weight: 800; }

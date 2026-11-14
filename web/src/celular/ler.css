@@ -63,7 +63,7 @@
 .cel .c-leitor .diff > .meta { margin-bottom: 4px; }
 .cel .c-leitor .diff .meta .mais { color: var(--diff-mais); font-weight: 800; }
 .cel .c-leitor .diff .meta .menos { color: var(--diff-menos); font-weight: 800; }
-.cel .c-leitor .diff .arq { position: static; width: max-content; min-width: 100%; margin: 16px 0 0; padding: 8px 0 6px; border-bottom: 2px solid var(--tinta); background: none; font: 800 0.875rem/1.3 var(--mono); letter-spacing: 0; color: var(--tinta); }
+.cel .c-leitor .diff .arq { position: static; width: max-content; min-width: 100%; margin: 16px 0 0; padding: 8px 0 6px; border-bottom: 2px solid var(--tinta); background: none; font: 500 0.875rem/1.3 var(--mono); letter-spacing: 0; color: var(--tinta); }
 .cel .c-leitor .diff .trecho { width: max-content; min-width: 100%; padding: 8px 0 2px 3.6rem; border-top: 1px dashed var(--trilho); font-size: 0.75rem; color: var(--tinta-2); }
 .cel .c-leitor .diff .l { display: grid; grid-template-columns: 2.6rem 1rem max-content; width: max-content; min-width: 100%; white-space: pre; word-break: normal; box-shadow: none; }
 .cel .c-leitor .diff .l i { color: var(--tinta-2); }
