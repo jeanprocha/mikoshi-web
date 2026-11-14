@@ -17,6 +17,7 @@ import { AcoesDaRegistrada } from '../AcoesDaRegistrada.tsx'
 import { Pedido } from '../Pedido.tsx'
 import { aceitaRecado, BotoesDoRecado, type ModoDoRecado, RecadoDaAtividade } from '../RecadoDaAtividade.tsx'
 import { dur, ESTADO, usd } from '../formatos.ts'
+import { BotaoVpn } from '../BotaoVpn.tsx'
 import { ConversaDaAtividade } from './Conversas.tsx'
 import { DocumentosDaAtividade } from './Ler.tsx'
 import { Barra, corDaLinha, haCurto, Icone, noTrajeto, rotuloCurtoDoPedido, Sigla, Trajeto, useDados } from './pecas.tsx'
@@ -222,6 +223,7 @@ function TelaDoResumo({ slug, detalhe, linhas, aoMudar }: { slug: string; detalh
           filhos={
             <>
               <p className={no.marca === 'erro' ? 'c-erro-frase' : 'c-estado-frase'}>{frase}</p>
+              <BotaoVpn apelido={r.apelido} />
               {agoraFase && <p className="c-estado-frase c-estado-frase--fase">{agoraFase}</p>}
               {pergunta && (
                 <a
@@ -342,6 +344,28 @@ function TelaDoResumo({ slug, detalhe, linhas, aoMudar }: { slug: string; detalh
               }}
             >
               Documentos ({detalhe.documentos.length})
+              <Icone nome="segue" />
+            </a>
+            <a
+              className="c-seguir"
+              href={`/p/${r.apelido}#banco`}
+              onClick={(e) => {
+                e.preventDefault()
+                ir(`/p/${r.apelido}#banco`)
+              }}
+            >
+              Banco do projeto
+              <Icone nome="segue" />
+            </a>
+            <a
+              className="c-seguir"
+              href="/#terminal"
+              onClick={(e) => {
+                e.preventDefault()
+                ir('/#terminal')
+              }}
+            >
+              Terminal na VPS
               <Icone nome="segue" />
             </a>
           </section>

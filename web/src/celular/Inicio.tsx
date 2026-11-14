@@ -1,12 +1,13 @@
 // A tela "Decidir": o que espera você primeiro, depois o que anda, depois os projetos. Uma pessoa, uma mão, um ou dois
 // minutos: a primeira atividade que pede já vem aberta, com o botão que leva ao pedido; responder é no cartão, na tela dele.
 
-import { Fragment, type ReactNode, useMemo, useRef } from 'react'
+import { Fragment, type ReactNode, useMemo, useRef, useState } from 'react'
 import { ESTADOS_ATIVOS, type Resumo } from '../../../compartilhado/tipos.ts'
 import { pede } from '../Ficha.tsx'
 import { plural, projeto, usd } from '../formatos.ts'
+import { NovoProjeto } from '../NovoProjeto.tsx'
 import { corDaLinha, haCurto, Icone, LinhaDaAtividade, noTrajeto, type PedidoAberto, rotuloCurtoDoPedido, Sigla, Trajeto, useDados, usePedidosAbertos } from './pecas.tsx'
-import { Elo } from './rota.ts'
+import { Elo, ir } from './rota.ts'
 
 const SEM_RESUMOS: Resumo[] = []
 
@@ -33,7 +34,9 @@ function fatosDe(r: Resumo): string {
 }
 
 export function Inicio() {
-  const { lista, projetos, erro } = useDados()
+  const { lista, projetos, erro, reler, relerProjetos } = useDados()
+  // O diálogo de novo projeto é o da mesa (só o nome); a casca só o abre e leva a pessoa à Configuração do projeto criado.
+  const [criando, setCriando] = useState(false)
   const emCurso = lista?.emCurso ?? SEM_RESUMOS
   const pedidos = usePedidosAbertos(emCurso)
   const secaoEmCurso = useRef<HTMLHeadingElement>(null)
@@ -175,8 +178,32 @@ export function Inicio() {
               </Elo>
             )
           })}
+          <section className="c-bloco c-bloco--links" aria-label="Ferramentas">
+            <button type="button" className="c-seguir" onClick={() => setCriando(true)}>
+              Novo projeto
+              <Icone nome="segue" />
+            </button>
+            <Elo para="/regua" className="c-seguir">
+              Régua: rodadas de teste
+              <Icone nome="segue" />
+            </Elo>
+            <Elo para="/#terminal" className="c-seguir">
+              Terminal na VPS
+              <Icone nome="segue" />
+            </Elo>
+          </section>
         </div>
       </div>
+      <NovoProjeto
+        aberto={criando}
+        aoFechar={() => setCriando(false)}
+        aoCriado={(apelido) => {
+          setCriando(false)
+          relerProjetos()
+          reler()
+          ir(`/p/${apelido}/config`)
+        }}
+      />
     </section>
   )
 }

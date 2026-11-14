@@ -1,0 +1,203 @@
+/*
+  A Configuração no celular: a lista das seções e a seção aberta.
+
+  O conteúdo da seção é o componente da mesa (`Configuracao`), desenhado para o computador: índice ao lado, cartões com moldura,
+  rótulos em caixa-alta espaçada, campos de 220 px, botões de 30 px. Aqui ele vira uma coluna só, no tamanho de toque da Linha.
+  Tudo sob `.cel .c-cfg` (a seção) e sem `!important`: a especificidade ganha das regras de uma classe só da folha antiga e das
+  de `.pagina-config`. Nada daqui alcança a mesa.
+*/
+
+/* ------------------------------------------------ a lista das seções */
+.cel .c-cfg-lista .c-doc { padding-block: 12px; align-items: start; }
+.cel .c-cfg-lista .c-doc .c-i { margin-top: 2px; }
+.cel .c-cfg-lista .c-doc small { margin-top: 5px; font: 500 0.9375rem/1.4 var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg-erro { overflow-wrap: anywhere; }
+
+/* ------------------------------------------------ a seção aberta: o invólucro da mesa vira bloco comum */
+.cel .c-cfg { min-width: 0; padding-bottom: 28px; overflow-wrap: anywhere; }
+.cel .c-cfg main { display: block; overflow: visible; min-width: 0; }
+.cel .c-cfg .inicio-corpo { max-width: none; padding: 0; }
+/* O título e o índice são da navegação nova (a barra e a lista); o título da seção fica na barra. */
+.cel .c-cfg .cfg-cabeca h1,
+.cel .c-cfg .cfg-indice,
+.cel .c-cfg .cfg-secao-cab h2 { display: none; }
+.cel .c-cfg .cfg-cabeca { margin-top: 14px; display: flex; max-width: none; }
+.cel .c-cfg .cfg-mesa { margin-top: 10px; display: block; }
+.cel .c-cfg .cfg-secao { animation: none; }
+.cel .c-cfg .cfg-secao-cab { padding: 0 0 14px; border-bottom: 0; }
+.cel .c-cfg .cfg-secao-cab p { max-width: none; font-size: 1rem; line-height: 1.5; color: var(--tinta-2); }
+.cel .c-cfg .vazio { margin: 24px 0; max-width: none; color: var(--tinta-2); }
+.cel .c-cfg .vazio strong { font: 800 1.125rem/1.3 var(--fonte); color: var(--tinta); }
+
+/* ------------------------------------------------ texto */
+.cel .c-cfg :is(.cfg-linha, .cfg-nota, .cfg-ok, .cfg-nada, .cfg-check, .teste-nota, .teste-aviso, .var-desc, .var-valor, .var-previa, .cfg-fila, .cfg-repo-estado, .cfg-tabela, .cfg-documento) { font-family: var(--fonte); font-size: 1rem; line-height: 1.45; color: var(--tinta-2); }
+.cel .c-cfg :is(.cfg-linha b, .cfg-fila b, .cfg-repo-nome b) { color: var(--tinta); font-weight: 800; font-size: 1rem; }
+.cel .c-cfg .cfg-nota { font-size: 0.9375rem; }
+.cel .c-cfg .cfg-ok { color: var(--tinta); font-weight: 600; }
+.cel .c-cfg .cfg-nada { font-size: 0.9375rem; }
+.cel .c-cfg code,
+.cel .c-cfg.pagina-config code,
+.cel .c-cfg .pagina-config code { font: 500 0.875rem/1.4 var(--mono); color: var(--tinta); overflow-wrap: anywhere; }
+.cel .c-cfg :is(.cfg-nomes code, .cfg-integracoes li, .cfg-repo-estado .rec) { border-color: var(--fio); }
+
+/* Comandos e blocos de código rolam por dentro; a página não alarga. */
+.cel .c-cfg pre { max-width: 100%; margin: 0; padding: 12px 14px; overflow-x: auto; border-radius: 6px; background: var(--painel); color: var(--tinta); font: 500 0.875rem/1.5 var(--mono); white-space: pre; }
+.cel .c-cfg .cfg-extras pre { white-space: pre; color: var(--tinta); }
+.cel .c-cfg .cfg-extras summary { display: flex; align-items: center; min-height: 48px; font: 700 1rem var(--fonte); color: var(--tinta); }
+.cel .c-cfg .comando { max-width: 100%; overflow-x: auto; }
+.cel .c-cfg .cfg-documento { max-width: none; font-size: 1rem; line-height: 1.5; color: var(--tinta); }
+.cel .c-cfg .cfg-documento :is(h1, h2, h3) { font-family: var(--fonte); font-weight: 800; line-height: 1.2; letter-spacing: 0; text-transform: none; color: var(--tinta); }
+.cel .c-cfg .cfg-documento h1 { font-size: 1.25rem; }
+.cel .c-cfg .cfg-documento h2 { font-size: 1.125rem; }
+.cel .c-cfg .cfg-documento :is(ul, ol) { padding-left: 1.4em; }
+.cel .c-cfg .cfg-documento ul { list-style: disc; }
+.cel .c-cfg .cfg-documento ol { list-style: decimal; }
+.cel .c-cfg .cfg-documento table { display: block; max-width: 100%; overflow-x: auto; font-size: 0.9375rem; }
+.cel .c-cfg .cfg-documento :is(th, td) { border: 0; border-bottom: 1px solid var(--fio); padding: 7px 12px 5px 0; }
+
+/* ------------------------------------------------ grupos e blocos: sem moldura dupla */
+/* O grupo é um título de trecho, não um rótulo pequeno em caixa-alta: a legenda vem abaixo, em texto corrido. */
+.cel .c-cfg .cfg-grupo { margin-top: 26px; display: grid; gap: 3px; padding-top: 10px; border-top: 2px solid var(--tinta); }
+.cel .c-cfg .cfg-grupo::after { content: none; }
+.cel .c-cfg .cfg-grupo span { font: 800 1.125rem/1.25 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
+.cel .c-cfg .cfg-grupo small { display: block; font: 500 0.9375rem/1.35 var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg .cfg-grupo + .cfg-bloco { margin-top: 12px; }
+
+/* O bloco da mesa é um cartão com o rótulo numa coluna ao lado. Aqui ele perde a moldura (os itens dentro dele é que têm) e o
+   rótulo vira o título do trecho, em cima. */
+.cel .c-cfg .cfg-bloco { margin-top: 22px; display: block; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.cel .c-cfg .cfg-bloco > * { padding: 0; }
+.cel .c-cfg .cfg-bloco .rotulo { border: 0; padding-bottom: 8px; font: 800 1.125rem/1.25 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
+.cel .c-cfg .cfg-bloco .corpo { display: grid; gap: 12px; }
+.cel .c-cfg .cfg-bloco + .cfg-bloco { padding-top: 14px; border-top: 1px solid var(--fio); }
+/* O grupo e o seu bloco de abertura levam o mesmo nome ("Git" e "Git", "Documentação" e "Documentação", "Ficha de acessos" e "Ficha"):
+   o rótulo repetido sai. O CSS não compara texto, então a lista é dos nomes que o componente da mesa repete hoje; o bloco segue
+   nomeado para o leitor de tela pelo `aria-label`. Só vale logo depois do título do grupo: com vários blocos, os outros ficam rotulados. */
+.cel .c-cfg .cfg-grupo + .cfg-bloco:is([aria-label='Git'], [aria-label='Documentação'], [aria-label='Ficha']) > .rotulo { display: none; }
+
+/* ------------------------------------------------ tabela de fatos: rótulo em cima, valor embaixo */
+.cel .c-cfg .cfg-tabela { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.cel .c-cfg .cfg-tabela dt { margin-top: 10px; font: 700 0.9375rem/1.3 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+.cel .c-cfg .cfg-tabela dt:first-child { margin-top: 0; }
+.cel .c-cfg .cfg-tabela dd { margin: 0; color: var(--tinta); }
+.cel .c-cfg .cfg-integracoes li { padding: 6px 10px; border-radius: 6px; font: 500 0.9375rem var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg .cfg-integracoes li b { font: 800 0.9375rem var(--fonte); letter-spacing: 0; text-transform: none; }
+.cel .c-cfg .cfg-nomes code { padding: 4px 8px; border-radius: 6px; }
+
+/* ------------------------------------------------ campos: rótulo em cima, 48 px ou mais, largura da coluna */
+.cel .c-cfg .campo-texto { display: grid; gap: 6px; }
+.cel .c-cfg .campo-texto > span { font: 700 0.9375rem/1.3 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
+.cel .c-cfg :is(input:not([type='checkbox'], [type='radio']), select, .campo-nome, .teste-select) { display: block; width: 100%; max-width: none; min-height: 48px; padding: 10px 12px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 500 1rem/1.3 var(--fonte); }
+.cel .c-cfg :is(.campo-token, .var-campos input) { font-family: var(--mono); font-size: 0.9375rem; }
+.cel .c-cfg :is(textarea, .comentario, .cfg-alvos) { display: block; width: 100%; max-width: none; min-height: 96px; max-height: none; padding: 12px; border: 2px solid var(--trilho); border-radius: 8px; background: var(--papel); color: var(--tinta); font: 500 1rem/1.4 var(--fonte); resize: vertical; field-sizing: fixed; }
+.cel .c-cfg .qa-passos { white-space: pre; overflow-x: auto; font-family: var(--mono); font-size: 0.9375rem; }
+.cel .c-cfg .cfg-alvos { font-family: var(--mono); font-size: 0.9375rem; }
+.cel .c-cfg :is(input, select, textarea):focus-visible { border-color: var(--tinta); outline-offset: 1px; }
+.cel .c-cfg :is(input, select, textarea)[disabled] { opacity: 1; border-color: var(--fio); background: var(--painel); color: var(--tinta-2); }
+.cel .c-cfg .cfg-campo-curto { max-width: none; }
+.cel .c-cfg .cfg-base select.campo-nome { width: 100%; min-width: 0; }
+.cel .c-cfg .cfg-lista-gh { max-height: 320px; border-radius: 8px; border-color: var(--fio); }
+.cel .c-cfg .cfg-lista-gh button { min-height: 52px; flex-wrap: wrap; align-items: center; padding: 8px 12px; border-bottom-color: var(--fio); color: var(--tinta-2); }
+.cel .c-cfg .cfg-lista-gh button b { font: 800 1rem var(--fonte); color: var(--tinta); }
+.cel .c-cfg .cfg-lista-gh button small { font: 500 0.875rem var(--mono); color: var(--tinta-2); }
+.cel .c-cfg .cfg-lista-gh button[aria-selected='true'] { background: var(--cheio); }
+.cel .c-cfg .cfg-lista-gh button[aria-selected='true'] :is(b, small) { color: var(--cheio-tinta); }
+
+/* Marcar/desmarcar: a linha inteira é o alvo. */
+.cel .c-cfg .cfg-check { display: flex; align-items: center; gap: 12px; min-height: 48px; color: var(--tinta); }
+.cel .c-cfg input[type='checkbox'],
+.cel .c-cfg input[type='radio'] { flex: none; width: 24px; height: 24px; accent-color: var(--tinta); }
+.cel .c-cfg .cfg-marcar { display: grid; gap: 0; }
+
+/* ------------------------------------------------ linhas de formulário: uma coluna, botões largos */
+.cel .c-cfg .cfg-linha-form,
+.cel .c-cfg .cfg-regras-form,
+.cel .c-cfg .var-modelos,
+.cel .c-cfg .teste-chave { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 10px; }
+.cel .c-cfg .decisao-nova .campo-nome { flex: none; }
+.cel .c-cfg .cfg-escolher { gap: 10px; }
+.cel .c-cfg .cfg-regras { display: grid; gap: 8px; grid-column: auto; }
+.cel .c-cfg .cfg-base { display: grid; grid-column: auto; gap: 8px; }
+.cel .c-cfg .cfg-rodape { margin-top: 14px; }
+
+/* ------------------------------------------------ botões: a cara da Linha (contorno de tinta; o principal, cheio) */
+.cel .c-cfg .botao { display: grid; place-content: center; min-height: 48px; padding: 3px 16px 0; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); font: 800 1rem/1.1 var(--fonte); letter-spacing: 0; text-transform: none; text-align: center; }
+.cel .c-cfg .botao:active { transform: translateY(1px); }
+.cel .c-cfg .botao.principal { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
+.cel .c-cfg .botao[disabled] { opacity: 1; border-color: var(--fio); background: var(--painel); color: var(--tinta-2); transform: none; }
+.cel .c-cfg .botao .rec { font: 500 0.875rem var(--fonte); margin-left: 6px; opacity: 1; }
+.cel .c-cfg .cfg-cabeca .botao { width: 100%; color: var(--tinta); }
+.cel .c-cfg .var-modelos .botao { color: var(--tinta); padding: 3px 16px 0; }
+@media (hover: hover) {
+  .cel .c-cfg .botao:not([disabled]):hover { background: var(--painel); color: var(--tinta); border-color: var(--tinta); }
+  .cel .c-cfg .botao.principal:not([disabled]):hover { background: var(--cheio); color: var(--cheio-tinta); opacity: 0.86; }
+}
+/* Botão em forma de link ("editar", "apagar", "tirar"): alvo de 48 px, sublinhado como a casca faz. */
+.cel .c-cfg .link { display: inline-flex; align-items: center; min-height: 48px; padding-inline: 4px; font: 700 1rem var(--fonte); color: var(--tinta); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.cel .c-cfg .link[disabled] { color: var(--tinta-2); text-decoration: none; cursor: not-allowed; }
+.cel .c-cfg .cfg-nota.link { font-size: 0.9375rem; }
+.cel .c-cfg .cfg-fila-tirar, .cel .c-cfg .cfg-fila-conf { margin-left: 0; }
+.cel .c-cfg .cfg-fila-conf { display: grid; gap: 8px; }
+
+/* ------------------------------------------------ escolhas (VPN, nível de git, ambiente, pode criar): uma por linha */
+.cel .c-cfg .niveis { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.cel .c-cfg :is(.nivel, .opcao-projeto) { min-height: 56px; padding: 12px 14px; border: 2px solid var(--trilho); border-radius: 8px; color: var(--tinta-2); text-align: left; }
+.cel .c-cfg .nivel { display: grid; gap: 4px; }
+.cel .c-cfg .nivel strong { font: 800 1rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
+.cel .c-cfg .nivel strong .rec { font: 500 0.875rem var(--fonte); opacity: 1; margin-left: 8px; }
+.cel .c-cfg .nivel span { font: 500 0.9375rem/1.4 var(--fonte); }
+.cel .c-cfg .escolha { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.cel .c-cfg .opcao-projeto { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font: 700 1rem/1.2 var(--fonte); color: var(--tinta); }
+.cel .c-cfg .opcao-projeto b { font: 800 0.9375rem var(--fonte); letter-spacing: 0; color: var(--tinta-2); }
+.cel .c-cfg .opcao-projeto small { font: 500 0.875rem var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg :is(.nivel, .opcao-projeto)[aria-checked='true'] { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
+.cel .c-cfg :is(.nivel, .opcao-projeto)[aria-checked='true'] :is(strong, b, small, span) { color: var(--cheio-tinta); opacity: 1; }
+.cel .c-cfg .nivel[disabled] { border-style: dashed; border-color: var(--fio); opacity: 1; color: var(--tinta-2); }
+@media (hover: hover) {
+  .cel .c-cfg :is(.nivel, .opcao-projeto):hover:not([disabled]):not([aria-checked='true']) { border-color: var(--tinta); }
+}
+/* O interruptor da QA: alvo de 48 px com o trilho maior. */
+.cel .c-cfg .teste-alternador { min-height: 48px; font: 800 1rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
+.cel .c-cfg .teste-alternador .trilho { width: 44px; height: 24px; border: 2px solid var(--trilho); }
+.cel .c-cfg .teste-alternador .trilho i { top: 3px; left: 3px; width: 14px; height: 14px; background: var(--trilho); }
+.cel .c-cfg .teste-alternador[aria-checked='true'] .trilho { border-color: var(--tinta); }
+.cel .c-cfg .teste-alternador[aria-checked='true'] .trilho i { transform: translateX(20px); background: var(--tinta); }
+.cel .c-cfg .teste-campos { grid-template-columns: minmax(0, 1fr); max-width: none; }
+.cel .c-cfg .teste-nota, .cel .c-cfg .teste-aviso { max-width: none; }
+.cel .c-cfg .teste-aviso { border-color: var(--fio); border-radius: 8px; font-size: 0.9375rem; }
+
+/* ------------------------------------------------ itens com moldura: o único nível de cartão (sem cartão dentro de cartão) */
+.cel .c-cfg :is(.var-linha, .var-novo, .qa-login, .teste, .cfg-fila, .cfg-repos li) { padding: 12px 14px; border: 1px solid var(--fio); border-radius: 8px; background: var(--papel); box-shadow: none; }
+.cel .c-cfg :is(.var-lista, .cfg-repos) { gap: 8px; }
+.cel .c-cfg .cfg-repos li { grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; }
+.cel .c-cfg .cfg-repos li .cfg-repo-estado { grid-column: 1 / -1; flex-wrap: wrap; }
+.cel .c-cfg .cfg-repo-nome code { white-space: normal; overflow: visible; text-overflow: clip; color: var(--tinta-2); }
+.cel .c-cfg .cfg-repos li[data-estado='erro'] { border-color: var(--erro); }
+
+/* Variáveis: o cabeçalho da linha (nome, descrição, selo, ações) empilha; a descrição quebra em vez de cortar. */
+.cel .c-cfg :is(.var-cab, .var-cab.decisao-cab) { grid-template-columns: minmax(0, 1fr); gap: 4px; align-items: start; }
+.cel .c-cfg .var-desc { white-space: normal; overflow: visible; text-overflow: clip; font-size: 1rem; }
+.cel .c-cfg .var-desc.decisao-texto { color: var(--tinta); }
+.cel .c-cfg .var-acoes { flex-wrap: wrap; gap: 4px 14px; font-size: 1rem; }
+.cel .c-cfg .var-grupo h3, .cel .c-cfg .var-novo h3 { margin: 18px 0 8px; font: 800 1.0625rem/1.25 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
+.cel .c-cfg .var-novo h3 { margin-top: 0; }
+.cel .c-cfg .var-campos { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.cel .c-cfg .var-campos .campo-nome { width: 100%; }
+
+/* O resultado de um teste (banco, VPN): lista de passos legível, sem corte. */
+.cel .c-cfg .teste-cab { flex-wrap: wrap; }
+.cel .c-cfg .teste-cab strong { font: 800 1rem/1.2 var(--fonte); letter-spacing: 0; text-transform: none; }
+.cel .c-cfg .teste-cab small { margin-left: 0; font: 500 0.875rem var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg .teste-cab .marca { width: 12px; height: 12px; }
+.cel .c-cfg .teste ul { font: 500 0.9375rem/1.45 var(--fonte); color: var(--tinta-2); }
+.cel .c-cfg .teste li { padding-left: 20px; }
+.cel .c-cfg .teste li[data-ok='true'] { color: var(--tinta); }
+.cel .c-cfg .teste li[data-ok='false'] { color: var(--erro-texto); font-weight: 800; }
+
+/* ------------------------------------------------ avisos e recusas */
+.cel .c-cfg .recusa { padding: 10px 12px; border: 2px solid var(--erro); border-radius: 8px; color: var(--erro-texto); font: 600 1rem/1.4 var(--fonte); }
+.cel .c-cfg .aviso-onboarding { max-width: none; margin: 14px 0 0; padding: 10px 12px; border: 0; border-radius: 8px; background: var(--painel); color: var(--tinta); font-size: 1rem; }
+.cel .c-cfg .aviso-onboarding.parado { background: var(--sinal); color: var(--sinal-tinta); }
+.cel .c-cfg .aviso-onboarding code { color: inherit; }
+.cel .c-cfg .selo { padding: 3px 8px; border-radius: 4px; font: 800 0.875rem/1 var(--fonte); letter-spacing: 0; text-transform: none; }
+.cel .c-cfg .marca-aba { width: 12px; height: 12px; }

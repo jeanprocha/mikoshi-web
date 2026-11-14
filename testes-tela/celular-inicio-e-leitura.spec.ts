@@ -3,7 +3,8 @@ import { abrir, telaDe } from './telas.ts'
 
 // Só a casca do celular. Duas regras que já saíram erradas com dado real:
 // 1. a linha de cada projeto no Início separa quem espera você, quem está em curso e quem só está registrada;
-// 2. o aviso "Só leitura" (navegador sem a chave liberada) não pode cobrir as abas do pé.
+// 2. o aviso "Só leitura" (navegador sem a chave liberada) não pode cobrir as abas do pé. Os avisos do topo não são fixos: entram
+//    numa coluna acima da casca, e a casca começa onde eles terminam.
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'celular', 'só a casca do celular'))
 
@@ -24,6 +25,39 @@ test('Início: atividade só registrada conta como "registrada", nunca como "em 
   await expect(linha('demo')).toHaveText('1 espera você · 1 registrada')
   await expect(linha('laboratorio')).toHaveText('1 espera você')
   await expect(page.locator('a.c-proj small', { hasText: 'em curso' })).toHaveCount(0)
+})
+
+test('Projeto: 8 registradas mostram 5, "Mostrar as outras 3" abre as 8 e os botões são de toque, sem caixa-alta', async ({ page }) => {
+  await page.route('**/api/atividades', async (rota) => {
+    const r = await rota.fetch()
+    const lista = await r.json()
+    const modelo = lista.emCurso[0]
+    for (let n = 1; n <= 8; n++) lista.emCurso.push({ ...modelo, apelido: 'sandbox', slug: `sandbox-reg-${n}`, titulo: `Registrada ${n}`, estado: 'registrada', perguntaAberta: null, fases: { ok: 0, total: 0 }, criadaEm: `2026-11-0${n}T10:00:00Z` })
+    await rota.fulfill({ response: r, json: lista })
+  })
+  await abrir(page, { nome: 'projeto-8-registradas', rota: '/p/sandbox' }, true)
+  const cartoes = page.locator('.c-registrada')
+  await expect(cartoes).toHaveCount(5)
+  // A mais recente primeiro.
+  await expect(cartoes.first().locator('h3')).toHaveText('Registrada 8')
+  const mais = page.getByRole('button', { name: 'Mostrar as outras 3' })
+  await expect(mais).toBeVisible()
+  await mais.click()
+  await expect(cartoes).toHaveCount(8)
+  await expect(page.getByRole('button', { name: 'Mostrar só as 5 primeiras' })).toBeVisible()
+  for (const b of await cartoes.first().locator('.registrada-acoes .botao').all()) {
+    expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect(await b.evaluate('(el) => getComputedStyle(el).textTransform')).not.toBe('uppercase')
+  }
+  // A confirmação do cancelamento cabe em 360 px: os dois botões e a nota dentro da tela.
+  await page.setViewportSize({ width: 360, height: 740 })
+  await cartoes.first().getByRole('button', { name: 'Cancelar' }).click()
+  for (const nome of ['Confirmar o cancelamento', 'Voltar']) {
+    const b = (await cartoes.first().getByRole('button', { name: nome }).boundingBox())!
+    expect(b.x).toBeGreaterThanOrEqual(0)
+    expect(b.x + b.width).toBeLessThanOrEqual(360)
+    expect(b.height).toBeGreaterThanOrEqual(44)
+  }
 })
 
 /** O navegador ainda sem a chave: o servidor de testes libera tudo, então a resposta é trocada. */
@@ -56,9 +90,44 @@ test('Só leitura: o diálogo cabe em 360 px e o comando fica legível', async (
   await semChave(page)
   await abrir(page, telaDe('home', true), true)
   await page.locator('.so-leitura').click()
-  const d = (await page.locator('dialog.liberar').boundingBox())!
+  // O "Novo projeto" também é um `dialog.liberar` (fechado): só o aberto é o desta tela.
+  const d = (await page.locator('dialog.liberar[open]').boundingBox())!
   expect(d.x).toBeGreaterThanOrEqual(0)
   expect(d.x + d.width).toBeLessThanOrEqual(360)
   expect(d.y + d.height).toBeLessThanOrEqual(740)
   await expect(page.getByRole('button', { name: 'Fechar' })).toBeVisible()
+})
+
+test('Os três avisos do topo juntos (360 × 740): nenhum cobre o outro, a casca começa abaixo e as abas seguem tocáveis', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await semChave(page)
+  // Login expirado: a /api devolve HTML com 401 (a página de bloqueio do Access), que a guarda do login reconhece.
+  await page.route('**/api/atividades', (rota) => rota.fulfill({ status: 401, contentType: 'text/html', body: '<html>login</html>' }))
+  // Versão nova: o index.html que o servidor entrega no fetch (não na navegação) aponta outros arquivos do build.
+  await page.route(
+    (url) => url.pathname === '/',
+    (rota) => (rota.request().resourceType() === 'document' ? rota.fallback() : rota.fulfill({ status: 200, contentType: 'text/html', body: '<script type="module" src="/assets/index-versao-nova.js"></script>' }))
+  )
+  await abrir(page, telaDe('home', true), true)
+  const avisos = [page.locator('.aviso-login'), page.locator('.aviso-versao'), page.locator('.so-leitura')]
+  for (const a of avisos) await expect(a).toBeVisible()
+  const caixas = await Promise.all(avisos.map(async (a) => (await a.boundingBox())!))
+  // Em coluna, na ordem da gravidade: cada um começa onde o anterior termina, sem cruzar.
+  for (let i = 1; i < caixas.length; i++) expect(caixas[i]!.y).toBeGreaterThanOrEqual(caixas[i - 1]!.y + caixas[i - 1]!.height - 0.5)
+  for (const c of caixas) expect(c.x + c.width).toBeLessThanOrEqual(360.5)
+  const ultimo = caixas.at(-1)!
+  const casca = (await page.locator('.cel').boundingBox())!
+  expect(casca.y).toBeGreaterThanOrEqual(ultimo.y + ultimo.height - 0.5)
+  expect(casca.y + casca.height).toBeLessThanOrEqual(740.5)
+  // O que sobra para a casca ainda é uma tela usável, não uma fresta.
+  expect(casca.height).toBeGreaterThanOrEqual(300)
+  // Cada controle dos avisos e cada aba do pé respondem ao toque no seu centro.
+  const alvos = [...(await page.locator('.aviso-login button, .aviso-versao button, .so-leitura').all()), ...(await page.locator('.c-abas a').all())]
+  expect(alvos.length).toBeGreaterThanOrEqual(7)
+  for (const alvo of alvos) {
+    const b = (await alvo.boundingBox())!
+    expect(b.height).toBeGreaterThanOrEqual(44)
+    const dono = await page.evaluate<boolean>(`(() => { const el = document.elementFromPoint(${b.x + b.width / 2}, ${b.y + b.height / 2}); return !!el && !!el.closest('button, a, .so-leitura') })()`)
+    expect(dono).toBe(true)
+  }
 })

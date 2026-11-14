@@ -76,8 +76,8 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
   )
 }
 
-type IdSecao = 'integracoes' | 'vpn' | 'banco' | 'qa' | 'variaveis' | 'decisoes' | 'ficha'
-const SECOES: { id: IdSecao; nome: string; texto: string }[] = [
+export type IdSecao = 'integracoes' | 'vpn' | 'banco' | 'qa' | 'variaveis' | 'decisoes' | 'ficha'
+export const SECOES: { id: IdSecao; nome: string; texto: string }[] = [
   { id: 'integracoes', nome: 'Integrações', texto: 'Onde estão os repositórios, o que o Claude pode fazer neles e as contas de deploy. Cada projeto tem as suas: os tokens ficam na conta do projeto na VPS e não voltam para a tela.' },
   { id: 'vpn', nome: 'VPN', texto: 'Como a VPS alcança a rede do cliente: o tipo de VPN, o que conferir e o teste. Embaixo, as credenciais de VPN de cada ambiente, se precisar.' },
   { id: 'banco', nome: 'Base de dados', texto: 'Host, base, usuário e senha do banco de cada ambiente, e o teste que confere se a VPS entra com eles.' },

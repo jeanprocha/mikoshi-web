@@ -35,13 +35,13 @@ import { useCelular, useVisao } from './celular/rota.ts'
 const CHAVE_RECOLHIDA = 'mikoshi-web:baia-recolhida'
 
 /**
- * Até 860 px de largura a casca do celular (web/src/celular/) cuida da tela; Configuração e Régua ainda não têm tela lá e
- * seguem na mesa. Acima disso, ou nessas duas, nada mudou: é `AppMesa`, a tela de sempre.
+ * Até 860 px de largura a casca do celular (web/src/celular/) cuida de toda tela, inclusive Configuração, Régua, Terminal e
+ * Banco. Acima disso nada mudou: é `AppMesa`, a tela de sempre.
  */
 export function App() {
   const celular = useCelular()
   const visao = useVisao()
-  if (celular && visao.tela !== 'mesa') {
+  if (celular) {
     return (
       <>
         <AvisoDeLogin />

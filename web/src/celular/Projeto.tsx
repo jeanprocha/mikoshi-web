@@ -15,6 +15,8 @@ import './projeto.css'
 const SEM_RESUMOS: Resumo[] = []
 /** Quantas concluídas saem antes do botão "Mostrar as outras": na REIN eram 89, e a lista virava uma parede (30/10, mesa). */
 const MOSTRAR = 12
+/** Registradas: um projeto real tem 46, cada uma com dois botões (~9.000 px). A tela mostra as 5 mais recentes. */
+const MOSTRAR_REGISTRADAS = 5
 
 const ARQUITETA = { livre: 'livre', trabalhando: 'trabalhando', 'espera-voce': 'espera você' } as const
 
@@ -44,13 +46,15 @@ function fatosDaConcluida(r: Resumo): string {
 export function Projeto({ apelido }: { apelido: string }) {
   const { lista, projetos, reler, relerProjetos } = useDados()
   const [todas, setTodas] = useState(false)
+  // Guardado com o apelido: trocar de projeto recolhe de novo sem efeito nem chave.
+  const [todasRegistradas, setTodasRegistradas] = useState<string | null>(null)
   const registrado = projetos?.find((x) => x.apelido === apelido) ?? null
 
   const doProjeto = useMemo(() => (lista?.emCurso ?? SEM_RESUMOS).filter((a) => a.apelido === apelido), [lista, apelido])
   const pedidos = usePedidosAbertos(doProjeto)
   const suaVez = useMemo(() => doProjeto.filter(pede).sort(porEspera(pedidos)), [doProjeto, pedidos])
   const emCurso = useMemo(() => doProjeto.filter((a) => !pede(a) && ESTADOS_ATIVOS.includes(a.estado)).sort((a, b) => Date.parse(b.criadaEm) - Date.parse(a.criadaEm)), [doProjeto])
-  const registradas = useMemo(() => doProjeto.filter((a) => a.estado === 'registrada' && !pede(a)), [doProjeto])
+  const registradas = useMemo(() => doProjeto.filter((a) => a.estado === 'registrada' && !pede(a)).sort((a, b) => Date.parse(b.criadaEm) - Date.parse(a.criadaEm)), [doProjeto])
   const concluidas = useMemo(() => (lista?.backlog ?? SEM_RESUMOS).filter((a) => a.apelido === apelido), [lista, apelido])
 
   const carregando = lista === null || projetos === null
@@ -58,6 +62,9 @@ export function Projeto({ apelido }: { apelido: string }) {
   const vazio = !carregando && !desconhecido && doProjeto.length === 0 && concluidas.length === 0
   const visiveis = todas ? concluidas : concluidas.slice(0, MOSTRAR)
   const escondidas = concluidas.length - visiveis.length
+  const abertasRegistradas = todasRegistradas === apelido
+  const registradasVisiveis = abertasRegistradas ? registradas : registradas.slice(0, MOSTRAR_REGISTRADAS)
+  const registradasEscondidas = registradas.length - registradasVisiveis.length
 
   const abrir = (slug: string) => ir(`/a/${slug}`)
   const mudou = () => {
@@ -159,13 +166,23 @@ export function Projeto({ apelido }: { apelido: string }) {
               <h2 className="c-titulo-secao">
                 Registradas <span>{registradas.length}</span>
               </h2>
-              {registradas.map((r) => (
+              {registradasVisiveis.map((r) => (
                 <div key={r.slug} className="c-registrada">
                   <h3>{r.titulo}</h3>
                   <p className="c-de">ainda sem rodar</p>
                   <AcoesDaRegistrada slug={r.slug} apelido={apelido} titulo={r.titulo} arquiteta={registrado?.arquiteta} aoAbrir={abrir} aoMudar={mudou} />
                 </div>
               ))}
+              {registradasEscondidas > 0 && (
+                <button type="button" className="c-botao c-botao--larga c-mais" onClick={() => setTodasRegistradas(apelido)}>
+                  Mostrar as outras {registradasEscondidas}
+                </button>
+              )}
+              {abertasRegistradas && registradas.length > MOSTRAR_REGISTRADAS && (
+                <button type="button" className="c-botao c-botao--larga c-mais" onClick={() => setTodasRegistradas(null)}>
+                  Mostrar só as {MOSTRAR_REGISTRADAS} primeiras
+                </button>
+              )}
             </>
           )}
 
@@ -194,10 +211,20 @@ export function Projeto({ apelido }: { apelido: string }) {
           )}
 
           {registrado && (
-            <Elo para={`/p/${apelido}/config`} className="c-seguir">
-              <span>Configuração{onb?.falta ? ' · falta a .IA' : ''}</span>
-              <Icone nome="segue" />
-            </Elo>
+            <section className="c-bloco c-bloco--links" aria-label="Ferramentas do projeto">
+              <Elo para={`/p/${apelido}/config`} className="c-seguir">
+                <span>Configuração{onb?.falta ? ' · falta a .IA' : ''}</span>
+                <Icone nome="segue" />
+              </Elo>
+              <Elo para={`/p/${apelido}#banco`} className="c-seguir">
+                Banco do projeto
+                <Icone nome="segue" />
+              </Elo>
+              <Elo para="/#terminal" className="c-seguir">
+                Terminal na VPS
+                <Icone nome="segue" />
+              </Elo>
+            </section>
           )}
         </div>
       </div>

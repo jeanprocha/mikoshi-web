@@ -1,6 +1,8 @@
 // O endereço da casca do celular. O caminho é o mesmo da mesa (/, /p/<apelido>, /p/<apelido>/nova, /a/<slug>), para um link
 // aberto no computador cair na mesma coisa. O que só existe no celular (as abas do pé e as partes da atividade) vai depois do
 // `#`, que a mesa ignora: /#conversar, /#pedir, /#ler, /a/<slug>#pedido, #conversa, #docs e #doc=<caminho>.
+// Configuração e Régua têm o caminho da mesa (/p/<apelido>/config[/<seção>] e /regua[/<referência>]); o Terminal e o Banco, que
+// na mesa são gavetas, aqui são telas e vão depois do `#`: /#terminal e /p/<apelido>#banco.
 
 import { type AnchorHTMLAttributes, createElement, useEffect, useState } from 'react'
 
@@ -13,8 +15,10 @@ export type Visao =
   | { tela: 'pedir'; apelido: string | null }
   | { tela: 'projeto'; apelido: string }
   | { tela: 'atividade'; slug: string; parte: ParteDaAtividade; doc: string | null }
-  /** Configuração e Régua ainda não têm tela no celular: seguem na mesa. */
-  | { tela: 'mesa' }
+  | { tela: 'config'; apelido: string; secao: string | null }
+  | { tela: 'regua'; referencia: string | null }
+  | { tela: 'terminal' }
+  | { tela: 'banco'; apelido: string }
 
 export function visaoDoEndereco(): Visao {
   const caminho = location.pathname
@@ -26,9 +30,16 @@ export function visaoDoEndereco(): Visao {
     const parte: ParteDaAtividade = marca === 'pedido' || marca === 'conversa' || marca === 'docs' ? marca : 'resumo'
     return { tela: 'atividade', slug, parte, doc: null }
   }
-  const p = /^\/p\/([a-z0-9][a-z0-9._-]{0,40})(?:\/(nova|config|conversa)(?:\/[a-z]{1,20})?)?\/?$/.exec(caminho)
-  if (p) return p[2] === 'nova' ? { tela: 'pedir', apelido: p[1]! } : p[2] === 'config' ? { tela: 'mesa' } : { tela: 'projeto', apelido: p[1]! }
-  if (/^\/regua(\/|$)/.test(caminho)) return { tela: 'mesa' }
+  const p = /^\/p\/([a-z0-9][a-z0-9._-]{0,40})(?:\/(nova|config|conversa)(?:\/([a-z]{1,20}))?)?\/?$/.exec(caminho)
+  if (p) {
+    if (p[2] === 'nova') return { tela: 'pedir', apelido: p[1]! }
+    if (p[2] === 'config') return { tela: 'config', apelido: p[1]!, secao: p[3] ?? null }
+    return marca === 'banco' ? { tela: 'banco', apelido: p[1]! } : { tela: 'projeto', apelido: p[1]! }
+  }
+  // A mesma expressão da mesa (navegacao.ts): a referência de uma rodada da Régua.
+  const g = /^\/regua(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,79}))?\/?$/.exec(caminho)
+  if (g) return { tela: 'regua', referencia: g[1] ?? null }
+  if (marca === 'terminal') return { tela: 'terminal' }
   if (marca === 'conversar') return { tela: 'conversar' }
   if (marca === 'ler') return { tela: 'ler' }
   if (marca === 'pedir') return { tela: 'pedir', apelido: null }

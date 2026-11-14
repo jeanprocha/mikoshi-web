@@ -120,3 +120,28 @@
    vem cheia, e as outras ficam só com o contorno. O texto do botão não muda, só a cor. */
 .cel .c-pedido-rolagem .pedido .opcoes:not(:has(.opcao.principal, .opcao.escolhida)) > .opcao:first-child:not([disabled]) { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
 .cel .c-pedido-rolagem .pedido .opcoes:not(:has(.opcao.principal, .opcao.escolhida)) > .opcao:first-child .porque { color: inherit; opacity: 0.78; }
+
+/* O botão da VPN do projeto (BotaoVpn.tsx, o da mesa) com a cara da Linha: 48 px, contorno de tinta, largura da coluna. O seletor
+   deixa de flutuar (na mesa é um balão de 300 px que sairia da tela) e abre na própria coluna, empurrando o que vem depois. */
+.cel .vpn { display: block; margin-top: 12px; }
+.cel .vpn .chamar-vpn { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; min-height: 48px; padding: 2px 16px 0; border: 2px solid var(--tinta); border-radius: 8px; background: transparent; color: var(--tinta); }
+.cel .vpn .chamar-vpn:hover { background: transparent; color: var(--tinta); }
+.cel .vpn .chamar-vpn strong { font: 800 1rem/1.1 var(--fonte); letter-spacing: 0.04em; text-transform: none; }
+.cel .vpn .chamar-vpn span { font: 600 0.875rem/1.1 var(--fonte); opacity: 1; color: var(--tinta-2); }
+.cel .vpn .chamar-vpn:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.cel .vpn-bola { width: 12px; height: 12px; }
+.cel .vpn-bola[data-sinal="desligada"] { background: var(--trilho); }
+.cel .vpn-bola[data-sinal="ligada"] { background: var(--ao-vivo); box-shadow: none; }
+.cel .vpn-bola[data-sinal="erro"] { background: var(--erro); box-shadow: none; }
+.cel .vpn-bola[data-sinal="mudando"] { background: var(--sinal); box-shadow: 0 0 0 2px var(--tinta); }
+.cel .vpn-seletor { position: static; width: auto; margin-top: 8px; padding: 12px 14px; border: 2px solid var(--tinta); border-radius: 8px; background: var(--papel); box-shadow: none; color: var(--tinta-2); font: 400 0.9375rem/1.4 var(--fonte); }
+.cel .vpn-linha strong { color: var(--tinta); font: 800 1rem/1.2 var(--fonte); }
+.cel .vpn-linha small { font: 500 0.8125rem/1.3 var(--mono); color: var(--tinta-2); }
+.cel .vpn-chave { width: 56px; height: 32px; border: 2px solid var(--tinta); border-radius: 16px; background: var(--papel); }
+.cel .vpn-chave span { top: 4px; left: 4px; width: 20px; height: 20px; background: var(--tinta); }
+.cel .vpn-chave[aria-checked="true"] { background: var(--ao-vivo); border-color: var(--tinta); }
+.cel .vpn-chave[aria-checked="true"] span { transform: translateX(24px); background: var(--tinta); }
+.cel .vpn-chave:focus-visible, .cel .vpn-renovar:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.cel .vpn-erro { color: var(--erro-texto); font: 500 0.8125rem/1.4 var(--mono); }
+.cel .vpn-renovar { min-height: 44px; color: var(--tinta); font: 600 0.9375rem/1.2 var(--fonte); }
+

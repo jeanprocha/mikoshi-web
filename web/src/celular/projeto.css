@@ -1,13 +1,16 @@
 /* O que as telas Projeto e Pedir precisam além da casca: as ações da registrada (peça de hoje, com a classe da folha antiga)
    ganham a cara dos botões da Linha, e os avisos ganham o espaçamento certo. Tudo sob .cel. */
 
+/* A folha antiga põe caixa-alta e espaçamento de letras em todo .botao: aqui o texto volta ao normal (mesma voz dos c-botao). */
 .cel .c-registrada .registrada-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; }
-.cel .c-registrada .registrada-acoes .botao { display: grid; place-content: center; min-height: 46px; padding: 3px 12px 0; border-radius: 8px; border: 2px solid var(--tinta); background: transparent; color: var(--tinta); font: 800 0.9375rem/1.1 var(--fonte); text-align: center; }
+.cel .c-registrada .registrada-acoes .botao { display: grid; place-content: center; min-height: 48px; padding: 0 12px; border-radius: 8px; border: 2px solid var(--tinta); background: transparent; color: var(--tinta); font: 800 0.9375rem/1.15 var(--fonte); letter-spacing: 0; text-transform: none; text-align: center; opacity: 1; overflow-wrap: anywhere; }
 .cel .c-registrada .registrada-acoes .botao.principal { background: var(--cheio); border-color: var(--cheio); color: var(--cheio-tinta); }
-.cel .c-registrada .registrada-acoes .botao:disabled { border-color: var(--fio); background: var(--painel); color: var(--tinta-2); cursor: not-allowed; }
+.cel .c-registrada .registrada-acoes .botao:disabled { border-color: var(--fio); background: var(--painel); color: var(--tinta-2); cursor: not-allowed; opacity: 1; }
 .cel .c-registrada .registrada-acoes .botao:active:not(:disabled) { transform: translateY(1px); }
+/* Na confirmação há três botões: o "Assumir" (parado) ocupa a linha de cima e "Confirmar" e "Voltar" ficam lado a lado. */
+.cel .c-registrada .registrada-acoes:has(.botao:nth-of-type(3)) .botao.principal { grid-column: 1 / -1; }
 .cel .c-registrada .registrada-acoes .nota,
-.cel .c-registrada .registrada-acoes .recusa { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; font-size: 0.9375rem; font-weight: 600; }
+.cel .c-registrada .registrada-acoes .recusa { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; font: 600 0.9375rem/1.4 var(--fonte); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
 .cel .c-registrada .registrada-acoes .nota { color: var(--tinta-2); }
 .cel .c-registrada .registrada-acoes .recusa { color: var(--erro-texto); }
 

@@ -11,8 +11,6 @@ export type Tela = {
   nome: string
   rota: string
   so?: 'desktop' | 'celular'
-  /** No celular a raiz é `.cel`; as telas que ainda abrem a mesa (Configuração e Régua) marcam `mesa` para esperar a raiz certa. */
-  mesa?: boolean
   preparar?: (p: Page, celular: boolean) => Promise<void>
 }
 
@@ -76,7 +74,7 @@ export const TELAS: Tela[] = [
   }
 ]
 
-// A casca do celular (largura até 860 px) trocou todas as telas, menos Configuração e Régua. Ela tem a sua lista, e a da mesa (TELAS)
+// A casca do celular (largura até 860 px) trocou todas as telas, inclusive Configuração, Régua, Terminal e Banco. Ela tem a sua lista, e a da mesa (TELAS)
 // segue como estava: só o projeto `desktop` a usa. Os endereços do que só existe no celular vão depois do `#`.
 const esperar = (seletor: string) => async (p: Page) => void (await p.locator(seletor).first().waitFor())
 
@@ -94,8 +92,13 @@ export const TELAS_CELULAR: Tela[] = [
   { nome: 'documentos', rota: `/a/${REIN}#docs` },
   { nome: 'spec', rota: `/a/${REIN}#doc=SPEC.md`, preparar: esperar('.c-dobra') },
   { nome: 'diff', rota: `/a/${REIN}#doc=fases/fase-3.diff`, preparar: esperar('.cel .c-leitor') },
-  { nome: 'configuracao', rota: '/p/laboratorio/config', mesa: true, preparar: async (p) => void (await p.locator('.cfg-indice').waitFor()) },
-  { nome: 'regua', rota: '/regua', mesa: true }
+  { nome: 'configuracao', rota: '/p/laboratorio/config', preparar: esperar('.c-cfg-lista') },
+  { nome: 'configuracao-secao', rota: '/p/laboratorio/config/vpn', preparar: esperar('.c-cfg .cfg-bloco') },
+  { nome: 'regua', rota: '/regua' },
+  { nome: 'regua-referencia', rota: '/regua/rein-pendencia-na-os' },
+  // O servidor de testes não tem terminal nem banco: a referência é a frase de "não deu", que também precisa caber e ser legível.
+  { nome: 'terminal', rota: '/#terminal', preparar: esperar('.cel :text("Não consegui abrir o terminal")') },
+  { nome: 'banco', rota: '/p/laboratorio#banco', preparar: esperar('.cel :text("Este projeto não tem banco configurado")') }
 ]
 
 /** A tela de um nome, na lista do projeto em que o teste roda. */
@@ -113,7 +116,7 @@ export async function abrir(p: Page, t: Tela, celular: boolean) {
   await p.clock.setFixedTime(AGORA)
   const [caminho = '/', marca] = t.rota.split('#')
   await p.goto(`${caminho}?sem-transicao${marca ? `#${marca}` : ''}`)
-  await p.locator(celular && !t.mesa ? '.cel' : '.mesa').waitFor()
+  await p.locator(celular ? '.cel' : '.mesa').waitFor()
   await p.waitForLoadState('load')
   await p.waitForTimeout(600)
   await t.preparar?.(p, celular)
