@@ -139,10 +139,8 @@ export function Atividade({ slug, parte, doc }: { slug: string; parte: ParteDaAt
     )
   } else if (parte === 'docs') {
     corpo = <DocumentosDaAtividade slug={slug} detalhe={detalhe} doc={doc} />
-  } else if (parte === 'pedido') {
-    corpo = <TelaDoPedido slug={slug} detalhe={detalhe} linhas={linhas} entregar={entregar} aoResponder={aoResponder} />
   } else {
-    corpo = <TelaDaAtividade slug={slug} parte={parte} detalhe={detalhe} linhas={linhas} aoMudar={aoMudar} />
+    corpo = <TelaDaAtividade slug={slug} parte={parte} detalhe={detalhe} linhas={linhas} aoMudar={aoMudar} entregar={entregar} aoResponder={aoResponder} />
   }
 
   return (
@@ -358,7 +356,12 @@ function OpcoesDaAtividade({ detalhe, aoEntregarRecado }: { detalhe: DetalheComp
   )
 }
 
-function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar }: { slug: string; parte: 'resumo' | 'conversa'; detalhe: DetalheCompleto; linhas: readonly Linha[]; aoMudar: () => void }) {
+/**
+ * A tela da atividade: a cabeça, a troca (Pedido quando algo espera, Fases, Conversa) e a vista escolhida pelo endereço
+ * (`#pedido`, nada, `#conversa`). Pedido e Conversa ficam MONTADOS depois da primeira abertura e só escondidos fora de vez (como o
+ * Terminal na casca): ler a recomendação no chat e voltar ao cartão não perde o que se digitou nele, e vice-versa.
+ */
+function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoResponder }: { slug: string; parte: 'resumo' | 'conversa' | 'pedido'; detalhe: DetalheCompleto; linhas: readonly Linha[]; aoMudar: () => void; entregar: typeof responder; aoResponder: () => void }) {
   const { projetos, agora } = useDados()
   const r = detalhe.resumo
   const a = detalhe.atividade
@@ -366,12 +369,16 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar }: { slug: stri
   const no = noTrajeto(r, p)
   const medidas = useMemo(() => medidasDasFases(linhas), [linhas])
   const conversa = parte === 'conversa'
-  // Depois da primeira vez a Conversa fica montada e só escondida em Fases (como o Terminal na casca): o que a pessoa digitou e não enviou
-  // não se perde ao olhar as fases. Outra atividade é outra tela (a casca a monta com `key`), e aí ela desmonta.
+  const noPedido = parte === 'pedido'
+  // Fases rola inteira; Pedido e Conversa têm a cabeça curta e a área de baixo rolando por dentro.
+  const fixa = parte !== 'resumo'
+  // Outra atividade é outra tela (a casca a monta com `key`), e aí tudo desmonta.
   const [conversaAberta, setConversaAberta] = useState(conversa)
   if (conversa && !conversaAberta) setConversaAberta(true)
+  const [pedidoAberto, setPedidoAberto] = useState(noPedido)
+  if (noPedido && !pedidoAberto) setPedidoAberto(true)
   const tela = useRef<HTMLDivElement>(null)
-  const baixa = useTelaBaixa(tela, conversa)
+  const baixa = useTelaBaixa(tela, fixa)
   const [avisoDoRecado, setAvisoDoRecado] = useState<string | null>(null)
 
   // O mesmo sinal da mesa (compartilhado/sinal.ts). Registrada, concluída e cancelada não carregam o erro da Arquiteta do projeto: não são dela.
@@ -384,11 +391,17 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar }: { slug: stri
 
   const pergunta = detalhe.pergunta
   const documentos = useMemo(() => new Set(detalhe.documentos.map((d) => d.caminho)), [detalhe.documentos])
+  // As mesmas props que a Gaveta passa ao cartão (App.tsx e Gaveta.tsx): o conteúdo e a montagem da resposta são os de hoje.
+  const quem = useMemo(() => (pergunta ? quemDoPedido(pergunta, linhas) : undefined), [pergunta, linhas])
+  const anterior = useMemo(() => ultimaRespostaDoJean(linhas), [linhas])
+  const caminhos = useMemo(() => detalhe.documentos.map((d) => d.caminho), [detalhe.documentos])
+  // A opção Pedido existe com o cartão aberto; sem ele, só enquanto a mensagem "nada espera" está à vista (a pessoa acabou de responder).
+  const temPedido = pergunta !== null || noPedido
   const registrada = r.estado === 'registrada' && r.local === 'atividades'
   const feitas = a.fases.filter((f) => f.estado === 'ok').length
 
   return (
-    <div className={`c-tela c-atv${conversa ? ' c-atv--conversa' : ''}${baixa ? ' c-atv--baixa' : ''}`} ref={tela}>
+    <div className={`c-tela c-atv${fixa ? ' c-atv--fixa' : ''}${noPedido ? ' c-atv--pedido' : ''}${baixa ? ' c-atv--baixa' : ''}`} ref={tela}>
       <header className="c-barra c-barra--opcoes">
         <Elo
           para="/"
@@ -404,13 +417,13 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar }: { slug: stri
         <strong>Atividade</strong>
         <OpcoesDaAtividade detalhe={detalhe} aoEntregarRecado={setAvisoDoRecado} />
       </header>
-      {/* A cabeça, a troca e o que vem depois são sempre os mesmos elementos: trocar Fases por Conversa só muda as classes e o
-          painel de baixo, então o foco fica na troca. Em Fases tudo rola junto (a troca gruda no topo); em Conversa a cabeça
-          encolhe e só o chat rola. */}
-      <div className={`c-atv__corpo ${corDaLinha(r.apelido, projetos)}${conversa ? '' : ' c-rolagem'}`}>
+      {/* A cabeça, a troca e o que vem depois são sempre os mesmos elementos: trocar de vista só muda as classes e o painel de
+          baixo, então o foco fica na troca. Em Fases tudo rola junto (a troca gruda no topo); em Pedido e Conversa a cabeça encolhe e só
+          a área de baixo rola. */}
+      <div className={`c-atv__corpo ${corDaLinha(r.apelido, projetos)}${fixa ? '' : ' c-rolagem'}`}>
         <Cabeca
           detalhe={detalhe}
-          curto={conversa}
+          curto={fixa}
           filhos={
             <>
               <p className={no.marca === 'erro' ? 'c-erro-frase' : 'c-estado-frase'}>{frase}</p>
@@ -420,44 +433,42 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar }: { slug: stri
                   {avisoDoRecado}
                 </p>
               )}
-              {pergunta && (
-                <a
-                  className="c-chama"
-                  href={`/a/${slug}#pedido`}
-                  onClick={(e) => {
-                    e.preventDefault()
-                    ir(`/a/${slug}#pedido`)
-                  }}
-                >
-                  <span>
-                    A vez é sua: {rotuloCurtoDoPedido(pergunta)}
-                    {pergunta.em && haCurto(pergunta.em, agora) && <small>{haCurto(pergunta.em, agora)}</small>}
-                  </span>
-                  <Icone nome="segue" />
-                </a>
-              )}
             </>
           }
         />
         <div className="c-miolo c-atv__troca">
-          <nav className="c-troca" aria-label="O que mostrar">
-            {(['resumo', 'conversa'] as const).map((qual) => {
+          <nav className={temPedido ? 'c-troca c-troca--tres' : 'c-troca'} aria-label="O que mostrar">
+            {([...(temPedido ? (['pedido'] as const) : []), 'resumo', 'conversa'] as const).map((qual) => {
               const escolhida = qual === parte
-              const destino = qual === 'conversa' ? `/a/${slug}#conversa` : `/a/${slug}`
+              const destino = qual === 'conversa' ? `/a/${slug}#conversa` : qual === 'pedido' ? `/a/${slug}#pedido` : `/a/${slug}`
+              // O Pedido é a marca da vez: com o disco, e amarelo enquanto não é a vista escolhida, para continuar chamando.
+              const classe = escolhida ? 'c-botao c-botao--menor c-botao--cheio' : qual === 'pedido' ? 'c-botao c-botao--menor c-botao--vez' : 'c-botao c-botao--menor'
               return (
                 <Elo
                   key={qual}
                   para={destino}
-                  className={escolhida ? 'c-botao c-botao--menor c-botao--cheio' : 'c-botao c-botao--menor'}
+                  className={classe}
                   aria-current={escolhida ? 'page' : undefined}
-                  // Trocar não empilha histórico: o voltar do celular tem de sair da atividade, não ir à outra metade dela.
+                  // Trocar não empilha histórico: o voltar do celular tem de sair da atividade, não ir à outra vista dela.
                   onClick={(e) => {
                     e.preventDefault()
                     ir(destino, true)
                   }}
                 >
-                  {qual === 'conversa' ? 'Conversa' : 'Fases'}
-                  {qual === 'resumo' && a.fases.length > 0 && <span className="c-troca__n">{`${feitas}/${a.fases.length}`}</span>}
+                  {qual === 'pedido' && (
+                    <>
+                      <i className="c-vez-ponto" aria-hidden="true" />
+                      Pedido
+                      {pergunta && <span className="c-so-leitor"> espera você</span>}
+                    </>
+                  )}
+                  {qual === 'conversa' && 'Conversa'}
+                  {qual === 'resumo' && (
+                    <>
+                      Fases
+                      {a.fases.length > 0 && <span className="c-troca__n">{`${feitas}/${a.fases.length}`}</span>}
+                    </>
+                  )}
                 </Elo>
               )
             })}
@@ -469,7 +480,43 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar }: { slug: stri
             <ConversaDaAtividade detalhe={detalhe} linhas={linhas} aoMudar={aoMudar} />
           </div>
         )}
-        {!conversa && (
+        {pedidoAberto && temPedido && (
+          <div className="c-atv__pedido c-rolagem c-pedido-rolagem" hidden={!noPedido} inert={!noPedido}>
+            {pergunta ? (
+              <>
+                {/* O que a barra preta do pedido dizia: o nome do pedido e há quanto tempo espera. */}
+                <div className="c-miolo c-pedido-topo">
+                  <strong>{rotuloCurtoDoPedido(pergunta)}</strong>
+                  {haCurto(pergunta.em, agora) && <span className="c-dado">{haCurto(pergunta.em, agora)}</span>}
+                </div>
+                <Pedido
+                  key={pergunta.id}
+                  copiavel
+                  slug={slug}
+                  pergunta={pergunta}
+                  quem={quem}
+                  anterior={anterior}
+                  qa={detalhe.qa ?? null}
+                  modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(a.qa)}
+                  teste={r.teste ?? null}
+                  plano={{ objetivo: typeof a.objetivo === 'string' ? a.objetivo : null, criterios: a.criterios ?? [], topicos: detalhe.topicosDoPlano ?? {} }}
+                  documentos={caminhos}
+                  aoAbrirDocumento={(c) => ir(`/a/${slug}#doc=${c}`)}
+                  entregar={entregar}
+                  aoResponder={aoResponder}
+                />
+              </>
+            ) : (
+              <div className="c-miolo c-vazio">
+                <h2>Nada espera você nesta atividade.</h2>
+                <a className="c-botao c-botao--cheio c-botao--larga" href={`/a/${slug}`} onClick={(e) => (e.preventDefault(), ir(`/a/${slug}`, true))}>
+                  Ver a atividade
+                </a>
+              </div>
+            )}
+          </div>
+        )}
+        {parte === 'resumo' && (
           <div className="c-miolo">
             {registrada && (
               <section className="c-bloco c-acoes-reg">
@@ -551,61 +598,6 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar }: { slug: stri
             </section>
           </div>
         )}
-      </div>
-    </div>
-  )
-}
-
-// ------------------------------------------------------------------ o pedido
-
-function TelaDoPedido({ slug, detalhe, linhas, entregar, aoResponder }: { slug: string; detalhe: DetalheCompleto; linhas: readonly Linha[]; entregar: typeof responder; aoResponder: () => void }) {
-  const { projetos, agora } = useDados()
-  const pergunta = detalhe.pergunta
-  const r = detalhe.resumo
-  const a = detalhe.atividade
-  // As mesmas props que a Gaveta passa ao cartão (App.tsx e Gaveta.tsx): o conteúdo e a montagem da resposta são os de hoje.
-  const quem = useMemo(() => (pergunta ? quemDoPedido(pergunta, linhas) : undefined), [pergunta, linhas])
-  const anterior = useMemo(() => ultimaRespostaDoJean(linhas), [linhas])
-  const documentos = useMemo(() => detalhe.documentos.map((d) => d.caminho), [detalhe.documentos])
-
-  if (!pergunta) {
-    return (
-      <div className="c-tela">
-        <Barra titulo="Pedido" voltarPara={`/a/${slug}`} />
-        <div className="c-rolagem">
-          <div className="c-miolo c-vazio">
-            <h1 tabIndex={-1}>Nada espera você nesta atividade.</h1>
-            <a className="c-botao c-botao--cheio c-botao--larga" href={`/a/${slug}`} onClick={(e) => (e.preventDefault(), ir(`/a/${slug}`, true))}>
-              Ver a atividade
-            </a>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  const ha = haCurto(pergunta.em, agora)
-  return (
-    <div className="c-tela">
-      <Barra titulo={rotuloCurtoDoPedido(pergunta)} voltarPara={`/a/${slug}`} lateral={ha || undefined} lateralEhDado />
-      <div className={`c-rolagem c-pedido-rolagem ${corDaLinha(r.apelido, projetos)}`}>
-        <Cabeca detalhe={detalhe} />
-        <Pedido
-          key={pergunta.id}
-          copiavel
-          slug={slug}
-          pergunta={pergunta}
-          quem={quem}
-          anterior={anterior}
-          qa={detalhe.qa ?? null}
-          modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(a.qa)}
-          teste={r.teste ?? null}
-          plano={{ objetivo: typeof a.objetivo === 'string' ? a.objetivo : null, criterios: a.criterios ?? [], topicos: detalhe.topicosDoPlano ?? {} }}
-          documentos={documentos}
-          aoAbrirDocumento={(c) => ir(`/a/${slug}#doc=${c}`)}
-          entregar={entregar}
-          aoResponder={aoResponder}
-        />
       </div>
     </div>
   )

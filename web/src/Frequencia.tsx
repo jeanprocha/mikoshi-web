@@ -73,6 +73,8 @@ export type CartaoNaConversa = {
   aoResponder?: () => void
   /** 09/11: todos os cartões da atividade com a resposta de cada um, para o aviso já respondido dizer o que foi feito. */
   cartoes?: readonly CartaoDaAtividade[]
+  /** O texto do botão que leva ao cartão. Só o celular o preenche ("Abrir o pedido": lá o cartão é uma vista, não há dock); sem ele, "Ver na dock". */
+  rotuloVer?: string
 }
 export const CartaoDaConversa = createContext<CartaoNaConversa | null>(null)
 
@@ -471,7 +473,8 @@ function AvisoDoAcompanhamento({ l, nova, agora, cartao }: { l: Extract<Linha, {
   const [inteiro, setInteiro] = useState(false)
   // 08/11 (6.4 da REIN): "Ver na dock" só existe enquanto o cartão deste aviso ESPERA o Jean — respondido, o clique não fazia nada. O
   // cartão pendente é o da atividade (o mesmo da dock); o aviso dele é o que chegou depois de o cartão nascer.
-  const pendente = useContext(CartaoDaConversa)?.pergunta ?? null
+  const ctxDoCartao = useContext(CartaoDaConversa)
+  const pendente = ctxDoCartao?.pergunta ?? null
   const doCartaoPendente = !!pendente && (!pendente.em || !l.em || Date.parse(l.em) >= Date.parse(pendente.em) - 5000)
   const pedeCartao = !l.anotado && nivel === 'pede' && doCartaoPendente
   return (
@@ -490,7 +493,7 @@ function AvisoDoAcompanhamento({ l, nova, agora, cartao }: { l: Extract<Linha, {
           <div className="aviso-acoes">
             {pedeCartao && (
               <button type="button" className="link" onClick={() => verCartao()}>
-                Ver na dock
+                {ctxDoCartao?.rotuloVer ?? 'Ver na dock'}
               </button>
             )}
             {longo && (

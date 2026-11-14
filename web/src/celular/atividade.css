@@ -5,7 +5,7 @@
 */
 
 .c-estado-frase--fase { margin-top: 3px; font-weight: 600; color: var(--tinta-2); }
-.cel .c-vazio h1 { font: 800 var(--f-4)/1.2 var(--fonte); text-wrap: balance; }
+.cel .c-vazio :is(h1, h2) { font: 800 var(--f-4)/1.2 var(--fonte); text-wrap: balance; }
 
 /* ------------------------------------------------ fases */
 .c-fases__corpo .c-seguir { min-height: var(--alvo); margin-top: 0; }
@@ -59,7 +59,7 @@
 /* ------------------------------------------------ o cartão do pedido (o componente de hoje, na casca) */
 /* A tela inteira rola, o cartão cresce com o texto e o pé (comentário e botões) fica preso embaixo, sempre inteiro à vista. */
 .cel .c-pedido-rolagem { display: flex; flex-direction: column; }
-.cel .c-pedido-rolagem > .c-cabeca { flex: none; }
+.cel .c-pedido-rolagem > .c-pedido-topo { flex: none; }
 
 /* O cartão antigo é uma caixa escura com tinta clara; aqui ele é a própria tela: papel e tinta, e o contorno é a tinta. As cores
    de dentro (`--pede*`) são redefinidas só neste cartão, e o tamanho do texto vem do `--tipo`, de que todos os tamanhos dele
@@ -201,20 +201,48 @@
 .cel .c-aviso-recado { margin-top: 11px; font: 600 var(--f-2)/1.4 var(--fonte); }
 
 /* Com a Conversa escolhida só o chat rola; a cabeça encolhe: título em uma linha, trajeto curto, sem o "Agora: …". */
-.cel .c-atv--conversa .c-atv__corpo { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
-.cel .c-atv--conversa .c-atv__corpo > :is(.c-cabeca, .c-atv__troca) { flex: none; }
+.cel .c-atv--fixa .c-atv__corpo { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.cel .c-atv--fixa .c-atv__corpo > :is(.c-cabeca, .c-atv__troca) { flex: none; }
 /* A conversa montada: em Conversa ocupa o resto da tela; em Fases (atributo `hidden`) não ocupa nada. O `display` daqui venceria o `hidden` do navegador, por isso a regra explícita. */
 .cel .c-atv__conversa { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cel .c-atv__conversa[hidden] { display: none; }
-.cel .c-atv--conversa .c-cabeca { padding-block: 8px 10px; }
-.cel .c-atv--conversa .c-cabeca h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cel .c-atv--conversa .c-estado-frase--fase { display: none; }
-.cel .c-atv--conversa .c-cabeca :is(.c-estado-frase:not(.c-estado-frase--fase), .c-erro-frase, .c-aviso-recado) { margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.cel .c-atv--conversa .c-trajeto { margin-top: 8px; }
-.cel .c-atv--conversa .c-chama { margin-top: 8px; }
-.cel .c-atv--conversa .c-atv__troca { position: static; padding-block: 0 8px; border-bottom: 0; }
+.cel .c-atv--fixa .c-cabeca { padding-block: 8px 10px; }
+.cel .c-atv--fixa .c-cabeca h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cel .c-atv--fixa .c-estado-frase--fase { display: none; }
+.cel .c-atv--fixa .c-cabeca :is(.c-estado-frase:not(.c-estado-frase--fase), .c-erro-frase, .c-aviso-recado) { margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cel .c-atv--fixa .c-trajeto { margin-top: 8px; }
+.cel .c-atv--fixa .c-atv__troca { position: static; padding-block: 0 8px; border-bottom: 0; }
 /* Tela baixa (teclado aberto, celular deitado): só a barra, as mensagens e a caixa. `c-atv--baixa` vem do teclado (visualViewport) e a regra de altura cobre o resto. */
 .cel .c-atv--baixa :is(.c-cabeca, .c-atv__troca) { display: none; }
 @media (max-height: 520px) {
-  .cel .c-atv--conversa :is(.c-cabeca, .c-atv__troca) { display: none; }
+  .cel .c-atv--fixa :is(.c-cabeca, .c-atv__troca) { display: none; }
 }
+
+/* ------------------------------------------------ a troca com o Pedido, e a vista do pedido */
+/* Três opções: o Pedido leva o disco da vez e, enquanto não é a vista escolhida, o amarelo de sinal para continuar chamando. Cabem em 320 px: a contagem das fases é o que cede primeiro. */
+.cel .c-atv__troca .c-troca--tres { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.cel .c-atv__troca .c-troca--tres .c-botao { padding-inline: 6px; min-width: 0; white-space: nowrap; }
+.cel .c-troca .c-vez-ponto { flex: none; margin-right: 6px; }
+.cel .c-troca .c-botao--vez { background: var(--sinal); border-color: var(--sinal); color: var(--sinal-tinta); }
+.cel .c-troca .c-botao--vez .c-vez-ponto { border-color: var(--sinal-tinta); }
+@media (max-width: 340px) {
+  .cel .c-atv__troca .c-troca--tres .c-troca__n { display: none; }
+}
+/* O pedido é a área que rola por dentro (o cartão e as opções presas no pé dela), acima das abas do pé. */
+.cel .c-atv__pedido { min-height: 0; }
+.cel .c-atv__pedido[hidden] { display: none; }
+/* O que a barra preta do pedido mostrava, agora no topo do miolo: o nome do pedido e há quanto tempo espera. */
+.cel .c-pedido-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 10px 8px; }
+.cel .c-pedido-topo strong { font: 800 var(--f-4)/1.2 var(--fonte); }
+.cel .c-pedido-topo .c-dado { flex: none; font: 500 var(--f-1)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--tinta-2); }
+
+/* ------------------------------------------------ as fases: respiro entre elas e o disco no topo do título
+   Com o título em duas ou três linhas a linha de baixo encostava nele e o disco ficava no meio do bloco. Cada fase tem 8 px acima e
+   abaixo (16 px entre os textos), o disco fica no topo e o trilho vira um segmento por fase, do centro de um disco ao do seguinte,
+   para continuar contínuo com a altura que cada uma tiver. */
+.cel .c-fases::before { content: none; }
+.cel .c-fases > li { position: relative; }
+.cel .c-fases > li:not(:last-child)::before { content: ""; position: absolute; left: 12px; top: 21px; bottom: -21px; width: 2px; background: var(--trilho); }
+.cel .c-fases summary, .cel .c-fases .c-fases__linha { align-items: start; padding-block: 8px; min-height: var(--alvo); }
+.cel .c-fases__nome { padding-top: 4px; }
+.cel .c-fases summary > .c-i { margin-top: 3px; }

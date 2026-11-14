@@ -82,11 +82,20 @@ test('"Ver na dock" do cartão respondido abre a cópia dele na dock, só para l
   await expect(page.locator('#gaveta .pedido:not(.respondido) textarea')).toHaveCount(1)
 })
 
-test('celular: "Ver na dock" do aviso do pedido aberto leva ao #pedido, com o cartão na tela', async ({ page }, info) => {
+test('celular: o botão do aviso do pedido aberto diz "Abrir o pedido" e leva à vista Pedido, com o cartão na tela', async ({ page }, info) => {
   test.skip(info.project.name !== 'celular', 'no desktop o botão abre a gaveta (teste acima)')
   await abrir(page, telaDe('atividade-chat', true), true)
   const aviso = page.locator('.msg-linha.do-aviso[data-nivel="pede"]')
-  await aviso.getByRole('button', { name: 'Ver na dock' }).click()
+  await expect(aviso.getByRole('button', { name: 'Ver na dock' })).toHaveCount(0)
+  await aviso.getByRole('button', { name: 'Abrir o pedido' }).click()
   await expect(page).toHaveURL(/#pedido$/)
   await expect(page.locator('.c-pedido-rolagem .pedido')).toBeVisible()
+})
+
+test('a mesa continua com "Ver na dock" e nunca mostra "Abrir o pedido" no aviso', async ({ page }, info) => {
+  test.skip(info.project.name === 'celular', 'o rótulo do celular é o do teste acima')
+  await abrir(page, telaDe('atividade-chat', false), false)
+  const aviso = page.locator('.msg-linha.do-aviso[data-nivel="pede"]')
+  await expect(aviso.getByRole('button', { name: 'Ver na dock' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Abrir o pedido' })).toHaveCount(0)
 })
