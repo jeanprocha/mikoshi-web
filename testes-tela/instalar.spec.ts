@@ -38,7 +38,7 @@ test('o index.html liga o manifesto com credenciais e define a cor do tema', asy
   await page.goto('/')
   await expect(page.locator('link[rel=manifest]')).toHaveAttribute('crossorigin', 'use-credentials')
   await expect(page.locator('link[rel=manifest]')).toHaveAttribute('href', '/manifest.json')
-  await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#111111')
+  await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#000000')
   await expect(page.locator('link[rel=apple-touch-icon]')).toHaveAttribute('href', '/apple-touch-icon.png')
 })
 

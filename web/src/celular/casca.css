@@ -27,7 +27,7 @@ html[data-casca="celular"] {
   color-scheme: light;
   --fora: #DEDED9;
   --papel: #FFFFFF; --painel: #F0F0EC; --tinta: #111111; --tinta-2: #55554F; --fio: #D2D2CC; --trilho: #8E8E88;
-  --faixa: #111111; --faixa-tinta: #FFFFFF; --faixa-tinta-2: #C9C9C4;
+  --faixa: #000000; --faixa-tinta: #FFFFFF; --faixa-tinta-2: #C9C9C4;
   --cheio: #111111; --cheio-tinta: #FFFFFF;
   --sinal: #FFD100; --sinal-tinta: #111111;
   --erro: #D4002A; --erro-tinta: #FFFFFF; --erro-texto: #B80024;
@@ -134,6 +134,9 @@ html[data-casca="celular"] {
 /* O tamanho da letra, o contorno, os cantos e os alvos do celular moram no bloco "Densidade" dos tokens, no alto desta folha;
    aqui só o corpo lê esses números. Só vale com o atributo da casca: a mesa não herda. */
 html[data-casca="celular"], html[data-casca="celular"] body { height: 100%; }
+/* O que aparece atrás do conteúdo no topo e no pé (rolagem elástica, faixa do sistema translúcida) sai da cor da faixa, não do `--fora`.
+   A faixa é preta pura nos dois temas: é a cor que o sistema usa nas faixas dele, e o manifesto só aceita uma. */
+html[data-casca="celular"] { background: var(--faixa); }
 html[data-casca="celular"] body { background: var(--fora); color: var(--tinta); font: 400 var(--f-2)/1.45 var(--fonte); font-variant-numeric: normal; -webkit-text-size-adjust: 100%; }
 /* As áreas seguras (o entalhe e a barra de gestos) pintam da cor da faixa e das abas, para a casca parecer sair da borda. */
 html[data-casca="celular"] body::before, html[data-casca="celular"] body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 10; background: var(--faixa); }

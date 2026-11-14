@@ -10,7 +10,7 @@ colors:
   tinta-2: "#55554F"
   fio: "#D2D2CC"
   trilho: "#8E8E88"
-  faixa: "#111111"
+  faixa: "#000000"
   faixa-tinta: "#FFFFFF"
   faixa-tinta-2: "#C9C9C4"
   cheio: "#111111"
@@ -523,7 +523,7 @@ Papel branco e tinta preta, com matiz só onde ele quer dizer alguma coisa: a li
 - **Tinta-2** (tinta-2): texto secundário e metadados. É o único segundo tom: passa de 4,5:1 sobre o papel e o painel.
 - **Fio** (fio): a divisória de 1 px dentro de um bloco ou entre linhas de lista.
 - **Trilho** (trilho): o trecho por vir do trajeto, o anel da parada vazia, o contorno do campo e do desabilitado (3:1).
-- **Faixa** (faixa, faixa-tinta, faixa-tinta-2): a faixa do topo, a barra das telas de dentro, as abas do pé, as áreas seguras do aparelho e o bloco de comando.
+- **Faixa** (faixa, faixa-tinta, faixa-tinta-2): a faixa do topo, a barra das telas de dentro, as abas do pé, as áreas seguras do aparelho e o bloco de comando. É preta pura nos dois temas: é a cor que o sistema usa nas faixas dele (hora e gesto de navegação) e o manifesto só aceita uma.
 - **Cheio** (cheio, cheio-tinta): o botão principal, a escolha marcada e a mensagem do Jean; tinta sobre papel no claro, papel sobre tinta no escuro.
 - **Fora** (fora): o que sobra em volta da coluna quando a tela é mais larga que 450 px.
 - **Terminal** (term-fundo, term-desabilitado): o Terminal é escuro com letra clara nos dois temas e tem valores próprios; o desabilitado dentro dele é um cinza contornado, sem o painel claro.

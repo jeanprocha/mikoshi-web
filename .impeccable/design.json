@@ -112,7 +112,7 @@
       "faixa": {
         "role": "neutral",
         "displayName": "Faixa (Linha)",
-        "canonical": "#111111",
+        "canonical": "#000000",
         "tonalRamp": [
           "oklch(0.15 0 0)",
           "oklch(0.26 0 0)",

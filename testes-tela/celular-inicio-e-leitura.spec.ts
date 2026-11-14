@@ -194,3 +194,37 @@ test('Letra do celular: base de 12 px, nada de texto abaixo de 11 px, campo a pa
   await abrir(page, { nome: 'pedir', rota: '/#pedir', preparar: async (p) => void (await p.locator('.cel textarea').first().waitFor()) }, true)
   expect(await px('.cel textarea')).toBeGreaterThanOrEqual(14)
 })
+
+test('as faixas do sistema: topo, pé, fundo do documento e as cores do manifesto são o mesmo preto, nos dois temas', async ({ page, request }) => {
+  // O Chrome instalado pinta as faixas dele (hora e gesto de navegação) com theme_color/background_color, que não variam por tema.
+  // Se a faixa da casca mudar de cor num dos temas, aparece uma tira cinza ao lado do preto.
+  const manifesto = await (await request.get('/manifest.json')).json()
+  await abrir(page, telaDe('home', true), true)
+  for (const esquema of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: esquema })
+    const cores = await page.evaluate(`({
+      topo: getComputedStyle(document.querySelector('.c-faixa')).backgroundColor,
+      abas: getComputedStyle(document.querySelector('.c-abas')).backgroundColor,
+      html: getComputedStyle(document.documentElement).backgroundColor,
+      tema: document.querySelector('meta[name=theme-color]').getAttribute('content')
+    })`)
+    const c = cores as { topo: string; abas: string; html: string; tema: string }
+    expect(c, esquema).toEqual({ topo: 'rgb(0, 0, 0)', abas: 'rgb(0, 0, 0)', html: 'rgb(0, 0, 0)', tema: '#000000' })
+    expect(manifesto.theme_color).toBe(c.tema)
+    expect(manifesto.background_color).toBe(c.tema)
+  }
+})
+
+test('largura de 600 px: o fundo do documento é a faixa, mas as laterais da coluna seguem sendo o "fora"', async ({ page }, info) => {
+  await page.setViewportSize({ width: 600, height: 812 })
+  await abrir(page, telaDe('home', true), true)
+  const cores = (await page.evaluate(`({
+    html: getComputedStyle(document.documentElement).backgroundColor,
+    corpo: getComputedStyle(document.body).backgroundColor,
+    coluna: document.querySelector('#raiz > .cel').getBoundingClientRect().width
+  })`)) as { html: string; corpo: string; coluna: number }
+  expect(cores.html).toBe('rgb(0, 0, 0)')
+  expect(cores.corpo).toBe('rgb(222, 222, 217)')
+  expect(cores.coluna).toBeLessThanOrEqual(450)
+  await page.screenshot({ path: info.outputPath('largura-600.png') })
+})
