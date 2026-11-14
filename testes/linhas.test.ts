@@ -407,10 +407,13 @@ test('E2: permissão sem pedida nasce decidida; a de regra que libera não vira 
   assert.equal(n.linhas.length, 5)
 })
 
-test('E2: o erro do processo da Conversa é uma linha mecânica com a marca; na Arquiteta o evento segue ignorado; o uso sem custoEstimadoUsd é estimado pelos tokens', () => {
+test('E2: o erro do processo da Conversa é uma linha mecânica com a marca; 14/11: o da ponte também, como alarme; o uso sem custoEstimadoUsd é estimado pelos tokens', () => {
   const conversa = linhasDe([ev('erro', { ator: 'claude', mensagem: 'o envelope compilado não serve à conversa' }), ev('erro', { ator: 'claude', mensagem: '  ' })])
   assert.deepEqual(conversa.map((l) => l.tipo === 'mecanica' && [l.ator, l.falha, l.texto]), [['claude', true, 'erro: o envelope compilado não serve à conversa']])
-  assert.equal(linhasDe([ev('erro', { mensagem: 'da Arquiteta' })]).length, 0)
+  // 14/11 (ponto 4): o erro da ponte vira alarme; o login expirado diz a causa (13/11 ele saiu como "a Arquiteta foi RETOMADA").
+  const daPonte = linhasDe([ev('erro', { mensagem: 'não consegui gravar a pergunta' }), ev('erro', { mensagem: 'Failed to authenticate. API Error: 401' })])
+  assert.deepEqual(daPonte.map((l) => l.tipo === 'mecanica' && [l.alarme, l.falha]), [[true, true], [true, true]])
+  assert.match(daPonte[1]!.tipo === 'mecanica' ? daPonte[1]!.texto : '', /^o login do Claude na VPS expirou/)
   assert.equal(custoDoUso(ev('uso', { modelo: 'claude-opus-5', entrada: 1_000_000, saida: 0, cacheEscrita: 0, cacheLeitura: 0 })), 5)
   assert.equal(custoDoUso(ev('uso', { modelo: 'claude-sonnet-5', entrada: 0, saida: 100_000, cacheEscrita: 1_000_000, cacheLeitura: 2_000_000 })), 1 + 2.5 + 0.4)
   assert.equal(custoDoUso(ev('uso', { modelo: 'claude-opus-5', custoEstimadoUsd: 0.7, entrada: 1_000_000 })), 0.7, 'o que a ponte calculou vale sobre a estimativa')

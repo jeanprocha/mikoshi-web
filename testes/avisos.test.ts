@@ -21,6 +21,8 @@ const EVENTOS: EventoCru[] = [
   ev(31, 'teste-da-fase', { numero: 1, comando: 'node testar.mjs', codigo: 1 }),
   ev(40, 'review-veredito', { tipo: 'final', achados: { bloqueia: 2, corrige: 1, nit: 0 } }),
   ev(50, 'agente', { papel: 'arquiteta', momento: 'triagem', motivo: 'retomada' }),
+  // 14/11 (ponto 4): a volta do techlead depois da triagem também é "retomada" na ponte, e é o fluxo normal.
+  ev(55, 'agente', { papel: 'techlead', motivo: 'retomada' }),
   ev(60, 'aviso', { tipo: 'concluida', texto: 'Entregue.' })
 ]
 const NOMES = new Map([[1, 'Marcar vencidas']])
@@ -33,14 +35,19 @@ test('fatosDasLinhas: só o que importa por cima, com o urgente marcado; o que v
       ['decisao', false], // o gate devolvido
       ['andamento', false], // o techlead assumiu
       ['decisao', false], // a fala-marco dele
-      ['erro', true], // a fase falhou no teste
-      ['erro', true], // o review bloqueou
-      ['erro', false], // a retomada
+      // 14/11 (ponto 4): teste falhando e review que bloqueia são o caminho da fase, não "algo deu errado".
+      ['andamento', false], // a fase falhou no teste
+      ['correcao', false], // o review pediu correção
+      ['erro', false], // a Arquiteta relançada (a perna anterior não era a triagem): a sessão tinha parado
+      ['andamento', false], // o techlead voltou depois da triagem
       ['conclusao', true]
     ]
   )
   assert.match(fatos[0]!.texto, /o ok da SPEC foi NEGADO .*pelo Jean.*falta o critério/)
-  assert.match(fatos[3]!.texto, /Fase 1 \(Marcar vencidas\) terminou com o teste FALHANDO \(código 1, `node testar.mjs`\)/)
+  assert.match(fatos[3]!.texto, /Fase 1 \(Marcar vencidas\) terminou com o teste falhando \(código 1, `node testar.mjs`\): volta ao techlead/)
+  assert.match(fatos[4]!.texto, /o review final pediu correção: 2 achado/)
+  assert.equal(fatos[5]!.texto, 'a sessão da Arquiteta tinha parado e foi relançada (triagem).')
+  assert.equal(fatos[6]!.texto, 'o techlead voltou depois da triagem.')
   // O mesmo histórico lido de novo dá as mesmas chaves (é o que impede o aviso repetido).
   assert.deepEqual(fatosDasLinhas(linhasDe(EVENTOS, NOMES), em(5)).map((f) => f.chave), fatos.map((f) => f.chave))
 })
@@ -120,7 +127,7 @@ test('04/11: publicar sem cartão, reload que falha e documentação que falha a
   assert.deepEqual(fatos.map((f) => [f.tipo, f.urgente]), [['publicacao', true], ['erro', true], ['erro', true], ['decisao', false]])
   // 06/11 (S5): o chat é conselheiro — a publicação sem cartão fica anotada e vai junto no próximo cartão.
   assert.equal(acordaOModelo(fatos[0]!), false)
-  assert.match(textoDoAviso([fatos[0]!]), /^Aviso do acompanhamento: publicou sem cartão\./)
+  assert.match(textoDoAviso([fatos[0]!]), /^Aviso do acompanhamento: publicação sem cartão\./)
 })
 
 test('04/11: o pedido de renovação da sessão vira linha de sistema, não fala do Jean', () => {

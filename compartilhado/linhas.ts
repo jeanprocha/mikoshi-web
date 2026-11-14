@@ -88,7 +88,12 @@ export type Linha =
    * G.29 bloco 1: uma linha mecânica de um agente que conduz — o harness mediu, a ponte recusou — que fica nos "detalhes" da
    * Frequência, como as ferramentas. `falha`: a verificação do projeto achou falha NOVA (a marca vermelha da linha).
    */
-  | (Base & { tipo: 'mecanica'; ator: Ator; fase: number | null; texto: string; falha: boolean })
+  /**
+   * `alarme` (14/11, ponto 4 da avaliação da semana; repositório mikoshi, docs/AVALIACAO-PONTO-4-ROTULOS.md): o que parou de verdade e pede o
+   * Jean — erro de processo (o login expirado), o teto de trocas de perna, a publicação não provada. Só ele vira "ALGO DEU ERRADO";
+   * `falha` (verificação nova, suíte vermelha) é andamento com a marca vermelha da fase.
+   */
+  | (Base & { tipo: 'mecanica'; ator: Ator; fase: number | null; texto: string; falha: boolean; alarme?: true })
   | (Base & { tipo: 'conclusao'; fase: null; texto: string; custo: { fases: number; conducao: number; total: number } | null; /** Quantas pendências o fechamento registrou (campo opcional do aviso); `null` quando a ponte não disse. */ pendencias: number | null })
   /**
    * G.29: a bola passou para outro agente. `papel` é quem passa a conduzir; `motivo` é `inicio`, `troca` ou `retomada`.
@@ -109,6 +114,17 @@ function cartaoDoEvento(e: EventoCru, id: string): Pergunta {
 /** `chat` (14/11, ponto 3 da avaliação da semana): o chat da atividade devolveu o ok na conferência, antes de o Jean ver o cartão. */
 export type RespondidoPor = 'duble' | 'chat' | null
 const respondidoPorDe = (v: unknown): RespondidoPor => (v === 'duble' ? 'duble' : v === 'chat' ? 'chat' : null)
+
+/**
+ * 14/11 (ponto 4): a "retomada" que é a volta normal do techlead depois da triagem — a mesma regra da ponte (`ponte-arquiteta.mjs`, a troca
+ * de perna com a Arquiteta em triagem antes): a linha `agente` anterior é a Arquiteta na triagem. O aviso do chat (avisos.ts) e o diário (diario.ts) usam a mesma.
+ */
+export function voltaDepoisDaTriagem(l: Extract<Linha, { tipo: 'agente' }>, anterior: Extract<Linha, { tipo: 'agente' }> | null): boolean {
+  return l.papel === 'techlead' && anterior?.papel === 'arquiteta' && anterior.momento === 'triagem'
+}
+
+/** 14/11 (ponto 4): o erro do login do Claude na VPS ("Failed to authenticate…"), o mesmo que `servidor/projetos.ts` reconhece. */
+export const RE_LOGIN_EXPIRADO = /authenticat|oauth|credential|not logged in/i
 /** Quem respondeu, em palavras ("Você" é o Jean). */
 export const quemRespondeu = (por: RespondidoPor, voce = 'Você'): string => (por === 'duble' ? 'O dublê' : por === 'chat' ? 'O chat' : voce)
 
@@ -502,10 +518,48 @@ export class Normalizador {
       return
     }
     // E2: o erro do processo da Conversa (o envelope que não carregou, a query que caiu): uma linha mecânica com a marca.
-    if (e.event === 'erro' && atorDoEvento(e) === 'claude') {
+    // 14/11 (ponto 4): também o da ponte (a Arquiteta e os papéis). Antes só o do chat virava linha, e o login expirado de 13/11 apareceu
+    // como "a Arquiteta foi RETOMADA", igual às 53 voltas normais da semana: a causa ficou escondida no diário.
+    if (e.event === 'erro') {
       this.grupo = -1
       const mensagem = str(e.mensagem).trim()
-      if (mensagem) this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: 'claude', fase: null, texto: `erro: ${curta(mensagem, 400)}`, falha: true })
+      if (!mensagem) return
+      const ator = atorDoEvento(e) === 'claude' ? 'claude' : (condutorDoEvento(e) ?? this.condutor)
+      const login = RE_LOGIN_EXPIRADO.test(mensagem)
+      const texto = login ? `o login do Claude na VPS expirou: a sessão parou até você renovar o login (${curta(mensagem, 200)})` : `erro: ${curta(mensagem, 400)}`
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator, fase: null, texto, falha: true, alarme: true })
+      return
+    }
+    // 14/11 (ponto 4): a ponte parou de passar a bola (teto de trocas de perna por processo). Na 7.5 (13/11) foram 72 min até a QA
+    // começar, e a web não lia o aviso.
+    if (e.event === 'aviso' && e.tipo === 'trocas-de-perna') {
+      this.grupo = -1
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: this.condutor, fase: null, texto: `a plataforma parou de passar a bola entre os papéis: ${curta(str(e.texto), 300)}`, falha: true, alarme: true })
+      return
+    }
+    // 14/11 (ponto 4): o plano de publicação rodou e a conferência (ou um passo) falhou — a publicação NÃO está provada. Na semana de 09/11
+    // foram 12 de 67, e nenhuma virou aviso; em 4 a bola foi direto para a QA.
+    if (e.event === 'publicacao-nao-provada') {
+      this.grupo = -1
+      const amb = str(e.ambiente).trim() || 'o ambiente'
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: condutorDoEvento(e) ?? this.condutor, fase: this.fase, texto: `a publicação em ${amb} NÃO está provada: ${curta(str(e.motivo), 300)}`, falha: true, alarme: true })
+      return
+    }
+    // 14/11 (ponto 4): a pausa do teto de falhas de tela da QA (ponte, `qa-pausa-de-tela`) — Linha de passos, para contar.
+    if (e.event === 'qa-pausa-de-tela') {
+      this.grupo = -1
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: condutorDoEvento(e) ?? this.condutor, fase: this.fase, texto: `a QA parou de tentar na tela: ${curta(str(e.motivo), 240)}`, falha: false })
+      return
+    }
+    // 14/11 (ponto 4): o que a ponte decidiu no fim do turno, sem cartão — fica na Linha de passos (não é fato do chat).
+    if (e.event === 'fim-de-turno-sem-cartao' || e.event === 'turno-sem-entrega') {
+      this.grupo = -1
+      const papel = condutorDoEvento({ ...e, ator: e.papel }) ?? this.condutor
+      const texto =
+        e.event === 'fim-de-turno-sem-cartao'
+          ? `${str(e.papel) || 'o papel'} terminou o turno com texto em "${str(e.estado)}", com a vez de outro papel: sem cartão, o vigia retoma a perna certa`
+          : `${str(e.papel) || 'o papel'} terminou o turno sem a entrega (${str(e.motivo)}): a ponte devolveu a mesma sessão`
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: papel, fase: this.fase, texto, falha: false })
       return
     }
     // C3 (02/11): o acompanhamento anotou direto no transcrito (sem passar pela fila): uma linha de sistema, sem turno.
@@ -629,6 +683,14 @@ export class Normalizador {
       this.grupo = -1
       const fase = typeof e.numero === 'number' ? e.numero : this.fase
       this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: condutorDoEvento(e) ?? this.condutor, fase, texto: v.texto, falha: v.falha })
+      return
+    }
+    // 14/11 (ponto 4): a suíte vermelha que passou — pelos vermelhos que o Jean já tinha aceitado, ou pela resposta dele. A web ignorava.
+    if (e.event === 'suite-vermelha-aceita') {
+      this.grupo = -1
+      const repo = typeof e.repositorio === 'string' && e.repositorio ? e.repositorio : 'o projeto'
+      const como = e.jaConhecidos === true ? 'os vermelhos são os que você já tinha aceitado, em arquivos que a atividade não tocou' : `aceita pela sua resposta: "${curta(str(e.resposta), 160)}"`
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: condutorDoEvento(e) ?? this.condutor, fase: null, texto: `a suíte de ${repo} saiu vermelha e seguiu: ${como}`, falha: false })
       return
     }
     // 08/11: a suíte inteira que a PLATAFORMA roda no fechamento (sem fase), quando fases de código vieram depois do review.

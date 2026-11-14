@@ -10,7 +10,7 @@
 //
 // Os ids são estáveis entre leituras: o servidor relê tudo a cada tique e grava só o que ainda não está no arquivo.
 
-import { alvoLegivel, type Linha, quemRespondeu } from './linhas.ts'
+import { alvoLegivel, type Linha, quemRespondeu, voltaDepoisDaTriagem } from './linhas.ts'
 import type { Fase, Qa, Triagem } from './tipos.ts'
 
 export type NivelDoDiario = 1 | 2 | 3
@@ -94,13 +94,19 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
   const r: EntradaDoDiario[] = []
   const nomesVistos = new Map(nomes)
   const ultimoReviewFinal = linhas.findLastIndex((l) => l.tipo === 'review' && l.final)
+  let agenteAnterior: Extract<Linha, { tipo: 'agente' }> | null = null
   linhas.forEach((l, i) => {
     if (l.tipo === 'fase-inicio') nomesVistos.set(l.fase, l.nome)
+    const anterior = agenteAnterior
+    if (l.tipo === 'agente') agenteAnterior = l
     if (!l.em) return
     const base = { em: l.em, fonte: 'plataforma' as const }
     switch (l.tipo) {
       case 'agente':
-        if (l.motivo === 'retomada') r.push({ ...base, id: `agente:${l.em}`, nivel: 1, papel: l.papel, fase: null, titulo: `${papelLegivel(l.papel)} foi ${retomad(l.papel)}: a sessão tinha parado${l.momento ? ` (${l.momento})` : ''}` })
+        // 14/11 (ponto 4, docs/AVALIACAO-PONTO-4-ROTULOS.md do repositório mikoshi): a volta do techlead depois da triagem é o fluxo normal
+        // (53 das 56 "retomadas" da semana de 09/11); só o relançamento é a sessão que parou.
+        if (l.motivo === 'retomada' && voltaDepoisDaTriagem(l, anterior)) r.push({ ...base, id: `agente:${l.em}`, nivel: 2, papel: l.papel, fase: null, titulo: `${papelLegivel(l.papel)} voltou depois da triagem${l.momento ? ` (${l.momento})` : ''}` })
+        else if (l.motivo === 'retomada') r.push({ ...base, id: `agente:${l.em}`, nivel: 1, papel: l.papel, fase: null, titulo: `${papelLegivel(l.papel)} foi ${retomad(l.papel)}: a sessão tinha parado e foi relançada${l.momento ? ` (${l.momento})` : ''}` })
         else r.push({ ...base, id: `agente:${l.em}`, nivel: 2, papel: l.papel, fase: null, titulo: `${papelLegivel(l.papel)} assumiu${l.momento ? ` (${l.momento})` : ''}` })
         return
       case 'fase-inicio':
@@ -160,7 +166,9 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
         return
       }
       case 'mecanica':
-        r.push({ ...base, id: `mecanica:${l.em}`, nivel: l.falha ? 1 : 3, papel: l.ator, fase: l.fase, titulo: l.falha ? `Problema: ${curto(l.texto, TITULO)}` : curto(l.texto, TITULO), texto: l.texto, ...(l.falha ? { redigir: true as const } : {}) })
+        // 14/11 (ponto 4): "Problema:" e nível 1 só para o alarme (o que parou e pede o Jean); a verificação nova e a suíte vermelha são
+        // nível 2, o caminho da fase.
+        r.push({ ...base, id: `mecanica:${l.em}`, nivel: l.alarme ? 1 : l.falha ? 2 : 3, papel: l.ator, fase: l.fase, titulo: l.alarme ? `Problema: ${curto(l.texto, TITULO)}` : curto(l.texto, TITULO), texto: l.texto, ...(l.alarme ? { redigir: true as const } : {}) })
         return
       case 'turno-fim':
         if (l.erro) r.push({ ...base, id: `turno-fim:${l.em}`, nivel: 1, papel: l.ator, fase: null, titulo: `Uma sessão terminou com erro: ${curto(l.erro, TITULO)}`, texto: l.erro })
@@ -227,7 +235,7 @@ export function entradasDoDetalhe(d: { fases?: readonly Fase[]; qa?: Qa | null; 
   if (qa && qa.em) {
     const falhou = qa.criterios.filter((c) => c.resultado !== 'passou')
     const texto = qa.criterios.map((c) => `${c.id}: ${c.resultado === 'passou' ? 'passou' : c.resultado === 'falhou' ? 'FALHOU' : c.resultado}${c.resultado === 'passou' ? '' : [c.oQueVi && ` — viu: ${curto(c.oQueVi, 200)}`, c.esperava && ` — esperava: ${curto(c.esperava, 200)}`].filter(Boolean).join('')}`).join('\n')
-    r.push({ id: `qa:${qa.rodada}:${qa.veredito}:${qa.provados}`, em: qa.em, nivel: 1, fonte: 'plataforma', papel: 'qa', fase: null, titulo: qa.veredito === 'aprovado' ? `QA aprovou (rodada ${qa.rodada}): ${qa.provados} de ${qa.total} critérios provados` : `QA reprovou (rodada ${qa.rodada}): ${falhou.length} de ${qa.total} ${falhou.length === 1 ? 'critério falhou' : 'critérios falharam'}`, texto, ref: `rodada ${qa.rodada}` })
+    r.push({ id: `qa:${qa.rodada}:${qa.veredito}:${qa.provados}`, em: qa.em, nivel: 1, fonte: 'plataforma', papel: 'qa', fase: null, titulo: qa.veredito === 'aprovado' ? `QA aprovou (rodada ${qa.rodada}): ${qa.provados} de ${qa.total} critérios provados` : falhou.length ? `QA reprovou (rodada ${qa.rodada}): ${falhou.length} de ${qa.total} ${falhou.length === 1 ? 'critério falhou' : 'critérios falharam'}` : `QA não provou tudo (rodada ${qa.rodada}): ${qa.provados} de ${qa.total} critérios provados`, texto, ref: `rodada ${qa.rodada}` })
   }
   for (const f of d.fases ?? []) {
     const quem = typeof f.origem === 'string' ? QUEM_ACRESCENTOU[f.origem] : undefined

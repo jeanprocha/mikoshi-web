@@ -6,7 +6,7 @@
 
 import { origemDaFase } from './agentes.ts'
 import { descricaoDoCartao } from './cartao.ts'
-import { type Linha } from './linhas.ts'
+import { type Linha, voltaDepoisDaTriagem } from './linhas.ts'
 import { alvoDoGate, ehGate, type Fase, type Pergunta, type Qa, type Triagem } from './tipos.ts'
 
 /** `qa`, `triagem` e `correcao` (fase acrescentada pela QA, pelo review ou pela triagem) entraram no lote de 02/11 (C2). */
@@ -105,8 +105,12 @@ export function fatoDaPergunta(p: Pergunta): Fato {
 export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] {
   const r: Fato[] = []
   const nomes = new Map<number, string>()
+  // 14/11 (ponto 4): a retomada depois da triagem é a volta normal do techlead; só o relançamento é a sessão que parou.
+  let agenteAnterior: Extract<Linha, { tipo: 'agente' }> | null = null
   for (const l of linhas) {
     if (l.tipo === 'fase-inicio') nomes.set(l.fase, l.nome)
+    const anterior = agenteAnterior
+    if (l.tipo === 'agente') agenteAnterior = l
     if (!l.em || l.em < desde) continue
     const fase = (n: number | null) => {
       if (n === null) return ''
@@ -121,25 +125,31 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
           r.push({ chave: `fase-fim:${l.fase}:${l.em}`, tipo: 'andamento', urgente: false, texto: `${fase(l.fase)}: o dev parou ${l.impasse === 'duvida' ? 'com uma dúvida' : 'com o teste vermelho'} e devolveu ao techlead${medida ? ` (${medida})` : ''} — ${curto(l.resumo.replace(/^DÚVIDA do dev \([^)]*\):\s*/, ''), 240)}` })
           break
         }
+        // 14/11 (ponto 4, docs/AVALIACAO-PONTO-4-ROTULOS.md do repositório mikoshi): impasse e teste vermelho são o ciclo do techlead e do
+        // dev, não "algo deu errado" — eram 14 dos 141 alarmes falsos da semana de 09/11.
         if (l.impasse) {
-          r.push({ chave: `fase-fim:${l.fase}:${l.em}`, tipo: 'erro', urgente: true, texto: `${fase(l.fase)} parou num impasse e vai à triagem${medida ? ` (${medida})` : ''}: ${curto(l.resumo, 240)}` })
+          r.push({ chave: `fase-fim:${l.fase}:${l.em}`, tipo: 'triagem', urgente: false, texto: `${fase(l.fase)} parou num impasse e vai à triagem${medida ? ` (${medida})` : ''}: ${curto(l.resumo, 240)}` })
           break
         }
         if (l.codigo !== null && l.codigo !== 0)
-          r.push({ chave: `fase-fim:${l.fase}:${l.em}`, tipo: 'erro', urgente: true, texto: `${fase(l.fase)} terminou com o teste FALHANDO (código ${l.codigo}${l.comando ? `, \`${curto(l.comando, 120)}\`` : ''}). ${curto(l.resumo, 300)}` })
+          r.push({ chave: `fase-fim:${l.fase}:${l.em}`, tipo: 'andamento', urgente: false, texto: `${fase(l.fase)} terminou com o teste falhando (código ${l.codigo}${l.comando ? `, \`${curto(l.comando, 120)}\`` : ''}): volta ao techlead. ${curto(l.resumo, 300)}` })
         // Fase que passou é andamento: o resumo do dev é passo a passo e fica na Linha de passos.
         else r.push({ chave: `fase-fim:${l.fase}:${l.em}`, tipo: 'andamento', urgente: false, texto: `${fase(l.fase)} concluída${medida ? ` (${medida})` : ''}.` })
         break
       }
       case 'mecanica':
-        if (l.falha) r.push({ chave: `mecanica:${l.em}`, tipo: 'erro', urgente: true, texto: `${PAPEL[l.ator] ?? l.ator}${l.fase !== null ? `, na ${fase(l.fase)}` : ''}: ${curto(l.texto, 300)}` })
+        // 14/11 (ponto 4): só o alarme (erro de processo, login, teto de trocas, publicação não provada) é "algo deu errado". A verificação
+        // nova e a suíte vermelha (58 dos 141 da semana) são andamento: a fase as corrige, e a marca vermelha fica na Linha de passos.
+        if (l.alarme) r.push({ chave: `mecanica:${l.em}`, tipo: 'erro', urgente: true, texto: `${PAPEL[l.ator] ?? l.ator}${l.fase !== null ? `, na ${fase(l.fase)}` : ''}: ${curto(l.texto, 300)}` })
+        else if (l.falha) r.push({ chave: `mecanica:${l.em}`, tipo: 'andamento', urgente: false, texto: `${PAPEL[l.ator] ?? l.ator}${l.fase !== null ? `, na ${fase(l.fase)}` : ''}: ${curto(l.texto, 300)}` })
         break
       case 'turno-fim':
         if (l.erro) r.push({ chave: `turno-fim:${l.em}`, tipo: 'erro', urgente: true, texto: `um turno terminou com erro: ${curto(l.erro, 300)}` })
         break
       case 'review':
+        // 14/11 (ponto 4): o review que bloqueia é o review fazendo o trabalho dele — vira fase de correção, não erro.
         if (l.achados && l.achados.bloqueia > 0)
-          r.push({ chave: `review:${l.em}`, tipo: 'erro', urgente: true, texto: `o review${l.final ? ' final' : ''} BLOQUEOU: ${l.achados.bloqueia} achado(s) que bloqueiam, ${l.achados.corrige} a corrigir.` })
+          r.push({ chave: `review:${l.em}`, tipo: 'correcao', urgente: false, texto: `o review${l.final ? ' final' : ''} pediu correção: ${l.achados.bloqueia} achado(s) que bloqueiam, ${l.achados.corrige} a corrigir.` })
         else if (l.final) r.push({ chave: `review:${l.em}`, tipo: 'andamento', urgente: false, texto: `review final passou${l.achados ? ` (${l.achados.corrige} a corrigir, ${l.achados.nit} detalhes)` : ''}.` })
         break
       case 'gate':
@@ -153,7 +163,10 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
         break
       case 'agente': {
         const quem = PAPEL[l.papel] ?? l.papel
-        if (l.motivo === 'retomada') r.push({ chave: `agente:${l.em}`, tipo: 'erro', urgente: false, texto: `${quem} foi RETOMADA${l.momento ? ` (${l.momento})` : ''}: a sessão tinha parado e o vigia a chamou de volta.` })
+        // 14/11 (ponto 4): a ponte marca "retomada" em dois casos (ponte-arquiteta.mjs): a volta do techlead depois da triagem, no mesmo
+        // processo (53 de 56 na semana de 09/11), e o relançamento da mesma perna (a sessão parou: as outras 3 foram o login expirado).
+        if (l.motivo === 'retomada' && voltaDepoisDaTriagem(l, anterior)) r.push({ chave: `agente:${l.em}`, tipo: 'andamento', urgente: false, texto: `${quem} voltou depois da triagem${l.momento ? ` (${l.momento})` : ''}.` })
+        else if (l.motivo === 'retomada') r.push({ chave: `agente:${l.em}`, tipo: 'erro', urgente: false, texto: `a sessão ${/^[oa] /.test(quem) ? `d${quem}` : `de ${quem}`} tinha parado e foi relançada${l.momento ? ` (${l.momento})` : ''}.` })
         else r.push({ chave: `agente:${l.em}`, tipo: 'andamento', urgente: false, texto: `${quem} assumiu${l.momento ? ` (${l.momento})` : ''}.` })
         break
       }
@@ -252,7 +265,7 @@ export function tique(
   return { estado: { ...proximo, pendentes: [], anotados: [...anotados, ...pendentes], ultimoEnvio: visto }, enviar: null, anotar: pendentes }
 }
 
-const ROTULO_DO_TIPO: Record<TipoDoFato, string> = { gate: 'PEDE SEU OK', pergunta: 'PERGUNTA', erro: 'ALGO DEU ERRADO', publicacao: 'PUBLICOU SEM CARTÃO', qa: 'QA', triagem: 'TRIAGEM', correcao: 'FASE ACRESCENTADA', decisao: 'DECISÃO', andamento: 'ANDAMENTO', conclusao: 'CONCLUSÃO' }
+const ROTULO_DO_TIPO: Record<TipoDoFato, string> = { gate: 'PEDE SEU OK', pergunta: 'PERGUNTA', erro: 'ALGO DEU ERRADO', publicacao: 'PUBLICAÇÃO SEM CARTÃO', qa: 'QA', triagem: 'TRIAGEM', correcao: 'CORREÇÃO', decisao: 'DECISÃO', andamento: 'ANDAMENTO', conclusao: 'CONCLUSÃO' }
 const ORDEM: TipoDoFato[] = ['gate', 'pergunta', 'erro', 'publicacao', 'qa', 'triagem', 'correcao', 'conclusao', 'decisao', 'andamento']
 
 /** Os itens de uma lista de fatos: o urgente inteiro; do resto, só os últimos `TETO_DO_RESTO` (é a visão por cima). */

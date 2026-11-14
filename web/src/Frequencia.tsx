@@ -133,7 +133,9 @@ export function Frequencia(props: PropsFrequencia) {
   const noFim = useRef(true)
   const faixa = useContext(FaixaDaConversa)
   const comFaixa = !!props.chat && faixa !== undefined
-  const ehAnotado = (l: Linha) => l.tipo === 'fala' && l.anotado === true
+  // 14/11 (ponto 4): o anotado com alarme ("algo deu errado") fica no histórico, em vermelho — na faixa "Agora" ele sumia com a fase e o
+  // login expirado de 13/11 passou como mais uma linha tracejada. Os outros anotados seguem na faixa.
+  const ehAnotado = (l: Linha) => l.tipo === 'fala' && l.anotado === true && !RE_ALARME.test(l.texto.split('\n', 1)[0] ?? '')
   const cartoes = useContext(CartaoDaConversa)?.cartoes
   const doChat = useMemo(() => (props.chat && cartoes ? cartoesDasFalas(props.linhas, cartoes) : SEM_CARTOES), [props.chat, props.linhas, cartoes])
   const linhas = useMemo(() => props.linhas.filter((l) => !(comFaixa && ehAnotado(l)) && !doChat.recolhidas.has(l.id)), [props.linhas, comFaixa, doChat])
@@ -441,6 +443,9 @@ function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: '
 
 const AVISO_CURTO = 500
 
+/** O cabeçalho de aviso ou anotado com alarme ("Anotado pelo acompanhamento: algo deu errado, …"). */
+const RE_ALARME = /deu errado/i
+
 /** O botão "Ver na dock" do aviso pede à tela da atividade (App) que abra o cartão na gaveta (ResultadoDoCartao.tsx). */
 export { EVENTO_VER_CARTAO } from './ResultadoDoCartao.tsx'
 
@@ -453,7 +458,11 @@ function AvisoDoAcompanhamento({ l, nova, agora, cartao }: { l: Extract<Linha, {
   const [cabeca = '', ...resto] = l.texto.split('\n')
   const tipos = cabeca.replace(/^(?:Aviso do|Anotado pelo) acompanhamento:\s*/, '').replace(/\.$/, '')
   // C3: a anotação (decisão e andamento que não acordaram o modelo) é linha de sistema: régua neutra, rótulo "Anotado".
-  const nivel = l.anotado ? 'nota' : /deu errado/.test(tipos) ? 'erro' : /pede seu ok|pergunta|publicou sem cart/.test(tipos) ? 'pede' : null
+  // 14/11 (ponto 4): o cartão manda na cor do aviso — 22 dos 34 avisos de cartão da semana de 09/11 saíram vermelhos (e sem o "Ver na dock")
+  // só porque um "algo deu errado" falso caiu junto. O anotado com alarme é vermelho; os outros anotados, nota.
+  const erro = RE_ALARME.test(tipos)
+  const pede = /pede seu ok|pergunta|publica[çc][aã]o sem cart|publicou sem cart/.test(tipos)
+  const nivel = l.anotado ? (erro ? 'erro' : 'nota') : pede ? 'pede' : erro ? 'erro' : null
   // 04/11: o aviso leva o cartão inteiro para o Claude; na tela ele já está na dock, então a faixa abre curta e o resto fica a um clique.
   // 06/11 (atividade teste, item 2): curta é UMA frase por fato ("A PO pede o ok da SPEC."), e o botão "Ver na dock" abre o cartão.
   const corpo = resto.join('\n').trim()
@@ -470,7 +479,7 @@ function AvisoDoAcompanhamento({ l, nova, agora, cartao }: { l: Extract<Linha, {
       <div className="msg-aviso">
         <div className="aviso-cab">
           {/* 09/11 (pedido do Jean): o aviso de um cartão tem por título o que o cartão é ("Arquiteta · Aprovação · plano"). */}
-          <span className="aviso-rotulo">{l.anotado ? 'Anotado · sem ação' : cartao ? rotuloDoCartao(cartao.pergunta) : 'Acompanhamento'}</span>
+          <span className="aviso-rotulo">{l.anotado ? (erro ? 'Alarme' : 'Anotado · sem ação') : cartao ? rotuloDoCartao(cartao.pergunta) : 'Acompanhamento'}</span>
           <span className="aviso-tipos">{tipos}</span>
           <time dateTime={l.em} title={dataExata(l.em)}>
             {haTempo(l.em, agora)}
