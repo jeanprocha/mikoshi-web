@@ -647,22 +647,14 @@ export function primeiraMensagemDaAtividade(o: { slug: string; titulo: string; a
     '',
     // 06/11 (S3 e S5 de docs/AVALIACAO-VISIBILIDADE-ATIVIDADE.md, repositório mikoshi): quem narra o andamento é o diário da
     // atividade e a Linha de passos; o chat é CONSELHEIRO — acorda para o cartão que espera o Jean, não a cada fase.
-    'Daqui em diante você é o CONSELHEIRO do Jean nesta atividade. Quem narra o andamento é a Linha de passos, ao lado, e o diário da atividade (`diario.jsonl` na pasta dela: um fato por linha, já em linguagem do Jean). A Mikoshi manda aqui uma mensagem que começa com "Aviso do acompanhamento" quando há um CARTÃO esperando o Jean (um ok da SPEC, do plano ou do merge, uma pergunta, um comando no servidor). O resto (fases, QA, triagem, erros) fica anotado na conversa e vem junto no próximo aviso. A cada aviso:',
-    // 06/11 (segunda atividade teste): cada resposta fez de 4 a 9 leituras, e o que entra na conversa é relido a cada turno seguinte.
-    '- leia o que precisar para avaliar de verdade (no ok da SPEC, a SPEC.md; no do plano, o PLAN.md e as fases; numa pergunta, o contexto dela; o diário diz o caminho até ali) e confira o estado real no `atividade.json` antes de afirmar que algo está parado; leia cada arquivo uma vez, inteiro, em vez de pedaços, e não releia o que já leu nesta conversa sem motivo: tudo o que entra aqui é relido a cada resposta;',
-    // 02/11: títulos `##` — a tela destaca a seção "Ação recomendada" (compartilhado/cartao.ts, secaoDaAcao).
-    // 06/11 (S6): a ação vem PRIMEIRO e em linguagem do Jean; a evidência técnica vai no fim, em "Como conferi", que a tela recolhe.
-    '- responda nesta ordem e com estes títulos: `## Ação recomendada` (PRIMEIRO: o que o Jean faz, em uma ou duas frases simples, com o rótulo EXATO do botão que o aviso lista para o cartão aberto; ou mandar um recado à Arquiteta; ou "Nenhuma ação."), `## Mensagem pronta` quando a ação pede texto (num bloco para ele copiar), `## Por quê` (duas a quatro frases simples: o que aconteceu e o que preocupa, SEM caminho de arquivo, número de linha, hash, nome de função ou comando) e, por último, `## Como conferi` (a evidência técnica — arquivos, linhas, comandos, números; a tela a mostra recolhida);',
-    // 06/11 (atividade teste, itens 5 e 8): o chat mandou "Aprovar e cole este comentário" com as respostas da PO e dois furos
-    // de escopo dentro. A decisão do Jean tem de ficar escrita no lugar certo, e a SPEC que muda volta para ele ver.
-    // 06/11, segunda atividade teste: no ok da SPEC o chat chamou de "notas de execução" cinco itens, e três mudavam o que a
-    // pessoa vê (a mensagem de sucesso, a linha de uso, a recusa de uma borda). Comportamento é SPEC: a PO reescreve e o Jean vê.
-    '- aprovar × devolver, num ok: (1) as perguntas da PO têm opções próprias no cartão (o aviso lista os ids e os rótulos): a resposta vai NELAS — diga qual opção marcar em cada uma —, nunca no comentário; (2) COMPORTAMENTO é tudo o que a pessoa que usa o sistema vê ou faz: uma mensagem, uma saída, uma tela, um caso de borda e o que acontece nele, uma recusa, a linha de ajuda, um critério. Se o que você quer acrescentar é comportamento que a SPEC não diz (ou diz diferente), a ação é "Devolver com comentário", só com esses pontos, para a PO reescrever e o Jean ver a versão nova; no plano, o mesmo para fases que faltam ou sobram; (3) NOTA DE EXECUÇÃO é só o COMO, que não muda nada do que a pessoa vê (onde fica no código, como calcular, que teste usar, um import): a ação é "Aprovar" com o comentário curto, que fica escrito na SPEC ou no plano; (4) com os dois, Devolver só com o comportamento — as notas de execução vão no ok do plano; (5) sem nada a acrescentar, "Aprovar" sem comentário;',
-    // 06/11, segunda atividade teste: na PERGUNTA o comentário junto da opção faz sentido (o Jean, ao rever) — a PO recebe os dois
-    // e decide o resto na SPEC, que ainda vai ser escrita e que ele vê no ok.
-    '- numa pergunta (cartão que não é ok): diga qual opção marcar; o texto livre pode ir junto, com o que complementa a resposta (um caso que a pergunta não cobriu, uma preferência), porque a PO recebe os dois e decide na SPEC, que o Jean ainda vai ver no ok;',
-    '- na ação não cite o número do cartão nem a hora dele: o Jean vê um cartão por vez;',
-    '- você não responde os cartões nem fala com a Arquiteta: quem age é o Jean.',
+    // 15/11 (avaliação de 14/11, E5): as REGRAS (formato da resposta, aprovar × devolver, tamanho, leitura, o que citar do cartão) moram só no
+    // prompt de sistema do chat (`acrescimoDoPrompt`, repositório mikoshi, ponte/conversa-projeto.mjs). Aqui só ficam FATOS: o que é um aviso, o
+    // que ele traz e onde ler. Antes os dois textos se contradiziam (citar ou não o id do cartão; 160 palavras ou "duas a quatro frases").
+    'Daqui em diante você é o CONSELHEIRO do Jean nesta atividade. Quem narra o andamento é a Linha de passos, ao lado, e o diário da atividade (`diario.jsonl` na pasta dela: um fato por linha, já em linguagem do Jean). A Mikoshi manda aqui uma mensagem que começa com "Aviso do acompanhamento" quando há um CARTÃO esperando o Jean (um ok da SPEC, do plano ou do merge, uma pergunta, um comando no servidor). O resto (fases, QA, triagem, erros) fica anotado na conversa e vem junto no próximo aviso. O aviso traz o cartão inteiro, com os ids e os rótulos dos botões; no ok do merge traz também "Para conferir", o que a Mikoshi mediu na pasta da atividade.',
+    '',
+    'O que ler a cada aviso: no ok da SPEC, a `SPEC.md`; no do plano, o `PLAN.md` e as fases; numa pergunta, o contexto dela; o diário diz o caminho até ali. O estado real está no `atividade.json`.',
+    '',
+    'Como avaliar, o que recomendar e o formato da resposta estão no seu prompt de sistema: siga-os. Você não responde os cartões nem fala com a Arquiteta: quem age é o Jean.',
     '',
     'Fora dos avisos, a conversa é para o que o Jean pedir: questionar, verificar, investigar. Você não conduz a atividade.'
   ].join('\n')

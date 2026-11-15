@@ -42,6 +42,8 @@ test('devolucaoDaConferencia: só o ok "pedir", recente, cujo turno terminou rec
   assert.equal(devolucaoDaConferencia(arq, cartao({ conferencia: undefined }), T0 + 25_000), null, 'ponte antiga: sem conferência')
   assert.equal(devolucaoDaConferencia(arq, cartao({ tipo: 'pergunta' }), T0 + 25_000), null, 'pergunta comum não se confere')
   assert.equal(devolucaoDaConferencia(arq, cartao(), T0 + JANELA_DA_CONFERENCIA_MS), null, 'passada a janela o Jean já viu o cartão')
+  assert.equal(devolucaoDaConferencia(arq, cartao(), T0 + JANELA_DA_CONFERENCIA_MS - 1), '1. falta o caso do CEP na demonstração (Gateways/Demo/CepDemo.php).', 'um instante antes de aparecer ainda devolve')
+  assert.equal(JANELA_DA_CONFERENCIA_MS, ESPERA_MAXIMA_DO_CARTAO_MS, 'devolver sozinho só enquanto o cartão está escondido (E6)')
   assert.equal(devolucaoDaConferencia(arq, cartao({ id: 'c2' }), T0 + 25_000), null, 'o marcador é de outro cartão')
 })
 
@@ -79,7 +81,9 @@ test('cartaoRetido: o ok devolvido pelo chat segue escondido mesmo com o turno t
   writeFileSync(arq, aviso('c1', new Date(T0 + 1000).toISOString()) + fala(marcador('c1', DEVOLVER, '1. ponto'), new Date(T0 + 2000).toISOString()) + fim(new Date(T0 + 3000).toISOString()))
   assert.equal(cartaoRetido(raiz, DEMO, cartao(), T0 + 4000), true)
   assert.equal(cartaoRetido(raiz, DEMO, cartao({ conferencia: 'feita' }), T0 + 4000), false, 'sem conferência: o turno terminou, aparece')
-  assert.equal(cartaoRetido(raiz, DEMO, cartao(), T0 + ESPERA_MAXIMA_DO_CARTAO_MS + 1000), true, 'ainda na janela da conferência')
+  assert.equal(cartaoRetido(raiz, DEMO, cartao(), T0 + ESPERA_MAXIMA_DO_CARTAO_MS - 1000), true, 'ainda escondido: a devolução do chat ainda vale')
+  // 15/11 (E6): aos 3 min o cartão aparece ao Jean e não some mais; a recomendação de devolver vai a ele.
+  assert.equal(cartaoRetido(raiz, DEMO, cartao(), T0 + ESPERA_MAXIMA_DO_CARTAO_MS + 1000), false, 'o cartão já foi mostrado: segue na tela')
 })
 
 test('acompanharAtividades: grava a devolução do chat no .resposta.json da ponte, uma vez, marcada como do chat', async () => {
@@ -111,4 +115,18 @@ test('o aviso ao chat diz que é conferência; o cartão de depois leva os ponto
   assert.match(depois.texto, /já passou pela sua conferência: você devolveu "1\. falta o C3" e a Arquiteta respondeu "corrigido na fase 4"/)
   assert.equal(quemRespondeu('chat'), 'O chat')
   assert.equal(quemRespondeu(null), 'Você')
+})
+
+// 15/11 (avaliação de 14/11, E6): o cartão aparece ao Jean aos 3 min; a devolução automática não o tira depois disso.
+test('acompanharAtividades: cartão já mostrado ao Jean (mais de 3 min) não é devolvido sozinho', async () => {
+  const raiz = raizTemporaria()
+  const exec: ExecutorSystemd = async () => true
+  ligarAcompanhamento(raiz, DEMO, new Date('2000-01-01T00:00:00Z'))
+  const p = lerPergunta(raiz, 'demo')!
+  const agora = Date.now()
+  writeFileSync(join(raiz, 'mikoshi-ponte', 'sessoes', 'arq-demo.pergunta.json'), JSON.stringify({ ...p, em: new Date(agora - ESPERA_MAXIMA_DO_CARTAO_MS - 20_000).toISOString(), conferencia: 'pedir' }))
+  const arq = transcrito(raiz)
+  writeFileSync(arq, aviso(p.id, new Date(agora - 200_000).toISOString()) + fala(marcador(p.id, DEVOLVER, '1. ponto.'), new Date(agora - 190_000).toISOString()) + fim(new Date(agora - 189_000).toISOString()))
+  await acompanharAtividades(raiz, exec, () => new Date(agora))
+  assert.equal(existsSync(join(raiz, 'mikoshi-ponte', 'sessoes', 'arq-demo.resposta.json')), false)
 })

@@ -82,7 +82,7 @@ function textoDoCartao(texto: string): string {
  * leva o cartão como ele é — id, tipo, natureza, os botões exatos e o que o texto livre faz —, para a Conversa recomendar um
  * clique que existe (ela recomendou "colar no cartão" num cartão que só tinha botões).
  */
-export function fatoDaPergunta(p: Pergunta): Fato {
+export function fatoDaPergunta(p: Pergunta, paraConferir: string | null = null): Fato {
   const quem = p.ator && PAPEL[p.ator] ? PAPEL[p.ator] : 'a Arquiteta'
   const c = p.conferenciaDoChat
   const partes = [
@@ -92,7 +92,9 @@ export function fatoDaPergunta(p: Pergunta): Fato {
     p.texto.trim() ? `Texto: "${textoDoCartao(p.texto)}"` : '',
     c ? `Este cartão já passou pela sua conferência: você devolveu "${curto(c.pontos, 1200)}" e ${c.quem} respondeu "${curto(c.resposta, 1200)}". Agora é o Jean: confira se a resposta resolve e recomende como sempre.` : '',
     p.recomendacao ? `Recomendação de quem perguntou: ${p.recomendacao}.` : '',
-    descricaoDoCartao(p)
+    descricaoDoCartao(p),
+    // 15/11 (E2): o que a web mediu na pasta da atividade, só no ok do merge (servidor/para-conferir.ts).
+    paraConferir ?? ''
   ]
   return { chave: `pergunta:${p.id}`, tipo: ehGate(p.tipo) ? 'gate' : 'pergunta', texto: partes.filter(Boolean).join(' '), urgente: true }
 }
@@ -150,7 +152,9 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
         // 14/11 (ponto 4): o review que bloqueia é o review fazendo o trabalho dele — vira fase de correção, não erro.
         if (l.achados && l.achados.bloqueia > 0)
           r.push({ chave: `review:${l.em}`, tipo: 'correcao', urgente: false, texto: `o review${l.final ? ' final' : ''} pediu correção: ${l.achados.bloqueia} achado(s) que bloqueiam, ${l.achados.corrige} a corrigir.` })
-        else if (l.final) r.push({ chave: `review:${l.em}`, tipo: 'andamento', urgente: false, texto: `review final passou${l.achados ? ` (${l.achados.corrige} a corrigir, ${l.achados.nit} detalhes)` : ''}.` })
+        // 15/11: "passou" só com corrige e bloqueia zerados; com corrige > 0 o review final pediu correção (a fase de correção nasce dele).
+        else if (l.final && l.achados && l.achados.corrige > 0) r.push({ chave: `review:${l.em}`, tipo: 'correcao', urgente: false, texto: `o review final pediu correção: ${l.achados.corrige} a corrigir.` })
+        else if (l.final) r.push({ chave: `review:${l.em}`, tipo: 'andamento', urgente: false, texto: `review final passou${l.achados ? ` (${l.achados.nit} detalhes)` : ''}.` })
         break
       case 'gate':
         r.push({ chave: `gate:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: false, texto: `${l.specJunto ? 'o ok da SPEC e do plano' : ROTULO_DO_GATE[l.alvo]} foi ${l.aprovado ? 'DADO' : 'NEGADO (devolvido)'} ${l.respondidoPor === 'duble' ? 'pelo dublê' : l.respondidoPor === 'chat' ? 'pelo chat, na conferência antes do Jean' : 'pelo Jean'}${l.texto.trim() ? `: "${curto(l.texto, 300)}"` : ''}.` })

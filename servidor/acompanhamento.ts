@@ -17,6 +17,7 @@ import { detalhe, lerAtividade } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { arquivosDaConversa, type ExecutorSystemd, tirarAbertura, unidadeDaConversa } from './conversa.ts'
 import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
+import { paraConferirDoMerge } from './para-conferir.ts'
 import { gravarResposta } from './respostas.ts'
 
 export const ARQUIVO_DO_ACOMPANHAMENTO = 'acompanhamento.json'
@@ -152,8 +153,11 @@ export function acaoDoChatNoCartao(transcrito: string, id: string): AcaoDoChat |
   return ultima
 }
 
-/** 14/11: a conferência vale enquanto o cartão é recente — passado isto, ele já apareceu ao Jean e não se tira mais da tela. */
-export const JANELA_DA_CONFERENCIA_MS = ESPERA_MAXIMA_DO_CARTAO_MS + 90_000
+/**
+ * A conferência vale só enquanto o cartão está escondido: aos `ESPERA_MAXIMA_DO_CARTAO_MS` ele aparece ao Jean e não se tira mais da tela.
+ * 15/11 (avaliação de 14/11, E6): era esta espera + 90 s, e um cartão já visível podia sumir; agora a recomendação de devolver vai ao Jean.
+ */
+export const JANELA_DA_CONFERENCIA_MS = ESPERA_MAXIMA_DO_CARTAO_MS
 
 /**
  * 14/11 (ponto 3 da avaliação da semana, mudança 1; repositório mikoshi, docs/AVALIACAO-PONTO-3-CARTAO.md): o comentário com que o chat
@@ -228,7 +232,7 @@ export async function acompanharAtividades(raiz: string, executor: ExecutorSyste
     // C2: o veredito da QA, as fases acrescentadas e a triagem vêm dos arquivos da atividade; a pergunta aberta também.
     const d = detalhe(raiz, slug)
     const pergunta = lido.viva ? (d?.pergunta ?? null) : null
-    const fatos = [...lido.fatos, ...(d ? fatosDoDetalhe({ fases: d.atividade.fases, qa: d.qa, triagem: d.triagem }, estado.desde) : []), ...(pergunta ? [fatoDaPergunta(pergunta)] : [])]
+    const fatos = [...lido.fatos, ...(d ? fatosDoDetalhe({ fases: d.atividade.fases, qa: d.qa, triagem: d.triagem }, estado.desde) : []), ...(pergunta ? [fatoDaPergunta(pergunta, pergunta.tipo === 'gate-merge' ? paraConferirDoMerge(ondeMora) : null)] : [])]
     const r = tique(estado, fatos, pergunta?.id ?? null, agora())
     const arq = arquivosDaConversa(raiz, chave)
     // 14/11 (ponto 3, mudança 1): o chat devolveu o ok em conferência — a devolução vai ao emissor sem o Jean ver (a ponte a marca como do

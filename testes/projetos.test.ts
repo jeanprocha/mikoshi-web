@@ -228,8 +228,11 @@ test('abrir: a conversa da atividade nasce com ela — a primeira mensagem (pedi
   assert.match(abertura.texto, /> Confira a homologação por tipo de OS\.\n> Sem mexer no banco\./)
   assert.match(abertura.texto, /não conduz a atividade/)
   assert.match(abertura.texto, /Responda a ela, não a este contexto/)
-  assert.match(abertura.texto, /a resposta vai NELAS/, 'a regra das perguntas da PO')
-  assert.match(abertura.texto, /COMPORTAMENTO é tudo o que a pessoa/, 'no ok, comportamento é SPEC: Devolver')
+  // 15/11 (E5): as regras de cartão (perguntas da PO, comportamento × nota de execução, formato, tamanho) moram só no prompt de sistema do chat
+  // (mikoshi, ponte/conversa-projeto.mjs); a abertura traz fatos e aponta para lá, sem repetir regra que pudesse contradizê-lo.
+  assert.match(abertura.texto, /prompt de sistema/, 'aponta para as regras')
+  assert.match(abertura.texto, /"Para conferir"/, 'diz que o aviso do merge traz o que a Mikoshi mediu')
+  for (const regra of [/a resposta vai NELAS/, /COMPORTAMENTO é tudo o que a pessoa/, /não cite o número do cartão/, /duas a quatro frases/, /160 palavras/]) assert.doesNotMatch(abertura.texto, regra, `regra duplicada na abertura: ${regra}`)
   // A primeira mensagem do Jean leva a abertura antes dela, uma vez só.
   const m = await fetch(`${base}/api/conversas/ca-${j.slug}/mensagem`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: 'oi' }) })
   assert.ok(m.status < 300, String(m.status))

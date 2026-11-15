@@ -214,3 +214,15 @@ test('linhas: o texto da fila com origem acompanhamento é fala marcada como avi
     [true, false]
   )
 })
+
+// 15/11: "review final passou" só com corrige e bloqueia zerados; com corrige > 0 o aviso diz que o review pediu correção.
+test('fatosDasLinhas: review final com a corrigir não "passou"', () => {
+  const rev = (achados: { bloqueia: number; corrige: number; nit: number }) => [{ tipo: 'review', em: em(5), fase: null, final: true, sintese: false, achados: { ...achados, endurece: null }, ms: null }] as unknown as Parameters<typeof fatosDasLinhas>[0]
+  const [corrige] = fatosDasLinhas(rev({ bloqueia: 0, corrige: 2, nit: 1 }), em(0))
+  assert.equal(corrige!.texto, 'o review final pediu correção: 2 a corrigir.')
+  assert.equal(corrige!.tipo, 'correcao')
+  const [limpo] = fatosDasLinhas(rev({ bloqueia: 0, corrige: 0, nit: 3 }), em(0))
+  assert.equal(limpo!.texto, 'review final passou (3 detalhes).')
+  const [bloqueia] = fatosDasLinhas(rev({ bloqueia: 1, corrige: 2, nit: 0 }), em(0))
+  assert.match(bloqueia!.texto, /pediu correção: 1 achado\(s\) que bloqueiam/)
+})
