@@ -201,7 +201,9 @@ const numeros = (v: unknown): number[] =>
     .map((n) => (typeof n === 'number' ? n : Number(texto(n))))
     .filter((n) => Number.isInteger(n) && n > 0)
 
-const RESULTADOS: readonly string[] = ['passou', 'falhou', 'nao-testavel-aqui']
+// 15/11 (rodada 2 da REIN): a QA grava `nao-provado` no critério que ela não chegou a provar; sem ele aqui o critério sumia da lista e
+// o total encolhia ("9 de 9" numa rodada que deixou 4 sem prova).
+const RESULTADOS: readonly string[] = ['passou', 'falhou', 'nao-testavel-aqui', 'nao-provado']
 
 /**
  * O `qa.json`. `null` sem veredito válido ou sem critério nenhum (aí não há o que mostrar). Critério de forma torta

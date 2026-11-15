@@ -83,7 +83,7 @@ test('eventos de 14/11 sem alarme: fim de turno sem cartão, turno sem entrega, 
 
 test('diário: "QA reprovou" com nenhum critério falho vira "QA não provou tudo"', () => {
   const [e] = entradasDoDetalhe({ qa: { rodada: 2, em: em(9), veredito: 'reprovado', provados: 3, total: 5, notas: [], criterios: [{ id: 'C1', resultado: 'passou' }] } })
-  assert.equal(e!.titulo, 'QA não provou tudo (rodada 2): 3 de 5 critérios provados')
+  assert.equal(e!.titulo, 'QA não provou tudo (rodada 2): 3 de 5 provados nesta rodada')
   const [f] = entradasDoDetalhe({ qa: { rodada: 1, em: em(9), veredito: 'reprovado', provados: 0, total: 1, notas: [], criterios: [{ id: 'C1', resultado: 'falhou' }] } })
   assert.equal(f!.titulo, 'QA reprovou (rodada 1): 1 de 1 critério falhou')
 })

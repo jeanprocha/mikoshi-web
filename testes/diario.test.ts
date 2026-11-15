@@ -253,3 +253,35 @@ test('o teste decidido sem frase do redator: título legível, sem arquivo nem e
   const t = r.find((e) => e.titulo.startsWith('Techlead decidiu o teste da fase 2'))
   assert.ok(t && !/testar\.mjs|&lt;/.test(t.titulo) && /<titulo>/.test(t.titulo), JSON.stringify(r.map((e) => e.titulo)))
 })
+
+// 15/11 (rodada 2 da REIN): o título da QA dizia "9 de 9 critérios provados" numa rodada com 4 sem prova.
+test('o título da QA conta os critérios sem prova e diz que o número é desta rodada', () => {
+  const c = (id: string, resultado: string) => ({ id, resultado })
+  const qa = (rodada: number, veredito: string, criterios: unknown[]) => ({ rodada, em: '2026-11-15T17:18:57Z', veredito, criterios, notas: [], provados: criterios.filter((x) => (x as { resultado: string }).resultado === 'passou').length, total: criterios.length })
+  const titulo = (q: unknown) => entradasDoDetalhe({ qa: q as never })[0]!.titulo
+  const nove = ['C1', 'C2', 'C4', 'C5', 'C8', 'C9', 'C10', 'C11', 'C12'].map((id) => c(id, 'passou'))
+  const sem = ['C6', 'C7', 'C13', 'C14'].map((id) => c(id, 'nao-provado'))
+  assert.equal(titulo(qa(5, 'reprovado', [...nove, ...sem])), 'QA não provou tudo (rodada 5): 9 de 13 provados nesta rodada, 4 sem prova')
+  assert.equal(titulo(qa(5, 'reprovado', [...nove, c('C6', 'falhou'), ...sem])), 'QA reprovou (rodada 5): 1 de 14 critério falhou, 4 sem prova')
+  assert.equal(titulo(qa(2, 'aprovado', nove)), 'QA aprovou (rodada 2): 9 de 9 critérios provados')
+  const texto = entradasDoDetalhe({ qa: qa(5, 'reprovado', [c('C6', 'nao-provado')]) as never })[0]!.texto
+  assert.match(texto ?? '', /C6: SEM PROVA/)
+})
+
+test('qaDe: o critério nao-provado fica na lista e no total (não some)', async () => {
+  const { qaDe } = await import('../compartilhado/agentes.ts')
+  const q = qaDe({ rodada: 5, veredito: 'reprovado', criterios: [{ id: 'C1', resultado: 'passou' }, { id: 'C6', resultado: 'nao-provado' }] })
+  assert.deepEqual([q?.provados, q?.total], [1, 2])
+})
+
+test('o PLAN.md com a mesma revisão gravada duas vezes dá uma linha só no diário', () => {
+  const c = [
+    { titulo: 'Plano (12:51)', em: '2026-11-15T15:51:00.000Z', fases: 4 },
+    { titulo: 'Plano — revisão (12:51)', em: '2026-11-15T15:51:00.000Z', fases: 4 },
+    { titulo: 'Plano — revisão (12:51)', em: '2026-11-15T15:51:00.000Z', fases: 4 },
+    { titulo: 'Plano aprovado pelo Jean (12:52)', em: '2026-11-15T15:52:00.000Z' }
+  ]
+  const titulos = entradasDoPlano(c).map((e) => e.titulo)
+  assert.equal(titulos.filter((t) => /mudou o plano: revisão/.test(t)).length, 1, JSON.stringify(titulos))
+  assert.equal(new Set(entradasDoPlano(c).map((e) => e.id)).size, titulos.length)
+})

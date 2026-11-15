@@ -447,7 +447,7 @@ function QaDoPlano({ modelo }: { modelo: ModeloDaQaNaTela }) {
   )
 }
 
-const RESULTADO_QA = { passou: 'PASSOU', falhou: 'FALHOU', 'nao-testavel-aqui': 'NÃO TESTÁVEL AQUI' } as const
+const RESULTADO_QA = { passou: 'PASSOU', falhou: 'FALHOU', 'nao-testavel-aqui': 'NÃO TESTÁVEL AQUI', 'nao-provado': 'SEM PROVA' } as const
 
 /**
  * "QA: N de M critérios provados" (G.29 §6): o veredito da QA por critério, anexado ao ok do merge. A QA não é um gate;

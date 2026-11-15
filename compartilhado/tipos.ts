@@ -270,7 +270,7 @@ export type Resumo = {
 // ---- Os arquivos de passagem do G.29 (docs/PLANO-G29.md §3), já lidos e validados por compartilhado/agentes.ts.
 
 /** O resultado de um critério na prova da QA. */
-export type ResultadoQa = 'passou' | 'falhou' | 'nao-testavel-aqui'
+export type ResultadoQa = 'passou' | 'falhou' | 'nao-testavel-aqui' | 'nao-provado'
 export type CriterioQa = { id: string; resultado: ResultadoQa; prova?: string; como?: string; oQueVi?: string; esperava?: string; porque?: string }
 export type NotaQa = { nivel: string; oQue: string; onde?: string; prova?: string }
 /** O `qa.json`: o veredito por critério. `provados` é quantos passaram; `total`, quantos critérios a QA listou. */

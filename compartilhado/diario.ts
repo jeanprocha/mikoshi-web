@@ -236,9 +236,13 @@ export function entradasDoDetalhe(d: { fases?: readonly Fase[]; qa?: Qa | null; 
   }
   const qa = d.qa
   if (qa && qa.em) {
-    const falhou = qa.criterios.filter((c) => c.resultado !== 'passou')
-    const texto = qa.criterios.map((c) => `${c.id}: ${c.resultado === 'passou' ? 'passou' : c.resultado === 'falhou' ? 'FALHOU' : c.resultado}${c.resultado === 'passou' ? '' : [c.oQueVi && ` — viu: ${curto(c.oQueVi, 200)}`, c.esperava && ` — esperava: ${curto(c.esperava, 200)}`].filter(Boolean).join('')}`).join('\n')
-    r.push({ id: `qa:${qa.rodada}:${qa.veredito}:${qa.provados}`, em: qa.em, nivel: 1, fonte: 'plataforma', papel: 'qa', fase: null, titulo: qa.veredito === 'aprovado' ? `QA aprovou (rodada ${qa.rodada}): ${qa.provados} de ${qa.total} critérios provados` : falhou.length ? `QA reprovou (rodada ${qa.rodada}): ${falhou.length} de ${qa.total} ${falhou.length === 1 ? 'critério falhou' : 'critérios falharam'}` : `QA não provou tudo (rodada ${qa.rodada}): ${qa.provados} de ${qa.total} critérios provados`, texto, ref: `rodada ${qa.rodada}` })
+    // 15/11 (rodada 2 da REIN): `qa.total` e `qa.provados` são só dos critérios ENTREGUES nesta rodada (a QA herda os já provados nas
+    // anteriores). "9 de 9" escondia 4 critérios sem prova; o título conta os dois e diz que o número é desta rodada.
+    const falhou = qa.criterios.filter((c) => c.resultado === 'falhou')
+    const semProva = qa.criterios.filter((c) => c.resultado === 'nao-provado').length
+    const aSemProva = semProva ? `, ${semProva} sem prova` : ''
+    const texto = qa.criterios.map((c) => `${c.id}: ${c.resultado === 'passou' ? 'passou' : c.resultado === 'falhou' ? 'FALHOU' : c.resultado === 'nao-provado' ? 'SEM PROVA' : c.resultado}${c.resultado === 'passou' ? '' : [c.oQueVi && ` — viu: ${curto(c.oQueVi, 200)}`, c.esperava && ` — esperava: ${curto(c.esperava, 200)}`].filter(Boolean).join('')}`).join('\n')
+    r.push({ id: `qa:${qa.rodada}:${qa.veredito}:${qa.provados}`, em: qa.em, nivel: 1, fonte: 'plataforma', papel: 'qa', fase: null, titulo: qa.veredito === 'aprovado' ? `QA aprovou (rodada ${qa.rodada}): ${qa.provados} de ${qa.total} critérios provados` : falhou.length ? `QA reprovou (rodada ${qa.rodada}): ${falhou.length} de ${qa.total} ${falhou.length === 1 ? 'critério falhou' : 'critérios falharam'}${aSemProva}` : `QA não provou tudo (rodada ${qa.rodada}): ${qa.provados} de ${qa.total} provados nesta rodada${aSemProva}`, texto, ref: `rodada ${qa.rodada}` })
   }
   for (const f of d.fases ?? []) {
     const quem = typeof f.origem === 'string' ? QUEM_ACRESCENTOU[f.origem] : undefined
@@ -333,7 +337,10 @@ function acaoDaResposta(texto: string): string {
  * Um documento novo ou mudado: o PLAN.md é só acréscimo, e cada cabeçalho `## ` é uma versão ou uma mudança (revisão, fase
  * acrescentada, instrução trocada, aprovação); a SPEC muda inteira. `cabecalhos` são os `## ` do PLAN.md, na ordem.
  */
-export function entradasDoPlano(cabecalhos: readonly CabecalhoDoPlano[]): EntradaDoDiario[] {
+export function entradasDoPlano(todos: readonly CabecalhoDoPlano[]): EntradaDoDiario[] {
+  // 15/11 (rodada 2 da REIN): o PLAN.md trouxe duas seções "Plano — revisão (12:51)" iguais (a Arquiteta gravou a mesma revisão duas vezes), e
+  // o id leva o índice, então as duas viraram linha, no mesmo segundo. Seção de mesmo título e mesma hora que uma anterior é a mesma mudança.
+  const cabecalhos = todos.filter((c, i) => todos.findIndex((o) => o.titulo === c.titulo && o.em === c.em) === i)
   // 06/11 (segunda atividade teste): a Arquiteta escreveu "respostas às perguntas" e "decisões técnicas" ANTES das fases, e
   // o diário chamou a primeira de "escreveu o plano". O plano é a primeira seção que lista fases; antes dela, é anotação
   // (o diário só acrescenta linhas: chamar de "plano" a seção sem fases deixaria dois "escreveu o plano").

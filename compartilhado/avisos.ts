@@ -202,7 +202,7 @@ const MARCO_DO_DETALHE = /^(Veredito da QA|Pediu triagem|Respondeu a triagem)\b/
  */
 const MARCO_URGENTE = /^(?:(Publicação em .* sem novo cartão)|Reload em .* falhou|Documentação de fundo falhou)/
 
-const RESULTADO_DO_CRITERIO: Record<string, string> = { passou: 'passou', falhou: 'FALHOU', 'nao-testavel-aqui': 'não testável aqui' }
+const RESULTADO_DO_CRITERIO: Record<string, string> = { passou: 'passou', falhou: 'FALHOU', 'nao-testavel-aqui': 'não testável aqui', 'nao-provado': 'sem prova' }
 const QUEM_ACRESCENTOU: Record<string, string> = { qa: 'a QA', review: 'o review final', triagem: 'a triagem' }
 
 /**
