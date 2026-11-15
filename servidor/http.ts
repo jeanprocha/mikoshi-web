@@ -40,7 +40,8 @@ import { mandarRecado, pedirCancelamento } from './recado.ts'
 import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview.ts'
 import { type CriadorDePty, criadorDePtyDeVerdade, LIMITE_ENTRADA, pastaDosTerminais, recusaDoTerminal, Terminais } from './terminal.ts'
 import { criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, listarChatsPrincipais, reabrirChatPrincipal, renomearChatPrincipal } from './conversa.ts'
-import { acompanhamentoAberto, acompanharAtividades, cartaoRetido, ligarAcompanhamento } from './acompanhamento.ts'
+import { acompanhamentoAberto, acompanharAtividades, avisarPorPush, cartaoRetido, ligarAcompanhamento } from './acompanhamento.ts'
+import { assinar as assinarPush, cancelar as cancelarPush, chavesVapid } from './push.ts'
 import { atualizarUsoDoPlano, lerUsoDoPlano } from './usoDoPlano.ts'
 import { atualizarDiarios } from './diario.ts'
 import { redatorDaPonte } from './redator.ts'
@@ -588,6 +589,9 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         if (r) return void rotaResponder(cfg, req, res, r[1] as string, checar, autorizar, lancar).catch(falhou)
         const a = ROTA_ABRIR.exec(p)
         if (a) return void rotaAbrir(cfg, req, res, a[1] as string, checar, lancar, autorizar, systemd).catch(falhou)
+        // 15/11: o aviso por push — o aparelho liga (assina) e desliga (cancela); só um navegador liberado escreve.
+        if (p === '/api/push/assinar') return void rotaConfig(req, res, autorizar, (corpo) => assinarPush(cfg.raiz, corpo)).catch(falhou)
+        if (p === '/api/push/cancelar') return void rotaConfig(req, res, autorizar, (corpo) => cancelarPush(cfg.raiz, corpo)).catch(falhou)
         // 31/10: as abas do chat principal — uma nova (o "+").
         if (p === '/api/chats')
           return void rotaConfig(req, res, autorizar, () => {
@@ -678,6 +682,8 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
 
       if (p === '/api/saude') return json(res, 200, { ok: true, versao: VERSAO })
       // 03/11: o uso do plano do Claude (o anel do rodapé do chat); `null` fora da VPS ou quando o SDK não respondeu.
+      // 15/11: a chave pública do VAPID (o navegador a usa para assinar o push); a privada nunca sai do arquivo de dados.
+      if (p === '/api/push/chave') return json(res, 200, { chave: chavesVapid(cfg.raiz).publica })
       if (p === '/api/uso-do-plano') return json(res, 200, { uso: lerUsoDoPlano(cfg.raiz) })
       if (p === '/api/chave') {
         // Diz ao navegador se a chave que ele manda está liberada (nunca diz quais estão).
@@ -914,6 +920,9 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       rodando = true
       acompanharAtividades(cfg.raiz, systemd)
         .then((avisadas) => avisadas.forEach((c) => console.log(`[mikoshi-web] acompanhamento: aviso na conversa ${c}`)))
+        // 15/11: o aviso no celular segue o mesmo tique (sem assinatura não faz nada; erro de envio não derruba nada).
+        .then(() => avisarPorPush(cfg.raiz))
+        .then((feitos) => feitos.forEach((id) => console.log(`[mikoshi-web] push: aviso enviado (${id})`)))
         .catch((err: unknown) => console.error('[mikoshi-web] acompanhamento falhou', err))
         .finally(() => {
           rodando = false

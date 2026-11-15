@@ -14,6 +14,7 @@ import remarkGfm from 'remark-gfm'
 import type { ConfiguracaoProjeto } from '../../compartilhado/tipos.ts'
 import type { ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
+import { ConfigAvisos } from './ConfigAvisos.tsx'
 import { ConfigGit } from './ConfigGit.tsx'
 import { ConfigIntegracoes } from './ConfigIntegracoes.tsx'
 import { ConfigRede, TestarBanco } from './ConfigRede.tsx'
@@ -195,6 +196,8 @@ export function Configuracao({ apelido, secao, aoSecao, agora, falhou }: { apeli
                 <ConfigGit apelido={apelido} git={cfg.git} aoMudar={reler} />
                 <Grupo nome="Deploy" texto="contas de hospedagem" />
                 <ConfigIntegracoes apelido={apelido} estado={cfg.integracoes} aoMudar={reler} />
+                <Grupo nome="Avisos" texto="o celular chama quando algo pede você" />
+                <ConfigAvisos />
               </>
             )}
             {atual === 'vpn' && (

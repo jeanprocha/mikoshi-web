@@ -13,11 +13,13 @@ import { type EstadoDoAcompanhamento, type Fato, fatoDaPergunta, fatosDasLinhas,
 import { type AcaoDoChat, DEVOLVER, separarAcoes } from '../compartilhado/cartao.ts'
 import { linhasDe } from '../compartilhado/linhas.ts'
 import { ehGate, type Pergunta } from '../compartilhado/tipos.ts'
-import { detalhe, lerAtividade } from './atividades.ts'
+import { detalhe, lerAtividade, listar, perguntasAbertas } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { arquivosDaConversa, type ExecutorSystemd, tirarAbertura, unidadeDaConversa } from './conversa.ts'
 import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
 import { paraConferirDoMerge } from './para-conferir.ts'
+import { lerProjetos } from './projetos.ts'
+import { arquivoDasAssinaturas, enviarAviso, lerAssinaturas, type OpcoesDeEnvio } from './push.ts'
 import { gravarResposta } from './respostas.ts'
 
 export const ARQUIVO_DO_ACOMPANHAMENTO = 'acompanhamento.json'
@@ -276,4 +278,119 @@ export async function acompanharAtividades(raiz: string, executor: ExecutorSyste
     gravarEstado(raiz, chave, { ...r.estado, cartaoAvisado, ...(!lido.viva && !r.estado.pendentes.length ? { encerrado: true } : {}) })
   }
   return avisadas
+}
+
+// ------------------------------------------------------------------ aviso por push no celular
+
+/**
+ * 15/11 (pedido do Jean, avaliação da semana 09-14/11: 40 h de atividade esperando o Jean): o aviso por push. UM aviso por evento, com o id
+ * gravado em `push-avisados.json` para não repetir:
+ *   - cartão aberto que CHEGOU à tela. Passa pela mesma regra da tela (`cartaoRetido`): com conferência, só depois que ela terminou (o chat
+ *     recomendou e não devolveu, ou a espera de 3 min passou). Um cartão que o chat devolve sozinho nunca vira aviso;
+ *   - alarme do diário (`mecanica` com `alarme`): publicação não provada, review sem veredito, sessão com erro (o login expirado).
+ * Sem assinatura nenhuma não faz nada. Erro de envio nunca sobe: o acompanhamento não cai por causa do celular.
+ */
+const ARQUIVO_DOS_AVISADOS = 'push-avisados.json'
+/** Alarme mais velho que isto não é notícia (a sessão já foi retomada, o Jean já viu). */
+const IDADE_MAXIMA_DO_ALARME_MS = 2 * 3600_000
+const MAXIMO_POR_TIQUE = 5
+const MAXIMO_DE_ID_GUARDADOS = 400
+
+type Avisados = { desde: string; ids: string[] }
+
+const TIPO_DO_CARTAO: Record<string, string> = { 'gate-spec': 'ok da SPEC', 'gate-plano': 'ok do plano', 'gate-merge': 'ok do merge', 'gate-conclusao': 'ok da conclusão' }
+
+/** "Aprovar o **plano**?" → texto limpo, até ~110 caracteres, cortado em palavra. */
+function primeirasPalavras(texto: string, max = 110): string {
+  const limpo = texto.replace(/[`*_#>|]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
+  if (limpo.length <= max) return limpo
+  const corte = limpo.slice(0, max)
+  return `${corte.slice(0, Math.max(corte.lastIndexOf(' '), 40))}…`
+}
+
+/** Os alarmes de cada atividade viva, guardados pela marca do histórico (o jsonl só é relido quando cresce). */
+const cacheDosAlarmes = new Map<string, { marca: string; alarmes: { seq: number; em: string; texto: string }[] }>()
+
+function alarmesDaAtividade(raiz: string, slug: string): { seq: number; em: string; texto: string }[] {
+  const fonte = fonteDoHistorico(raiz, slug)
+  if (!fonte) return []
+  let marca = fonte.arquivo
+  try {
+    const s = statSync(fonte.arquivo)
+    marca = `${fonte.arquivo}:${s.size}:${s.mtimeMs}`
+  } catch {
+    return []
+  }
+  const guardado = cacheDosAlarmes.get(slug)
+  if (guardado?.marca === marca) return guardado.alarmes
+  const t = eventosDaAtividade(raiz, slug)
+  const fases = lerAtividade(join(raiz, 'atividades', slug))?.fases ?? []
+  const alarmes: { seq: number; em: string; texto: string }[] = []
+  for (const l of linhasDe(t?.eventos ?? [], new Map(fases.map((f) => [f.numero, f.nome])))) if (l.tipo === 'mecanica' && l.alarme && l.em) alarmes.push({ seq: l.seq, em: l.em, texto: l.texto })
+  cacheDosAlarmes.set(slug, { marca, alarmes })
+  return alarmes
+}
+
+function lerAvisados(raiz: string): Avisados | null {
+  try {
+    const j = JSON.parse(readFileSync(join(dirname(arquivoDasAssinaturas(raiz)), ARQUIVO_DOS_AVISADOS), 'utf8')) as Avisados
+    return typeof j.desde === 'string' && Array.isArray(j.ids) ? j : null
+  } catch {
+    return null
+  }
+}
+
+function gravarAvisados(raiz: string, a: Avisados) {
+  const arquivo = join(dirname(arquivoDasAssinaturas(raiz)), ARQUIVO_DOS_AVISADOS)
+  mkdirSync(dirname(arquivo), { recursive: true, mode: 0o700 })
+  writeFileSync(arquivo, JSON.stringify({ ...a, ids: a.ids.slice(-MAXIMO_DE_ID_GUARDADOS) }), { encoding: 'utf8', mode: 0o600 })
+}
+
+/** O que avisar agora: cartões que chegaram à tela e alarmes novos, cada um com o id que o impede de repetir. */
+function avisosPendentes(raiz: string, avisados: Avisados, agora: Date): { id: string; aviso: { titulo: string; corpo: string; url: string; tag: string } }[] {
+  const nomes = new Map(lerProjetos(raiz).map((p) => [p.apelido, p.nome ?? p.apelido]))
+  const nome = (apelido: string) => nomes.get(apelido) ?? apelido
+  const ja = new Set(avisados.ids)
+  const itens: { id: string; aviso: { titulo: string; corpo: string; url: string; tag: string } }[] = []
+  // `cartaoRetido` com a hora do tique: é a regra da tela, então "retido" aqui é "ainda não chegou ao Jean".
+  for (const c of perguntasAbertas(raiz, (slug, p) => cartaoRetido(raiz, slug, p, agora.getTime()))) {
+    const id = `cartao:${c.pergunta.id}`
+    if (ja.has(id)) continue
+    const tipo = TIPO_DO_CARTAO[c.pergunta.tipo] ?? 'pergunta'
+    itens.push({ id, aviso: { titulo: `${nome(c.apelido)} · ${tipo}`, corpo: primeirasPalavras(c.pergunta.frase || c.pergunta.texto || c.titulo), url: `/a/${c.slug}`, tag: id } })
+  }
+  const minimo = Math.max(Date.parse(avisados.desde), agora.getTime() - IDADE_MAXIMA_DO_ALARME_MS)
+  for (const a of listar(raiz).emCurso) {
+    for (const al of alarmesDaAtividade(raiz, a.slug)) {
+      const id = `alarme:${a.slug}:${al.seq}`
+      const quando = Date.parse(al.em)
+      if (ja.has(id) || Number.isNaN(quando) || quando < minimo) continue
+      itens.push({ id, aviso: { titulo: `${nome(a.apelido)} · algo deu errado`, corpo: primeirasPalavras(al.texto, 160), url: `/a/${a.slug}`, tag: id } })
+    }
+  }
+  return itens
+}
+
+/** Um tique do push. Devolve os ids avisados. `op` deixa o teste trocar o `fetch` e a hora. */
+export async function avisarPorPush(raiz: string, op: OpcoesDeEnvio & { agora?: () => number } = {}): Promise<string[]> {
+  try {
+    if (!lerAssinaturas(raiz).length) return []
+    const agora = new Date(op.agora?.() ?? Date.now())
+    // A primeira volta com aparelho ligado marca o começo: alarme de antes disso não é notícia (cartão aberto, sim: o Jean quer saber).
+    const avisados = lerAvisados(raiz) ?? { desde: agora.toISOString(), ids: [] }
+    const feitos: string[] = []
+    for (const { id, aviso } of avisosPendentes(raiz, avisados, agora).slice(0, MAXIMO_POR_TIQUE)) {
+      const r = await enviarAviso(raiz, aviso, op)
+      // Sem entrega (serviço fora do ar, rede) o id não é gravado: o próximo tique tenta de novo.
+      if (r.entregues > 0) {
+        avisados.ids.push(id)
+        feitos.push(id)
+      } else if (!lerAssinaturas(raiz).length) break
+    }
+    gravarAvisados(raiz, avisados)
+    return feitos
+  } catch (err) {
+    console.error('[mikoshi-web] aviso por push falhou', err)
+    return []
+  }
 }
