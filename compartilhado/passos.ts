@@ -10,6 +10,7 @@
 
 import { alvoLegivel, type Ator, type ItemDeFerramenta, type Linha, type MedidaFase } from './linhas.ts'
 import { descricaoDaLinha, duracaoDaPerna, nomeDaPerna, pernasDe } from './pernas.ts'
+import { horaDaPonteParaInstante } from './horaDaPonte.ts'
 import type { Fase } from './tipos.ts'
 
 export type EstadoDoPasso = 'feito' | 'curso' | 'pendente'
@@ -134,16 +135,14 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
 }
 
 /**
- * A hora de uma fase como ISO. O `atividade.json` grava `emCursoDesde`/`concluidaEm` só como "HH:MM" (a hora da VPS, em UTC) e
+ * A hora de uma fase como ISO. O `atividade.json` grava `emCursoDesde`/`concluidaEm` só como "HH:MM" (UTC até 15/11 06:40Z, Brasília depois) e
  * `concluidaEmIso` inteiro: com "HH:MM", a data vem da referência (o fim da fase, ou agora), e passando dela é do dia anterior.
  */
 export function horaIsoDaFase(iso: unknown, hhmm: unknown, referencia: string | null): string | null {
   if (typeof iso === 'string' && !Number.isNaN(Date.parse(iso)) && iso.includes('T')) return iso
   if (typeof hhmm !== 'string' || !/^\d{2}:\d{2}$/.test(hhmm) || !referencia) return null
-  const dia = referencia.slice(0, 10)
-  let t = Date.parse(`${dia}T${hhmm}:00Z`)
-  if (t > Date.parse(referencia) + 60_000) t -= 86_400_000
-  return new Date(t).toISOString()
+  // 15/11: o fuso do HH:MM depende da data (UTC antes da implantação da ponte, Brasília depois): ver horaDaPonte.ts.
+  return new Date(horaDaPonteParaInstante(hhmm.slice(0, 2), hhmm.slice(3, 5), Date.parse(referencia), 60_000)).toISOString()
 }
 
 /**

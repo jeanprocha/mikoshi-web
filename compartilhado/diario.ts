@@ -11,6 +11,7 @@
 // Os ids são estáveis entre leituras: o servidor relê tudo a cada tique e grava só o que ainda não está no arquivo.
 
 import { alvoLegivel, type Linha, quemRespondeu, voltaDepoisDaTriagem } from './linhas.ts'
+import { horaDaPonteParaInstante } from './horaDaPonte.ts'
 import type { Fase, Qa, Triagem } from './tipos.ts'
 
 export type NivelDoDiario = 1 | 2 | 3
@@ -359,13 +360,12 @@ export type CabecalhoDoPlano = { titulo: string; em: string; /** Quantas fases a
 
 /**
  * Os cabeçalhos `## ` do PLAN.md. A hora de cada um é a que ele diz entre parênteses (hh:mm) no dia do arquivo; sem hora, a do
- * arquivo. 06/11 (item 6): a hora é a do relógio da VPS, em UTC (`horaAgora()` da ponte); lida como Brasília, o fato caía um
- * dia antes e fora de ordem. A que passaria da hora do arquivo é do dia anterior (a atividade virou a meia-noite UTC).
+ * arquivo. 06/11 (item 6): a hora era a do relógio da VPS, em UTC; lida como Brasília, o fato caía um dia antes e fora de ordem.
+ * 15/11: desde a implantação da ponte (264fb5c) ela é de Brasília; `horaDaPonteParaInstante` decide o fuso pela data do documento.
+ * A que passaria da hora do arquivo é do dia anterior (a atividade virou a meia-noite).
  */
 export function cabecalhosDoPlano(conteudo: string, modificadoEm: string): CabecalhoDoPlano[] {
-  const dia = modificadoEm.slice(0, 10)
   const limite = Date.parse(modificadoEm)
-  const DIA = 24 * 60 * 60_000
   const out: CabecalhoDoPlano[] = []
   const secoes = [...conteudo.matchAll(/^##\s+(.+)$/gm)]
   secoes.forEach((m, i) => {
@@ -374,8 +374,7 @@ export function cabecalhosDoPlano(conteudo: string, modificadoEm: string): Cabec
     // de uma versão ("Teste final", "Critérios de aceite") não são mudança.
     if (!/^(Plano|Fase|Fases)\b/.test(titulo)) return
     const h = /\((\d{2}):(\d{2})\)/.exec(titulo)
-    let em = h ? Date.parse(`${dia}T${h[1]}:${h[2]}:00Z`) : limite
-    if (em > limite) em -= DIA
+    const em = h ? horaDaPonteParaInstante(h[1]!, h[2]!, limite) : limite
     const corpo = conteudo.slice(m.index! + m[0].length, secoes[i + 1]?.index ?? conteudo.length)
     const fases = [...corpo.matchAll(/^\d+\.\s+\[[ xX~-]\]\s+\*\*/gm)].length
     out.push({ titulo, em: new Date(em).toISOString(), ...(fases ? { fases } : {}) })
