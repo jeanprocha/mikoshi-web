@@ -258,7 +258,7 @@ const umaLinha = (s: string) => {
 }
 
 /**
- * A linha curta de uma atividade (uma parada na lista). Com pedido aberto leva ao cartão (`#pedido`), senão à atividade.
+ * A linha curta de uma atividade (uma parada na lista). Com pedido aberto leva à conversa da atividade (`#conversa`, onde a recomendação espera por último), senão à atividade.
  * `comProjeto`: no Início, onde a lista mistura projetos, o cabeçalho traz a sigla e o nome; no projeto, traz o rótulo do
  * pedido ou quem tem a bola.
  */
@@ -275,7 +275,7 @@ export function LinhaDaAtividade({ resumo: r, comProjeto, pedido }: { resumo: Re
   const quando = espera ? haCurto(pedido?.em, agora) : no.marca === 'erro' ? 'parada' : comProjeto && ativa ? quem : ESTADO[r.estado]
   const motivo = no.marca === 'erro' ? sinalDe(r, p).motivo : null
   return (
-    <Elo para={espera ? `/a/${r.slug}#pedido` : `/a/${r.slug}`} className={`c-parada c-parada--curta ${corDaLinha(r.apelido, projetos)}`}>
+    <Elo para={espera ? `/a/${r.slug}#conversa` : `/a/${r.slug}`} className={`c-parada c-parada--curta ${corDaLinha(r.apelido, projetos)}`}>
       <div className="c-parada__cab">
         {comProjeto ? (
           <>

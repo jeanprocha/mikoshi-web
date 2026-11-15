@@ -246,8 +246,8 @@ function PedidoEmDestaque({ resumo: r, pedido }: { resumo: Resumo; pedido: Pedid
       </p>
       <Trajeto no={no} />
       {fatos && <p className="c-fatos">{fatos}</p>}
-      <Elo para={`/a/${r.slug}#pedido`} className="c-botao c-botao--cheio c-botao--larga">
-        Abrir o pedido
+      <Elo para={`/a/${r.slug}#conversa`} className="c-botao c-botao--cheio c-botao--larga">
+        Decidir
       </Elo>
     </article>
   )

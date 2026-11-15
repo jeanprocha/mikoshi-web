@@ -144,13 +144,17 @@ test('o corpo não tem mais as entradas antigas, e a troca fica logo abaixo do e
   await expect(page.locator('.c-atv__corpo').getByText('Terminal na VPS')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Mandar recado' })).toBeHidden()
 
-  // O LAB tem um cartão aberto: a troca tem três opções e o Pedido leva a marca da vez.
-  await expect(troca(page).getByRole('link')).toHaveText([/^Pedido/, /^Fases/, /^Conversa$/])
-  await expect(troca(page).getByRole('link', { name: /^Pedido/ }).locator('.c-vez-ponto')).toBeVisible()
-  await expect(troca(page).getByRole('link', { name: /^Pedido/ })).toHaveCSS('background-color', 'rgb(255, 209, 0)')
+  // O LAB tem um cartão aberto: a troca tem só duas opções e a Conversa leva a marca da vez (é lá que se decide).
+  await expect(troca(page).getByRole('link')).toHaveText([/^Fases/, /^Conversa/])
+  await expect(troca(page).getByRole('link', { name: /^Conversa/ }).locator('.c-vez-ponto')).toBeVisible()
+  await expect(troca(page).getByRole('link', { name: /^Conversa/ })).toHaveCSS('background-color', 'rgb(255, 209, 0)')
   await expect(troca(page).getByRole('link', { name: /^Fases/ })).toHaveAttribute('aria-current', 'page')
+  // A cabeça é a sigla, o título e a frase de estado: o trajeto das seis paradas não está nesta tela.
+  await expect(page.locator('.c-cabeca h1')).toBeVisible()
+  await expect(page.locator('.c-cabeca .c-estado-frase').first()).toBeVisible()
+  await expect(page.locator('.c-trajeto')).toHaveCount(0)
   const topo = async (seletor: string) => (await page.locator(seletor).first().boundingBox())!.y
-  // A opção Pedido faz o papel da chamada amarela, que saiu: o estado, a troca e depois as fases.
+  // A Conversa na troca faz o papel da chamada amarela, que saiu: o estado, a troca e depois as fases.
   await expect(page.locator('.c-chama')).toHaveCount(0)
   expect(await topo('.c-estado-frase')).toBeLessThan(await topo('.c-atv__troca'))
   expect(await topo('.c-atv__troca')).toBeLessThan(await topo('.c-atv__corpo .c-bloco h2'))
@@ -165,12 +169,15 @@ test('/a/<slug> mostra as fases e /a/<slug>#conversa mostra o chat com a caixa d
 
   await abrir(page, telaDe('atividade-chat', true), true)
   await expect(troca(page).getByRole('link', { name: 'Conversa' })).toHaveAttribute('aria-current', 'page')
+  // Escolhida, a Conversa fica cheia (preta) e ainda leva o disco da vez.
+  await expect(troca(page).getByRole('link', { name: 'Conversa' })).toHaveCSS('background-color', 'rgb(17, 17, 17)')
+  await expect(troca(page).getByRole('link', { name: 'Conversa' }).locator('.c-vez-ponto')).toBeVisible()
   await expect(page.locator('.cel .msg-linha').first()).toBeVisible()
   await expect(page.locator('.cel .conversa-caixa textarea')).toBeVisible()
   await expect(page.locator('.c-atv__corpo .c-bloco h2', { hasText: 'Fases' })).toHaveCount(0)
-  // A cabeça encolhida: título em uma linha, trajeto curto, sem o "Agora: …".
+  // A cabeça encolhida: título em uma linha, sem trajeto e sem o "Agora: …".
   await expect(page.locator('.c-cabeca h1')).toHaveCSS('white-space', 'nowrap')
-  await expect(page.locator('.c-cabeca .c-trajeto--curto')).toBeVisible()
+  await expect(page.locator('.c-trajeto')).toHaveCount(0)
   await expect(page.locator('.c-estado-frase--fase')).toBeHidden()
 })
 
@@ -187,7 +194,7 @@ test('o que se digitou na Conversa continua lá depois de ir a Fases e voltar, e
   await expect(page.locator('.c-atv__conversa')).toHaveAttribute('inert', '')
   await expect(page.locator('.c-atv__conversa')).toBeHidden()
   await expect(page.locator('.c-estado-frase--fase')).toBeVisible()
-  await expect(page.locator('.c-cabeca .c-trajeto--curto')).toHaveCount(0)
+  await expect(page.locator('.c-trajeto')).toHaveCount(0)
   await expect(page.locator('.c-atv__corpo .c-bloco h2', { hasText: 'Fases' })).toBeAttached()
 
   await troca(page).getByRole('link', { name: 'Conversa' }).click()
@@ -227,19 +234,21 @@ const DEMO = 'demo-2026-10-16-renomear-uma-tarefa'
 const REIN = 'rein-2026-10-27-tarefas-vencidas-na-listagem'
 const cartao = (page: Page) => page.locator('.c-pedido-rolagem .pedido')
 
-test('#pedido é a tela da atividade com a vista Pedido: barra, troca, cartão e abas do pé', async ({ page }) => {
+test('#pedido é a tela da atividade com a vista do cartão: barra, troca sem opção escolhida, cartão e abas do pé', async ({ page }) => {
   await abrir(page, telaDe('cartao-comando', true), true)
   await expect(page.locator('.c-barra strong')).toHaveText('Atividade')
   await expect(opcoes(page)).toBeVisible()
   await expect(page.locator('.cel h1')).toContainText('Tarefas vencidas')
-  await expect(troca(page).getByRole('link', { name: /^Pedido/ })).toHaveAttribute('aria-current', 'page')
+  // A troca só tem Fases e Conversa e nenhuma está escolhida: um toque volta a qualquer uma.
+  await expect(troca(page).getByRole('link')).toHaveText([/^Fases/, /^Conversa/])
+  await expect(troca(page).locator('[aria-current]')).toHaveCount(0)
   await expect(cartao(page)).toBeVisible()
   await expect(page.locator('.c-abas')).toBeVisible()
   // O nome do pedido e o tempo, que a barra preta do pedido mostrava, agora no topo do miolo.
   await expect(page.locator('.c-pedido-topo strong')).toHaveText('Comando no servidor')
   await expect(page.locator('.c-pedido-topo .c-dado')).toHaveText(/há/)
-  // A cabeça fica curta, como na Conversa.
-  await expect(page.locator('.c-cabeca .c-trajeto--curto')).toBeVisible()
+  // A cabeça fica curta, como na Conversa, e sem trajeto.
+  await expect(page.locator('.c-trajeto')).toHaveCount(0)
   await expect(page.locator('.c-estado-frase--fase')).toBeHidden()
   await expect(page.locator('.cel h1')).toHaveCSS('white-space', 'nowrap')
 })
@@ -251,7 +260,7 @@ test('sem pedido aberto a troca tem duas opções', async ({ page }) => {
   await expect(troca(page).locator('.c-vez-ponto')).toHaveCount(0)
 })
 
-test('o texto digitado no cartão sobrevive a uma ida ao chat para ler a recomendação', async ({ page }) => {
+test('o texto digitado no cartão sobrevive a uma ida ao chat e à volta pelo "Ver cartão"', async ({ page }) => {
   await abrir(page, telaDe('cartao-comando', true), true)
   const campo = cartao(page).locator('textarea')
   await campo.fill('só se for na homologação')
@@ -260,20 +269,28 @@ test('o texto digitado no cartão sobrevive a uma ida ao chat para ler a recomen
   await expect(page.locator('.cel .acao-recomendada')).toBeVisible()
   await expect(cartao(page)).toBeHidden()
   await expect(troca(page).getByRole('link', { name: 'Conversa' })).toBeFocused()
-  await troca(page).getByRole('link', { name: /^Pedido/ }).click()
+  await page.locator('.cel .acao-recomendada').getByRole('button', { name: 'Ver cartão' }).click()
   expect(await aqui(page)).toBe(`/a/${LAB}#pedido`)
   await expect(campo).toBeVisible()
   await expect(campo).toHaveValue('só se for na homologação')
 })
 
-test('o Pedido não escolhido fica amarelo e o escolhido fica cheio, com o disco nos dois', async ({ page }) => {
+test('a Conversa não escolhida fica amarela e a escolhida fica cheia, com o disco nas duas; Fases nunca leva a marca', async ({ page }) => {
   await abrir(page, telaDe('atividade', true), true)
-  const pedido = troca(page).getByRole('link', { name: /^Pedido/ })
-  await expect(pedido).toHaveCSS('background-color', 'rgb(255, 209, 0)')
-  await expect(pedido.locator('.c-vez-ponto')).toBeVisible()
-  await pedido.click()
-  await expect(pedido).toHaveCSS('background-color', 'rgb(17, 17, 17)')
-  await expect(pedido.locator('.c-vez-ponto')).toBeVisible()
+  const conversa = troca(page).getByRole('link', { name: /^Conversa/ })
+  await expect(conversa).toHaveCSS('background-color', 'rgb(255, 209, 0)')
+  await expect(conversa.locator('.c-vez-ponto')).toBeVisible()
+  await expect(troca(page).getByRole('link', { name: /^Fases/ }).locator('.c-vez-ponto')).toHaveCount(0)
+  await conversa.click()
+  await expect(conversa).toHaveCSS('background-color', 'rgb(17, 17, 17)')
+  await expect(conversa.locator('.c-vez-ponto')).toBeVisible()
+})
+
+test('no cartão (#pedido) a Conversa segue amarela, e Fases volta com um toque', async ({ page }) => {
+  await abrir(page, telaDe('cartao-comando', true), true)
+  await expect(troca(page).getByRole('link', { name: /^Conversa/ })).toHaveCSS('background-color', 'rgb(255, 209, 0)')
+  await troca(page).getByRole('link', { name: /^Fases/ }).click()
+  expect(await aqui(page)).toBe(`/a/${LAB}`)
 })
 
 test('responder pelo cartão dentro da tela da atividade continua mostrando o Desfazer', async ({ page }) => {

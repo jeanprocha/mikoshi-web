@@ -208,8 +208,8 @@ export function ConversaDaAtividade({ detalhe, linhas, aoMudar }: { detalhe: Det
   const dados = useConversa(`ca-${slug}`)
   const pergunta = detalhe.pergunta
 
-  // "Ver na dock": no celular não há dock (gaveta); o cartão é a vista Pedido desta mesma tela, a um toque (a troca, sem empilhar
-  // histórico). Um cartão já respondido não tem vista própria: o clique leva ao pedido, que diz que nada espera.
+  // "Ver cartão": no celular não há dock (gaveta); o cartão é a vista `#pedido` desta mesma tela (sem empilhar histórico), e é só por este
+  // botão que se chega a ela. Um cartão já respondido não tem vista própria: o clique leva ao pedido, que diz que nada espera.
   useEffect(() => {
     const ver = () => ir(`/a/${slug}#pedido`, true)
     addEventListener(EVENTO_VER_CARTAO, ver)
@@ -218,7 +218,7 @@ export function ConversaDaAtividade({ detalhe, linhas, aoMudar }: { detalhe: Det
 
   // Os mesmos provedores que o Trabalho.tsx monta: o botão do chat que responde o cartão depende do `CartaoDaConversa`.
   const cartoes = useMemo(() => cartoesDaAtividade(linhas), [linhas])
-  const cartaoNaConversa = useMemo<CartaoNaConversa>(() => ({ slug, pergunta, teste: !!r.teste, aoResponder: aoMudar, cartoes, rotuloVer: 'Abrir o pedido' }), [slug, pergunta, r.teste, aoMudar, cartoes])
+  const cartaoNaConversa = useMemo<CartaoNaConversa>(() => ({ slug, pergunta, teste: !!r.teste, aoResponder: aoMudar, cartoes, rotuloVer: 'Ver cartão', rotuloSeguir: 'Seguir recomendação' }), [slug, pergunta, r.teste, aoMudar, cartoes])
   const faixa = useMemo<FaixaNaConversa>(() => {
     if (r.local !== 'atividades' || !ESTADOS_ATIVOS.includes(r.estado)) return null
     const fase = a.fases.find((f) => f.estado === 'em-curso')

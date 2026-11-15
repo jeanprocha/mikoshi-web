@@ -200,7 +200,7 @@
 .cel .c-atv__troca + .c-miolo > .c-bloco:first-child { border-top: 0; }
 .cel .c-aviso-recado { margin-top: 11px; font: 600 var(--f-2)/1.4 var(--fonte); }
 
-/* Com a Conversa escolhida só o chat rola; a cabeça encolhe: título em uma linha, trajeto curto, sem o "Agora: …". */
+/* Com a Conversa escolhida só o chat rola; a cabeça encolhe: título em uma linha, sem o trajeto (a tela da atividade não o mostra) e sem o "Agora: …". */
 .cel .c-atv--fixa .c-atv__corpo { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 .cel .c-atv--fixa .c-atv__corpo > :is(.c-cabeca, .c-atv__troca) { flex: none; }
 /* A conversa montada: em Conversa ocupa o resto da tela; em Fases (atributo `hidden`) não ocupa nada. O `display` daqui venceria o `hidden` do navegador, por isso a regra explícita. */
@@ -210,7 +210,6 @@
 .cel .c-atv--fixa .c-cabeca h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cel .c-atv--fixa .c-estado-frase--fase { display: none; }
 .cel .c-atv--fixa .c-cabeca :is(.c-estado-frase:not(.c-estado-frase--fase), .c-erro-frase, .c-aviso-recado) { margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.cel .c-atv--fixa .c-trajeto { margin-top: 8px; }
 .cel .c-atv--fixa .c-atv__troca { position: static; padding-block: 0 8px; border-bottom: 0; }
 /* Tela baixa (teclado aberto, celular deitado): só a barra, as mensagens e a caixa. `c-atv--baixa` vem do teclado (visualViewport) e a regra de altura cobre o resto. */
 .cel .c-atv--baixa :is(.c-cabeca, .c-atv__troca) { display: none; }
@@ -218,16 +217,12 @@
   .cel .c-atv--fixa :is(.c-cabeca, .c-atv__troca) { display: none; }
 }
 
-/* ------------------------------------------------ a troca com o Pedido, e a vista do pedido */
-/* Três opções: o Pedido leva o disco da vez e, enquanto não é a vista escolhida, o amarelo de sinal para continuar chamando. Cabem em 320 px: a contagem das fases é o que cede primeiro. */
-.cel .c-atv__troca .c-troca--tres { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.cel .c-atv__troca .c-troca--tres .c-botao { padding-inline: 6px; min-width: 0; white-space: nowrap; }
+/* ------------------------------------------------ a troca (Fases, Conversa) e a vista do cartão */
+/* Com cartão aberto a Conversa leva o disco da vez e, enquanto não é a vista escolhida, o amarelo de sinal para continuar chamando:
+   é lá que a recomendação espera por último. Em `#pedido` nenhuma das duas está escolhida. */
 .cel .c-troca .c-vez-ponto { flex: none; margin-right: 6px; }
 .cel .c-troca .c-botao--vez { background: var(--sinal); border-color: var(--sinal); color: var(--sinal-tinta); }
 .cel .c-troca .c-botao--vez .c-vez-ponto { border-color: var(--sinal-tinta); }
-@media (max-width: 340px) {
-  .cel .c-atv__troca .c-troca--tres .c-troca__n { display: none; }
-}
 /* O pedido é a área que rola por dentro (o cartão e as opções presas no pé dela), acima das abas do pé. */
 .cel .c-atv__pedido { min-height: 0; }
 .cel .c-atv__pedido[hidden] { display: none; }

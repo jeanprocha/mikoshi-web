@@ -22,6 +22,7 @@ import { ehGate, type Pergunta } from '../../compartilhado/tipos.ts'
 import { copiarTexto, IconeCopiar } from './copiar.tsx'
 import { responder } from './dados.ts'
 import { agoraDoChat, type AgoraDoChat, type Bloco, type BlocoDoChat, blocosDe, blocosDoChat, duracaoDaPerna, fasesEmCurso, filtrarPernas, nomeDaPerna, type Perna, pernasDe, rotuloDaSessaoNova, SESSAO_ROTULO } from '../../compartilhado/pernas.ts'
+import { recomendacaoDoCartao } from './recomendacao.ts'
 import { ATOR, dataExata, dur, haTempo, hora, modeloCurto, plural, relogio, rotuloDoContexto, tamanhoCurto, urlDoAnexo, usd } from './formatos.ts'
 import { type AnexoVisivel, VisorDeAnexo } from './VisorDeAnexo.tsx'
 import { LinkDaRegua } from './Teste.tsx'
@@ -73,8 +74,14 @@ export type CartaoNaConversa = {
   aoResponder?: () => void
   /** 09/11: todos os cartões da atividade com a resposta de cada um, para o aviso já respondido dizer o que foi feito. */
   cartoes?: readonly CartaoDaAtividade[]
-  /** O texto do botão que leva ao cartão. Só o celular o preenche ("Abrir o pedido": lá o cartão é uma vista, não há dock); sem ele, "Ver na dock". */
+  /** O texto do botão que leva ao cartão. Só o celular o preenche ("Ver cartão": lá o cartão é uma vista, não há dock); sem ele, "Ver na dock". */
   rotuloVer?: string
+  /**
+   * Só o celular preenche (a mesa fica como era): o texto do botão da recomendação presa no fim do chat. Presente, a recomendação vira
+   * texto + "Seguir recomendação" e "Ver cartão" lado a lado, e o que é evidência ("Por quê", "Como conferi") sai: a decisão cabe
+   * numa tela de 375 px, e quem quer o resto abre o cartão.
+   */
+  rotuloSeguir?: string
 }
 export const CartaoDaConversa = createContext<CartaoNaConversa | null>(null)
 
@@ -138,16 +145,25 @@ export function Frequencia(props: PropsFrequencia) {
   // 14/11 (ponto 4): o anotado com alarme ("algo deu errado") fica no histórico, em vermelho — na faixa "Agora" ele sumia com a fase e o
   // login expirado de 13/11 passou como mais uma linha tracejada. Os outros anotados seguem na faixa.
   const ehAnotado = (l: Linha) => l.tipo === 'fala' && l.anotado === true && !RE_ALARME.test(l.texto.split('\n', 1)[0] ?? '')
-  const cartoes = useContext(CartaoDaConversa)?.cartoes
+  const ctxCartao = useContext(CartaoDaConversa)
+  const cartoes = ctxCartao?.cartoes
+  const pendente = ctxCartao?.pergunta ?? null
+  const celular = ctxCartao?.rotuloSeguir !== undefined
+  // Cartão aberto: a recomendação DELE sai do lugar na ordem do tempo e é desenhada por último, depois das anotações e de tudo que
+  // chegou depois dela — o que a pessoa tem de decidir fica onde o olho termina. Respondido o cartão, ela volta ao lugar.
+  const presaId = useMemo(() => (props.chat && pendente ? recomendacaoDoCartao(props.linhas, pendente) : null), [props.chat, props.linhas, pendente])
+  const presa = useMemo(() => (presaId ? (props.linhas.find((l) => l.id === presaId) as Extract<Linha, { tipo: 'fala' }> | undefined) ?? null : null), [props.linhas, presaId])
+  // Só no celular: cartão aberto sem recomendação (o chat ainda não avaliou, ou não vai) ganha um bloco que leva ao cartão.
+  const semAvaliacao = celular && !!props.chat && !!pendente && !presa
   const doChat = useMemo(() => (props.chat && cartoes ? cartoesDasFalas(props.linhas, cartoes) : SEM_CARTOES), [props.chat, props.linhas, cartoes])
-  const linhas = useMemo(() => props.linhas.filter((l) => !(comFaixa && ehAnotado(l)) && !doChat.recolhidas.has(l.id)), [props.linhas, comFaixa, doChat])
+  const linhas = useMemo(() => props.linhas.filter((l) => !(comFaixa && ehAnotado(l)) && !doChat.recolhidas.has(l.id) && l.id !== presaId), [props.linhas, comFaixa, doChat, presaId])
   const daFaixa = useMemo(() => (comFaixa && faixa ? props.linhas.filter((l): l is Extract<Linha, { tipo: 'fala' }> => ehAnotado(l) && !!l.em && l.em >= faixa.desde) : []), [props.linhas, comFaixa, faixa])
   const todas = useMemo(() => pernasDe(linhas), [linhas])
   const pernas = useMemo(() => filtrarPernas(todas, props.atores, props.fase), [todas, props.atores, props.fase])
   const emCurso = useMemo(() => (props.ativa ? fasesEmCurso(props.linhas) : new Set<number>()), [props.linhas, props.ativa])
   // Olhando uma fase, o mecânico dela interessa (é o trabalho daquela fase): vale "tudo".
   const tudo = props.detalhes || props.fase !== null
-  const total = pernas.reduce((s, p) => s + p.linhas.length, 0) + daFaixa.length
+  const total = pernas.reduce((s, p) => s + p.linhas.length, 0) + daFaixa.length + (presa ? 1 : 0)
   const status = props.ativa ? agoraDoChat(props.linhas) : null
 
   useEffect(() => {
@@ -157,10 +173,29 @@ export function Frequencia(props: PropsFrequencia) {
     c.addEventListener('scroll', medir, { passive: true })
     return () => c.removeEventListener('scroll', medir)
   }, [])
+  // A recomendação que chega (ou o bloco que a antecede) leva a lista ao fim mesmo com a pessoa mais acima: é a decisão dela.
+  const ultimaPresa = useRef<string | null>(null)
+  const marcaDoFim = `${presaId ?? ''}|${semAvaliacao}`
   useLayoutEffect(() => {
     const c = caixa.current
-    if (c && props.fase === null && noFim.current) c.scrollTop = c.scrollHeight
-  }, [total, props.fase, !!status])
+    const mudou = ultimaPresa.current !== marcaDoFim
+    ultimaPresa.current = marcaDoFim
+    if (c && props.fase === null && (noFim.current || (mudou && (presaId || semAvaliacao)))) c.scrollTop = c.scrollHeight
+  }, [total, props.fase, !!status, marcaDoFim])
+  // A conversa do celular fica montada e escondida (altura 0) enquanto a pessoa vê as fases: ao aparecer, o fim tem de estar à vista,
+  // e o layout acima já rodou com a lista sem altura.
+  useEffect(() => {
+    const c = caixa.current
+    if (!c || typeof ResizeObserver === 'undefined') return
+    let alto = c.clientHeight
+    const ro = new ResizeObserver(() => {
+      const agora = c.clientHeight
+      if (alto === 0 && agora > 0 && noFim.current && props.fase === null) c.scrollTop = c.scrollHeight
+      alto = agora
+    })
+    ro.observe(c)
+    return () => ro.disconnect()
+  }, [props.fase])
   useLayoutEffect(() => {
     const c = caixa.current
     if (c && props.fase !== null) c.scrollTop = 0
@@ -185,7 +220,7 @@ export function Frequencia(props: PropsFrequencia) {
             )}
           </>
         ) : pernas.length === 0 ? (
-          <div className="vazio">
+          presa ? null : <div className="vazio">
             <strong>Nada com este filtro.</strong>
             Tire o filtro de papel ou de fase para ver o resto.
           </div>
@@ -196,6 +231,13 @@ export function Frequencia(props: PropsFrequencia) {
         )}
         {faixa && daFaixa.length > 0 && <FaixaDaFase rotulo={faixa.rotulo} linhas={daFaixa} agora={props.agora} />}
         {status && <StatusDoTurno status={status} relogio={props.agora} pedido={props.pedido} />}
+        {(presa || semAvaliacao) && props.chat && (
+          <section className="perna perna-presa" aria-label="O que espera você">
+            <ol>
+              {presa ? <MensagemDeChat l={presa} nova={presa.seq >= props.desdeVivo} chave={props.chat.chave} agora={props.agora} presa /> : <EsperaDoCartao />}
+            </ol>
+          </section>
+        )}
       </div>
       </CartoesDoChat.Provider>
       </ModoChat.Provider>
@@ -402,10 +444,11 @@ function BotaoCopiar({ texto: deOnde, rotulo = 'a mensagem' }: { texto: string |
  * copiar logo abaixo. Na conversa principal a fala do Jean diz em que tela ele estava; os anexos (print, texto colado) vêm
  * embaixo do texto, a imagem como miniatura que abre inteira.
  */
-function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string; agora: number }) {
+function MensagemDeChat({ l, nova, chave, agora, presa = false }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string; agora: number; /** É a recomendação do cartão aberto, presa no fim da lista. */ presa?: boolean }) {
   const [visto, setVisto] = useState<AnexoVisivel | null>(null)
   const cartao = useContext(CartoesDoChat).get(l.id) ?? null
-  if (l.aviso && cartao?.resposta) return <CartaoResolvido c={{ ...cartao, resposta: cartao.resposta }} nova={nova} agora={agora} />
+  const rotuloVer = useContext(CartaoDaConversa)?.rotuloVer
+  if (l.aviso && cartao?.resposta) return <CartaoResolvido c={{ ...cartao, resposta: cartao.resposta }} nova={nova} agora={agora} rotuloVer={rotuloVer} />
   if (l.aviso) return <AvisoDoAcompanhamento l={l} nova={nova} agora={agora} cartao={cartao} />
   const jean = l.ator === 'jean'
   // Itens 5 e 6 (02/11): na fala do Claude o marcador ```acao sai do texto (vira botão) e a ação recomendada ganha a faixa.
@@ -413,7 +456,7 @@ function MensagemDeChat({ l, nova, chave, agora }: { l: Extract<Linha, { tipo: '
   return (
     <li className={`msg-linha ${jean ? 'do-jean' : 'do-claude'}${nova ? ' chegou' : ''}`}>
       <div className="msg">
-        {texto && <div className={`fala${l.marco ? ' marco' : ''}`}>{jean ? md(texto) : <FalaComAcao texto={texto} acoes={acoes} titulo={cartao ? rotuloDoCartao(cartao.pergunta) : null} />}</div>}
+        {texto && <div className={`fala${l.marco ? ' marco' : ''}`}>{jean ? md(texto) : <FalaComAcao texto={texto} acoes={acoes} titulo={cartao ? rotuloDoCartao(cartao.pergunta) : null} presa={presa} />}</div>}
         {l.anexos && l.anexos.length > 0 && (
           <ul className="msg-anexos" aria-label="Anexos">
             {l.anexos.map((a) => (
@@ -447,6 +490,25 @@ const AVISO_CURTO = 500
 
 /** O cabeçalho de aviso ou anotado com alarme ("Anotado pelo acompanhamento: algo deu errado, …"). */
 const RE_ALARME = /deu errado/i
+
+/**
+ * Só no celular: o cartão aberto sem recomendação do chat (ainda não avaliou, ou não vai). É a vez da pessoa e o cartão nunca fica
+ * inalcançável: o bloco diz qual é e leva a ele. Quando a recomendação chega, ela toma este lugar.
+ */
+function EsperaDoCartao() {
+  const ctx = useContext(CartaoDaConversa)
+  return (
+    <li className="msg-linha cartao-espera">
+      <div className="espera">
+        <span className="cartao-era">{rotuloDoCartao(ctx?.pergunta ?? null)}</span>
+        <p>Este pedido espera você.</p>
+        <button type="button" className="botao principal" onClick={() => verCartao()}>
+          {ctx?.rotuloVer ?? 'Ver cartão'}
+        </button>
+      </div>
+    </li>
+  )
+}
 
 /** O botão "Ver na dock" do aviso pede à tela da atividade (App) que abra o cartão na gaveta (ResultadoDoCartao.tsx). */
 export { EVENTO_VER_CARTAO } from './ResultadoDoCartao.tsx'
@@ -512,18 +574,21 @@ function AvisoDoAcompanhamento({ l, nova, agora, cartao }: { l: Extract<Linha, {
  * Item 5: a fala do Claude com a seção "Ação recomendada" numa faixa própria; item 6: os botões do marcador ```acao dentro dela
  * (ou no fim, numa faixa só deles, quando a fala não tem a seção).
  */
-function FalaComAcao({ texto: inteiro, acoes, titulo }: { texto: string; acoes: AcaoDoChat[]; titulo: string | null }) {
+function FalaComAcao({ texto: inteiro, acoes, titulo, presa = false }: { texto: string; acoes: AcaoDoChat[]; titulo: string | null; presa?: boolean }) {
+  // No celular a recomendação presa leva só o que decide (o texto e os botões): o "Por quê" e o "Como conferi" ficam no cartão e na conversa.
+  const seguir = useContext(CartaoDaConversa)?.rotuloSeguir
+  const enxuta = presa && seguir !== undefined
   // 06/11: a evidência técnica ("Como conferi") fica recolhida no fim; o que o Jean lê primeiro é a ação.
   const { principal: semConferi, conferi } = separarComoConferi(inteiro)
   // 12/11 (pedido do Jean): o "Por quê" também nasce recolhido; à vista ficam a ação e a mensagem pronta.
   const { principal: texto, porque } = separarPorQue(semConferi)
-  const motivo = porque && (
+  const motivo = !enxuta && porque && (
     <details className="como-conferi">
       <summary>Por quê</summary>
       {md(porque)}
     </details>
   )
-  const evidencia = conferi && (
+  const evidencia = !enxuta && conferi && (
     <details className="como-conferi">
       <summary>Como conferi</summary>
       {md(conferi)}
@@ -531,23 +596,31 @@ function FalaComAcao({ texto: inteiro, acoes, titulo }: { texto: string; acoes: 
   )
   return (
     <>
-      <FalaComAcaoSemEvidencia texto={texto} acoes={acoes} titulo={titulo} />
+      <FalaComAcaoSemEvidencia texto={texto} acoes={acoes} titulo={titulo} presaNoCelular={enxuta} />
       {motivo}
       {evidencia}
     </>
   )
 }
 
-function FalaComAcaoSemEvidencia({ texto, acoes, titulo }: { texto: string; acoes: AcaoDoChat[]; titulo: string | null }) {
+function FalaComAcaoSemEvidencia({ texto, acoes, titulo, presaNoCelular = false }: { texto: string; acoes: AcaoDoChat[]; titulo: string | null; presaNoCelular?: boolean }) {
   const secao = secaoDaAcao(texto)
-  const caixa = 'acao-recomendada'
+  const ctx = useContext(CartaoDaConversa)
+  const caixa = presaNoCelular ? 'acao-recomendada acao-presa' : 'acao-recomendada'
   // 09/11 (pedido do Jean): a recomendação de um cartão abre com o nome dele — o mesmo título que fica no cartão curto depois.
   const cabeca = titulo && (secao || acoes.length > 0) ? <div className="fala-titulo">{titulo}</div> : null
-  const botoes = acoes.length > 0 && (
+  // Com um botão só, "Seguir recomendação" diz o que ele faz; com vários não dá para chamar todos assim, e eles mantêm o rótulo real.
+  const rotuloNoBotao = presaNoCelular && acoes.length === 1 ? ctx?.rotuloSeguir : undefined
+  const botoes = (acoes.length > 0 || presaNoCelular) && (
     <div className="acao-botoes">
       {acoes.map((a, i) => (
-        <BotaoDaAcao key={`${a.cartao}-${a.resposta}-${i}`} acao={a} />
+        <BotaoDaAcao key={`${a.cartao}-${a.resposta}-${i}`} acao={a} rotuloNoBotao={rotuloNoBotao} />
       ))}
+      {presaNoCelular && (
+        <button type="button" className="botao acao-ver" onClick={() => verCartao()}>
+          {ctx?.rotuloVer ?? 'Ver cartão'}
+        </button>
+      )}
     </div>
   )
   if (!secao)
@@ -577,7 +650,7 @@ type EstadoDoBotao = { fase: 'pronto' } | { fase: 'confirmar'; texto: string } |
  * Item 6: o botão que responde o cartão da dock pelo mesmo caminho dela (`responder`, o mesmo corpo). Só com o cartão daquele id
  * ainda aberto; rótulo que o cartão não tem não vira botão; merge e plano confirmam antes; depois do clique, "Respondido".
  */
-function BotaoDaAcao({ acao }: { acao: AcaoDoChat }) {
+function BotaoDaAcao({ acao, rotuloNoBotao }: { acao: AcaoDoChat; /** Só o celular: o que o botão diz no lugar do rótulo do cartão ("Seguir recomendação"). O clique e o "Respondido" seguem com o rótulo real. */ rotuloNoBotao?: string }) {
   const ctx = useContext(CartaoDaConversa)
   const [estado, setEstado] = useState<EstadoDoBotao>({ fase: 'pronto' })
   if (!ctx) return null
@@ -629,8 +702,8 @@ function BotaoDaAcao({ acao }: { acao: AcaoDoChat }) {
           ))}
         </span>
       )}
-      <button type="button" className="botao principal" disabled={estado.fase === 'enviando' || estado.fase === 'confirmar'} onClick={clicar} title={acao.comentario ? `Com o comentário: ${acao.comentario}` : undefined}>
-        {comJunto(acao.resposta)}
+      <button type="button" className="botao principal" disabled={estado.fase === 'enviando' || estado.fase === 'confirmar'} onClick={clicar} title={acao.comentario ? `Com o comentário: ${acao.comentario}` : rotuloNoBotao ? comJunto(acao.resposta) : undefined}>
+        {rotuloNoBotao ?? comJunto(acao.resposta)}
       </button>
       {estado.fase === 'enviando' && <span className="situacao">Enviando…</span>}
       {estado.fase === 'erro' && (

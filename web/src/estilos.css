@@ -1725,7 +1725,6 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .msg-linha.do-aviso { display: block; padding: 10px 4px 4px; }
 .msg-aviso { border-left: 2px solid var(--linha-media); padding: 2px 0 2px 12px; display: grid; gap: 6px; }
 .msg-linha.do-aviso[data-nivel="erro"] .msg-aviso { border-left-color: var(--sinal-vermelho); }
-.msg-linha.do-aviso[data-nivel="pede"] .msg-aviso { border-left-color: var(--sinal-amarelo); }
 .aviso-cab { display: flex; align-items: baseline; gap: 10px; font: 400 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--mono); color: var(--texto-3); }
 .aviso-rotulo { font: 700 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-2); }
 .msg-linha.do-aviso[data-nivel="erro"] .aviso-rotulo { color: var(--sinal-vermelho); }
@@ -2166,13 +2165,10 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .freq.chat .acao-confirmar { background: var(--chat-poco); border-color: var(--chat-pede-fio); }
 /* O aviso do acompanhamento: um cartão baixo de largura inteira, com o ponto da cor do que traz no rótulo (a régua de 2px saiu). */
 .freq.chat .msg-aviso { border: 1px solid var(--chat-fio); border-radius: var(--chat-raio); background: oklch(0.175 0 0); padding: 10px 14px 11px; gap: 7px; }
-.freq.chat .msg-linha.do-aviso[data-nivel="pede"] .msg-aviso { background: var(--chat-pede); border-color: var(--chat-pede-fio); }
 .freq.chat .msg-linha.do-aviso[data-nivel="erro"] .msg-aviso { background: var(--chat-erro); border-color: var(--chat-erro-fio); }
 .freq.chat .msg-linha.do-aviso[data-nivel="nota"] .msg-aviso { background: transparent; border-style: dashed; border-color: var(--chat-fio-forte); padding-top: 7px; padding-bottom: 8px; }
 .freq.chat .aviso-rotulo { display: inline-flex; align-items: center; gap: 7px; }
 .freq.chat .aviso-rotulo::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--texto-3); flex: none; }
-.freq.chat .msg-linha.do-aviso[data-nivel="pede"] .aviso-rotulo { color: var(--sinal-amarelo); }
-.freq.chat .msg-linha.do-aviso[data-nivel="pede"] .aviso-rotulo::before { background: var(--sinal-amarelo); }
 .freq.chat .msg-linha.do-aviso[data-nivel="erro"] .aviso-rotulo::before { background: var(--sinal-vermelho); }
 /* O pé (copiar, hora, etiqueta) e os anexos acompanham os cantos. */
 .freq.chat .msg-pe { padding: 0 6px; }
@@ -2220,7 +2216,7 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .uso-pe { margin-top: 11px; font: 400 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1 var(--mono); color: var(--texto-3); }
 
 /* 04/11 (axe): sobre o cartão tingido do aviso, o cabeçalho usa texto-2; em texto-3 ele ficava abaixo de 4,5:1. */
-.freq.chat .msg-linha.do-aviso:is([data-nivel="erro"], [data-nivel="pede"]) .aviso-cab { color: var(--texto-2); }
+.freq.chat .msg-linha.do-aviso[data-nivel="erro"] .aviso-cab { color: var(--texto-2); }
 /* 04/11 (axe): nas superfícies que clareiam o fundo (o passo aberto, o cartão de limites), o texto-3 base fica abaixo de 4,5:1. */
 .lista-passos .passo.aberto, .uso-cartao { --texto-3: oklch(0.67 0 0); }
 

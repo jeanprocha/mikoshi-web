@@ -13,7 +13,8 @@ test('cartão respondido: o turno vira um cartão curto e cinza; o que espera te
   await expect(curto).toHaveCount(1)
   await expect(curto.locator('.cartao-era')).toHaveText(/Techlead · Permissão/i)
   await expect(curto.locator('.cartao-feito')).toHaveText(/Você respondeu: Executar/)
-  await expect(curto.getByRole('button', { name: 'Ver na dock' })).toBeVisible()
+  // No celular não há dock: o mesmo botão diz "Ver cartão".
+  await expect(curto.getByRole('button', { name: info.project.name === 'celular' ? 'Ver cartão' : 'Ver na dock' })).toBeVisible()
   // O resto do turno sumiu: o aviso longo, a recomendação, o porquê.
   await expect(page.getByText('ligar a VPN da REIN na VPS')).toHaveCount(0)
   await expect(page.getByText('Clique em Executar.')).toHaveCount(0)
@@ -53,6 +54,8 @@ test('12/11: a mensagem pronta quebra a linha e nasce com 3 linhas; o "Por quê"
   await page.screenshot({ path: info.outputPath('mensagem-pronta.png') })
 
   const porque = page.locator('details.como-conferi').filter({ has: page.locator('summary', { hasText: 'Por quê' }) })
+  // No celular a recomendação presa não traz o "Por quê" (a decisão cabe na tela; o resto está no cartão).
+  if (info.project.name === 'celular') return void (await expect(porque).toHaveCount(0))
   await expect(porque).toHaveCount(1)
   await expect(porque).not.toHaveAttribute('open')
   await expect(page.getByText('negar só atrasa a fase 3')).toBeHidden()
@@ -82,20 +85,21 @@ test('"Ver na dock" do cartão respondido abre a cópia dele na dock, só para l
   await expect(page.locator('#gaveta .pedido:not(.respondido) textarea')).toHaveCount(1)
 })
 
-test('celular: o botão do aviso do pedido aberto diz "Abrir o pedido" e leva à vista Pedido, com o cartão na tela', async ({ page }, info) => {
+test('celular: o botão do aviso do pedido aberto diz "Ver cartão" e leva à vista do cartão (#pedido)', async ({ page }, info) => {
   test.skip(info.project.name !== 'celular', 'no desktop o botão abre a gaveta (teste acima)')
   await abrir(page, telaDe('atividade-chat', true), true)
   const aviso = page.locator('.msg-linha.do-aviso[data-nivel="pede"]')
   await expect(aviso.getByRole('button', { name: 'Ver na dock' })).toHaveCount(0)
-  await aviso.getByRole('button', { name: 'Abrir o pedido' }).click()
+  await aviso.getByRole('button', { name: 'Ver cartão' }).click()
   await expect(page).toHaveURL(/#pedido$/)
   await expect(page.locator('.c-pedido-rolagem .pedido')).toBeVisible()
 })
 
-test('a mesa continua com "Ver na dock" e nunca mostra "Abrir o pedido" no aviso', async ({ page }, info) => {
+test('a mesa continua com "Ver na dock" e nunca mostra "Ver cartão" nem "Abrir o pedido"', async ({ page }, info) => {
   test.skip(info.project.name === 'celular', 'o rótulo do celular é o do teste acima')
   await abrir(page, telaDe('atividade-chat', false), false)
   const aviso = page.locator('.msg-linha.do-aviso[data-nivel="pede"]')
   await expect(aviso.getByRole('button', { name: 'Ver na dock' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Abrir o pedido' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Ver cartão' })).toHaveCount(0)
 })

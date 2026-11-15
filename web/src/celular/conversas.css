@@ -158,6 +158,21 @@
 .cel .freq.chat .acao-feita, .cel .freq.chat .acao-confirmar { border-radius: var(--raio); font-size: var(--f-1); }
 .cel .freq.chat .acao-confirmar { background: var(--papel); border-color: var(--tinta); }
 .cel .acao-junto { font-size: var(--f-2); }
+
+/* A recomendação presa no fim do chat: o texto e dois botões lado a lado, na largura inteira. O `.acao-item` some da caixa (`display: contents`)
+   para o "Vai junto", o botão e o aviso de envio serem itens da mesma fileira: o "Vai junto" e os avisos ocupam a linha toda, e os
+   botões dividem a linha ao meio. Com mais de um botão de ação eles quebram em fileiras e o "Ver cartão" fecha a última. */
+.cel .freq.chat .acao-presa .acao-botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.cel .freq.chat .acao-presa .acao-item { display: contents; }
+.cel .freq.chat .acao-presa :is(.acao-junto, .acao-feita, .acao-confirmar, .situacao, .recusa) { flex: 1 0 100%; }
+.cel .freq.chat .acao-presa .botao { flex: 1 1 0; min-width: 0; min-height: var(--alvo-g); }
+.cel .freq.chat .acao-presa .acao-confirmar .botao { flex: 1 1 auto; }
+
+/* O cartão aberto sem recomendação: é a vez da pessoa, então leva o amarelo (o mesmo contorno da "Ação recomendada"). */
+.cel .freq.chat .cartao-espera .espera { display: grid; gap: 8px; padding: 9px 11px 11px; border: var(--traco) solid var(--sinal); border-radius: var(--raio); background: var(--painel); color: var(--tinta); }
+.cel .freq.chat .cartao-espera .cartao-era { font: 800 var(--f-1)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
+.cel .freq.chat .cartao-espera p { margin: 0; font: 500 var(--f-2)/1.45 var(--fonte); }
+.cel .freq.chat .cartao-espera .botao { min-height: var(--alvo-g); padding: 2px 11px 0; border: var(--traco) solid var(--cheio); border-radius: var(--raio); background: var(--cheio); color: var(--cheio-tinta); font: 800 var(--f-2)/1.1 var(--fonte); letter-spacing: 0; text-transform: none; }
 .cel .acao-junto > b { font: 800 var(--f-1)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta-2); }
 .cel .fala-titulo { font: 800 var(--f-1)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); }
 .cel .como-conferi > summary { display: flex; align-items: center; min-height: var(--alvo); font: 600 var(--f-2)/1 var(--fonte); color: var(--tinta-2); }
@@ -170,18 +185,18 @@
 .cel .msg-copiar::after { content: ""; position: absolute; inset: -11px -10px; }
 .cel .msg-anexos .anexo-arquivo { font-size: var(--f-1); }
 
-/* ------------------------------------------------ avisos do acompanhamento: um painel, com a etiqueta no cabeçalho */
+/* ------------------------------------------------ avisos do acompanhamento: um painel, com a etiqueta no cabeçalho
+   O aviso de um cartão que pede a pessoa é neutro: o amarelo do chat é só da "Ação recomendada" (ou, sem ela, do bloco "Este pedido
+   espera você"). Só o erro tem cor própria. */
 .cel .freq.chat .msg-aviso { padding: 9px 11px 8px; border: var(--traco) solid var(--fio); border-radius: var(--raio); background: var(--painel); gap: 6px; }
-.cel .freq.chat .msg-linha.do-aviso[data-nivel="pede"] .msg-aviso { background: var(--painel); border-color: var(--sinal); }
 .cel .freq.chat .msg-linha.do-aviso[data-nivel="erro"] .msg-aviso { background: var(--painel); border-color: var(--erro); }
 .cel .freq.chat .msg-linha.do-aviso[data-nivel="nota"] .msg-aviso { background: none; border: 1px dashed var(--trilho); padding-block: 6px; }
 /* O cabeçalho quebra em linhas (etiqueta e hora em cima, a lista de tipos embaixo): em tela estreita as três peças não cabem
    lado a lado, e o rótulo sem quebra passava por cima do resto. */
 .cel .aviso-cab { flex-wrap: wrap; align-items: center; gap: 5px 8px; font: 500 var(--f-1)/1.2 var(--mono); color: var(--tinta-2); }
-.cel .freq.chat .msg-linha.do-aviso:is([data-nivel="erro"], [data-nivel="pede"]) .aviso-cab { color: var(--tinta-2); }
+.cel .freq.chat .msg-linha.do-aviso[data-nivel="erro"] .aviso-cab { color: var(--tinta-2); }
 .cel .freq.chat .aviso-rotulo { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; padding: 3px 6px 2px; border-radius: var(--raio-p); background: transparent; border: var(--traco) solid var(--tinta); font: 800 var(--f-1)/1.2 var(--fonte); letter-spacing: 0; text-transform: none; color: var(--tinta); overflow-wrap: anywhere; }
 .cel .freq.chat .aviso-rotulo::before { content: none; }
-.cel .freq.chat .msg-linha.do-aviso[data-nivel="pede"] .aviso-rotulo { background: var(--sinal); border-color: var(--sinal); color: var(--sinal-tinta); }
 .cel .freq.chat .msg-linha.do-aviso[data-nivel="erro"] .aviso-rotulo { background: var(--erro); border-color: var(--erro); color: var(--erro-tinta); }
 .cel .aviso-cab time { order: 2; margin-left: auto; white-space: nowrap; }
 .cel .aviso-tipos { order: 3; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; font: 600 var(--f-1)/1.35 var(--fonte); color: var(--tinta); }

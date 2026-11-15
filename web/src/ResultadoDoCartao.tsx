@@ -45,7 +45,7 @@ export function ResultadoDoCartao({ c, agora, comVer = true }: { c: { id: string
  * 09/11 (pedido do Jean): o turno de um cartão já respondido vira isto, no lugar do aviso — e a recomendação, o que o Claude conferiu
  * e o fim do turno somem. Três coisas e nada mais: o que era o cartão, o que o Jean fez e o "Ver na dock". Cinza: não pede nada.
  */
-export function CartaoResolvido({ c, nova, agora }: { c: CartaoRespondido; nova: boolean; agora: number }) {
+export function CartaoResolvido({ c, nova, agora, rotuloVer }: { c: CartaoRespondido; nova: boolean; agora: number; /** O celular troca "Ver na dock" (lá não há dock) pelo texto que vem do contexto da conversa. */ rotuloVer?: string }) {
   const r = c.resposta
   return (
     <li className={`msg-linha cartao-resolvido${nova ? ' chegou' : ''}`}>
@@ -66,7 +66,7 @@ export function CartaoResolvido({ c, nova, agora }: { c: CartaoRespondido; nova:
         </p>
         {c.pergunta && (
           <button type="button" className="link" onClick={() => verCartao(c.id)}>
-            Ver na dock
+            {rotuloVer ?? 'Ver na dock'}
           </button>
         )}
       </div>

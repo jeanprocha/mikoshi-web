@@ -170,7 +170,7 @@ export function Pedir({ apelido }: { apelido: string | null }) {
                     {perguntaAberta ? (
                       <>
                         {' em '}
-                        <Elo para={`/a/${perguntaAberta.slug}#pedido`}>{perguntaAberta.titulo}</Elo>
+                        <Elo para={`/a/${perguntaAberta.slug}#conversa`}>{perguntaAberta.titulo}</Elo>
                       </>
                     ) : null}
                     . Responda antes de abrir outra.

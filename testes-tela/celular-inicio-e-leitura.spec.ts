@@ -184,7 +184,10 @@ test('Letra do celular: base de 12 px, nada de texto abaixo de 11 px, campo a pa
   const abas = page.locator('.c-abas a')
   for (let i = 0; i < (await abas.count()); i++) expect((await abas.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   // O botão principal do Início e os controles comuns: 44 px no primeiro, 40 px nos outros (o dono trocou o zoom de foco do iOS, que pede 16 px, por densidade).
-  const principal = page.getByRole('link', { name: 'Abrir o pedido' }).or(page.getByRole('button', { name: 'Abrir o pedido' })).first()
+  const principal = page.locator('.c-parada .c-botao--larga').first()
+  await expect(principal).toHaveText('Decidir')
+  // A atividade que espera abre na Conversa, onde a recomendação fica por último; o cartão se alcança por lá ("Ver cartão").
+  await expect(principal).toHaveAttribute('href', /\/a\/[^#]+#conversa$/)
   expect((await principal.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   const comuns = page.locator('.cel .c-botao:visible, .cel .c-seguir:visible, .cel a.c-proj:visible')
   const n = Math.min(await comuns.count(), 3)

@@ -1,6 +1,6 @@
 // A atividade no celular, em quatro partes que a casca escolhe pelo endereço: o resumo (onde ela está, com as fases) e a conversa, que
-// dividem a mesma tela e se alternam na troca logo abaixo do estado; o pedido (a tela de decisão, com o cartão de hoje dentro) e os
-// documentos, que são telas próprias.
+// dividem a mesma tela e se alternam na troca logo abaixo do estado; o pedido (o cartão de hoje, com as opções no pé) e os documentos,
+// que são telas próprias. O pedido não está na troca: chega-se a ele pelo "Ver cartão" do chat, onde a recomendação fica por último.
 // A tela guarda o detalhe e as linhas uma vez só: trocar de parte não reabre a conexão.
 //
 // Responder tem cinco segundos para desfazer (o protótipo): o envio fica aqui, na casca, e o `Pedido` só recebe a função que o
@@ -21,7 +21,7 @@ import { dur, ESTADO, usd } from '../formatos.ts'
 import { BotaoVpn } from '../BotaoVpn.tsx'
 import { ConversaDaAtividade } from './Conversas.tsx'
 import { DocumentosDaAtividade } from './Ler.tsx'
-import { Barra, corDaLinha, haCurto, Icone, noTrajeto, rotuloCurtoDoPedido, Sigla, Trajeto, useDados } from './pecas.tsx'
+import { Barra, corDaLinha, haCurto, Icone, noTrajeto, rotuloCurtoDoPedido, Sigla, useDados } from './pecas.tsx'
 import { Elo, ir, type ParteDaAtividade, voltar } from './rota.ts'
 import './atividade.css'
 
@@ -166,16 +166,14 @@ export function Atividade({ slug, parte, doc }: { slug: string; parte: ParteDaAt
 
 // ------------------------------------------------------------------ a cabeça (a mesma na atividade e no pedido)
 
-function Cabeca({ detalhe, filhos, curto }: { detalhe: DetalheCompleto; filhos?: ReactNode; curto?: boolean }) {
-  const { projetos } = useDados()
+/** Sigla, título e a frase de estado. O trajeto das seis paradas fica no Início e nas listas: aqui a cabeça é só o que a pessoa precisa para decidir. */
+function Cabeca({ detalhe, filhos }: { detalhe: DetalheCompleto; filhos?: ReactNode }) {
   const r = detalhe.resumo
-  const no = noTrajeto(r, projetos?.find((p) => p.apelido === r.apelido))
   return (
     <div className="c-miolo c-cabeca">
       <h1 tabIndex={-1}>
         <Sigla apelido={r.apelido} como="link" /> {r.titulo}
       </h1>
-      <Trajeto no={no} curto={curto} />
       {filhos}
     </div>
   )
@@ -357,8 +355,8 @@ function OpcoesDaAtividade({ detalhe, aoEntregarRecado }: { detalhe: DetalheComp
 }
 
 /**
- * A tela da atividade: a cabeça, a troca (Pedido quando algo espera, Fases, Conversa) e a vista escolhida pelo endereço
- * (`#pedido`, nada, `#conversa`). Pedido e Conversa ficam MONTADOS depois da primeira abertura e só escondidos fora de vez (como o
+ * A tela da atividade: a cabeça, a troca (Fases e Conversa) e a vista escolhida pelo endereço (`#pedido`, nada, `#conversa`). Em
+ * `#pedido` a troca não tem opção escolhida: um toque volta a Fases ou à Conversa. Pedido e Conversa ficam MONTADOS depois da primeira abertura e só escondidos fora de vez (como o
  * Terminal na casca): ler a recomendação no chat e voltar ao cartão não perde o que se digitou nele, e vice-versa.
  */
 function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoResponder }: { slug: string; parte: 'resumo' | 'conversa' | 'pedido'; detalhe: DetalheCompleto; linhas: readonly Linha[]; aoMudar: () => void; entregar: typeof responder; aoResponder: () => void }) {
@@ -395,7 +393,7 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
   const quem = useMemo(() => (pergunta ? quemDoPedido(pergunta, linhas) : undefined), [pergunta, linhas])
   const anterior = useMemo(() => ultimaRespostaDoJean(linhas), [linhas])
   const caminhos = useMemo(() => detalhe.documentos.map((d) => d.caminho), [detalhe.documentos])
-  // A opção Pedido existe com o cartão aberto; sem ele, só enquanto a mensagem "nada espera" está à vista (a pessoa acabou de responder).
+  // A vista do cartão existe com o cartão aberto; sem ele, só enquanto a mensagem "nada espera" está à vista (a pessoa acabou de responder).
   const temPedido = pergunta !== null || noPedido
   const registrada = r.estado === 'registrada' && r.local === 'atividades'
   const feitas = a.fases.filter((f) => f.estado === 'ok').length
@@ -423,7 +421,6 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
       <div className={`c-atv__corpo ${corDaLinha(r.apelido, projetos)}${fixa ? '' : ' c-rolagem'}`}>
         <Cabeca
           detalhe={detalhe}
-          curto={fixa}
           filhos={
             <>
               <p className={no.marca === 'erro' ? 'c-erro-frase' : 'c-estado-frase'}>{frase}</p>
@@ -437,12 +434,14 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
           }
         />
         <div className="c-miolo c-atv__troca">
-          <nav className={temPedido ? 'c-troca c-troca--tres' : 'c-troca'} aria-label="O que mostrar">
-            {([...(temPedido ? (['pedido'] as const) : []), 'resumo', 'conversa'] as const).map((qual) => {
+          <nav className="c-troca" aria-label="O que mostrar">
+            {(['resumo', 'conversa'] as const).map((qual) => {
               const escolhida = qual === parte
-              const destino = qual === 'conversa' ? `/a/${slug}#conversa` : qual === 'pedido' ? `/a/${slug}#pedido` : `/a/${slug}`
-              // O Pedido é a marca da vez: com o disco, e amarelo enquanto não é a vista escolhida, para continuar chamando.
-              const classe = escolhida ? 'c-botao c-botao--menor c-botao--cheio' : qual === 'pedido' ? 'c-botao c-botao--menor c-botao--vez' : 'c-botao c-botao--menor'
+              const destino = qual === 'conversa' ? `/a/${slug}#conversa` : `/a/${slug}`
+              // A Conversa é a marca da vez quando algo espera: é lá que a recomendação fica por último, e dali se decide. Com o disco, e
+              // amarela enquanto não é a vista escolhida, para continuar chamando.
+              const marcaDaVez = qual === 'conversa' && pergunta !== null
+              const classe = escolhida ? 'c-botao c-botao--menor c-botao--cheio' : marcaDaVez ? 'c-botao c-botao--menor c-botao--vez' : 'c-botao c-botao--menor'
               return (
                 <Elo
                   key={qual}
@@ -455,14 +454,13 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
                     ir(destino, true)
                   }}
                 >
-                  {qual === 'pedido' && (
+                  {qual === 'conversa' && (
                     <>
-                      <i className="c-vez-ponto" aria-hidden="true" />
-                      Pedido
-                      {pergunta && <span className="c-so-leitor"> espera você</span>}
+                      {marcaDaVez && <i className="c-vez-ponto" aria-hidden="true" />}
+                      Conversa
+                      {marcaDaVez && <span className="c-so-leitor"> espera você</span>}
                     </>
                   )}
-                  {qual === 'conversa' && 'Conversa'}
                   {qual === 'resumo' && (
                     <>
                       Fases

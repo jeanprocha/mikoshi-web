@@ -469,7 +469,7 @@ O tema escuro existe pela preferência do sistema, sem botão: os mesmos papéis
 - Painel branco e tinta preta; faixa de tinta no topo e no pé.
 - Uma cor de linha por projeto; sete cores, nenhuma amarela ou vermelha. Nas telas de um projeto só, ela está na sigla e no trecho percorrido do trajeto. No Início, que mistura projetos, fica só na sigla: o trajeto sai em tinta, para o amarelo da vez e o vermelho do erro não disputarem com azul, verde e magenta.
 - Amarelo é sinal da vez do Jean; vermelho é só erro.
-- O trajeto de seis paradas (PEDIDO, SPEC, PLANO, FASES, QA, MERGE) é a assinatura.
+- O trajeto de seis paradas (PEDIDO, SPEC, PLANO, FASES, QA, MERGE) é a assinatura. Ele mora no Início e nas listas; a tela da atividade não o mostra (a cabeça é sigla, título e a frase de estado).
 - Overpass em três pesos (400, 600, 800); Overpass Mono só para o que é medido ou endereçado.
 - Nenhuma sombra; contorno de 1 px em tinta, cantos de 4 a 6 px.
 - Alvos de 40 px ou mais (44 nos principais); a página nunca alarga.
@@ -505,7 +505,7 @@ Este documento é a referência; o styleguide navegável (https://claude.ai/arti
 Papel branco e tinta preta, com matiz só onde ele quer dizer alguma coisa: a linha do projeto, o sinal e o erro.
 
 #### Primary
-- **Amarelo de Sinal** (sinal, sinal-tinta): a vez do Jean. É a marca do trajeto na parada que espera por ele, a chamada que leva ao pedido, a contagem na aba, a etiqueta do aviso que pede, a palavra em destaque na faixa, o contorno da ação recomendada e a barra de Desfazer. Marca também onde ele está: a aba atual do pé e a aba ativa do Terminal. A tira "Só leitura" e a seleção de texto usam o mesmo par. Sempre fundo com tinta preta por cima, igual nos dois temas.
+- **Amarelo de Sinal** (sinal, sinal-tinta): a vez do Jean. É a marca do trajeto na parada que espera por ele, a chamada que leva ao pedido, a contagem na aba, a opção Conversa da atividade quando algo espera, a palavra em destaque na faixa, o contorno da ação recomendada e a barra de Desfazer. No chat o amarelo é só da ação recomendada (presa por último; sem ela, o bloco "Este pedido espera você" faz o papel): o aviso do cartão é neutro. Marca também onde ele está: a aba atual do pé e a aba ativa do Terminal. A tira "Só leitura" e a seleção de texto usam o mesmo par. Sempre fundo com tinta preta por cima, igual nos dois temas.
 
 #### Secondary
 - **Cores de Linha** (l-azul, l-verde, l-laranja, l-roxo, l-petroleo, l-magenta, l-marrom): uma por projeto. Aparecem na sigla e, fora do Início, no trecho percorrido do trajeto, na marca de quem anda e na fase que passou (no Início o trajeto leva a tinta). Cada uma tem par escuro (`-escuro`), mais claro, para o papel escuro.
@@ -579,7 +579,7 @@ Uma rampa de cinzas neutros sem nenhum matiz, do grafite quase preto ao branco p
 - **Superfícies** (chat-claude, chat-jean): a mensagem do Claude, um degrau acima do fundo, e a do Jean, mais clara.
 - **Poço** (chat-poco): bloco de código, abaixo do fundo.
 - **Fios** (chat-fio, chat-fio-forte): o contorno sutil da mensagem e o da etiqueta de contexto. A caixa de escrever e o seletor usam a Régua Forte, porque são controles.
-- **Cartões tingidos:** `color-mix` de 9% do sinal sobre chat-claude, para o aviso que pede o Jean e o de erro, e para a ação recomendada.
+- **Cartões tingidos:** `color-mix` de 9% do sinal sobre chat-claude, para o aviso de erro e para a ação recomendada. O aviso que pede o Jean é neutro: a ação recomendada é o único bloco amarelo do chat, e fica por último enquanto o cartão está aberto.
 
 #### Named Rules
 **A Regra dos Três Sinais.** Fora dos cinzas, só existem sinal-verde, sinal-amarelo e sinal-vermelho, e cada um quer dizer uma coisa. Nenhum outro matiz entra, nem azul para link. Um sinal nunca fala sozinho: vem com uma palavra, ou com o + e o − no diff.
@@ -747,7 +747,7 @@ A assinatura: o método como uma linha de seis paradas.
 
 #### Parada (uma atividade na lista)
 - **Forma:** bloco sem moldura, fechado por régua de 2 px em tinta (assinatura); cabeçalho com a sigla, o nome do projeto e, à direita, o tempo em mono; título; trajeto.
-- **Aberta:** a primeira que espera o Jean, no Início, com título em Title, o rótulo do pedido em etiqueta amarela e a frase dele embaixo, os fatos em mono e um botão só, "Abrir o pedido". Responder acontece apenas na tela do pedido.
+- **Aberta:** a primeira que espera o Jean, no Início, com título em Title, o rótulo do pedido em etiqueta amarela e a frase dele embaixo, os fatos em mono e um botão só, "Decidir", que leva à conversa da atividade. Responder acontece apenas na tela do pedido.
 - **Recolhida:** título em Seção e trajeto curto; a linha inteira leva ao pedido, se há um aberto, ou à atividade.
 - **Erro:** no Início o tempo vira a etiqueta vermelha "Parada por erro" e o motivo aparece numa linha, em 600 e erro-texto; na tela do projeto o tempo vira "parada" em erro-texto. Com pedido aberto, o rótulo dele é a etiqueta amarela.
 - **Cor no Início:** o trajeto sai em tinta; a cor do projeto fica só na sigla, e a vez e o erro são as únicas outras cores. Na lista de projetos, "espera você" leva antes um disco amarelo com anel de tinta, a parada da vez em miniatura.
