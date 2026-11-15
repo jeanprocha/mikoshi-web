@@ -54,6 +54,12 @@ export function ateMinimoDe(desde: EtapaDesde): EtapaAte {
 
 export const etapasCompativeis = (desde: EtapaDesde, ate: EtapaAte) => ETAPAS_ATE.indexOf(ate) >= ETAPAS_ATE.indexOf(ateMinimoDe(desde))
 
+/**
+ * O dublê mora na ponte e só responde os cartões que a PONTE abre. O cartão que o vigia abre ao desistir de relançar uma
+ * sessão (id `vigia-<timestamp>`) é da plataforma e fica parado até o Jean responder (avaliação de 15/11, defeito 3).
+ */
+export const cartaoDoVigia = (perguntaId: string): boolean => perguntaId.startsWith('vigia-')
+
 /** O que a web grava no `pedido.json` (campo `teste`) ao abrir uma atividade como rodada de teste. */
 export type PedidoDeTeste = { referencia: string; desde: EtapaDesde; ate: EtapaAte; ritmoDoDubleMs: number }
 

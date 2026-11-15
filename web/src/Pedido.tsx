@@ -19,7 +19,7 @@ import { type Bloco, type Quem, quemDoPedido, type Refino, refinarPedido, rotulo
 import { type RespostaAnterior, repeteAResposta } from '../../compartilhado/repeticao.ts'
 import { type EscolhaDaSpec, escolhasIniciais, LIMITE_RESPOSTA_DA_SPEC, respostasDaSpec, semSpecJunto, specDe } from '../../compartilhado/spec.ts'
 import { alvoDoGate, ehGate, type ContratoDaSpec, type ModeloDaQaNaTela, type Pergunta, type PerguntaDaSpec, type ProvaPor, type Qa, type RepositorioDoMerge, type SpecDoGate } from '../../compartilhado/tipos.ts'
-import type { TesteDaAtividade } from '../../compartilhado/teste.ts'
+import { cartaoDoVigia, type TesteDaAtividade } from '../../compartilhado/teste.ts'
 import { copiarTexto, IconeCopiar, textoVisivel } from './copiar.tsx'
 import { type CorpoResposta, derrubarPreview, responder } from './dados.ts'
 import { ATOR, hora, modeloCurto, relativo } from './formatos.ts'
@@ -164,7 +164,11 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
         {/* G30: numa rodada de teste o cartão avisa quem vai responder. O do merge diz que não há merge; os outros, quando o dublê responde. */}
         {teste && !respondido && (
           <p className="pedido-teste" role="status">
-            {semMerge ? (
+            {cartaoDoVigia(pergunta.id) ? (
+              <>
+                <b>Cartão da plataforma:</b> o dublê não responde este — responda você.
+              </>
+            ) : semMerge ? (
               <>
                 <b>Rodada de teste: sem merge.</b> O dublê devolve este cartão e a plataforma mede a rodada. Você pode devolver com um comentário, mas não há como aprovar.
               </>

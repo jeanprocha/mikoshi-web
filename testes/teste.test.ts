@@ -10,7 +10,7 @@ import { linhasDe, placarDe, reguaDoAviso } from '../compartilhado/linhas.ts'
 import { atorDaLinha, descricaoDaLinha } from '../compartilhado/pernas.ts'
 import { COLUNAS, destaquesDe } from '../compartilhado/regua.ts'
 import { ultimaRespostaDoJean } from '../compartilhado/repeticao.ts'
-import { ateMinimoDe, etapasCompativeis, pedidoDeTesteDe, type RodadaDaRegua, seloDoTeste, testeDe } from '../compartilhado/teste.ts'
+import { ateMinimoDe, cartaoDoVigia, etapasCompativeis, pedidoDeTesteDe, type RodadaDaRegua, seloDoTeste, testeDe } from '../compartilhado/teste.ts'
 import { lerConfig, pastaDaRegua, pastaDasReferencias } from '../servidor/config.ts'
 import { criarServidor } from '../servidor/http.ts'
 import { lerHistorico } from '../servidor/historico.ts'
@@ -399,4 +399,14 @@ test('abrir como teste: projeto sem .IA não entra na fila (a marca de teste se 
   assert.deepEqual([r.status, ((await r.json()) as { erro: string }).erro], [409, 'teste-sem-onboarding'])
   assert.deepEqual(lancadas, [])
   await esperar(10)
+})
+
+test('cartão do vigia: o dublê da ponte não o responde, então a faixa de teste não promete (15/11, defeito 3)', () => {
+  assert.equal(cartaoDoVigia('vigia-1794236754182'), true)
+  assert.equal(cartaoDoVigia('p-7'), false)
+  assert.equal(cartaoDoVigia('gate-spec-1'), false)
+  // A faixa da tela usa o predicado: sem "O dublê responde" no cartão do vigia.
+  const fonte = readFileSync(resolve(import.meta.dirname, '../web/src/Pedido.tsx'), 'utf8')
+  assert.match(fonte, /cartaoDoVigia\(pergunta\.id\) \?/)
+  assert.match(fonte, /o dublê não responde este — responda você/)
 })
