@@ -232,7 +232,7 @@ export function descricaoDaLinha(l: Linha): string {
       return u ? `${u.nome}${u.alvo ? ` ${u.alvo}` : ''}` : 'ferramenta'
     }
     case 'fase-inicio':
-      return `começou a fase ${l.fase} · ${l.nome}${l.tentativa > 1 ? ` (tentativa ${l.tentativa})` : ''}`
+      return `começou a fase ${l.fase} · ${l.nome}${l.retomada ? ' (retomada, resposta do techlead)' : l.tentativa > 1 ? ` (tentativa ${l.tentativa})` : ''}`
     case 'fase-fim':
       return `fase ${l.fase} terminou${l.codigo === 0 ? ': teste passou' : l.codigo === null ? '' : ': teste falhou'}`
     case 'gate':

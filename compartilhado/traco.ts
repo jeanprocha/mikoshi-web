@@ -12,7 +12,7 @@
 // de preço) e o REAL (o que a API cobrou: `turno-fim` da Arquiteta e `fase-fim`
 // de executor e revisor). Se divergirem, é a tabela que precisa de ajuste.
 
-import type { EventoCru } from './linhas.ts'
+import { TEXTO_SEM_VEREDITO, type EventoCru } from './linhas.ts'
 
 export type TipoDePasso = 'ferramenta' | 'resposta' | 'fase' | 'espera' | 'review' | 'teste' | 'agente'
 
@@ -111,6 +111,7 @@ export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; cu
   let fasesDoPlano: number | null = null
   let fasesAcrescentadas = 0
   const reviews = { fase: 0, final: 0, ms: 0 }
+  let semVeredito = 0
 
   const consumirUso = (ator: string): UsoPendente | null => {
     const u = usoPendente.get(ator) ?? null
@@ -232,10 +233,12 @@ export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; cu
         passos.push({ seq: e.seq, em, tipo: 'teste', ator: 'arquiteta', acao: `teste da fase ${String(e.numero ?? '?')} (código ${String(e.codigo ?? '?')})`, porque: null, ms: num(e.ms), modelo: null, custoUsd: null, tokens: null, fase: num(e.numero) })
         break
       case 'review-veredito':
-        if (e.tipo === 'fase') reviews.fase++
+        // 15/11: o review sem veredito não valeu — não conta como review feito, e o alerta o diz.
+        if (e.semVeredito === true) semVeredito++
+        else if (e.tipo === 'fase') reviews.fase++
         else if (e.tipo === 'final') reviews.final++
         reviews.ms += num(e.ms) ?? 0
-        passos.push({ seq: e.seq, em, tipo: 'review', ator: 'revisor', acao: `review ${String(e.tipo ?? '')}${e.sintese ? ' (síntese)' : ''}`.trim(), porque: null, ms: num(e.ms), modelo: null, custoUsd: null, tokens: null, fase: num(e.fase) })
+        passos.push({ seq: e.seq, em, tipo: 'review', ator: 'revisor', acao: e.semVeredito === true ? TEXTO_SEM_VEREDITO(e.tipo === 'final') : `review ${String(e.tipo ?? '')}${e.sintese ? ' (síntese)' : ''}`.trim(), porque: null, ms: num(e.ms), modelo: null, custoUsd: null, tokens: null, fase: num(e.fase) })
         break
     }
   }
@@ -265,6 +268,7 @@ export function montarTraco(eventos: EventoCru[], contexto: { porte?: string; cu
   for (const f of fases) {
     if (f.ms > FASE_LONGA_MS) alertas.push(`A fase ${f.fase} levou ${Math.round(f.ms / 60_000)} min de executor${f.tentativas > 1 ? ` em ${f.tentativas} tentativas` : ''}.`)
   }
+  if (semVeredito > 0) alertas.push(`${semVeredito} review(s) sem veredito: não valeram, a Arquiteta precisou pedir de novo.`)
   if (reviews.fase > 0) alertas.push(`${reviews.fase} review(s) de fase — desde 22/10 o review é só o final.`)
   if (fasesDoPlano !== null && fasesAcrescentadas > fasesDoPlano) alertas.push(`O plano tinha ${fasesDoPlano} fase(s) e já ganhou mais ${fasesAcrescentadas}.`)
   const teto = TETO_DE_CUSTO_USD[contexto.porte ?? 'medio'] ?? 15

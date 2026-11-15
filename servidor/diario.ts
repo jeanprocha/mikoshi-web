@@ -14,11 +14,39 @@ import { arquivosDaConversa } from './conversa.ts'
 import { caminhos } from './config.ts'
 import { arquivoDoDiario, arquivoDoResumoDoPlano, chaveDaFase, lerDiario, lerResumoBruto, lerResumoCru, textoDaFaseParaORedator } from './diarioArquivo.ts'
 import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
-import { type ItemDoRedator, LOTE_DO_REDATOR, type Redator } from './redator.ts'
+import { type ItemDoRedator, LOTE_DO_REDATOR, REGRA_DE_GRAVIDADE, type Redator } from './redator.ts'
 
 /** Quem fez, para o redator pôr o sujeito certo na frase (no teste real de 06/11 ele escreveu "Você pediu" pelo techlead). */
 const QUEM_NO_REDATOR: Record<string, string> = { arquiteta: 'Arquiteta', po: 'PO', techlead: 'Techlead', qa: 'QA', executor: 'Dev', revisor: 'Revisor', jean: 'Você', claude: 'Chat', duble: 'Dublê', review: 'Review', triagem: 'Triagem' }
 const quemNoRedator = (p: string | null) => (p ? (QUEM_NO_REDATOR[p] ?? p) : 'Mikoshi')
+
+/** Os fatos em que o modelo pequeno julgou o que o texto não dizia: achado do review, alarme, triagem e fase que o review abriu. */
+const DE_RISCO = /^(review:|mecanica:|triagem:|fase-acrescentada:)|\[(?:bloqueia|corrige|endurece|nit)\]/i
+
+/**
+ * O pedido de UM fato ao redator: quem fez, o texto e, nos de risco, o título de regra (o fato que a plataforma afirma) e a regra de
+ * não julgar gravidade. Sem o título o modelo só via o texto cru do achado e concluía por conta própria.
+ */
+export function itemDoFatoParaORedator(e: EntradaDoDiario): ItemDoRedator {
+  const quem = `[${quemNoRedator(e.papel)}]`
+  const cru = e.texto ?? e.titulo
+  const risco = DE_RISCO.test(e.id) || DE_RISCO.test(e.texto ?? '')
+  // O colchete de quem fez continua na frente (o redator o espera); a regra e o título vêm ANTES do texto cru, que o script da ponte corta em 1.800 caracteres.
+  const texto = risco ? `${quem} ${REGRA_DE_GRAVIDADE}
+Título (o fato): ${e.titulo}
+Texto: ${cru}` : `${quem} ${cru}`
+  return { id: e.id, tipo: 'fato', texto }
+}
+
+/** O destino dos achados do review final: a baixa que a Arquiteta deu e as fases que o review abriu. Vazio quando nada foi decidido. */
+export function decisaoDoReviewFinal(atividade: { achadosDoFinal?: unknown; fases?: readonly { numero: number; nome: string; origem?: unknown; acrescentadaEm?: unknown }[] } | undefined): string {
+  if (!atividade) return ''
+  const partes: string[] = []
+  const achados = Array.isArray(atividade.achadosDoFinal) ? (atividade.achadosDoFinal as { resolvido?: { tipo?: unknown; como?: unknown } }[]) : []
+  for (const a of achados) if (a?.resolvido && typeof a.resolvido.como === 'string' && a.resolvido.como.trim()) partes.push(`baixa por ${String(a.resolvido.tipo ?? 'decisão')}: ${a.resolvido.como.trim().slice(0, 160)}`)
+  for (const f of atividade.fases ?? []) if (f.origem === 'review' && f.acrescentadaEm) partes.push(`acrescentou a fase ${f.numero} (${f.nome.slice(0, 80)})`)
+  return partes.join('; ')
+}
 
 /** A atividade que fechou continua no tique por este tempo: a conclusão e o que veio junto entram no diário dela. */
 export const JANELA_DO_BACKLOG_MS = 3 * 60 * 60_000
@@ -109,7 +137,7 @@ function coletar(raiz: string, slug: string, pasta: string, agora?: number): { f
       })
     : []
   return {
-    fatos: juntarEntradas(entradasDasLinhas(linhas, new Map(), { agora, achadosDoReviewFinal }), detalheDaAtividade, entradasDoChat(jsonl<EventoDoChat>(conversa.jsonl), jsonl<MensagemDaFila>(conversa.entrada)), entradasDoPlano(cabecalhos)),
+    fatos: juntarEntradas(entradasDasLinhas(linhas, new Map(), { agora, achadosDoReviewFinal, decisaoDoReviewFinal: decisaoDoReviewFinal(atividade) }), detalheDaAtividade, entradasDoChat(jsonl<EventoDoChat>(conversa.jsonl), jsonl<MensagemDaFila>(conversa.entrada)), entradasDoPlano(cabecalhos)),
     esperandoTeste: agora !== undefined && haFimEsperandoTeste(linhas, agora)
   }
 }
@@ -150,7 +178,7 @@ export async function atualizarDiario(raiz: string, slug: string, pasta: string,
   let frases: Record<string, string> = {}
   if (redator && (paraRedigir.length || fasesNoLote.length)) {
     const itens: ItemDoRedator[] = [...fasesNoLote.map((f) => ({ id: `fase:${chaveDaFase(f)}`, tipo: 'fase' as const, texto: textoDaFaseParaORedator(f) })), ...paraRedigir.map((e) => (ehFaseAcrescentada(e) ? { id: e.id, tipo: 'fase' as const, texto: `${e.titulo}
-${(e.texto ?? '').slice(0, 400)}` } : { id: e.id, tipo: 'fato' as const, texto: `[${quemNoRedator(e.papel)}] ${e.texto ?? e.titulo}` }))]
+${(e.texto ?? '').slice(0, 400)}` } : itemDoFatoParaORedator(e)))]
     frases = await redator(itens)
     for (const e of paraRedigir) estado.tentativas.set(e.id, (estado.tentativas.get(e.id) ?? 0) + 1)
     for (const f of fasesNoLote) if (!frases[`fase:${chaveDaFase(f)}`]) estado.tentativasDaFase.set(chaveDaFase(f), (estado.tentativasDaFase.get(chaveDaFase(f)) ?? 0) + 1)

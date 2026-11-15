@@ -64,7 +64,7 @@ export type Linha =
   | (Base & { tipo: 'permissao'; ator: Ator; fase: number | null; toolName: string; classe: string | null; motivo: string; resumo: string; estado: EstadoDaPermissao; acao: AcaoDaPermissao | null; por: PorDaPermissao | null; guardados: number | null })
   /** E2: o fim de um turno da Conversa: o custo que o SDK contou, a duração, se foi interrompido e o erro, se houve. */
   | (Base & { tipo: 'turno-fim'; ator: Ator; fase: null; custoUsd: number | null; duracaoMs: number | null; turnos: number | null; interrompido: boolean; erro: string | null })
-  | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string; /** Tentativa 2 em diante: por que a anterior foi reprovada (o veredito de quem julgou). */ motivo?: string })
+  | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string; /** Tentativa 2 em diante: por que a anterior foi reprovada (o veredito de quem julgou). */ motivo?: string; /** 15/11: o dev voltou à MESMA tentativa, com a resposta do techlead a uma dúvida (não é tentativa nova). */ retomada?: true })
   /** `impasse` (08/11): a volta do dev NÃO concluiu a fase — `duvida`/`vermelho` voltam ao techlead; os outros vão à triagem. */
   | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string; impasse?: string })
   /** `respondidoPor` (G30): `duble` quando quem aprovou foi o dublê do Jean de uma rodada de teste; `null` é o Jean de verdade. */
@@ -93,7 +93,7 @@ export type Linha =
    * Jean — erro de processo (o login expirado), o teto de trocas de perna, a publicação não provada. Só ele vira "ALGO DEU ERRADO";
    * `falha` (verificação nova, suíte vermelha) é andamento com a marca vermelha da fase.
    */
-  | (Base & { tipo: 'mecanica'; ator: Ator; fase: number | null; texto: string; falha: boolean; alarme?: true })
+  | (Base & { tipo: 'mecanica'; ator: Ator; fase: number | null; texto: string; falha: boolean; alarme?: true; /** 15/11: o texto já é a frase final; o redator não reescreve (o veredito que faltou não pode virar "aprovou"). */ semRedator?: true })
   | (Base & { tipo: 'conclusao'; fase: null; texto: string; custo: { fases: number; conducao: number; total: number } | null; /** Quantas pendências o fechamento registrou (campo opcional do aviso); `null` quando a ponte não disse. */ pendencias: number | null })
   /**
    * G.29: a bola passou para outro agente. `papel` é quem passa a conduzir; `motivo` é `inicio`, `troca` ou `retomada`.
@@ -310,6 +310,9 @@ function verificacaoDoProjeto(e: EventoCru): { texto: string; falha: boolean } |
   return { texto: `verificação do projeto: ${partes.join(' · ')}`, falha }
 }
 
+/** O texto do review sem veredito (a mesma frase na Linha de passos e no traço). */
+export const TEXTO_SEM_VEREDITO = (final: boolean): string => `Review ${final ? 'final ' : 'da fase '}sem veredito: não valeu, a Arquiteta precisa pedir de novo`
+
 export class Normalizador {
   private ls: Linha[] = []
   private fase: number | null = null
@@ -317,6 +320,8 @@ export class Normalizador {
   /** Quem conduz a atividade agora: recebe a vez de volta quando o dev ou o revisor termina. Sem evento `agente`, é a Arquiteta, como sempre foi. */
   private condutor: Condutor = 'arquiteta'
   private tentativas = new Map<number, number>()
+  /** 15/11 (avaliação de 14/11, item G-web): o `executar_fase` em curso, para a recusa desfazer a linha e a contagem. */
+  private execucoes = new Map<string, { linha: number; fase: number; tentativas: number | undefined; faseAntes: number | null; atorAntes: Ator; inicioAntes: string | undefined; inicioDaFase: string | undefined; rodou: boolean }>()
   /** O veredito da última reprovação de cada fase (`julgar_fase`/`marcar_fase` com falha): vai na tentativa seguinte. */
   private motivos = new Map<number, string>()
   /** Onde cada fase começou e onde está o fim dela: com duas fases ao mesmo tempo, a "fase corrente" não basta. */
@@ -359,6 +364,27 @@ export class Normalizador {
   private push(l: Linha) {
     this.ls = [...this.ls, l]
     return this.ls.length - 1
+  }
+  /** Tira a linha de uma execução recusada e devolve a contagem ao que era; os índices guardados depois dela descem um. */
+  private desfazerExecucao(x: { linha: number; fase: number; tentativas: number | undefined; faseAntes: number | null; atorAntes: Ator; inicioAntes: string | undefined; inicioDaFase: string | undefined }) {
+    const l = this.ls[x.linha]
+    if (!l || l.tipo !== 'fase-inicio' || l.fase !== x.fase) return
+    this.ls = this.ls.filter((_, i) => i !== x.linha)
+    const desce = (i: number) => (i > x.linha ? i - 1 : i)
+    this.grupo = desce(this.grupo)
+    this.ultimoFim = desce(this.ultimoFim)
+    this.ultimaConclusao = desce(this.ultimaConclusao)
+    this.perna = desce(this.perna)
+    for (const m of [this.cartoes, this.permissoesPedidas, this.finsDasFases] as Array<Map<string | number, number>>) for (const [k, v] of m) m.set(k, desce(v))
+    for (const [k, v] of this.ferramentas) this.ferramentas.set(k, { ...v, linha: desce(v.linha) })
+    for (const v of this.execucoes.values()) v.linha = desce(v.linha)
+    if (x.tentativas === undefined) this.tentativas.delete(x.fase)
+    else this.tentativas.set(x.fase, x.tentativas)
+    if (x.inicioDaFase === undefined) this.iniciosDasFases.delete(x.fase)
+    else this.iniciosDasFases.set(x.fase, x.inicioDaFase)
+    this.fase = x.faseAntes
+    this.ator = x.atorAntes
+    this.inicioFase = x.inicioAntes
   }
   private trocar(i: number, l: Linha) {
     const novo = this.ls.slice()
@@ -430,14 +456,21 @@ export class Normalizador {
       }
       if (curto === 'executar_fase' && typeof input.numero === 'number') {
         const f = input.numero
+        // 15/11 (avaliação de 14/11, item G-web): "tentativa" é só o dev que rodou de novo. A volta com `resposta_ao_dev` é a
+        // mesma tentativa retomada depois de uma dúvida (na atividade 3 saiu "tentativa 3" com uma real). E a chamada recusada
+        // (ex.: sem `decidir_teste`) é desfeita quando o resultado chega com ok:false e o dev não rodou (ver `desfazerExecucao`).
+        const retomada = typeof input.resposta_ao_dev === 'string' && input.resposta_ao_dev.trim() !== '' && (this.tentativas.get(f) ?? 0) > 0
+        const toolUseId = typeof e.toolUseId === 'string' ? e.toolUseId : ''
+        if (toolUseId) this.execucoes.set(toolUseId, { linha: this.ls.length, fase: f, tentativas: this.tentativas.get(f), faseAntes: this.fase, atorAntes: this.ator, inicioAntes: this.inicioFase, inicioDaFase: this.iniciosDasFases.get(f), rodou: false })
         this.fase = f
         this.ator = 'executor'
-        const t = (this.tentativas.get(f) ?? 0) + 1
+        const t = retomada ? this.tentativas.get(f)! : (this.tentativas.get(f) ?? 0) + 1
         this.tentativas.set(f, t)
         this.inicioFase = e.em
-        if (e.em) this.iniciosDasFases.set(f, e.em)
-        const motivo = t > 1 ? this.motivos.get(f) : undefined
-        this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-inicio', fase: f, tentativa: t, nome: this.nomes.get(f) ?? `Fase ${f}`, ...(motivo ? { motivo } : {}) })
+        // A retomada continua a contar o tempo da fase desde o início dela: só a primeira volta de cada tentativa marca a hora.
+        if (e.em && !(retomada && this.iniciosDasFases.has(f))) this.iniciosDasFases.set(f, e.em)
+        const motivo = t > 1 && !retomada ? this.motivos.get(f) : undefined
+        this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-inicio', fase: f, tentativa: t, nome: this.nomes.get(f) ?? `Fase ${f}`, ...(motivo ? { motivo } : {}), ...(retomada ? { retomada: true as const } : {}) })
       } else if (curto === 'revisar_mudanca') this.ator = 'revisor'
       else {
         // G.29: as ferramentas MCP são de todos os agentes (o servidor MCP é um só); quem chamou vem em `ator`.
@@ -459,6 +492,14 @@ export class Normalizador {
         this.grupo = this.push({ id, seq: e.seq, em: e.em, tipo: 'ferramentas', ator: quem, fase: this.fase, itens: [item] })
         if (toolUseId) this.ferramentas.set(toolUseId, { linha: this.grupo, item: 0 })
       }
+      return
+    }
+    // 15/11 (item G-web): o `executar_fase` recusado (ok:false sem o dev ter rodado, ex.: falta o `decidir_teste`) não começou fase
+    // nenhuma: a linha e a tentativa dele saem. O dev que rodou e falhou deixou um `fase-fim`, e esse fica.
+    if (e.event === 'ferramenta-resultado' && typeof e.toolUseId === 'string' && this.execucoes.has(e.toolUseId)) {
+      const x = this.execucoes.get(e.toolUseId)!
+      this.execucoes.delete(e.toolUseId)
+      if (e.ok === false && !x.rodou) this.desfazerExecucao(x)
       return
     }
     // E2: o fim da ferramenta fecha o item que a abriu (mesmo `toolUseId`); sem o início conhecido, não há onde pôr.
@@ -599,6 +640,7 @@ export class Normalizador {
       if ((this.ator !== 'executor' && e.ator !== 'executor') || fase === null) return
       const inicio = this.iniciosDasFases.get(fase) ?? this.inicioFase
       const ms = inicio && e.em ? Date.parse(e.em) - Date.parse(inicio) : null
+      for (const x of this.execucoes.values()) if (x.fase === fase) x.rodou = true
       this.ultimoFim = this.push({ id, seq: e.seq, em: e.em, tipo: 'fase-fim', fase, codigo: null, comando: null, ms, custoUsd: typeof e.custoUsd === 'number' ? e.custoUsd : null, resumo: curta(e.resultado, 280), ...(typeof e.impasseMotivo === 'string' ? { impasse: e.impasseMotivo } : {}) })
       this.finsDasFases.set(fase, this.ultimoFim)
       this.ator = this.condutor
@@ -660,6 +702,13 @@ export class Normalizador {
     }
     if (e.event === 'review-veredito') {
       this.grupo = -1
+      // 15/11 (avaliação de 14/11, item A): o revisor não entregou o veredito. A ponte diz `semVeredito`; o review não vale e a Arquiteta
+      // pede de novo. Nunca vira a linha `review` (que a web lê como "passou"): é o alarme, como a publicação não provada.
+      if (e.semVeredito === true) {
+        this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: 'revisor', fase: null, texto: TEXTO_SEM_VEREDITO(e.tipo === 'final'), falha: true, alarme: true, semRedator: true })
+        this.ator = this.condutor
+        return
+      }
       const a = e.achados as { bloqueia?: number; corrige?: number; endurece?: number; nit?: number } | undefined
       this.push({
         id,

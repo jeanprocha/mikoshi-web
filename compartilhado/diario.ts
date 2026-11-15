@@ -79,6 +79,8 @@ export type OpcoesDasLinhas = {
   agora?: number
   /** O texto dos achados do último review final (`atividade.json → achadosDoFinal`): o redator tira dele o que falta. */
   achadosDoReviewFinal?: readonly string[]
+  /** 15/11 (avaliação de 14/11, item G-redator): o que a Arquiteta decidiu com os achados (fase acrescentada, baixa dada). Segue no texto do redator. */
+  decisaoDoReviewFinal?: string
 }
 
 /** Há fim de fase esperando o teste? O tique volta na próxima volta mesmo sem mudança nas fontes. */
@@ -119,7 +121,7 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
           nivel: 1,
           papel: l.tentativa > 1 && l.motivo ? 'techlead' : 'executor',
           fase: l.fase,
-          titulo: l.tentativa > 1 ? `Fase ${l.fase} de novo (tentativa ${l.tentativa}): ${l.nome}` : `Começou a fase ${l.fase}: ${l.nome}`,
+          titulo: l.retomada ? `Dev retomou a fase ${l.fase} (resposta do techlead): ${l.nome}` : l.tentativa > 1 ? `Fase ${l.fase} de novo (tentativa ${l.tentativa}): ${l.nome}` : `Começou a fase ${l.fase}: ${l.nome}`,
           ...(l.tentativa > 1 && l.motivo ? { texto: `O techlead devolveu a fase ${l.fase} ao dev. Motivo: ${l.motivo}`, redigir: true as const } : {})
         })
         return
@@ -168,7 +170,7 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
       case 'mecanica':
         // 14/11 (ponto 4): "Problema:" e nível 1 só para o alarme (o que parou e pede o Jean); a verificação nova e a suíte vermelha são
         // nível 2, o caminho da fase.
-        r.push({ ...base, id: `mecanica:${l.em}`, nivel: l.alarme ? 1 : l.falha ? 2 : 3, papel: l.ator, fase: l.fase, titulo: l.alarme ? `Problema: ${curto(l.texto, TITULO)}` : curto(l.texto, TITULO), texto: l.texto, ...(l.alarme ? { redigir: true as const } : {}) })
+        r.push({ ...base, id: `mecanica:${l.em}`, nivel: l.alarme ? 1 : l.falha ? 2 : 3, papel: l.ator, fase: l.fase, titulo: l.alarme && !l.semRedator ? `Problema: ${curto(l.texto, TITULO)}` : curto(l.texto, TITULO), texto: l.texto, ...(l.alarme && !l.semRedator ? { redigir: true as const } : {}) })
         return
       case 'turno-fim':
         if (l.erro) r.push({ ...base, id: `turno-fim:${l.em}`, nivel: 1, papel: l.ator, fase: null, titulo: `Uma sessão terminou com erro: ${curto(l.erro, TITULO)}`, texto: l.erro })
@@ -198,10 +200,10 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
           a && a.bloqueia > 0
             ? `${nome} achou ${a.bloqueia} ${a.bloqueia === 1 ? 'problema que bloqueia' : 'problemas que bloqueiam'}${corrige ? ` e ${corrige} a corrigir` : ''}`
             : corrige > 0
-              ? `${nome}: ${corrige} ${corrige === 1 ? 'ponto' : 'pontos'} a corrigir, nada que bloqueie`
+              ? `${nome} pediu correção (${corrige})`
               : `${nome} aprovou`
         const achados = i === ultimoReviewFinal && (a?.bloqueia || corrige) ? (opcoes.achadosDoReviewFinal ?? []).filter((x) => x.trim()) : []
-        r.push({ ...base, id: `review:${l.em}`, nivel: l.final || (a?.bloqueia ?? 0) > 0 ? 1 : 2, papel: 'revisor', fase: l.fase, titulo, ...(achados.length ? { texto: `${titulo}. O que falta: ${achados.join(' | ')}`, redigir: true as const } : {}) })
+        r.push({ ...base, id: `review:${l.em}`, nivel: l.final || (a?.bloqueia ?? 0) > 0 ? 1 : 2, papel: 'revisor', fase: l.fase, titulo, ...(achados.length ? { texto: `${titulo}. O que falta: ${achados.join(' | ')}${opcoes.decisaoDoReviewFinal ? `. Decisão da Arquiteta: ${opcoes.decisaoDoReviewFinal}` : ''}`, redigir: true as const } : {}) })
         return
       }
       case 'rodada-de-teste':

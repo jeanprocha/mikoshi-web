@@ -204,7 +204,7 @@ test('lote A: review com algo a corrigir não diz "passou"; a volta da fase diz 
   assert.equal(r.filter((e) => e.id.startsWith('fase-fim:4')).length, 1, 'o segundo fim (sem teste, há 14 s) espera')
   assert.match(r.find((e) => e.id.startsWith('fase-fim:4'))!.titulo, /o teste passou/)
   const review = r.find((e) => e.id.startsWith('review:'))!
-  assert.equal(review.titulo, 'Review final: 1 ponto a corrigir, nada que bloqueie')
+  assert.equal(review.titulo, 'Review final pediu correção (1)')
   assert.ok(review.redigir && /casos de CLI/.test(review.texto ?? ''))
   const depois = entradasDasLinhas(linhas, new Map(), { agora: Date.parse('2026-11-06T10:57:00Z') })
   assert.equal(depois.filter((e) => e.id.startsWith('fase-fim:4')).length, 2, 'passado o minuto, entra sem o teste')

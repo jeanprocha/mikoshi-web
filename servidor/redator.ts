@@ -12,6 +12,15 @@ export type Redator = (itens: readonly ItemDoRedator[]) => Promise<Record<string
 
 export const scriptDoRedator = (raiz: string) => join(raiz, 'mikoshi-ponte', 'redator.mjs')
 
+/**
+ * 15/11 (avaliação de 14/11, item G-redator): o redator exagerava ou invertia. Um achado [endurece] virou "não bloqueia a entrega
+ * agora" (a Arquiteta abriu a fase 3 por causa dele) e "publicação NÃO PROVADA" virou "não funciona". A regra vai junto de cada
+ * item de risco (achado, alarme, triagem): as INSTRUCOES do script da ponte (ponte/redator.mjs, repositório mikoshi) levam a mesma.
+ */
+export const REGRA_DE_GRAVIDADE =
+  '[Regra: não julgue gravidade nem consequência que o texto não diz; [bloqueia], [corrige], [endurece] e [nit] são nomes de nível, não querem dizer "não bloqueia" nem "bloqueia"; ' +
+  '"não provado" não é "não funciona"; se o texto traz a decisão da Arquiteta (fase acrescentada, pendência), diga a decisão; na dúvida, repita o fato do título.]'
+
 /** Até quantos itens vão numa chamada. */
 export const LOTE_DO_REDATOR = 30
 
