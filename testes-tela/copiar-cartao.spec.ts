@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import { abrir, telaDe } from './telas.ts'
 
 // O botão de copiar do cartão copia a versão aberta: resumo ou completa, sem os botões do cartão nem a caixa alta da folha.
@@ -9,16 +9,27 @@ async function lerCopiado(page: Page): Promise<string> {
   return lido.replace(/\r\n/g, '\n')
 }
 
+/**
+ * A área de transferência é a do sistema, uma só para o processo todo: o que um teste copiou ainda está lá quando o próximo
+ * começa, e o rótulo "Copiado" muda antes de a gravação assíncrona terminar. Por isso cada cópia começa com a área zerada e a
+ * leitura espera o texto aparecer, em vez de ler uma vez logo depois do clique (que devolvia o cartão do teste anterior).
+ */
+async function copiarE(page: Page, copiar: Locator): Promise<string> {
+  await page.evaluate('navigator.clipboard.writeText("")')
+  await expect.poll(() => lerCopiado(page)).toBe('')
+  await copiar.click()
+  await expect.poll(() => lerCopiado(page)).not.toBe('')
+  return lerCopiado(page)
+}
+
 test('copiar o cartão: resumo e completo', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop', 'o cartão é o mesmo no celular')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await abrir(page, telaDe('cartao-plano', false), false)
   const copiar = page.locator('.gaveta .pedido-copiar')
-  const lido = () => lerCopiado(page)
 
-  await copiar.click()
+  const resumo = await copiarE(page, copiar)
   await expect(copiar).toHaveText('Copiado')
-  const resumo = await lido()
   expect(resumo).toContain('O plano de Renomear uma tarefa está esperando o seu ok.')
   expect(resumo).toContain('Decidiu sem você')
   expect(resumo).toMatch(/^- Mantive o formato/m)
@@ -33,9 +44,8 @@ test('copiar o cartão: resumo e completo', async ({ page, context }, info) => {
   await expect(page.locator('.gaveta .pedido-conteudo .spec-alternar')).toHaveCount(0)
 
   await alternar.click()
-  await copiar.click()
-  await expect.poll(lido).not.toBe(resumo)
-  const completo = await lido()
+  const completo = await copiarE(page, copiar)
+  expect(completo).not.toBe(resumo)
   // O completo do plano leva o registro inteiro; o resumo, não (06/11: o resumo por tópicos pode ser mais longo que o completo).
   expect(completo).toContain('Tudo o que a Mikoshi gerou')
   expect(resumo).not.toContain('Tudo o que a Mikoshi gerou')
@@ -43,14 +53,16 @@ test('copiar o cartão: resumo e completo', async ({ page, context }, info) => {
 
   await expect(alternar).toHaveText('Ver resumo')
   await alternar.click()
-  await copiar.click()
-  await expect.poll(lido).toBe(resumo)
+  expect(await copiarE(page, copiar)).toBe(resumo)
 })
 
 test('copiar o cartão: SPEC com perguntas, a opção marcada e a lista', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop', 'o cartão é o mesmo no celular')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   // As fixtures não têm um ok de SPEC: a resposta do detalhe troca a pergunta aberta do plano por uma SPEC.
+  // O fluxo ao vivo manda o detalhe de verdade (com o cartão do plano) logo que abre e, se chega depois da leitura trocada, desfaz o
+  // disfarce: o cartão volta a ser o do plano e a cópia sai com o texto errado. Mudo, só a resposta trocada vale (como em celular-atividade.spec.ts).
+  await page.route('**/api/atividades/demo-2026-10-16-renomear-uma-tarefa/eventos', (rota) => rota.fulfill({ status: 200, contentType: 'text/event-stream', body: ': mudo\n\n' }))
   await page.route('**/api/atividades/demo-2026-10-16-renomear-uma-tarefa', async (rota) => {
     const r = await rota.fetch()
     const d = await r.json()
@@ -73,11 +85,9 @@ test('copiar o cartão: SPEC com perguntas, a opção marcada e a lista', async 
   })
   await abrir(page, telaDe('cartao-plano', false), false)
   const copiar = page.locator('.gaveta .pedido-copiar')
-  const lido = () => lerCopiado(page)
 
-  await copiar.click()
+  const resumo = await copiarE(page, copiar)
   await expect(copiar).toHaveText('Copiado')
-  const resumo = await lido()
   expect(resumo).toContain('O que vai ser feito\nFazer o endereço nascer no Ctrl-e.')
   expect(resumo).toContain('- Editar aparece só ao lado do endereço.')
   expect(resumo).toContain('1. Grava na hora?')
@@ -87,9 +97,8 @@ test('copiar o cartão: SPEC com perguntas, a opção marcada e a lista', async 
   expect(resumo).not.toContain('ver os porquês')
 
   await page.locator('.gaveta .pedido-cab').getByRole('button', { name: 'Ver SPEC completa' }).click()
-  await copiar.click()
-  await expect.poll(lido).not.toBe(resumo)
-  const completo = await lido()
+  const completo = await copiarE(page, copiar)
+  expect(completo).not.toBe(resumo)
   expect(completo).toContain('o ERP fica em dia')
   expect(completo).toContain('Editar a OS já criada')
   expect(completo).toContain('- a · Grava na api/v1 · API')

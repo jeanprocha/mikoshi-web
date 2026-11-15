@@ -231,13 +231,33 @@
 .cel .c-pedido-topo strong { font: 800 var(--f-4)/1.2 var(--fonte); }
 .cel .c-pedido-topo .c-dado { flex: none; font: 500 var(--f-1)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--tinta-2); }
 
-/* ------------------------------------------------ as fases: respiro entre elas e o disco no topo do título
-   Com o título em duas ou três linhas a linha de baixo encostava nele e o disco ficava no meio do bloco. Cada fase tem 8 px acima e
-   abaixo (16 px entre os textos), o disco fica no topo e o trilho vira um segmento por fase, do centro de um disco ao do seguinte,
-   para continuar contínuo com a altura que cada uma tiver. */
+/* ------------------------------------------------ a aba Fases: o fluxo inteiro, um passo por item
+   Cada passo é uma parada da linha vertical: o disco no topo e o trilho como um segmento por passo, do centro de um disco ao do
+   seguinte, para continuar contínuo com a altura que cada um tiver (fechado são três linhas; aberto cresce). */
 .cel .c-fases::before { content: none; }
 .cel .c-fases > li { position: relative; }
 .cel .c-fases > li:not(:last-child)::before { content: ""; position: absolute; left: 12px; top: 21px; bottom: -21px; width: 2px; background: var(--trilho); }
-.cel .c-fases summary, .cel .c-fases .c-fases__linha { align-items: start; padding-block: 8px; min-height: var(--alvo); }
-.cel .c-fases__nome { padding-top: 4px; }
+.cel .c-fases summary { align-items: start; padding-block: 8px; min-height: var(--alvo); }
 .cel .c-fases summary > .c-i { margin-top: 3px; }
+/* A perna em curso não tem número: o anel leva um ponto na cor da linha, para o disco não parecer vazio. */
+.cel .c-passo__disco--perna.vai::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--cor-linha); }
+
+/* O resumo do topo: fases feitas, duração da atividade e tempo dos devs (os mesmos números do cabeçalho da Linha de passos da mesa). */
+.cel .c-passos__resumo { margin: 0; padding-block: 12px 4px; font: 600 var(--f-2)/1.3 var(--fonte); color: var(--tinta-2); }
+
+.cel .c-passo { display: grid; gap: 2px; min-width: 0; padding-top: 3px; }
+/* Nomes longos quebram em até três linhas: a quarta cortaria o que a pessoa ainda precisa ler, e o nome inteiro está no título. */
+.cel .c-passo__titulo { font: 600 var(--f-2)/1.3 var(--fonte); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* A etapa é sigla ou nome curto (SPEC, PLAN, DEV 1): fica em maiúsculas como vem, sem espaçar as letras. */
+.cel .c-passo__etapa { margin-right: 3px; font: 800 var(--f-1)/1 var(--fonte); letter-spacing: 0; color: var(--tinta-2); }
+.cel .c-passo__quem { font: 600 var(--f-1)/1.3 var(--fonte); color: var(--tinta-2); }
+.cel .c-passo__quem.falha { color: var(--erro-texto); }
+.cel .c-passo__dado { font: 500 var(--f-1)/1 var(--mono); font-variant-numeric: tabular-nums; }
+/* A última ação numa linha só; inteira, ela está no passo aberto. O que ainda não começou diz o que promete, em tom de espera. */
+.cel .c-passo__ultima { font: 400 var(--f-1)/1.3 var(--fonte); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cel .c-passo__ultima.pendente { color: var(--tinta-2); }
+/* Aberto, a última ação aparece inteira no corpo: a linha cortada de cima só a repetiria. */
+.cel .c-fases details[open] > summary .c-passo__ultima { display: none; }
+.cel .c-fases__corpo .c-passo__inteira { overflow-wrap: anywhere; }
+.cel .c-fases__corpo :is(.c-passo__devs, .c-passo__teste) { font: 600 var(--f-1)/1.3 var(--fonte); color: var(--tinta-2); }
+.cel .c-fases__corpo .c-passo__teste.falha { color: var(--erro-texto); }

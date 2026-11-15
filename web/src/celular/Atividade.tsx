@@ -7,20 +7,21 @@
 // segura (`entregar`). Quem sai da tela com uma resposta pendente a envia na hora: a resposta nunca se perde.
 
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { medidasDasFases } from '../../../compartilhado/linhas.ts'
 import { modeloDaQaDe } from '../../../compartilhado/agentes.ts'
 import { quemDoPedido } from '../../../compartilhado/pedido.ts'
 import { ultimaRespostaDoJean } from '../../../compartilhado/repeticao.ts'
 import { decidirSinal } from '../../../compartilhado/sinal.ts'
+import { ESTADOS_ATIVOS } from '../../../compartilhado/tipos.ts'
 import type { Linha } from '../../../compartilhado/linhas.ts'
 import { type CorpoResposta, type DetalheCompleto, EVENTO_VPN, responder, useAtividade, vpnApi } from '../dados.ts'
 import { AcoesDaRegistrada } from '../AcoesDaRegistrada.tsx'
 import { Pedido } from '../Pedido.tsx'
 import { aceitaRecado, BotoesDoRecado, type ModoDoRecado, RecadoDaAtividade } from '../RecadoDaAtividade.tsx'
-import { dur, ESTADO, usd } from '../formatos.ts'
+import { ESTADO, usd } from '../formatos.ts'
 import { BotaoVpn } from '../BotaoVpn.tsx'
 import { ConversaDaAtividade } from './Conversas.tsx'
 import { DocumentosDaAtividade } from './Ler.tsx'
+import { PassosDaAtividade } from './PassosDaAtividade.tsx'
 import { Barra, corDaLinha, haCurto, Icone, noTrajeto, rotuloCurtoDoPedido, Sigla, useDados } from './pecas.tsx'
 import { Elo, ir, type ParteDaAtividade, voltar } from './rota.ts'
 import './atividade.css'
@@ -365,7 +366,6 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
   const a = detalhe.atividade
   const p = projetos?.find((x) => x.apelido === r.apelido) ?? null
   const no = noTrajeto(r, p)
-  const medidas = useMemo(() => medidasDasFases(linhas), [linhas])
   const conversa = parte === 'conversa'
   const noPedido = parte === 'pedido'
   // Fases rola inteira; Pedido e Conversa têm a cabeça curta e a área de baixo rolando por dentro.
@@ -396,7 +396,7 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
   // A vista do cartão existe com o cartão aberto; sem ele, só enquanto a mensagem "nada espera" está à vista (a pessoa acabou de responder).
   const temPedido = pergunta !== null || noPedido
   const registrada = r.estado === 'registrada' && r.local === 'atividades'
-  const feitas = a.fases.filter((f) => f.estado === 'ok').length
+  const ativa = r.local === 'atividades' && ESTADOS_ATIVOS.includes(r.estado)
 
   return (
     <div className={`c-tela c-atv${fixa ? ' c-atv--fixa' : ''}${noPedido ? ' c-atv--pedido' : ''}${baixa ? ' c-atv--baixa' : ''}`} ref={tela}>
@@ -461,12 +461,8 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
                       {marcaDaVez && <span className="c-so-leitor"> espera você</span>}
                     </>
                   )}
-                  {qual === 'resumo' && (
-                    <>
-                      Fases
-                      {a.fases.length > 0 && <span className="c-troca__n">{`${feitas}/${a.fases.length}`}</span>}
-                    </>
-                  )}
+                  {/* A contagem das fases mora no resumo da lista: aqui o rótulo é só o nome, para as duas opções caberem em 320 px. */}
+                  {qual === 'resumo' && 'Fases'}
                 </Elo>
               )
             })}
@@ -533,61 +529,7 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
             <section className="c-bloco">
               {/* A troca lá em cima já diz "Fases": o título fica só para a estrutura que o leitor de tela percorre. */}
               <h2 className="c-so-leitor">Fases</h2>
-              {a.fases.length === 0 ? (
-                <p className="c-sem">Ainda sem plano. As fases aparecem quando você aprovar o plano.</p>
-              ) : (
-                <ol className="c-fases">
-                  {a.fases.map((f) => {
-                    const m = medidas[String(f.numero)]
-                    const feita = f.estado === 'ok'
-                    const vai = f.estado === 'em-curso'
-                    const tentativa = Math.max(m?.tentativa ?? 0, f.tentativa ?? 0)
-                    const info = `${feita ? `passou${m?.ms != null ? ` · ${dur(m.ms)}` : ''}` : vai ? 'em andamento' : 'a fazer'}${tentativa > 1 ? ` · tentativa ${tentativa}` : ''}`
-                    const nota = detalhe.resumoDoPlano?.[f.numero]
-                    const caminhoDoDiff = `fases/fase-${f.numero}.diff`
-                    const temDiff = documentos.has(caminhoDoDiff)
-                    const cab = (
-                      <>
-                        <span className={`c-fases__n${feita ? ' ok' : vai ? ' vai' : ''}`}>{feita ? <Icone nome="ok" /> : f.numero}</span>
-                        <span className="c-fases__nome">
-                          {f.nome}
-                          <small>{info}</small>
-                        </span>
-                      </>
-                    )
-                    return (
-                      <li key={f.numero}>
-                        {nota || temDiff ? (
-                          <details>
-                            <summary>
-                              {cab}
-                              <Icone nome="abre" />
-                            </summary>
-                            <div className="c-fases__corpo">
-                              {nota && <p>{nota}</p>}
-                              {temDiff && (
-                                <a
-                                  className="c-seguir"
-                                  href={`/a/${slug}#doc=${caminhoDoDiff}`}
-                                  onClick={(e) => {
-                                    e.preventDefault()
-                                    ir(`/a/${slug}#doc=${caminhoDoDiff}`)
-                                  }}
-                                >
-                                  Ver o diff
-                                  <Icone nome="segue" />
-                                </a>
-                              )}
-                            </div>
-                          </details>
-                        ) : (
-                          <div className="c-fases__linha">{cab}</div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ol>
-              )}
+              <PassosDaAtividade slug={slug} linhas={linhas} fases={a.fases} resumoDoPlano={detalhe.resumoDoPlano} documentos={documentos} agora={agora} ativa={ativa} parada={no.marca === 'erro'} />
               {detalhe.qa && (
                 <p className="c-nota-curta">
                   QA: provou {detalhe.qa.provados} de {detalhe.qa.total} critérios

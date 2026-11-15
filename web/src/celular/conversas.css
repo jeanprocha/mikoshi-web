@@ -12,6 +12,9 @@
 .cel .c-chat > .chats, .cel .c-chat > .conversa { flex: 1; min-height: 0; min-width: 0; }
 .cel .chats > .conversa { flex: 1; min-height: 0; }
 .cel .conversa .conversa-corpo { flex: 1; min-height: 0; margin-top: 0; }
+/* O transcrito (`.leitura`) fica entre o corpo e a lista. No celular o corpo é uma coluna flex (a folha da mesa o faz grade de linha 1fr), então ele
+   tem de esticar: sem isto a lista tinha a altura do conteúdo e a caixa de envio subia para logo abaixo da última mensagem. */
+.cel .conversa .leitura { flex: 1; }
 
 /* ------------------------------------------------ a barra da conversa: o botão que escolhe a conversa */
 /* O botão ocupa o que sobra da barra. */

@@ -323,25 +323,27 @@ test('em 375x400 a cabeça e a troca somem na vista Pedido, e o cartão segue à
   await expect(cartao(page)).toBeVisible()
 })
 
-test('fases com título de três linhas não se encostam: pelo menos 8 px entre os blocos', async ({ page }) => {
+test('passos com título de três linhas não se encostam: pelo menos 8 px entre os blocos', async ({ page }) => {
   const longo = 'Uma fase com um título muito longo que ocupa três linhas inteiras na tela do celular e não pode encostar na fase seguinte'
   await page.route(`**/api/atividades/${LAB}`, async (rota) => {
     const r = await rota.fetch()
     const d = await r.json()
-    d.atividade.fases = d.atividade.fases.map((f: { nome: string }, i: number) => (i % 2 === 0 ? { ...f, nome: longo } : f))
+    d.atividade.fases = d.atividade.fases.map((f: { nome: string }) => ({ ...f, nome: longo }))
     await rota.fulfill({ response: r, json: d })
   })
   await page.route(`**/api/atividades/${LAB}/eventos`, (rota) => rota.fulfill({ status: 200, contentType: 'text/event-stream', body: ': mudo\n\n' }))
   await abrir(page, telaDe('atividade', true), true)
-  const nomes = page.locator('.c-fases__nome')
-  const n = await nomes.count()
+  // Sem linhas a lista é só das fases do plano, todas a fazer, e cada uma leva o nome longo.
+  const titulos = page.locator('.c-passo__titulo')
+  const n = await titulos.count()
   expect(n).toBeGreaterThan(2)
+  expect((await titulos.first().boundingBox())!.height).toBeGreaterThan(40)
+  const passos = page.locator('.c-passo')
   const caixas = []
-  for (let i = 0; i < n; i++) caixas.push((await nomes.nth(i).boundingBox())!)
-  expect(caixas[0]!.height).toBeGreaterThan(45)
+  for (let i = 0; i < n; i++) caixas.push((await passos.nth(i).boundingBox())!)
   for (let i = 1; i < n; i++) expect(caixas[i]!.y - (caixas[i - 1]!.y + caixas[i - 1]!.height)).toBeGreaterThanOrEqual(8)
   // O disco fica no topo do bloco do título.
-  const disco = (await page.locator('.c-fases__n').first().boundingBox())!
+  const disco = (await page.locator('.c-passo__disco').first().boundingBox())!
   expect(Math.abs(disco.y - caixas[0]!.y)).toBeLessThanOrEqual(8)
 })
 
@@ -374,6 +376,162 @@ for (const largura of [375, 320]) {
     await abrir(page, telaDe('cartao-comando', true), true)
     await semEstouro(page)
     // As três opções da troca cabem em uma linha, sem corte.
+    for (const el of await troca(page).getByRole('link').all()) expect(await el.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+  })
+}
+
+// ------------------------------------------------------------------ a aba Fases mostra o fluxo inteiro
+
+const etapas = (page: Page) => page.locator('.c-fases .c-passo__etapa').allTextContents()
+const passo = (page: Page, etapa: string, nome?: string) =>
+  page
+    .locator('.c-fases > li')
+    .filter({ has: page.locator('.c-passo__etapa', { hasText: new RegExp(`^${etapa}$`) }) })
+    .filter(nome ? { hasText: nome } : {})
+    .first()
+/** A atividade da REIN tem o fluxo completo (plano, techlead, seis fases, QA e fechamento): a lista só está pronta com o décimo item. */
+const fluxoDaRein = { nome: 'fluxo-rein', rota: `/a/${REIN}`, preparar: async (p: Page) => void (await p.locator('.c-fases > li').nth(9).waitFor()) }
+
+test('a troca diz só "Fases", sem a contagem, e o resumo do topo traz fases feitas, duração e devs', async ({ page }) => {
+  await abrir(page, telaDe('atividade', true), true)
+  await expect(troca(page).getByRole('link').first()).toHaveText(/^Fases$/)
+  await expect(page.locator('.c-troca__n')).toHaveCount(0)
+  const resumo = page.locator('.c-passos__resumo')
+  await expect(resumo).toContainText(/^3\/6 fases/)
+  await expect(resumo).toContainText('no total')
+  await expect(resumo).toContainText('devs')
+})
+
+test('a lista é o fluxo inteiro, em ordem de hora, e não só as fases do dev', async ({ page }) => {
+  await abrir(page, fluxoDaRein, true)
+  expect(await etapas(page)).toEqual(['PLAN', 'DEV', 'DEV 1', 'DEV 2', 'DEV 3', 'DEV 4', 'DEV 5', 'DEV 6', 'QA', 'FECHAMENTO'])
+  await expect(page.locator('.c-passos__resumo')).toContainText(/^6\/6 fases/)
+  // A perna que acabou diz "feito"; a fase do dev, "passou"; a segunda tentativa aparece na linha; os números vão em mono.
+  await expect(passo(page, 'PLAN')).toContainText('feito')
+  await expect(passo(page, 'DEV 1')).toContainText('passou')
+  // A perna feita também tem o disco cheio com o "ok" (a classe `.perna` da mesa a esconderia).
+  await expect(passo(page, 'PLAN').locator('.c-passo__disco')).toHaveClass(/ok/)
+  await expect(passo(page, 'PLAN').locator('.c-passo__disco svg')).toBeVisible()
+  await expect(passo(page, 'DEV 3')).toContainText(/tentativa\s2/)
+  await expect(passo(page, 'DEV 3').locator('.c-passo__dado').first()).toHaveCSS('font-family', /Mono/)
+  // A etapa não se repete no nome (QA).
+  await expect(passo(page, 'QA').locator('.c-passo__titulo')).toHaveText('QA')
+  // Só o passo em que a atividade está leva a marca de passo atual.
+  await expect(page.locator('.c-fases > li[aria-current="step"]')).toHaveCount(1)
+  await expect(passo(page, 'FECHAMENTO')).toHaveAttribute('aria-current', 'step')
+})
+
+test('numa atividade em curso o passo atual diz "em andamento" e os que não começaram, "a fazer"', async ({ page }) => {
+  await abrir(page, telaDe('atividade', true), true)
+  await expect(page.locator('.c-fases > li[aria-current="step"]')).toContainText('DEV 4')
+  await expect(passo(page, 'DEV 4')).toContainText('em andamento')
+  await expect(passo(page, 'DEV 5')).toContainText('a fazer')
+  await expect(passo(page, 'DEV 6')).toContainText('a fazer')
+  // O que ainda não começou diz o que promete, em tom de espera.
+  await expect(passo(page, 'DEV 5').locator('.c-passo__ultima')).toHaveClass(/pendente/)
+  // Disco: cheio com o "ok" (feita), anel com o número (em curso), anel cinza com o número (a fazer).
+  await expect(passo(page, 'DEV 1').locator('.c-passo__disco')).toHaveClass(/ok/)
+  await expect(passo(page, 'DEV 1').locator('.c-passo__disco svg')).toBeVisible()
+  await expect(passo(page, 'DEV 4').locator('.c-passo__disco')).toHaveClass(/vai/)
+  await expect(passo(page, 'DEV 4').locator('.c-passo__disco')).toHaveText('4')
+  await expect(passo(page, 'DEV 5').locator('.c-passo__disco')).toHaveText('5')
+})
+
+test('os passos nascem fechados; a fase do dev abre com o teste e o diff, e a perna com a última ação inteira e a parcela dos devs', async ({ page }) => {
+  await abrir(page, fluxoDaRein, true)
+  await expect(page.locator('.c-fases details[open]')).toHaveCount(0)
+  const fase = passo(page, 'DEV 3')
+  await fase.locator('summary').click()
+  await expect(fase.locator('details')).toHaveAttribute('open', '')
+  await expect(fase.locator('.c-fases__corpo')).toContainText('Teste passou.')
+  const diff = fase.getByRole('link', { name: 'Ver o diff' })
+  await expect(diff).toBeVisible()
+  await diff.click()
+  expect(await aqui(page)).toBe(`/a/${REIN}#doc=fases/fase-3.diff`)
+
+  await abrir(page, fluxoDaRein, true)
+  const plano = passo(page, 'PLAN')
+  await plano.locator('summary').click()
+  await expect(plano.locator('.c-passo__inteira')).toContainText('o Jean aprovou')
+  const techlead = passo(page, 'DEV', 'Techlead')
+  await techlead.locator('summary').click()
+  await expect(techlead.locator('.c-passo__devs')).toContainText(/dos quais .* dos devs/)
+})
+
+test('teste que falhou aparece com o disco de erro e "teste falhou"', async ({ page }) => {
+  await page.goto('/')
+  // Lê o fluxo de verdade uma vez e o devolve com o teste da fase 6 vermelho e a fase de volta a "em curso".
+  const cru = await page.evaluate(
+    (url) =>
+      new Promise<{ tipo: string; dados: string }[]>((ok) => {
+        const es = new EventSource(url)
+        const vistos: { tipo: string; dados: string }[] = []
+        let calma: ReturnType<typeof setTimeout> | undefined
+        const fechar = () => {
+          clearTimeout(calma)
+          calma = setTimeout(() => (es.close(), ok(vistos)), 500)
+        }
+        for (const tipo of ['atividade', 'evento']) es.addEventListener(tipo, (m) => (vistos.push({ tipo, dados: (m as MessageEvent).data }), fechar()))
+      }),
+    `/api/atividades/${REIN}/eventos`
+  )
+  const fase6EmCurso = (fases: { numero: number }[]) => fases.map((f) => (f.numero === 6 ? { ...f, estado: 'em-curso' } : f))
+  const corpo = cru
+    .map(({ tipo, dados }) => {
+      const d = JSON.parse(dados)
+      if (tipo === 'evento' && d.event === 'teste-da-fase' && d.numero === 6) d.codigo = 1
+      if (tipo === 'atividade') d.atividade.fases = fase6EmCurso(d.atividade.fases)
+      return `event: ${tipo}\ndata: ${JSON.stringify(d)}\n\n`
+    })
+    .join('')
+  await page.route(`**/api/atividades/${REIN}/eventos`, (rota) => rota.fulfill({ status: 200, contentType: 'text/event-stream', body: corpo }))
+  await page.route(`**/api/atividades/${REIN}`, async (rota) => {
+    const r = await rota.fetch()
+    const d = await r.json()
+    d.atividade.fases = fase6EmCurso(d.atividade.fases)
+    await rota.fulfill({ response: r, json: d })
+  })
+  await abrir(page, { ...fluxoDaRein, nome: 'fluxo-rein-falha' }, true)
+  const fase = passo(page, 'DEV 6')
+  await expect(fase.locator('.c-passo__disco')).toHaveClass(/falha/)
+  await expect(fase.locator('.c-passo__disco svg')).toBeVisible()
+  await expect(fase.locator('.c-passo__disco')).toHaveCSS('background-color', 'rgb(212, 0, 42)')
+  await expect(fase.locator('.c-passo__quem')).toContainText('teste falhou')
+  // As outras fases seguem sem erro.
+  await expect(page.locator('.c-passo__disco.falha')).toHaveCount(1)
+})
+
+test('com o passo em curso fora da tela, abrir a aba rola até ele, sem ficar sob a troca que gruda no topo', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 480 })
+  await abrir(page, telaDe('atividade', true), true)
+  const atual = page.locator('.c-fases > li[aria-current="step"]')
+  await expect(atual).toBeVisible()
+  await expect
+    .poll(async () => {
+      const alvo = (await atual.boundingBox())!
+      const fixa = (await page.locator('.c-atv__troca').boundingBox())!
+      return alvo.y >= fixa.y + fixa.height - 1 && alvo.y + alvo.height <= 480
+    })
+    .toBe(true)
+})
+
+test('atividade que ainda não começou diz isso, sem lista', async ({ page }) => {
+  await abrir(page, { nome: 'registrada', rota: '/a/dkt-2026-10-15-exemplo-registrado-sem-fases', preparar: async (p) => void (await p.locator('.cel h1').waitFor()) }, true)
+  await expect(page.locator('.c-atv__corpo')).toContainText('Esta atividade ainda não começou.')
+  await expect(page.locator('.c-fases')).toHaveCount(0)
+})
+
+for (const largura of [375, 320]) {
+  test(`o fluxo inteiro não estoura em ${largura} px, fechado e com todos os passos abertos, e a troca cabe`, async ({ page }) => {
+    await page.setViewportSize({ width: largura, height: 812 })
+    await abrir(page, fluxoDaRein, true)
+    await semEstouro(page)
+    for (const li of await page.locator('.c-fases > li').all()) await li.locator('summary').click()
+    await semEstouro(page)
+    for (const li of await page.locator('.c-fases > li').all()) {
+      const c = (await li.boundingBox())!
+      expect(c.x + c.width).toBeLessThanOrEqual(largura)
+    }
     for (const el of await troca(page).getByRole('link').all()) expect(await el.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
   })
 }

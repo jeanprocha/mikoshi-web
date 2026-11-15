@@ -422,3 +422,52 @@ for (const largura of [375, 320]) {
     }
   })
 }
+
+// ------------------------------------------------------------------ a caixa de envio fica embaixo, com qualquer quantidade de mensagens
+
+/** `n` mensagens do Jean no fluxo de eventos de qualquer conversa (a chave muda de conversa para conversa). */
+async function comMensagens(page: Page, n: number) {
+  const eventos = Array.from({ length: n }, (_, i) => ({ seq: i + 1, em: `2026-11-04T11:0${i}:00.000Z`, ator: 'jean', event: 'texto', texto: `mensagem ${i + 1}` }))
+  await page.route('**/api/conversas/*/eventos', (rota) => rota.fulfill({ status: 200, contentType: 'text/event-stream', body: eventos.map((e) => `event: evento\ndata: ${JSON.stringify(e)}\n\n`).join('') || ': mudo\n\n' }))
+}
+
+const CONVERSAS = [
+  { nome: 'principal', rota: '/#conversar', cabeca: '.c-barra' },
+  { nome: 'do projeto', rota: '/p/laboratorio#conversa', cabeca: '.c-barra' },
+  { nome: 'da atividade', rota: `/a/${LAB}#conversa`, cabeca: '.c-atv__troca' }
+]
+
+for (const c of CONVERSAS) {
+  for (const n of [0, 1, 40]) {
+    test(`conversa ${c.nome} com ${n} mensagens: a caixa encosta nas abas do pé e a lista ocupa o que sobra`, async ({ page }) => {
+      await comMensagens(page, n)
+      await abrir(page, { nome: `caixa-${n}`, rota: c.rota, preparar: async (p) => void (await p.locator('.cel .conversa-caixa').first().waitFor()) }, true)
+      await expect(page.locator('.cel .conversa-caixa:visible')).toHaveCount(1)
+      const caixa = (await page.locator('.cel .conversa-caixa:visible').boundingBox())!
+      const abas = (await page.locator('.c-abas').boundingBox())!
+      expect(Math.abs(caixa.y + caixa.height - abas.y)).toBeLessThanOrEqual(2)
+      // A área das mensagens começa onde a cabeça (ou a troca) acaba e termina na caixa.
+      const cabeca = (await page.locator(c.cabeca).first().boundingBox())!
+      const chat = (await page.locator('.cel .c-chat:visible').boundingBox())!
+      expect(Math.abs(chat.y - (cabeca.y + cabeca.height))).toBeLessThanOrEqual(12)
+      const lista = (await page.locator('.cel .conversa:visible .freq').boundingBox())!
+      expect(Math.abs(lista.y + lista.height - caixa.y)).toBeLessThanOrEqual(2)
+      if (n === 0) {
+        // Vazio: a frase fica no topo da área das mensagens, não no meio.
+        const vazio = (await page.locator('.cel .conversa:visible .vazio').boundingBox())!
+        expect(vazio.y - lista.y).toBeLessThan(40)
+      }
+    })
+  }
+}
+
+test('em 375x400 a caixa de envio segue visível com chat vazio, nas três conversas', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 400 })
+  await comMensagens(page, 0)
+  for (const c of CONVERSAS) {
+    await abrir(page, { nome: 'caixa-baixa', rota: c.rota, preparar: async (p) => void (await p.locator('.cel .conversa-caixa').first().waitFor()) }, true)
+    const caixa = (await page.locator('.cel .conversa-caixa:visible').boundingBox())!
+    expect(caixa.y + caixa.height).toBeLessThanOrEqual(400)
+    expect(caixa.y).toBeGreaterThanOrEqual(0)
+  }
+})

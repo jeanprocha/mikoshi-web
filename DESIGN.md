@@ -782,7 +782,7 @@ Quatro abas de texto em grade igual, 44 px mais a área segura, sobre `faixa`, e
 
 #### Dobra e fases
 - **Dobra:** seção que abre no lugar: linha de 48 px com título em Seção, um dado em mono à direita e a seta, que gira ao abrir; fio de 1 px em cima.
-- **Fases:** as fases do plano são paradas de uma linha vertical: trilho de 2 px, disco de 26 px com o número; a que passou é cheia na cor da linha, a que anda tem o anel na cor da linha, a que falhou é cheia em erro.
+- **Fases:** as fases do plano são paradas de uma linha vertical: trilho de 2 px, disco de 26 px com o número; a que passou é cheia na cor da linha, a que anda tem o anel na cor da linha, a que falhou é cheia em erro. A aba Fases da atividade mostra o fluxo inteiro (SPEC, plano, cada fase do dev, QA, fechamento), com a mesma fonte de dados da Linha de passos da mesa: a perna não leva número, só o "ok" ou, em curso, um ponto no anel; cada passo nasce fechado e o resumo do topo conta as fases, a duração e o tempo dos devs.
 
 #### Conversa
 - **Mensagens:** a resposta do Claude não tem moldura, é o texto da página; a do Jean é um bloco cheio, à direita, com até 85% da largura. A hora vai em mono, sempre à vista.
