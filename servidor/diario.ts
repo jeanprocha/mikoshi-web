@@ -8,6 +8,7 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type CabecalhoDoPlano, cabecalhosDoPlano, type DecisaoDaQa, type EntradaDoDiario, entradasDasLinhas, entradasDoChat, entradasDoDetalhe, entradasDoPlano, type EventoDoChat, haFimEsperandoTeste, juntarEntradas, type MensagemDaFila } from '../compartilhado/diario.ts'
+import { documentacoesDe } from '../compartilhado/agentes.ts'
 import { linhasDe } from '../compartilhado/linhas.ts'
 import { detalhe } from './atividades.ts'
 import { arquivosDaConversa } from './conversa.ts'
@@ -17,7 +18,7 @@ import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
 import { type ItemDoRedator, LOTE_DO_REDATOR, REGRA_DE_GRAVIDADE, type Redator } from './redator.ts'
 
 /** Quem fez, para o redator pôr o sujeito certo na frase (no teste real de 06/11 ele escreveu "Você pediu" pelo techlead). */
-const QUEM_NO_REDATOR: Record<string, string> = { arquiteta: 'Arquiteta', po: 'PO', techlead: 'Techlead', qa: 'QA', executor: 'Dev', revisor: 'Revisor', jean: 'Você', claude: 'Chat', duble: 'Dublê', review: 'Review', triagem: 'Triagem' }
+const QUEM_NO_REDATOR: Record<string, string> = { arquiteta: 'Arquiteta', po: 'PO', techlead: 'Techlead', qa: 'QA', executor: 'Dev', revisor: 'Revisor', jean: 'Você', claude: 'Chat', duble: 'Dublê', review: 'Review', triagem: 'Triagem', documentador: 'Agente de documentação' }
 const quemNoRedator = (p: string | null) => (p ? (QUEM_NO_REDATOR[p] ?? p) : 'Mikoshi')
 
 /** Os fatos em que o modelo pequeno julgou o que o texto não dizia: achado do review, alarme, triagem e fase que o review abriu. */
@@ -137,7 +138,7 @@ function coletar(raiz: string, slug: string, pasta: string, agora?: number): { f
       })
     : []
   return {
-    fatos: juntarEntradas(entradasDasLinhas(linhas, new Map(), { agora, achadosDoReviewFinal, decisaoDoReviewFinal: decisaoDoReviewFinal(atividade) }), detalheDaAtividade, entradasDoChat(jsonl<EventoDoChat>(conversa.jsonl), jsonl<MensagemDaFila>(conversa.entrada)), entradasDoPlano(cabecalhos)),
+    fatos: juntarEntradas(entradasDasLinhas(linhas, new Map(), { agora, achadosDoReviewFinal, decisaoDoReviewFinal: decisaoDoReviewFinal(atividade), documentacoesDoAgente: (documentacoesDe(atividade?.documentacoes) ?? []).filter((x) => x.origem === 'agente').map((x) => x.id) }), detalheDaAtividade, entradasDoChat(jsonl<EventoDoChat>(conversa.jsonl), jsonl<MensagemDaFila>(conversa.entrada)), entradasDoPlano(cabecalhos)),
     esperandoTeste: agora !== undefined && haFimEsperandoTeste(linhas, agora)
   }
 }

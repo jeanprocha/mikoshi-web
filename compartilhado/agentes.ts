@@ -184,7 +184,8 @@ export function documentacoesDe(cru: unknown): DocumentacaoFeita[] | null {
       motivo: texto(x.motivo),
       base: x.base === 'verdade' ? 'verdade' : 'conhecimento',
       custoUsd: typeof x.custoUsd === 'number' && Number.isFinite(x.custoUsd) ? x.custoUsd : null,
-      ...(texto(x.modelo) ? { modelo: texto(x.modelo) } : {})
+      ...(texto(x.modelo) ? { modelo: texto(x.modelo) } : {}),
+      ...(x.origem === 'agente' ? { origem: 'agente' as const } : {})
     })
   }
   return itens.length ? itens : null

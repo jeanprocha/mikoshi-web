@@ -10,7 +10,7 @@ import type { EntradaDoDiario } from '../../compartilhado/diario.ts'
 import type { Fase } from '../../compartilhado/tipos.ts'
 import { hora } from './formatos.ts'
 
-const QUEM: Record<string, string> = { arquiteta: 'Arquiteta', po: 'PO', techlead: 'Techlead', qa: 'QA', executor: 'Dev', revisor: 'Revisor', jean: 'Você', claude: 'Chat', duble: 'Dublê', review: 'Review', triagem: 'Triagem' }
+const QUEM: Record<string, string> = { arquiteta: 'Arquiteta', po: 'PO', techlead: 'Techlead', qa: 'QA', executor: 'Dev', revisor: 'Revisor', jean: 'Você', claude: 'Chat', duble: 'Dublê', review: 'Review', triagem: 'Triagem', documentador: 'Documentação' }
 export const quemDoDiario = (p: string | null) => (p ? (QUEM[p] ?? p) : 'Mikoshi')
 
 /** O diário da atividade: os fatos de nível 1 (e os de 2, se ele quiser), do mais novo ao mais velho; cada um abre o texto. */

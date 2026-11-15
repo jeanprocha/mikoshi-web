@@ -178,19 +178,44 @@ export function fonteDoHistorico(raiz: string, slug: string): FonteHistorico | n
   return { arquivo: join(caminhos(raiz).sessoes, `arq-${a.apelido}.jsonl`), vivo: true }
 }
 
-/** Todos os eventos do arquivo que pertencem a `slug`, em ordem. */
-export function eventosDe(conteudo: string, slug: string): Evento[] {
+/**
+ * A janela de uma atividade, de `criadaEm` até o fechamento, com uma folga: a PO abre a perna (`agente`, `sessao`) poucos segundos
+ * ANTES do `iniciar_atividade` que cria a atividade. 15/11 (rodada 4 da REIN): sem janela, o "PO assumiu" das rodadas 0, 1 e 2 (mesmo
+ * título, slug sem sufixo até o renome) aparecia no diário da rodada 4.
+ */
+export type JanelaDaAtividade = { desde: number | null; ate: number | null }
+const FOLGA_DA_JANELA_MS = 2 * 60_000
+
+export function janelaDaAtividade(a: { criadaEm?: unknown; concluidaEm?: unknown } | null | undefined): JanelaDaAtividade | undefined {
+  if (!a) return undefined
+  const ini = typeof a.criadaEm === 'string' ? Date.parse(a.criadaEm) : NaN
+  const fim = typeof a.concluidaEm === 'string' ? Date.parse(a.concluidaEm) : NaN
+  if (!Number.isFinite(ini) && !Number.isFinite(fim)) return undefined
+  return { desde: Number.isFinite(ini) ? ini - FOLGA_DA_JANELA_MS : null, ate: Number.isFinite(fim) ? fim + FOLGA_DA_JANELA_MS : null }
+}
+
+/**
+ * Todos os eventos do arquivo que pertencem a `slug`, em ordem. `janela` vale só para o slug SEM o sufixo `-teste-N` (o renome da
+ * rodada de teste): o evento sem hora, ou a atividade sem janela, seguem como antes.
+ */
+export function eventosDe(conteudo: string, slug: string, janela?: JanelaDaAtividade): Evento[] {
   const seg = new Segmentador()
   const r: Evento[] = []
   // Rodada de teste (AE, 28/10): a PO abre a atividade com o slug comum e `marcarTeste` o renomeia para `-teste-N` logo
   // depois — os eventos com o slug sem sufixo são da mesma atividade (mesma regra de `eventosDoSlug` no `medir`).
-  const mesmo = (s: string | null): boolean => s === slug || (typeof s === 'string' && slug.startsWith(s) && /^-teste-\d+$/.test(slug.slice(s.length)))
+  // O mesmo slug base serve a todas as rodadas do mesmo título (até o renome): só entra o que cai na janela desta atividade.
+  const naJanela = (ev: Evento): boolean => {
+    const t = tempoDe(ev)
+    if (!janela || t === null) return true
+    return (janela.desde === null || t >= janela.desde) && (janela.ate === null || t <= janela.ate)
+  }
+  const mesmo = (s: string | null, ev: Evento): boolean => s === slug || (typeof s === 'string' && slug.startsWith(s) && /^-teste-\d+$/.test(slug.slice(s.length)) && naJanela(ev))
   conteudo.split('\n').forEach((linha, seq) => {
     const ev = parsearLinha(linha, seq)
     if (!ev) return
-    for (const x of seg.empurrar(ev)) if (mesmo(x.slug)) r.push(x.ev)
+    for (const x of seg.empurrar(ev)) if (mesmo(x.slug, x.ev)) r.push(x.ev)
   })
-  for (const x of seg.fim()) if (mesmo(x.slug)) r.push(x.ev)
+  for (const x of seg.fim()) if (mesmo(x.slug, x.ev)) r.push(x.ev)
   // Arquivo de UMA atividade sem nenhum evento `atividade` (sessão que morreu
   // no começo): no backlog ele é dela de qualquer jeito.
   return r
@@ -204,7 +229,8 @@ export function eventosDaAtividade(raiz: string, slug: string): { eventos: Event
   if (!fonte) return null
   if (!existsSync(fonte.arquivo)) return { eventos: [], vivo: fonte.vivo }
   const conteudo = readFileSync(fonte.arquivo, 'utf8')
-  let todos = eventosDe(conteudo, slug)
+  const onde = localizar(raiz, slug)
+  let todos = eventosDe(conteudo, slug, janelaDaAtividade(onde ? lerAtividade(onde.pasta) : null))
   if (todos.length === 0 && !fonte.vivo) {
     // Backlog sem marca de atividade: o arquivo inteiro é dela.
     todos = conteudo

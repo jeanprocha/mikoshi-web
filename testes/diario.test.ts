@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { cabecalhosDoPlano, entradasDasLinhas, entradasDoChat, entradasDoDetalhe, entradasDoPlano, entradasDoTrecho, type EntradaDoDiario, type EventoDoChat, juntarEntradas } from '../compartilhado/diario.ts'
+import { cabecalhosDoPlano, entradasDasLinhas, haFimEsperandoTeste, entradasDoChat, entradasDoDetalhe, entradasDoPlano, entradasDoTrecho, type EntradaDoDiario, type EventoDoChat, juntarEntradas } from '../compartilhado/diario.ts'
 import { atividadesDoDiario, atualizarDiario } from '../servidor/diario.ts'
 import { arquivoDoDiario, arquivoDoResumoDoPlano, diarioParaATela, lerDiario, resumoDoPlano } from '../servidor/diarioArquivo.ts'
 import type { ItemDoRedator } from '../servidor/redator.ts'
@@ -284,4 +284,30 @@ test('o PLAN.md com a mesma revisão gravada duas vezes dá uma linha só no di�
   const titulos = entradasDoPlano(c).map((e) => e.titulo)
   assert.equal(titulos.filter((t) => /mudou o plano: revisão/.test(t)).length, 1, JSON.stringify(titulos))
   assert.equal(new Set(entradasDoPlano(c).map((e) => e.id)).size, titulos.length)
+})
+
+// 15/11 (rodada 4 da REIN): o agente de documentação da base da verdade escreve pelo caminho do `documentar`, e o diário dizia
+// "A Arquiteta documentou". O `documentacao-da-verdade` vem 9 s depois do `documentacao-feita` (mesmos arquivos).
+test('documentação: o agente de documentação escreveu quando há o evento dele, a origem no atividade.json, ou nenhum dos dois (a Arquiteta)', () => {
+  const ev = (seq: number, event: string, hora: string, campos: object = {}) => ({ seq, event, em: `2026-11-15T21:${hora}.000Z`, ...campos })
+  const feita = ev(1, 'documentacao-feita', '59:37', { ator: 'arquiteta', id: 'd-1', arquivos: ['docs/integracoes/ctrle-legado-api.md'], custoUsd: 0.21 })
+  const verdade = ev(2, 'documentacao-da-verdade', '59:46', { ator: 'arquiteta', slug: 'x', itens: ['docs/integracoes/ctrle-legado-api.md'], escritos: ['docs/integracoes/ctrle-legado-api.md'], commit: 'b780a3a', reaproveitado: false, falha: null })
+  const titulos = (eventos: object[], opcoes = {}) => entradasDasLinhas(linhasDe(eventos as never), new Map(), opcoes).map((e) => [e.papel, e.titulo])
+  const doAgente = [['documentador', 'O agente de documentação escreveu a base da verdade: docs/integracoes/ctrle-legado-api.md']]
+  assert.deepEqual(titulos([feita, verdade]), doAgente, 'o evento do agente depois do documentar')
+  assert.deepEqual(titulos([verdade, { ...feita, seq: 3 }]), doAgente, 'ou antes')
+  // Arquivos diferentes, mas colados no tempo: a mesma janela de segundos.
+  assert.deepEqual(titulos([feita, { ...verdade, itens: ['outro.md'], escritos: ['outro.md'] }]), doAgente, 'a janela de segundos basta')
+  // A origem do atividade.json vale sem o evento.
+  assert.deepEqual(titulos([feita], { documentacoesDoAgente: ['d-1'] }), doAgente)
+  // O `documentar` da própria Arquiteta, sem o agente: segue como dela (o diário a marca como marco da Arquiteta).
+  const sozinha = entradasDasLinhas(linhasDe([feita] as never), new Map(), {})
+  assert.equal(sozinha.length, 1)
+  assert.equal(sozinha[0]!.papel, 'arquiteta')
+  assert.match(sozinha[0]!.titulo, /^Documentou d-1/)
+  // A janela de espera: o `documentacao-feita` recém-chegado e sem sinal ainda não entra (o evento do agente vem segundos depois).
+  const agora = Date.parse('2026-11-15T21:59:45.000Z')
+  assert.equal(entradasDasLinhas(linhasDe([feita] as never), new Map(), { agora }).length, 0, 'espera o evento do agente')
+  assert.equal(entradasDasLinhas(linhasDe([feita] as never), new Map(), { agora: agora + 60_000 }).length, 1, 'passada a espera, é da Arquiteta')
+  assert.ok(haFimEsperandoTeste(linhasDe([feita] as never), agora), 'o tique volta a olhar')
 })

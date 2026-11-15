@@ -64,6 +64,8 @@ export type DocumentacaoFeita = {
   base: 'verdade' | 'conhecimento'
   custoUsd: number | null
   modelo?: string
+  /** 15/11 (commit 4fb6aa7 da mikoshi): `agente` quando quem escreveu foi o agente de documentação da base da verdade, não a Arquiteta. */
+  origem?: 'agente'
 }
 
 /**

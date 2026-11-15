@@ -37,7 +37,7 @@ export type EntradaDoDiario = {
   redigido?: true
 }
 
-const PAPEL: Record<string, string> = { arquiteta: 'Arquiteta', po: 'PO', techlead: 'Techlead', qa: 'QA', executor: 'Dev', revisor: 'Revisor', jean: 'Você', claude: 'Chat', duble: 'Dublê' }
+const PAPEL: Record<string, string> = { arquiteta: 'Arquiteta', po: 'PO', techlead: 'Techlead', qa: 'QA', executor: 'Dev', revisor: 'Revisor', jean: 'Você', claude: 'Chat', duble: 'Dublê', documentador: 'Agente de documentação' }
 const papelLegivel = (p: string | null | undefined): string => (p ? (PAPEL[p] ?? p) : 'Mikoshi')
 
 /** Texto corrido, sem markdown, cortado em `n`. */
@@ -82,11 +82,17 @@ export type OpcoesDasLinhas = {
   achadosDoReviewFinal?: readonly string[]
   /** 15/11 (avaliação de 14/11, item G-redator): o que a Arquiteta decidiu com os achados (fase acrescentada, baixa dada). Segue no texto do redator. */
   decisaoDoReviewFinal?: string
+  /** 15/11 (rodada 4 da REIN): os ids (`d-1`) das documentações que o atividade.json diz serem do agente de documentação (`origem: 'agente'`). */
+  documentacoesDoAgente?: readonly string[]
 }
+
+/** Quanto um `documentacao-feita` sem sinal de quem escreveu espera o `documentacao-da-verdade` (que vem segundos depois) antes de entrar como da Arquiteta. */
+const ESPERA_DA_VERDADE_MS = 30_000
+const esperaAVerdade = (l: Extract<Linha, { tipo: 'fala' }>, agora: number | undefined, doAgente: boolean) => !!l.documentacao && !doAgente && agora !== undefined && !!l.em && agora - Date.parse(l.em) < ESPERA_DA_VERDADE_MS
 
 /** Há fim de fase esperando o teste? O tique volta na próxima volta mesmo sem mudança nas fontes. */
 export function haFimEsperandoTeste(linhas: readonly Linha[], agora: number): boolean {
-  return linhas.some((l) => l.tipo === 'fase-fim' && l.codigo === null && !!l.em && agora - Date.parse(l.em) < ESPERA_DO_TESTE_MS)
+  return linhas.some((l) => (l.tipo === 'fase-fim' && l.codigo === null && !!l.em && agora - Date.parse(l.em) < ESPERA_DO_TESTE_MS) || (l.tipo === 'fala' && esperaAVerdade(l, agora, false)))
 }
 
 /**
@@ -148,6 +154,18 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
         if (l.ator === 'jean') {
           r.push({ ...base, id: `fala:${l.em}`, nivel: 1, fonte: 'chat-jean', papel: 'jean', fase: l.fase, titulo: `Você: ${curto(l.texto, TITULO)}`, texto: l.texto })
           return
+        }
+        if (l.documentacao) {
+          // 15/11 (rodada 4 da REIN): quem escreveu foi o agente de documentação da base da verdade, não a Arquiteta (o `documentar` é o mesmo caminho).
+          // Sinal: o `documentacao-da-verdade` dos mesmos arquivos ou a `origem: 'agente'` do atividade.json. Sem sinal, espera um pouco por ele e
+          // depois segue como "A Arquiteta documentou" (o `documentar` dela, sem o agente).
+          const doAgente = !!l.documentacao.doAgente || (!!l.documentacao.id && !!opcoes.documentacoesDoAgente?.includes(l.documentacao.id))
+          if (esperaAVerdade(l, opcoes.agora, doAgente)) return
+          if (doAgente) {
+            const arquivos = l.documentacao.arquivos.map((a) => curto(a, 80)).join(', ')
+            r.push({ ...base, id: `marco:${l.em}`, nivel: 2, papel: 'documentador', fase: l.fase, titulo: curto(`O agente de documentação escreveu a base da verdade: ${arquivos}`, TITULO), texto: l.texto })
+            return
+          }
         }
         if (l.marco && !MARCO_DO_DETALHE.test(l.texto)) {
           // 06/11 (segunda atividade teste): quando o redator descarta a frase (ela citava o arquivo de teste), o título de regra

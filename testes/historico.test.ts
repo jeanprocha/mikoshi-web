@@ -196,3 +196,26 @@ test('no streaming (SSE) a abertura espera o próximo evento e sai junto com ele
   assert.deepEqual(empurrar(40, 'agente', { papel: 'qa', motivo: 'troca' }), [])
   assert.deepEqual(empurrar(41, 'sessao').map((x) => [x.slug, x.ev.event]), [['rein-a', 'agente']])
 })
+
+// 15/11 (rodada 4 da REIN): as rodadas de teste do mesmo título abrem com o mesmo slug (sem sufixo) até o renome para `-teste-N`; o
+// arquivo vivo é um só por projeto. Sem a janela da atividade, o "PO assumiu" das rodadas anteriores entrava no diário da rodada 4.
+test('rodadas do mesmo título: o slug sem sufixo só vale dentro da janela da atividade', () => {
+  const base = 'rein-2026-11-15-obs'
+  const linha = (em: string, event: string, extra: object = {}) => JSON.stringify({ em, event, ...extra })
+  const rodada = (hora: string, n: number) => [
+    linha(`2026-11-15T${hora}:46.000Z`, 'agente', { papel: 'po', motivo: 'inicio' }),
+    linha(`2026-11-15T${hora}:47.000Z`, 'sessao', { sessionId: `s${n}` }),
+    linha(`2026-11-15T${hora}:54.000Z`, 'atividade', { resumo: { slug: base } }),
+    linha(`2026-11-15T${hora}:55.000Z`, 'atividade', { resumo: { slug: `${base}-teste-${n}` } }),
+    linha(`2026-11-15T${hora}:58.000Z`, 'texto', { texto: `da rodada ${n}` })
+  ]
+  const conteudo = [...rodada('04:17', 1), ...rodada('12:39', 2), ...rodada('20:02', 4)].join('\n')
+  const sem = eventosDe(conteudo, `${base}-teste-4`).filter((e) => e.event === 'agente')
+  assert.equal(sem.length, 3, 'sem janela, como antes: o "assumiu" das três rodadas')
+  const janela = { desde: Date.parse('2026-11-15T20:02:54.691Z') - 120_000, ate: Date.parse('2026-11-15T22:00:14.179Z') + 120_000 }
+  const com = eventosDe(conteudo, `${base}-teste-4`, janela)
+  assert.deepEqual(com.filter((e) => e.event === 'agente').map((e) => e.em), ['2026-11-15T20:02:46.000Z'], 'só o da rodada 4')
+  assert.ok(com.some((e) => e.event === 'sessao'), 'a abertura da própria rodada segue com ela (8 s antes da criada)')
+  // O slug exato (o da própria atividade) não depende da janela.
+  assert.equal(eventosDe(conteudo, `${base}-teste-1`, janela).filter((e) => e.event === 'texto').length, 1)
+})

@@ -54,7 +54,7 @@ export type AnexoDaFala = { nome: string; tipo: string; tamanho: number; arquivo
 
 type Base = { id: string; seq: number; em?: string }
 export type Linha =
-  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean; /** §11: a etiqueta de contexto da mensagem do Jean na conversa principal (em que tela ele estava). */ contexto?: ContextoDaConversa; /** 31/10: o que o Jean anexou à mensagem (print, texto colado, arquivo). */ anexos?: AnexoDaFala[]; /** 02/11: a fala não é do Jean: é o aviso do acompanhamento da atividade (servidor/acompanhamento.ts) que a fila entregou. */ aviso?: true; /** C3 (02/11): o aviso só ANOTADO — decisão e andamento que não acordaram o modelo; não abriu turno. */ anotado?: true })
+  | (Base & { tipo: 'fala'; ator: Ator; fase: number | null; texto: string; marco: boolean; /** §11: a etiqueta de contexto da mensagem do Jean na conversa principal (em que tela ele estava). */ contexto?: ContextoDaConversa; /** 31/10: o que o Jean anexou à mensagem (print, texto colado, arquivo). */ anexos?: AnexoDaFala[]; /** 02/11: a fala não é do Jean: é o aviso do acompanhamento da atividade (servidor/acompanhamento.ts) que a fila entregou. */ aviso?: true; /** C3 (02/11): o aviso só ANOTADO — decisão e andamento que não acordaram o modelo; não abriu turno. */ anotado?: true; /** 15/11 (rodada 4 da REIN): a fala é um `documentacao-feita`; `doAgente` quando o agente de documentação da base da verdade foi quem escreveu (veio um `documentacao-da-verdade` dos mesmos arquivos). */ documentacao?: { id: string | null; arquivos: string[]; doAgente?: true } })
   | (Base & { tipo: 'ferramentas'; ator: Ator; fase: number | null; itens: ItemDeFerramenta[] })
   /**
    * E2: uma permissão da Conversa. Nasce `pedida` no `permissao-pedida` (o cartão está aberto) e vira `liberada`/`negada` no
@@ -375,6 +375,9 @@ export class Normalizador {
   nomesDasFases(nomes: Map<number, string>) {
     this.nomes = nomes
   }
+
+  /** Os `documentacao-da-verdade` já vistos: o `documentacao-feita` do mesmo trabalho pode vir antes ou depois. */
+  private verdades: { arquivos: string[]; em: string | undefined }[] = []
 
   private push(l: Linha) {
     this.ls = [...this.ls, l]
@@ -831,12 +834,27 @@ export class Normalizador {
       })
       return
     }
+    if (e.event === 'documentacao-da-verdade') {
+      // 15/11: só marca a fala `documentacao-feita` que ele cobre (a que veio antes); a fala própria dele a plataforma não mostra.
+      const v = { arquivos: [...textosDe(e.itens), ...textosDe(e.escritos)], em: e.em }
+      this.verdades.push(v)
+      this.ls.forEach((l, i) => {
+        if (l.tipo === 'fala' && l.documentacao && !l.documentacao.doAgente && mesmosArquivosOuPerto(l.documentacao.arquivos, l.em, v)) this.trocar(i, { ...l, documentacao: { ...l.documentacao, doAgente: true } })
+      })
+      return
+    }
     // G.29 §3: os eventos dos arquivos de passagem viram marcos de quem os produziu (a QA, o techlead, a Arquiteta).
     const marcoDoAgente = G29_MARCOS[e.event]
     if (marcoDoAgente) {
       this.grupo = -1
       const texto = marcoDoAgente.texto(e)
-      if (texto) this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: condutorDoEvento(e) ?? marcoDoAgente.ator, fase: marcoDoAgente.fase ? marcoDoAgente.fase(e) : this.fase, texto, marco: true })
+      if (texto) {
+        // 15/11 (rodada 4 da REIN): o agente de documentação reaproveita o caminho do `documentar`, e por isso sai um `documentacao-feita` "da Arquiteta".
+        // Quem escreveu só se sabe pelo `documentacao-da-verdade` (que vem DEPOIS, ou antes) ou pela `origem` do atividade.json: a fala guarda os arquivos.
+        const arquivos = e.event === 'documentacao-feita' ? textosDe(e.arquivos) : []
+        const doAgente = arquivos.length > 0 && this.verdades.some((v) => mesmosArquivosOuPerto(arquivos, e.em, v))
+        this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: condutorDoEvento(e) ?? marcoDoAgente.ator, fase: marcoDoAgente.fase ? marcoDoAgente.fase(e) : this.fase, texto, marco: true, ...(arquivos.length ? { documentacao: { id: typeof e.id === 'string' && e.id ? e.id : null, arquivos, ...(doAgente ? { doAgente: true as const } : {}) } } : {}) })
+      }
       return
     }
     if (e.event === 'custo-final') {
@@ -846,6 +864,17 @@ export class Normalizador {
       else this.custoPendente = custo
     }
   }
+}
+
+const textosDe = (v: unknown): string[] => (Array.isArray(v) ? v : []).filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+/** A janela entre o `documentacao-feita` e o `documentacao-da-verdade` do mesmo trabalho (na rodada 4: 9 s). */
+const JANELA_DA_VERDADE_MS = 120_000
+/** Os arquivos batem, ou um evento vem logo ao lado do outro (os dois são da mesma atividade: o histórico já vem separado por slug). */
+function mesmosArquivosOuPerto(arquivos: readonly string[], em: string | undefined, v: { arquivos: readonly string[]; em: string | undefined }): boolean {
+  if (arquivos.some((a) => v.arquivos.includes(a))) return true
+  const a = em ? Date.parse(em) : NaN
+  const b = v.em ? Date.parse(v.em) : NaN
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= JANELA_DA_VERDADE_MS
 }
 
 /** Atalho: normaliza uma lista inteira de eventos. */
