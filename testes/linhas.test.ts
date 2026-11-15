@@ -264,6 +264,29 @@ test('G.29 bloco 1: a verificação do projeto e a observação recusada são li
   assert.ok(ls.filter((l) => l.tipo === 'mecanica').every(ehMecanica), 'ficam nos detalhes, como as ferramentas')
 })
 
+test('15/11: o ensaio de API da fase é linha mecânica; só o vermelho marca, e sem ensaio nada aparece', () => {
+  const ls = linhasDe([
+    arq('executar_fase', { numero: 3 }),
+    ev('fase-fim', { custoUsd: 0.1 }),
+    ev('ensaio-da-fase', { numero: 3, verde: true, rotas: 4, linha: 'ensaio de API: verde — 4 rotas, nenhuma quebrou' }),
+    ev('ensaio-da-fase', { numero: 3, verde: true, rotas: 1, linha: 'ensaio de API: verde — 1 rota, nenhuma quebrou e os status esperados bateram' }),
+    ev('ensaio-da-fase', { numero: 3, verde: false, rotas: 3, linha: 'ensaio de API: VERMELHO — GET /clientes: devolveu 500' }),
+    ev('ensaio-da-fase', { numero: 3, verde: false, rotas: 2, linha: 'ensaio de API: VERMELHO — POST /clientes: esperava 422, veio 200' }),
+    ev('ensaio-da-fase', { numero: 3, verde: false, rotas: 0, linha: 'ensaio de API: VERMELHO — o ambiente não subiu: porta 8000 ocupada' }),
+    ev('ensaio-da-fase', { numero: 3, verde: null, rotas: 0, linha: '(ensaio de API: sem ambiente declarado)' })
+  ])
+  const m = ls.filter((l) => l.tipo === 'mecanica').map((l) => l.tipo === 'mecanica' && [l.fase, l.falha, l.alarme ?? false, l.texto])
+  assert.deepEqual(m, [
+    [3, false, false, 'ensaio de API: 4 rotas, nenhuma quebrou'],
+    [3, false, false, 'ensaio de API: 1 rota, nenhuma quebrou e os status esperados bateram'],
+    [3, true, false, 'ensaio de API: GET /clientes: deu 500'],
+    [3, true, false, 'ensaio de API: POST /clientes: esperava 422, veio 200'],
+    [3, true, false, 'ensaio de API: o ambiente não subiu: porta 8000 ocupada']
+  ])
+  assert.ok(ls.filter((l) => l.tipo === 'mecanica').every(ehMecanica))
+  assert.equal(linhasDe([ev('ensaio-da-fase', { numero: 3 })]).length, 0)
+})
+
 test('G.29 item 23: o review traz endurece quando a ponte conta; o JSONL antigo fica sem a chave (null, não 0)', () => {
   const com = linhasDe([ev('review-veredito', { tipo: 'final', sintese: true, achados: { bloqueia: 0, corrige: 1, endurece: 2, nit: 3, nota: 1 }, ms: 10 })])[0]
   const sem = linhasDe([ev('review-veredito', { tipo: 'final', achados: { bloqueia: 1, corrige: 0, nit: 0 } })])[0]

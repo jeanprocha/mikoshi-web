@@ -310,6 +310,21 @@ function verificacaoDoProjeto(e: EventoCru): { texto: string; falha: boolean } |
   return { texto: `verificação do projeto: ${partes.join(' · ')}`, falha }
 }
 
+/**
+ * 15/11: a linha do ensaio de API a partir do evento `ensaio-da-fase` ({verde, rotas, linha}). A `linha` da ponte já é a frase
+ * pronta ("ensaio de API: VERMELHO — GET /x: devolveu 500"); aqui só se tira o rótulo e se diz "deu 500" como o Jean fala.
+ */
+function ensaioDaFase(e: EventoCru, verde: boolean): string {
+  const linha = str(e.linha)
+  if (verde) {
+    const n = inteiro(e.rotas) ?? 0
+    const status = /status esperados bateram/.test(linha) ? ' e os status esperados bateram' : ''
+    return `ensaio de API: ${n} ${n === 1 ? 'rota' : 'rotas'}, nenhuma quebrou${status}`
+  }
+  const problema = linha.replace(/^\(?ensaio de API:\s*/i, '').replace(/^VERMELHO\s*[—-]\s*/i, '').replace(/devolveu (\d{3})/, 'deu $1').trim()
+  return `ensaio de API: ${curta(problema || 'falhou', 200)}`
+}
+
 /** O texto do review sem veredito (a mesma frase na Linha de passos e no traço). */
 export const TEXTO_SEM_VEREDITO = (final: boolean): string => `Review ${final ? 'final ' : 'da fase '}sem veredito: não valeu, a Arquiteta precisa pedir de novo`
 
@@ -732,6 +747,17 @@ export class Normalizador {
       this.grupo = -1
       const fase = typeof e.numero === 'number' ? e.numero : this.fase
       this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: condutorDoEvento(e) ?? this.condutor, fase, texto: v.texto, falha: v.falha })
+      return
+    }
+    // 15/11 (ambiente por atividade, etapa 2): o ensaio de API que a plataforma roda depois de cada fase de código. Linha de andamento
+    // da fase, no molde da verificação do projeto. Vermelho é falha da fase (nível 2 no diário), nunca alarme do Jean. `verde: null`
+    // (ou sem o evento) = não houve ensaio: nada aparece.
+    if (e.event === 'ensaio-da-fase') {
+      if (typeof e.verde !== 'boolean') return
+      const texto = ensaioDaFase(e, e.verde)
+      this.grupo = -1
+      const fase = typeof e.numero === 'number' ? e.numero : this.fase
+      this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator: condutorDoEvento(e) ?? this.condutor, fase, texto, falha: !e.verde })
       return
     }
     // 14/11 (ponto 4): a suíte vermelha que passou — pelos vermelhos que o Jean já tinha aceitado, ou pela resposta dele. A web ignorava.
