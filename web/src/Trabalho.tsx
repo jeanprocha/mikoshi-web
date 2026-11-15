@@ -13,6 +13,7 @@ import { type Linha, medidasDasFases } from '../../compartilhado/linhas.ts'
 import { horaIsoDaFase, passosDe } from '../../compartilhado/passos.ts'
 import { cartoesDaAtividade } from '../../compartilhado/avisos.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
+import { AmbienteDaAtividade } from './Ambiente.tsx'
 import type { Conexao, DadosDaConversa, DetalheCompleto } from './dados.ts'
 import { AcoesDaRegistrada } from './AcoesDaRegistrada.tsx'
 import { BotaoVpn } from './BotaoVpn.tsx'
@@ -211,6 +212,9 @@ export function Trabalho(p: Props) {
           {aceitaRecado(r.estado, r.local) && <BotoesDoRecado modo={recado.modo} aoAbrir={abrirRecado} />}
         </div>
       </header>
+
+      {/* 15/11 (ambiente por atividade): o estado e o link do ambiente que a plataforma sobe e reinicia sozinha, desde a primeira fase. */}
+      {r.local === 'atividades' && <AmbienteDaAtividade preview={detalhe.preview} />}
 
       {aceitaRecado(r.estado, r.local) && <RecadoDaAtividade key={`${r.slug}-${recado.abertura}`} slug={r.slug} modo={recado.modo} aoMudarModo={mudarModoDoRecado} />}
 

@@ -5,7 +5,7 @@
 //
 // Sem Node e sem DOM: o servidor lê o arquivo e passa o JSON; a tela e os testes importam daqui.
 
-import type { CriterioQa, DocumentacaoFeita, ModeloDaQaNaTela, NotaQa, OrigemDaFase, Papel, Pendencia, PreviewAtivo, Qa, ResultadoQa, TesteDecidido, Triagem, VerificacaoDaFase } from './tipos.ts'
+import type { CriterioQa, DocumentacaoFeita, EstadoDoAmbiente, ModeloDaQaNaTela, NotaQa, OrigemDaFase, Papel, Pendencia, PreviewAtivo, Qa, ResultadoQa, TesteDecidido, Triagem, VerificacaoDaFase } from './tipos.ts'
 
 const PAPEIS: readonly string[] = ['po', 'arquiteta', 'techlead', 'qa']
 
@@ -111,8 +111,58 @@ export function previewAtivoDe(cru: unknown, dePe: boolean | null = null): Previ
     login: texto(p.login) || 'preview',
     subidoEm: texto(p.subidoEm) || null,
     ...(texto(p.repositorio) ? { repositorio: texto(p.repositorio) } : {}),
-    dePe
+    dePe,
+    ...(ESTADOS_DO_AMBIENTE.includes(texto(p.estado)) ? { estado: texto(p.estado) as EstadoDoAmbiente } : {}),
+    ...(texto(p.motivo) ? { motivo: texto(p.motivo) } : {}),
+    ...(texto(p.em) ? { em: texto(p.em) } : {}),
+    ...(fotoDe(p.foto) ? { foto: fotoDe(p.foto) } : {}),
+    ...(entregaDe(p.entrega) ? { entrega: entregaDe(p.entrega) } : {})
   }
+}
+
+const ESTADOS_DO_AMBIENTE: readonly string[] = ['subindo', 'de-pe', 'reiniciando', 'caiu', 'encerrado']
+
+/** repositório → sha; o que não é texto sai, e sem nada útil é `null`. */
+function fotoDe(cru: unknown): Record<string, string> | null {
+  const o = objeto(cru)
+  if (!o) return null
+  const f = Object.fromEntries(Object.entries(o).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''))
+  return Object.keys(f).length ? f : null
+}
+
+function entregaDe(cru: unknown): { em: string; foto: Record<string, string> } | null {
+  const o = objeto(cru)
+  const foto = fotoDe(o?.foto)
+  return o && foto && texto(o.em) ? { em: texto(o.em), foto } : null
+}
+
+/** O que a tela diz do ambiente da atividade. `link`: há o que abrir agora (só de pé). */
+export type VistaDoAmbiente = { estado: EstadoDoAmbiente; rotulo: string; tom: 'verde' | 'amarelo' | 'vermelho' | 'neutro'; link: boolean; motivo: string | null; em: string | null }
+
+/**
+ * 15/11 (ambiente por atividade): do `preview-ativo.json` + o processo conferido pelo servidor à frase da tela. `de-pe` com o processo morto
+ * (`dePe === false`: o prazo do preview, ou uma queda) é "caiu" — o arquivo ainda diz que está de pé, mas não está. O registro antigo, sem
+ * estado, vale pelo processo; sem estado e sem como conferir (`dePe === null`), a tela não afirma nada (`null`).
+ */
+export function vistaDoAmbiente(p: PreviewAtivo | null | undefined): VistaDoAmbiente | null {
+  if (!p) return null
+  let estado: EstadoDoAmbiente | null = p.estado ?? null
+  let motivo = p.motivo ?? null
+  if (estado === null) estado = p.dePe === true ? 'de-pe' : p.dePe === false ? 'caiu' : null
+  if (estado === 'de-pe' && p.dePe === false) {
+    estado = 'caiu'
+    motivo = motivo ?? 'o processo do ambiente saiu (o prazo dele ou uma queda)'
+  }
+  if (estado === null) return null
+  const rotulos: Record<EstadoDoAmbiente, [string, VistaDoAmbiente['tom']]> = {
+    subindo: ['Ambiente subindo', 'amarelo'],
+    'de-pe': ['Ambiente de pé', 'verde'],
+    reiniciando: ['Ambiente reiniciando', 'amarelo'],
+    caiu: ['Ambiente caiu', 'vermelho'],
+    encerrado: ['Ambiente encerrado', 'neutro']
+  }
+  const [rotulo, tom] = rotulos[estado]
+  return { estado, rotulo, tom, link: estado === 'de-pe' && !!p.entrada, motivo: estado === 'caiu' ? motivo : null, em: p.em ?? null }
 }
 
 /**

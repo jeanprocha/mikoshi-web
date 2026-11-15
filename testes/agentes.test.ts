@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contagemDePendencias, correcoesDoTechleadDe, documentacoesDe, modeloDaQaDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, pendenciasDe, previewAtivoDe, qaDe, testeDecididoDe, triagemDe, verificacaoDaFase } from '../compartilhado/agentes.ts'
+import { contagemDePendencias, correcoesDoTechleadDe, documentacoesDe, modeloDaQaDe, numeroDaDocumentacao, origemDaFase, padroesDaFase, papelDe, pendenciasDe, previewAtivoDe, qaDe, testeDecididoDe, triagemDe, verificacaoDaFase, vistaDoAmbiente } from '../compartilhado/agentes.ts'
 
 // O que os arquivos de passagem do G.29 (docs/PLANO-G29.md §3) trazem é escrito por outro programa: a tela os lê com
 // cuidado. Estes testes fixam o que cada leitor aceita e o que joga fora.
@@ -124,6 +124,43 @@ test('teste decidido: arquivo e caso são o mínimo; a situação desconhecida n
   assert.equal(testeDecididoDe({ arquivo: 'a.ts', caso: 'x', situacao: 'ja-coberto' })?.situacao, 'ja-coberto')
   assert.equal(testeDecididoDe({ arquivo: 'a.ts', caso: 'x', situacao: 'inventada' })?.situacao, null)
   for (const v of [undefined, null, 'x', [], {}, { arquivo: 'a.ts' }, { caso: 'x' }, { arquivo: ' ', caso: 'x' }]) assert.equal(testeDecididoDe(v), null, JSON.stringify(v))
+})
+
+test('ambiente da atividade (15/11): o estado que a plataforma grava chega à tela, e o que não é estado conhecido some', () => {
+  const base = { url: 'http://h/preview/x/', entrada: 'http://h/preview/x/entrar?c=1', login: 'preview', subidoEm: '2026-11-15T11:00:00Z' }
+  const p = previewAtivoDe({ ...base, estado: 'reiniciando', em: '2026-11-15T11:05:00Z', foto: { Api: 'abc', Web: '', X: 3 }, entrega: { em: '2026-11-15T11:06:00Z', foto: { Api: 'def' } }, motivo: ' ' }, true)
+  assert.equal(p?.estado, 'reiniciando')
+  assert.equal(p?.em, '2026-11-15T11:05:00Z')
+  assert.deepEqual(p?.foto, { Api: 'abc' }, 'só sha em texto')
+  assert.deepEqual(p?.entrega, { em: '2026-11-15T11:06:00Z', foto: { Api: 'def' } })
+  assert.equal('motivo' in (p ?? {}), false, 'motivo em branco não entra')
+  assert.equal(previewAtivoDe({ ...base, estado: 'inventado' })?.estado, undefined)
+  assert.equal(previewAtivoDe({ ...base, entrega: { foto: { A: 'x' } } })?.entrega, undefined, 'entrega sem hora não vale')
+})
+
+test('vista do ambiente: subindo, de pé, reiniciando, caiu e encerrado; link só de pé; de pé com o processo morto é "caiu"', () => {
+  const reg = (estado: string, extra = {}, dePe: boolean | null = null) => previewAtivoDe({ url: 'http://h/preview/x/', entrada: 'http://h/preview/x/entrar', estado, em: '2026-11-15T11:00:00Z', ...extra }, dePe)
+  assert.deepEqual(vistaDoAmbiente(reg('subindo')), { estado: 'subindo', rotulo: 'Ambiente subindo', tom: 'amarelo', link: false, motivo: null, em: '2026-11-15T11:00:00Z' })
+  const dePeOk = vistaDoAmbiente(reg('de-pe', {}, true))
+  assert.equal(dePeOk?.rotulo, 'Ambiente de pé')
+  assert.equal(dePeOk?.tom, 'verde')
+  assert.equal(dePeOk?.link, true)
+  assert.equal(vistaDoAmbiente(reg('de-pe', {}, null))?.link, true, 'sem como conferir o processo, vale o que a plataforma gravou')
+  assert.equal(vistaDoAmbiente(reg('reiniciando', {}, false))?.estado, 'reiniciando', 'no reinício o processo antigo morre de propósito')
+  assert.equal(vistaDoAmbiente(reg('reiniciando'))?.link, false)
+  const caiu = vistaDoAmbiente(reg('caiu', { motivo: 'o comando saiu (código 3)' }))
+  assert.equal(caiu?.tom, 'vermelho')
+  assert.equal(caiu?.motivo, 'o comando saiu (código 3)')
+  const morreu = vistaDoAmbiente(reg('de-pe', {}, false))
+  assert.equal(morreu?.estado, 'caiu', 'o arquivo diz de pé, o processo não existe mais (prazo ou queda)')
+  assert.equal(morreu?.link, false)
+  assert.ok(morreu?.motivo)
+  assert.equal(vistaDoAmbiente(reg('encerrado'))?.tom, 'neutro')
+  // o registro antigo, de subir_preview, sem estado: vale pelo processo; sem como saber, a tela não afirma nada
+  assert.equal(vistaDoAmbiente(reg(undefined as unknown as string, {}, true))?.estado, 'de-pe')
+  assert.equal(vistaDoAmbiente(reg(undefined as unknown as string, {}, false))?.estado, 'caiu')
+  assert.equal(vistaDoAmbiente(reg(undefined as unknown as string, {}, null)), null)
+  assert.equal(vistaDoAmbiente(null), null)
 })
 
 test('modelo da QA: só diz o que a Arquiteta decidiu; plano sem o modelo ou QA dispensada não inventa "Sonnet"', () => {

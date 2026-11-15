@@ -145,7 +145,29 @@ export type ModeloDaQaNaTela = { modelo: string; motivo: string | null }
  * demonstração e o login `preview` que a QA usa. `dePe` é do servidor, não do arquivo: o processo do `preview.json` está vivo
  * (`true`), morreu (`false`) ou não há `preview.json` para conferir (`null`). Lido com `previewAtivoDe`.
  */
-export type PreviewAtivo = { url: string; entrada: string; login: string; subidoEm: string | null; repositorio?: string; dePe: boolean | null }
+export type PreviewAtivo = {
+  url: string
+  entrada: string
+  login: string
+  subidoEm: string | null
+  repositorio?: string
+  dePe: boolean | null
+  /**
+   * 15/11 (ambiente por atividade): o estado que a plataforma grava — o ambiente da atividade sobe e reinicia sozinho. `null` no registro
+   * antigo (de `subir_preview`, sem estado). `encerrado` é derrubado de propósito (merge, conclusão, cancelamento); `caiu` não era para
+   * acontecer e traz o `motivo`. Lido com `previewAtivoDe`; a tela decide o que mostrar com `vistaDoAmbiente`.
+   */
+  estado?: EstadoDoAmbiente | null
+  motivo?: string | null
+  /** Quando o estado mudou (ISO). */
+  em?: string | null
+  /** A foto da árvore de cada repositório (repositório → sha) do ambiente de agora. */
+  foto?: Record<string, string> | null
+  /** A foto do reinício feito na entrega à QA: o código que a QA prova. */
+  entrega?: { em: string; foto: Record<string, string> } | null
+}
+
+export type EstadoDoAmbiente = 'subindo' | 'de-pe' | 'reiniciando' | 'caiu' | 'encerrado'
 
 /** O `.pergunta.json` que a ponte grava (`ponte/ponte-arquiteta.mjs#perguntar`). */
 export type Pergunta = {

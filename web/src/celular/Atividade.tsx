@@ -13,6 +13,7 @@ import { ultimaRespostaDoJean } from '../../../compartilhado/repeticao.ts'
 import { decidirSinal } from '../../../compartilhado/sinal.ts'
 import { ESTADOS_ATIVOS } from '../../../compartilhado/tipos.ts'
 import type { Linha } from '../../../compartilhado/linhas.ts'
+import { AmbienteDaAtividade } from '../Ambiente.tsx'
 import { type CorpoResposta, type DetalheCompleto, EVENTO_VPN, responder, useAtividade, vpnApi } from '../dados.ts'
 import { AcoesDaRegistrada } from '../AcoesDaRegistrada.tsx'
 import { Pedido } from '../Pedido.tsx'
@@ -425,6 +426,7 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
             <>
               <p className={no.marca === 'erro' ? 'c-erro-frase' : 'c-estado-frase'}>{frase}</p>
               {agoraFase && <p className="c-estado-frase c-estado-frase--fase">{agoraFase}</p>}
+              {ativa && <AmbienteDaAtividade preview={detalhe.preview} />}
               {avisoDoRecado && (
                 <p className="c-aviso-recado" role="status">
                   {avisoDoRecado}
