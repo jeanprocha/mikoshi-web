@@ -31,7 +31,8 @@ import { fraseDoEncerramento } from './dispensa.ts'
  * Quem fala numa linha. G.29: `po`, `techlead` e `qa` são os agentes novos; `executor` é o dev (o JSONL novo pode
  * dizer `dev`, lido como `executor`). E2: `claude` é o Claude Code da Conversa de projeto.
  */
-export type Ator = 'arquiteta' | 'executor' | 'revisor' | 'jean' | 'po' | 'techlead' | 'qa' | 'claude'
+/** 16/11 (rodada 8 da REIN): `documentador` é o agente de documentação do pós-merge; não conduz sessão (não é Condutor), só assina as linhas dele. */
+export type Ator = 'arquiteta' | 'executor' | 'revisor' | 'jean' | 'po' | 'techlead' | 'qa' | 'claude' | 'documentador'
 /** Os atores que CONDUZEM (sessões próprias); os outros trabalham para eles. E2: o `claude` conduz a Conversa. */
 export type Condutor = Papel | 'claude'
 export const ehCondutor = (a: unknown): a is Condutor => a === 'arquiteta' || a === 'po' || a === 'techlead' || a === 'qa' || a === 'claude'
@@ -192,7 +193,7 @@ const inteiro = (v: unknown): number | null => (typeof v === 'number' && Number.
  * Os eventos novos do G.29 (docs/PLANO-G29.md §3) que a Frequência conta como marcos. Cada um é a fala de quem o
  * produziu, escrita aqui porque o evento só traz os dados (veredito, motivo, quantas), não a frase.
  */
-const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => string; /** A fase a que o marco pertence, quando o evento a diz (o padrão é a fase em curso da leitura). */ fase?: (e: EventoCru) => number | null }> = {
+const G29_MARCOS: Record<string, { ator: Condutor | 'documentador'; texto: (e: EventoCru) => string; /** A fase a que o marco pertence, quando o evento a diz (o padrão é a fase em curso da leitura). */ fase?: (e: EventoCru) => number | null }> = {
   'qa-veredito': {
     ator: 'qa',
     texto: (e) => {
@@ -249,7 +250,7 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
   'teste-decidido': { ator: 'techlead', texto: testeDecididoMarco, fase: (e) => inteiro(e.numero) },
   // FLUXO-V3 F5 (30/10): o documentador de fundo escreveu a .IA de um repositório depois do merge (`ponte/documentador.mjs`).
   documentacao: {
-    ator: 'arquiteta',
+    ator: 'documentador',
     texto: (e) => {
       const arquivos = (Array.isArray(e.arquivos) ? e.arquivos : []).filter((a): a is string => typeof a === 'string' && a.trim() !== '')
       const repo = typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''
@@ -258,20 +259,20 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
       // 15/11: o agente de documentação também devolve lições para a Mikoshi (vão para a régua, não para o repositório); a linha só conta quantas.
       const licoes = inteiro(e.licoes)
       const paraAMikoshi = licoes !== null && licoes > 0 ? ` · ${licoes} ${licoes === 1 ? 'lição' : 'lições'} para a Mikoshi` : ''
-      return `Documentação de fundo${e.ensaio === true ? ' (ensaio)' : ''}${repo}: ${arquivos.length} arquivo${arquivos.length === 1 ? '' : 's'} — ${arquivos.map((a) => `\`${a}\``).join(', ')}${commit}${paraAMikoshi}.`
+      return `O agente de documentação${e.ensaio === true ? ' (ensaio)' : ''} escreveu a base de conhecimento${repo}: ${arquivos.length} arquivo${arquivos.length === 1 ? '' : 's'} — ${arquivos.map((a) => `\`${a}\``).join(', ')}${commit}${paraAMikoshi}.`
     }
   },
   // 15/11: depois de todos os repositórios, o recado e as sobras da atividade vão à fila do chat do PROJETO (`ponte/documentador.mjs`).
   // Uma linha só: o `recado-ao-chat` de cada repositório é detalhe e não vira linha. O `motivo` da ponte é texto livre: traduz o que se conhece.
   'recado-ao-projeto': {
-    ator: 'arquiteta',
+    ator: 'documentador',
     texto: (e) => {
       const fatos = inteiro(e.recado) ?? 0
       const sobras = inteiro(e.pendencias) ?? 0
       const partes = [fatos > 0 ? `${fatos} ${fatos === 1 ? 'fato' : 'fatos'}` : '', sobras > 0 ? `${sobras} ${sobras === 1 ? 'sobra' : 'sobras'}` : ''].filter(Boolean)
       const contagem = partes.length ? `${partes.join(' e ')}` : 'sem itens'
       const ensaio = e.ensaio === true ? ' (ensaio)' : ''
-      if (e.enfileirado === true) return `Recado ao chat do projeto${ensaio}: ${contagem}, entregue${e.subiu === false ? ' na fila (o chat ainda não subiu)' : ''}`
+      if (e.enfileirado === true) return `O agente de documentação deixou o recado ao chat do projeto${ensaio}: ${contagem}, entregue${e.subiu === false ? ' na fila (o chat ainda não subiu)' : ''}`
       const bruto = typeof e.motivo === 'string' ? e.motivo.trim() : ''
       let motivo = ''
       if (/rodada de teste/i.test(bruto)) motivo = 'rodada de teste'
@@ -279,15 +280,15 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
       else if (/já entregue/i.test(bruto)) motivo = 'já tinha sido entregue'
       else if (/ensaio/i.test(bruto) || (!bruto && e.ensaio === true)) motivo = e.ensaio === true ? '' : 'ensaio'
       else if (bruto) motivo = curta(bruto.replace(/^não entreguei o recado:\s*/i, ''), 200)
-      return `Recado ao chat do projeto${ensaio} não foi enviado${motivo ? `: ${motivo}` : ''}`
+      return `O agente de documentação não enviou o recado ao chat do projeto${ensaio}${motivo ? `: ${motivo}` : ''}`
     }
   },
   // 04/11: o plano de publicação que o ok do plano já cobriu: sem cartão, esta linha é o que o Jean vê.
   'publicacao-aprovada-no-plano': { ator: 'techlead', texto: (e) => `Publicação em ${typeof e.ambiente === 'string' ? e.ambiente : 'ambiente de teste'} sem novo cartão: o ok do plano já cobria${typeof e.passos === 'number' ? ` (${e.passos} passos)` : ''}.${typeof e.porque === 'string' && e.porque ? ` Por quê: ${curta(e.porque, 300)}` : ''}` },
   'reload-automatico': { ator: 'techlead', texto: (e) => `Reload em ${typeof e.ambiente === 'string' ? e.ambiente : 'ambiente de teste'} ${e.ok === false ? 'falhou e voltou a ser cartão' : 'rodou sozinho, antes das conferências'}.` },
-  'documentador-pulou': { ator: 'arquiteta', texto: (e) => `Documentação de fundo pulada${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''}${typeof e.motivo === 'string' && e.motivo ? `: ${curta(e.motivo, 200)}` : '.'}` },
-  'documentador-pendente': { ator: 'arquiteta', texto: (e) => `Documentação de fundo${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''} ficou pendente (projeto sem commit autônomo): ver observacoes/documentacao-pendente.md.` },
-  'documentador-erro': { ator: 'arquiteta', texto: (e) => `Documentação de fundo falhou${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''}${typeof e.mensagem === 'string' && e.mensagem ? `: ${curta(e.mensagem, 200)}` : '.'}` },
+  'documentador-pulou': { ator: 'documentador', texto: (e) => `O agente de documentação pulou a documentação de fundo${e.ensaio === true ? ' (ensaio)' : ''}${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''}${typeof e.motivo === 'string' && e.motivo ? `: ${curta(e.motivo, 200)}` : '.'}` },
+  'documentador-pendente': { ator: 'documentador', texto: (e) => `O agente de documentação deixou a documentação de fundo${e.ensaio === true ? ' (ensaio)' : ''}${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''} pendente (projeto sem commit autônomo): ver observacoes/documentacao-pendente.md.` },
+  'documentador-erro': { ator: 'documentador', texto: (e) => `O agente de documentação falhou na documentação de fundo${e.ensaio === true ? ' (ensaio)' : ''}${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''}${typeof e.mensagem === 'string' && e.mensagem ? `: ${curta(e.mensagem, 200)}` : '.'}` },
   // G.29 bloco 1b (decisão 9): a Arquiteta documentou por `documentar`, sem fase; o custo entra na frase porque não há fase-fim que o mostre.
   'documentacao-feita': {
     ator: 'arquiteta',
@@ -335,9 +336,14 @@ function verificacaoDoProjeto(e: EventoCru): { texto: string; falha: boolean } |
   const partes = resultados.map((r) => {
     const codigo = r.codigo as number
     const antes = inteiro(r.antes)
-    const nova = codigo !== 0 && (antes === null || antes === 0)
+    // 16/11 (rodada 8 da REIN): o vermelho que a ponte reconhece como aceito/antigo traz os nomes (`antigos`) e não é da fase, mesmo sem linha de base;
+    // sem o campo (evento antigo), a linha é a de sempre.
+    const antigos = Array.isArray(r.antigos) ? r.antigos.filter((n): n is string => typeof n === 'string' && n.trim() !== '').map((n) => (n.split(/[\\/]/).pop() ?? n).trim()) : []
+    const ehAntigo = codigo !== 0 && antigos.length > 0
+    const nova = codigo !== 0 && !ehAntigo && (antes === null || antes === 0)
     if (nova) falha = true
-    return `${comandoCurto(r.comando as string)} ${codigo}${nova ? ' (novo)' : codigo !== 0 ? ' (já falhava)' : ''}`
+    const marca = nova ? ' (novo)' : ehAntigo ? ` (antigo: ${antigos.slice(0, 2).join(', ')}${antigos.length > 2 ? ` +${antigos.length - 2}` : ''})` : codigo !== 0 ? ' (já falhava)' : ''
+    return `${comandoCurto(r.comando as string)} ${codigo}${marca}`
   })
   return { texto: `verificação do projeto: ${partes.join(' · ')}`, falha }
 }
@@ -885,7 +891,7 @@ export class Normalizador {
         // Quem escreveu só se sabe pelo `documentacao-da-verdade` (que vem DEPOIS, ou antes) ou pela `origem` do atividade.json: a fala guarda os arquivos.
         const arquivos = e.event === 'documentacao-feita' ? textosDe(e.arquivos) : []
         const doAgente = arquivos.length > 0 && this.verdades.some((v) => mesmosArquivosOuPerto(arquivos, e.em, v))
-        this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: condutorDoEvento(e) ?? marcoDoAgente.ator, fase: marcoDoAgente.fase ? marcoDoAgente.fase(e) : this.fase, texto, marco: true, ...(arquivos.length ? { documentacao: { id: typeof e.id === 'string' && e.id ? e.id : null, arquivos, ...(doAgente ? { doAgente: true as const } : {}) } } : {}) })
+        this.push({ id, seq: e.seq, em: e.em, tipo: 'fala', ator: marcoDoAgente.ator === 'documentador' ? 'documentador' : (condutorDoEvento(e) ?? marcoDoAgente.ator), fase: marcoDoAgente.fase ? marcoDoAgente.fase(e) : this.fase, texto, marco: true, ...(arquivos.length ? { documentacao: { id: typeof e.id === 'string' && e.id ? e.id : null, arquivos, ...(doAgente ? { doAgente: true as const } : {}) } } : {}) })
       }
       return
     }

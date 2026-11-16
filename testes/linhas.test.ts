@@ -243,24 +243,62 @@ test('G.29 bloco 1b: a correção do techlead e a documentação da Arquiteta vi
 test('15/11: a documentação de fundo conta as lições para a Mikoshi e o ensaio; o recado ao projeto é uma linha só', () => {
   const texto = (e: EventoCru) => linhasDe([e]).map((l) => l.tipo === 'fala' && l.texto)
   const doc = { arquivos: ['docs/.IA/README.md'], repositorio: 'api', commit: 'abcdef123456', push: true }
-  assert.deepEqual(texto(ev('documentacao', doc)), ['Documentação de fundo em api: 1 arquivo — `docs/.IA/README.md` (commit abcdef1, publicado).'], 'sem lições, a linha é a de sempre')
-  assert.deepEqual(texto(ev('documentacao', { ...doc, licoes: 0 })), ['Documentação de fundo em api: 1 arquivo — `docs/.IA/README.md` (commit abcdef1, publicado).'])
+  assert.deepEqual(texto(ev('documentacao', doc)), ['O agente de documentação escreveu a base de conhecimento em api: 1 arquivo — `docs/.IA/README.md` (commit abcdef1, publicado).'], 'sem lições, a linha é a de sempre')
+  assert.deepEqual(texto(ev('documentacao', { ...doc, licoes: 0 })), ['O agente de documentação escreveu a base de conhecimento em api: 1 arquivo — `docs/.IA/README.md` (commit abcdef1, publicado).'])
   assert.match(String(texto(ev('documentacao', { ...doc, licoes: 1 }))[0]), /publicado\) · 1 lição para a Mikoshi\.$/)
   assert.match(String(texto(ev('documentacao', { ...doc, licoes: 3 }))[0]), /· 3 lições para a Mikoshi\.$/)
-  assert.match(String(texto(ev('documentacao', { ...doc, ensaio: true }))[0]), /^Documentação de fundo \(ensaio\) em api:/)
+  assert.match(String(texto(ev('documentacao', { ...doc, ensaio: true }))[0]), /^O agente de documentação \(ensaio\) escreveu a base de conhecimento em api:/)
 
   const recado = { slug: 'x', apelido: 'rein', recado: 2, pendencias: 1 }
-  assert.deepEqual(texto(ev('recado-ao-projeto', { ...recado, enfileirado: true, subiu: true })), ['Recado ao chat do projeto: 2 fatos e 1 sobra, entregue'])
-  assert.deepEqual(texto(ev('recado-ao-projeto', { ...recado, recado: 1, pendencias: 0, enfileirado: true, subiu: false })), ['Recado ao chat do projeto: 1 fato, entregue na fila (o chat ainda não subiu)'])
-  assert.deepEqual(texto(ev('recado-ao-projeto', { ...recado, pendencias: 3, recado: 0, enfileirado: true, subiu: true, ensaio: true })), ['Recado ao chat do projeto (ensaio): 3 sobras, entregue'])
+  assert.deepEqual(texto(ev('recado-ao-projeto', { ...recado, enfileirado: true, subiu: true })), ['O agente de documentação deixou o recado ao chat do projeto: 2 fatos e 1 sobra, entregue'])
+  assert.deepEqual(texto(ev('recado-ao-projeto', { ...recado, recado: 1, pendencias: 0, enfileirado: true, subiu: false })), ['O agente de documentação deixou o recado ao chat do projeto: 1 fato, entregue na fila (o chat ainda não subiu)'])
+  assert.deepEqual(texto(ev('recado-ao-projeto', { ...recado, pendencias: 3, recado: 0, enfileirado: true, subiu: true, ensaio: true })), ['O agente de documentação deixou o recado ao chat do projeto (ensaio): 3 sobras, entregue'])
   const naoFoi = (motivo?: string, extra: Record<string, unknown> = {}) => texto(ev('recado-ao-projeto', { ...recado, enfileirado: false, ...(motivo ? { motivo } : {}), ...extra }))
-  assert.deepEqual(naoFoi('rodada de teste'), ['Recado ao chat do projeto não foi enviado: rodada de teste'])
-  assert.deepEqual(naoFoi('o projeto rein nunca teve chat (sem conversas/rein): não criei um'), ['Recado ao chat do projeto não foi enviado: o projeto ainda não tem chat'])
-  assert.deepEqual(naoFoi('já entregue'), ['Recado ao chat do projeto não foi enviado: já tinha sido entregue'])
-  assert.deepEqual(naoFoi('ensaio'), ['Recado ao chat do projeto não foi enviado: ensaio'])
-  assert.deepEqual(naoFoi(undefined, { ensaio: true }), ['Recado ao chat do projeto (ensaio) não foi enviado'])
-  assert.deepEqual(naoFoi('não entreguei o recado: EACCES'), ['Recado ao chat do projeto não foi enviado: EACCES'])
+  assert.deepEqual(naoFoi('rodada de teste'), ['O agente de documentação não enviou o recado ao chat do projeto: rodada de teste'])
+  assert.deepEqual(naoFoi('o projeto rein nunca teve chat (sem conversas/rein): não criei um'), ['O agente de documentação não enviou o recado ao chat do projeto: o projeto ainda não tem chat'])
+  assert.deepEqual(naoFoi('já entregue'), ['O agente de documentação não enviou o recado ao chat do projeto: já tinha sido entregue'])
+  assert.deepEqual(naoFoi('ensaio'), ['O agente de documentação não enviou o recado ao chat do projeto: ensaio'])
+  assert.deepEqual(naoFoi(undefined, { ensaio: true }), ['O agente de documentação não enviou o recado ao chat do projeto (ensaio)'])
+  assert.deepEqual(naoFoi('não entreguei o recado: EACCES'), ['O agente de documentação não enviou o recado ao chat do projeto: EACCES'])
   assert.deepEqual(texto(ev('recado-ao-chat', { slug: 'x', repositorio: 'api', itens: ['um fato'] })), [], 'o detalhe por repositório não vira linha')
+})
+
+// 16/11 (rodada 8 da REIN): os eventos do agente de documentação do pós-merge saíam como se a Arquiteta os tivesse produzido (o evento traz `ator: 'arquiteta'`).
+// Eventos reais da atividade de 16/11 (08:47Z a 08:49Z), só com a prosa de `naoDocumentei` encurtada.
+test('16/11: a documentação de fundo pulada e o recado ao projeto são do agente de documentação, não da Arquiteta', () => {
+  const slug = 'rein-2026-11-16-observacao-do-cliente-no-lapis-e-no-novo-cliente-teste-8'
+  const reais: EventoCru[] = [
+    ev('documentador-pulou', { ator: 'arquiteta', slug, repositorio: 'Ctrle7Web', motivo: 'a sessão não mudou nenhum arquivo da base de conhecimento', custoUsd: 0.3094677, naoDocumentei: 'o comportamento da observação do cliente', linhas: {}, nada: true, licoes: 0, recado: 1, ensaio: true }),
+    ev('documentador-pulou', { ator: 'arquiteta', slug, repositorio: 'Ctrle7Api', motivo: 'a sessão não mudou nenhum arquivo da base de conhecimento', custoUsd: 0.6010920000000001, naoDocumentei: 'a atividade já tem o contrato completo', linhas: {}, nada: true, licoes: 0, recado: 0, ensaio: true }),
+    ev('recado-ao-projeto', { ator: 'arquiteta', slug, apelido: 'rein', recado: 1, pendencias: 2, enfileirado: false, subiu: null, motivo: 'ensaio', ensaio: true })
+  ]
+  const falas = linhasDe(reais).map((l) => l.tipo === 'fala' && [l.ator, l.texto])
+  assert.deepEqual(falas, [
+    ['documentador', 'O agente de documentação pulou a documentação de fundo (ensaio) em Ctrle7Web: a sessão não mudou nenhum arquivo da base de conhecimento'],
+    ['documentador', 'O agente de documentação pulou a documentação de fundo (ensaio) em Ctrle7Api: a sessão não mudou nenhum arquivo da base de conhecimento'],
+    ['documentador', 'O agente de documentação não enviou o recado ao chat do projeto (ensaio)']
+  ])
+  // Sem `ensaio` no evento, a marca não aparece; os outros eventos do documentador também saem com o ator dele.
+  const sem = linhasDe([
+    ev('documentador-pulou', { ator: 'arquiteta', repositorio: 'api', motivo: 'nada mudou' }),
+    ev('documentador-pendente', { ator: 'arquiteta', repositorio: 'api' }),
+    ev('documentador-erro', { ator: 'arquiteta', repositorio: 'api', mensagem: 'EACCES' }),
+    ev('documentacao', { ator: 'arquiteta', arquivos: ['docs/.IA/README.md'], repositorio: 'api' })
+  ]).map((l) => l.tipo === 'fala' && [l.ator, l.texto])
+  assert.deepEqual(sem, [
+    ['documentador', 'O agente de documentação pulou a documentação de fundo em api: nada mudou'],
+    ['documentador', 'O agente de documentação deixou a documentação de fundo em api pendente (projeto sem commit autônomo): ver observacoes/documentacao-pendente.md.'],
+    ['documentador', 'O agente de documentação falhou na documentação de fundo em api: EACCES'],
+    ['documentador', 'O agente de documentação escreveu a base de conhecimento em api: 1 arquivo — `docs/.IA/README.md`.']
+  ])
+})
+
+test('16/11: a verificação do projeto diz o vermelho antigo aceito (com até dois nomes), o novo e o verde', () => {
+  const linha = (resultados: object[]) => linhasDe([arq('executar_fase', { numero: 7 }), ev('fase-fim', { custoUsd: 0.1 }), ev('verificacao-da-fase', { ator: 'techlead', numero: 7, resultados })]).filter((l) => l.tipo === 'mecanica').map((l) => l.tipo === 'mecanica' && [l.falha, l.texto])
+  assert.deepEqual(linha([{ comando: 'npm run lint', codigo: 0, antes: 0 }, { comando: 'php artisan test', codigo: 1, antes: null, antigos: ['Tests\\Feature\\OsFiltroPorAtividadeTest'] }]), [[false, 'verificação do projeto: lint 0 · php artisan test 1 (antigo: OsFiltroPorAtividadeTest)']])
+  assert.deepEqual(linha([{ comando: 'php artisan test', codigo: 2, antes: 1, antigos: ['A', 'Tests/Feature/B', 'C', 'D'] }]), [[false, 'verificação do projeto: php artisan test 2 (antigo: A, B +2)']])
+  assert.deepEqual(linha([{ comando: 'npx tsc', codigo: 1, antes: 0, antigos: [] }]), [[true, 'verificação do projeto: tsc 1 (novo)']], 'antigos vazio não é antigo')
+  assert.deepEqual(linha([{ comando: 'npx tsc', codigo: 0, antes: 0 }]), [[false, 'verificação do projeto: tsc 0']])
 })
 
 test('G.29 bloco 1: a verificação do projeto e a observação recusada são linhas mecânicas; só a falha nova marca', () => {
