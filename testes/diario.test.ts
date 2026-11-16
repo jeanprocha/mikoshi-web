@@ -172,6 +172,21 @@ test('custo do chat: a diferença para o acumulado da sessão; recomeça na sess
   assert.deepEqual(custos, ['0,55', '0,90', '0,11', '0,24', '0,19', '0,44', '0,31'])
 })
 
+test('16/11: o conversa-aberta não zera o acumulado da sessão (SDK 0.3.277 em diante); log antigo e sessão nova seguem a regra de sempre', () => {
+  const turno = (em: string, sessionId: string, custoUsd: number): EventoDoChat[] => [
+    { em: `${em}:01Z`, event: 'sessao', sessionId },
+    { em: `${em}:02Z`, event: 'texto', ator: 'claude', texto: 'Ok.' },
+    { em: `${em}:03Z`, event: 'turno-fim', custoUsd }
+  ]
+  const custos = (eventos: EventoDoChat[]) => entradasDoChat(eventos, []).filter((e) => e.id.startsWith('chat-custo:')).map((e) => e.titulo.replace(/^Chat respondeu \(US\$ (.*)\)$/, '$1'))
+  // Os totais 0,4135 e 0,5172 e a sessão eea8f92d são reais (chat de uma atividade de 16/11); o `conversa-aberta` no meio é montado.
+  assert.deepEqual(custos([...turno('2026-11-16T10:00', 'eea8f92d', 0.4135), { em: '2026-11-16T10:30:00Z', event: 'conversa-aberta' }, ...turno('2026-11-16T10:31', 'eea8f92d', 0.5172)]), ['0,41', '0,10'])
+  // Log antigo (a sessão retomada recomeçava do zero): o total vem menor que o acumulado e vale inteiro. Montado.
+  assert.deepEqual(custos([...turno('2026-11-05T10:00', 'a1', 1.45), { em: '2026-11-05T10:30:00Z', event: 'conversa-aberta' }, ...turno('2026-11-05T10:31', 'a1', 0.3)]), ['1,45', '0,30'])
+  // Sessão nova (outro sessionId) recomeça a conta, com ou sem reabertura. Montado.
+  assert.deepEqual(custos([...turno('2026-11-16T10:00', 'eea8f92d', 0.4135), ...turno('2026-11-16T11:00', 'nova', 0.52)]), ['0,41', '0,52'])
+})
+
 test('lote A: o plano conta as fases e diz quem escreveu', () => {
   const md = '## Plano (10:19)\n\n1. [ ] **Domínio**\n   - x\n2. [ ] **Apresentação**\n3. [ ] **Porta**\n\n## Teste final\n\n## Plano — decisões técnicas (10:20)\n\n- a\n\n## Plano aprovado pelo Jean (10:26)\n'
   const c = cabecalhosDoPlano(md, '2026-11-06T10:59:00.000Z')

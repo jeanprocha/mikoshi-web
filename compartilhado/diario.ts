@@ -310,12 +310,13 @@ export function entradasDoChat(eventos: readonly EventoDoChat[], fila: readonly 
   // turno é o do aviso — a resposta dele é para o Jean (o `contexto` do turno não distingue os dois).
   let ultimaDoJean = ''
   // 07/11 (6.3 da REIN): o `custoUsd` do turno-fim é o `total_cost_usd` do SDK, ACUMULADO na sessão do chat (0,55 → 1,45 → 1,56),
-  // e o diário o mostrava como o custo da resposta. A conta recomeça numa sessão nova (outro sessionId, como na renovação) e
-  // quando o processo reabre (`conversa-aberta`, mesmo retomando a sessão).
+  // e o diário o mostrava como o custo da resposta. A conta recomeça numa sessão nova (outro sessionId, como na renovação).
+  // 16/11: o processo que reabre (`conversa-aberta`) NÃO zera mais a conta. Desde o SDK 0.3.277 a sessão retomada continua o total
+  // (o primeiro turno depois da reabertura vem com o custo da sessão inteira), então zerar fazia esse turno entrar todo como custo dele.
+  // Log antigo, de quando a sessão retomada recomeçava do zero, cai na regra abaixo: valor menor que o acumulado vale inteiro.
   let sessaoDoCusto = ''
   let acumuladoDaSessao = 0
   for (const e of eventos) {
-    if (e.event === 'conversa-aberta') acumuladoDaSessao = 0
     if (e.event === 'sessao' && typeof e.sessionId === 'string' && e.sessionId !== sessaoDoCusto) {
       sessaoDoCusto = e.sessionId
       acumuladoDaSessao = 0
