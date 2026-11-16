@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { custoDoUso, ehMecanica, emOrdem, linhasDe, medidasDasFases, Normalizador, type EventoCru } from '../compartilhado/linhas.ts'
+import { comandoDeDentroDoDocker, custoDoUso, ehMecanica, emOrdem, linhasDe, medidasDasFases, Normalizador, type EventoCru } from '../compartilhado/linhas.ts'
+import { entradasDasLinhas } from '../compartilhado/diario.ts'
+import { passosDe, resumoDosPassos } from '../compartilhado/passos.ts'
 import { eventosDaConversa } from '../servidor/conversa.ts'
 import { lerHistorico } from '../servidor/historico.ts'
 import { LAB, raizTemporaria, VENCIDAS } from './apoio.ts'
@@ -519,4 +521,110 @@ test('31/10: a fala do Jean leva os anexos válidos; uma mensagem só com o prin
   assert.deepEqual(falas[0]!.tipo === 'fala' && falas[0]!.anexos, [{ nome: 'print.png', tipo: 'image/png', tamanho: 12, arquivo: 'k1-print.png' }])
   assert.deepEqual(falas[1]!.tipo === 'fala' && falas[1]!.anexos, [{ nome: 'k2-a.txt', tipo: 'application/octet-stream', tamanho: 0, arquivo: 'k2-a.txt' }])
   assert.equal(falas[2]!.tipo === 'fala' && falas[2]!.anexos, undefined)
+})
+
+// ───── Rodada 9 da REIN (16/11): rótulos do diário. Os eventos abaixo são cópias reais de `sessao.jsonl` da atividade …-teste-9 (e da …-teste-8) ─────
+
+const REAL_VERIFICACAO_FASE_4: EventoCru = {"em":"2026-11-16T11:17:13.436Z","ator":"techlead","event":"verificacao-da-fase","numero":4,"resultados":[{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Web:/home/jean/projetos/rein/Ctrle7Web -w /home/jean/projetos/rein/Ctrle7Web ctrle7-node24-test:latest npx vue-tsc --noEmit --incremental --tsBuildInfoFile /home/jean/.docker-home-ctrle7/.cache/verificacao/Ctrle7Web/tsbuildinfo","codigo":2,"antes":0,"ms":16525},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Web:/home/jean/projetos/rein/Ctrle7Web -w /home/jean/projetos/rein/Ctrle7Web ctrle7-node24-test:latest npx eslint . --cache --cache-location /home/jean/.docker-home-ctrle7/.cache/verificacao/Ctrle7Web/eslintcache","codigo":0,"antes":0,"ms":12033},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Web:/home/jean/projetos/rein/Ctrle7Web -w /home/jean/projetos/rein/Ctrle7Web ctrle7-node24-test:latest npm run --silent excecoes:contar","codigo":0,"antes":0,"ms":6370},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Web:/home/jean/projetos/rein/Ctrle7Web -w /home/jean/projetos/rein/Ctrle7Web ctrle7-node24-test:latest npm test -- src/composables/os src/componentes/os","codigo":0,"antes":0,"ms":20835,"area":"os"},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Web:/home/jean/projetos/rein/Ctrle7Web -w /home/jean/projetos/rein/Ctrle7Web ctrle7-node24-test:latest npm test -- Cliente useBuscaRemota","codigo":0,"antes":0,"ms":12170,"area":"cliente"},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Web:/home/jean/projetos/rein/Ctrle7Web -w /home/jean/projetos/rein/Ctrle7Web ctrle7-node24-test:latest npm test -- src/api","codigo":0,"antes":0,"ms":4064,"area":"chamadas-da-api"}],"antesReaproveitado":false} as unknown as EventoCru
+// 11:28:47Z, fase 3: a área `os` foi cortada aos 120 s (ms 120007). O campo `estourou` AINDA NÃO existe no evento real: a ponte vai passar a mandá-lo
+// (mudança em curso no repositório irmão), então a cópia o acrescenta à mão.
+const REAL_VERIFICACAO_FASE_3: EventoCru = {"em":"2026-11-16T11:28:47.616Z","ator":"techlead","event":"verificacao-da-fase","numero":3,"resultados":[{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Api:/home/jean/projetos/rein/Ctrle7Api -w /home/jean/projetos/rein/Ctrle7Api ctrle7-php85-test:latest vendor/bin/pint --test","codigo":0,"antes":0,"ms":34303},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Api:/home/jean/projetos/rein/Ctrle7Api -w /home/jean/projetos/rein/Ctrle7Api ctrle7-php85-test:latest php artisan test --testsuite=Arquitetura --exclude-group=plantas","codigo":0,"antes":0,"ms":6549},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Api:/home/jean/projetos/rein/Ctrle7Api -w /home/jean/projetos/rein/Ctrle7Api ctrle7-php85-test:latest php artisan test --filter=Os","codigo":1,"antes":1,"ms":120007,"area":"os","antigos":["OsFiltroPorAtividadeTest"]},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Api:/home/jean/projetos/rein/Ctrle7Api -w /home/jean/projetos/rein/Ctrle7Api ctrle7-php85-test:latest php artisan test --filter=Cliente","codigo":0,"antes":0,"ms":64743,"area":"cliente"},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Api:/home/jean/projetos/rein/Ctrle7Api -w /home/jean/projetos/rein/Ctrle7Api ctrle7-php85-test:latest php artisan test --filter=Ctrle","codigo":0,"antes":0,"ms":18668,"area":"ctrle-legado"},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Api:/home/jean/projetos/rein/Ctrle7Api -w /home/jean/projetos/rein/Ctrle7Api ctrle7-php85-test:latest php artisan test --filter=Projeto","codigo":0,"antes":null,"ms":53595,"area":"projeto"},{"comando":"docker run --rm -u 1000:1000 -e HOME=/home/jean/.docker-home-ctrle7 -v /home/jean/.docker-home-ctrle7:/home/jean/.docker-home-ctrle7 -v /home/jean/projetos/rein/Ctrle7Api:/home/jean/projetos/rein/Ctrle7Api -w /home/jean/projetos/rein/Ctrle7Api ctrle7-php85-test:latest php artisan test --testsuite=Contrato","codigo":0,"antes":0,"ms":8940,"area":"contrato"},{"comando":"ensaio de API no ambiente da atividade","codigo":0,"antes":null,"ms":77365}],"antesReaproveitado":false} as unknown as EventoCru
+
+function textosMecanicos(evento: EventoCru): string[] {
+  return linhasDe([evento]).filter((l) => l.tipo === 'mecanica').map((l) => (l.tipo === 'mecanica' ? l.texto : ''))
+}
+
+test('16/11 rodada 9: a verificação do projeto mostra o comando de DENTRO do docker, a área na frente e o "(novo)"', () => {
+  assert.deepEqual(textosMecanicos(REAL_VERIFICACAO_FASE_4), ['verificação do projeto: vue-tsc 2 (novo) · eslint 0 · excecoes:contar 0 · os 0 · cliente 0 · chamadas-da-api 0'])
+})
+
+test('16/11 rodada 9: o comando que estourou o teto diz "não terminou" com os segundos, sem número de código (campo estourou)', () => {
+  const real = REAL_VERIFICACAO_FASE_3 as EventoCru & { resultados: Array<Record<string, unknown>> }
+  const comEstouro = { ...real, resultados: real.resultados.map((r) => (r.area === 'os' ? { ...r, estourou: true } : r)) } as EventoCru
+  assert.deepEqual(textosMecanicos(comEstouro), ['verificação do projeto: pint --test 0 · test --testsuite=Arquitetura 0 · os: não terminou (120 s) · cliente 0 · ctrle-legado 0 · projeto 0 · contrato 0 · ensaio de API no ambiente da at… 0'])
+  // Sem o campo (evento de hoje) a linha segue como antes: o vermelho antigo aceito, com o nome.
+  assert.match(textosMecanicos(real)[0]!, /os 1 \(antigo: OsFiltroPorAtividadeTest\)/)
+})
+
+test('16/11 rodada 9: comandoDeDentroDoDocker acha o comando interno em docker run, exec e compose', () => {
+  assert.equal(comandoDeDentroDoDocker('docker run --rm -u 1000:1000 -e HOME=/h -v /a:/a -w /a img:latest npm test -- src/api'), 'npm test -- src/api')
+  assert.equal(comandoDeDentroDoDocker('docker exec -it -w /app ctrle7 php artisan test --filter=Cliente'), 'test --filter=Cliente')
+  assert.equal(comandoDeDentroDoDocker('docker compose -f docker-compose.yml run --rm -e A=1 api vendor/bin/pint --test'), 'pint --test')
+  assert.equal(comandoDeDentroDoDocker('docker compose exec -T api npx eslint . --cache --cache-location /x/y'), 'eslint')
+  assert.equal(comandoDeDentroDoDocker('npx tsc --noEmit'), null)
+  assert.equal(comandoDeDentroDoDocker('docker run --rm img'), null)
+})
+
+// Fase paralela: `executar_fases` ({numeros}) e `paralelo-inicio` abrem 3 e 4; às 11:22:52Z o techlead responde à dúvida da fase 3 por `executar_fase`
+// com `resposta_ao_dev`. O que distingue a retomada é o `paralelo-inicio` que veio antes (a fase já tinha rodado); o evento da chamada só traz
+// `numero` e `resposta_ao_dev`.
+const REAL_PARALELO: EventoCru[] = [{"em":"2026-11-16T11:07:21.485Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_013AK6Kr6JPeCNdpRfXVZeVt","nome":"mcp__arquiteta__executar_fases","input":{"numeros":[3,4]},"modelo":"claude-sonnet-5-5","porque":"Agora decido os testes das fases 3 e 4. Preciso ver a lista de testes da área."},{"em":"2026-11-16T11:07:21.544Z","ator":"techlead","event":"paralelo-inicio","fases":[3,4],"repositorios":["Ctrle7Api","Ctrle7Web"],"base":""},{"em":"2026-11-16T11:22:52.991Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_016cacwfLkV2p7ND7EE1ZGAS","nome":"mcp__arquiteta__executar_fase","input":{"numero":3,"resposta_ao_dev":"Sim, atualize os 6 testes antigos (é consequência dos itens …"},"modelo":"claude-sonnet-5-5","porque":"Agora decido os testes das fases 3 e 4. Preciso ver a lista de testes da área."}] as unknown as EventoCru[]
+// Rodada 8 (sequência): fase 5 rodou, o dev parou em dúvida e o techlead respondeu por `executar_fase` com `resposta_ao_dev` (07:54:15Z, resultado, 07:56:46Z).
+const REAL_SEQUENCIA: EventoCru[] = [{"em":"2026-11-16T07:54:15.477Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_01C9e9wABq9LmB17bPPHbFRY","nome":"mcp__arquiteta__executar_fase","input":{"numero":5},"modelo":"claude-sonnet-5-5","porque":"Vou decidir o teste da fase 5 (Api, só leitura). Os casos vão para `CadastroDoClientePelaApiV1Test.php`, que já cobre o PUT do cliente."},{"em":"2026-11-16T07:56:35.425Z","ator":"techlead","event":"ferramenta-resultado","toolUseId":"toolu_01C9e9wABq9LmB17bPPHbFRY","nome":"mcp__arquiteta__executar_fase","ok":true,"ms":139948},{"em":"2026-11-16T07:56:46.464Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_01QhFZhjaEvW7tvxrWzjLnAg","nome":"mcp__arquiteta__executar_fase","input":{"numero":5,"resposta_ao_dev":"Decisão: a fase 3 foi dispensada (fechada sem executor), sub…"},"modelo":"claude-sonnet-5-5","porque":"Fases 3 e 4 dispensadas. Agora respondo a dúvida do dev na fase 5: os arquivos dela estão liberados."}] as unknown as EventoCru[]
+
+test('16/11 rodada 9: a retomada da fase paralela depois de uma dúvida é retomada (não "Começou a fase")', () => {
+  const ls = linhasDe(REAL_PARALELO.map((x, i) => ({ ...x, seq: i })))
+  const inicios = ls.filter((l) => l.tipo === 'fase-inicio')
+  assert.deepEqual(inicios.map((l) => l.tipo === 'fase-inicio' && [l.fase, l.tentativa, l.retomada === true]), [[3, 1, false], [4, 1, false], [3, 1, true]])
+  const titulos = entradasDasLinhas(ls).map((d) => d.titulo.replace(/:.*/, ''))
+  assert.deepEqual(titulos, ['Começaram as fases 3 e 4, em paralelo', 'Dev retomou a fase 3 (resposta do techlead)'])
+  // A chamada `executar_fases` recusada (sem o `paralelo-inicio`) não conta como rodada: a primeira `executar_fase` com resposta continua sendo o começo.
+  const recusada = linhasDe([REAL_PARALELO[0]!, REAL_PARALELO[2]!].map((x, i) => ({ ...x, seq: i }))).filter((l) => l.tipo === 'fase-inicio')
+  assert.ok(recusada[0]?.tipo === 'fase-inicio' && recusada[0].retomada !== true)
+})
+
+// 12:01:57Z (real): as fases 5 e 6 começam juntas. Uma fase só, ou três, usam a mesma lista ("3 e 4", "3, 4 e 5").
+test('16/11 rodada 9: o paralelo-inicio vira "Começaram as fases N e M, em paralelo" (uma entrada), e com uma fase só, "Começou a fase N"', () => {
+  const real = { em: '2026-11-16T12:01:57.595Z', ator: 'techlead', event: 'paralelo-inicio', fases: [5, 6], repositorios: ['Ctrle7Api', 'Ctrle7Web'], base: '' }
+  const titulo = (fases: number[]) => entradasDasLinhas(linhasDe([{ ...real, seq: 0, fases } as unknown as EventoCru])).map((d) => [d.nivel, d.papel, d.titulo])
+  assert.deepEqual(titulo([5, 6]), [[1, 'executor', 'Começaram as fases 5 e 6, em paralelo']])
+  assert.deepEqual(titulo([3, 4, 5]), [[1, 'executor', 'Começaram as fases 3, 4 e 5, em paralelo']])
+  assert.deepEqual(titulo([3]), [[1, 'executor', 'Começou a fase 3: Fase 3']])
+  // Cada fase do grupo ganha a sua linha de início (os passos abrem por ela) e a tentativa conta: a volta de uma delas é a tentativa 2.
+  const ls = linhasDe([{ ...real, seq: 0 }, { ...real, seq: 1, em: '2026-11-16T12:30:00.000Z' }] as unknown as EventoCru[])
+  assert.deepEqual(ls.filter((l) => l.tipo === 'fase-inicio').map((l) => l.tipo === 'fase-inicio' && [l.fase, l.tentativa]), [[5, 1], [6, 1], [5, 2], [6, 2]])
+})
+
+test('16/11 rodada 8: a retomada em sequência já saía como retomada (o caminho que a fase paralela agora também segue)', () => {
+  const ls = linhasDe(REAL_SEQUENCIA.map((x, i) => ({ ...x, seq: i })))
+  const titulos = entradasDasLinhas(ls).map((d) => d.titulo)
+  assert.deepEqual(titulos.map((t) => t.replace(/:.*/, '')), ['Começou a fase 5', 'Dev retomou a fase 5 (resposta do techlead)'])
+})
+
+test('16/11 rodada 9: documentador-sem-codigo vira uma linha do agente de documentação', () => {
+  // Sem evento real ainda: o formato é o do código da ponte (`ponte/documentador.mjs`, `registrarSemCodigo`): { event, slug, triagem } com a triagem como texto ("t-1").
+  const [l] = linhasDe([ev('documentador-sem-codigo', { slug: 'rein-2026-11-16-observacao-teste-9', triagem: 't-1' })])
+  assert.ok(l?.tipo === 'fala' && l.ator === 'documentador' && l.marco === true)
+  assert.equal(l.texto, 'O agente de documentação não abriu passada de documentação: a atividade foi encerrada sem código (triagem t-1)')
+  const [sem] = linhasDe([ev('documentador-sem-codigo', { slug: 'x', triagem: '' })])
+  assert.ok(sem?.tipo === 'fala' && sem.texto === 'O agente de documentação não abriu passada de documentação: a atividade foi encerrada sem código')
+})
+
+// ───── Rodada 9, a duração do passo: o `ms` do fase-fim já é o relógio desde o começo da tentativa; somar os fase-fim contava o primeiro trecho duas vezes ─────
+// Eventos reais de `sessao.jsonl` (rodada 9: `paralelo-inicio`, `executar_fase` das retomadas e os `fase-fim` do dev das fases 3 a 6; rodada 8: fase 5 em sequência, com 3 dúvidas), sem as saídas longas.
+const REAL_DURACAO_R9 = [{"em":"2026-11-16T11:07:21.544Z","ator":"techlead","event":"paralelo-inicio","fases":[3,4],"repositorios":["Ctrle7Api","Ctrle7Web"],"base":""},{"em":"2026-11-16T11:15:53.325Z","ator":"executor","event":"fase-fim","sessionId":"1837d311-dbcc-4dc0-a4df-b944d88d0824","custoUsd":0.14686488000000003,"subtype":"success","fase":4,"ms":304251},{"em":"2026-11-16T11:17:38.584Z","ator":"executor","event":"fase-fim","sessionId":"1837d311-dbcc-4dc0-a4df-b944d88d0824","custoUsd":0.17843513,"subtype":"success","fase":4,"ms":25137},{"em":"2026-11-16T11:22:46.291Z","ator":"executor","event":"fase-fim","sessionId":"1981ef40-b84b-4560-9130-cf663835b0ee","custoUsd":0.72555437,"subtype":"success","fase":3,"ms":669688,"impasse":true,"impasseMotivo":"duvida","impasseMin":11},{"em":"2026-11-16T11:22:52.991Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_016cacwfLkV2p7ND7EE1ZGAS","nome":"mcp__arquiteta__executar_fase","input":{"numero":3,"resposta_ao_dev":"x"}},{"em":"2026-11-16T11:23:39.060Z","ator":"executor","event":"fase-fim","sessionId":"1981ef40-b84b-4560-9130-cf663835b0ee","custoUsd":0.8158841200000002,"subtype":"success","fase":3,"ms":45594},{"em":"2026-11-16T12:01:57.595Z","ator":"techlead","event":"paralelo-inicio","fases":[5,6],"repositorios":["Ctrle7Api","Ctrle7Web"],"base":""},{"em":"2026-11-16T12:04:31.575Z","ator":"executor","event":"fase-fim","sessionId":"880d3a89-66f9-438a-a9ab-4ef86d8efb8f","custoUsd":0.01586715,"subtype":"success","fase":6,"ms":58787,"impasse":true,"impasseMotivo":"duvida","impasseMin":1},{"em":"2026-11-16T12:05:50.735Z","ator":"executor","event":"fase-fim","sessionId":"22727131-7f24-4a6d-acf4-1a80c278937f","custoUsd":0.01577419,"subtype":"success","fase":5,"ms":56414},{"em":"2026-11-16T12:08:29.128Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_01GGARMse5gz29K5Rw2KbYn7","nome":"mcp__arquiteta__executar_fase","input":{"numero":6,"resposta_ao_dev":"x"}},{"em":"2026-11-16T12:09:44.644Z","ator":"executor","event":"fase-fim","sessionId":"880d3a89-66f9-438a-a9ab-4ef86d8efb8f","custoUsd":0.02653026,"subtype":"success","fase":6,"ms":75126}] as unknown as EventoCru[]
+const REAL_DURACAO_R8_FASE_5 = [{"em":"2026-11-16T07:54:06.099Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_01YYduPy1LDKpA4to6TJEVJS","nome":"mcp__arquiteta__executar_fase","input":{"numero":5}},{"em":"2026-11-16T07:54:15.477Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_01C9e9wABq9LmB17bPPHbFRY","nome":"mcp__arquiteta__executar_fase","input":{"numero":5}},{"em":"2026-11-16T07:56:35.209Z","ator":"executor","event":"fase-fim","sessionId":"d6c240fe-c0b6-47b2-a4d4-5c51c24001a5","custoUsd":0.022839509999999997,"subtype":"success","fase":5,"ms":62129,"impasse":true,"impasseMotivo":"duvida","impasseMin":1},{"em":"2026-11-16T07:56:46.464Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_01QhFZhjaEvW7tvxrWzjLnAg","nome":"mcp__arquiteta__executar_fase","input":{"numero":5,"resposta_ao_dev":"x"}},{"em":"2026-11-16T07:57:55.923Z","ator":"executor","event":"fase-fim","sessionId":"d6c240fe-c0b6-47b2-a4d4-5c51c24001a5","custoUsd":0.041441549999999994,"subtype":"success","fase":5,"ms":69147,"impasse":true,"impasseMotivo":"duvida","impasseMin":1},{"em":"2026-11-16T07:58:04.830Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_0181a8YYG2JZbTVFbZVoNcKK","nome":"mcp__arquiteta__executar_fase","input":{"numero":5,"resposta_ao_dev":"x"}},{"em":"2026-11-16T07:59:35.991Z","ator":"executor","event":"fase-fim","sessionId":"d6c240fe-c0b6-47b2-a4d4-5c51c24001a5","custoUsd":0.16851590000000002,"subtype":"success","fase":5,"ms":90842,"impasse":true,"impasseMotivo":"duvida","impasseMin":2},{"em":"2026-11-16T07:59:42.636Z","ator":"techlead","event":"ferramenta-inicio","toolUseId":"toolu_01LQ51hdvXoPqy9xRnMJoxfz","nome":"mcp__arquiteta__executar_fase","input":{"numero":5,"resposta_ao_dev":"x"}},{"em":"2026-11-16T08:00:23.021Z","ator":"executor","event":"fase-fim","sessionId":"d6c240fe-c0b6-47b2-a4d4-5c51c24001a5","custoUsd":0.21472440000000004,"subtype":"success","fase":5,"ms":40070},{"em":"2026-11-16T08:05:25.958Z","ator":"executor","event":"fase-fim","sessionId":"d6c240fe-c0b6-47b2-a4d4-5c51c24001a5","custoUsd":0.4155841500000001,"subtype":"success","fase":5,"ms":231316}] as unknown as EventoCru[]
+
+test('16/11 rodada 9: a duração do passo é o relógio do início ao fim da fase, igual em sequência e em paralelo, e o resumo fecha com a soma', () => {
+  const ls = linhasDe(REAL_DURACAO_R9.map((x, i) => ({ ...x, seq: i })))
+  const passos = passosDe(ls, [], medidasDasFases(ls), null).filter((p) => p.numero !== null)
+  const segundos = Object.fromEntries(passos.map((p) => [p.id, Math.round((p.ms ?? 0) / 1000)]))
+  // 11:07:21 a 11:23:39 (16m18), 11:07:21 a 11:17:38 (10m17), 12:01:57 a 12:05:50 (3m53), 12:01:57 a 12:09:44 (7m47).
+  assert.deepEqual(segundos, { 'fase-3': 978, 'fase-4': 617, 'fase-5': 233, 'fase-6': 467 })
+  for (const p of passos) assert.ok(p.ms! <= Date.parse(p.fim!) - Date.parse(p.inicio!), `${p.id} não passa do relógio entre o início e o fim`)
+  assert.equal(resumoDosPassos(passos).ms, passos.reduce((s, p) => s + (p.ms ?? 0), 0))
+})
+
+test('16/11 rodada 8: a fase em sequência com três dúvidas também conta o relógio (07:54:15 a 08:05:25), não a soma dos trechos', () => {
+  const ls = linhasDe(REAL_DURACAO_R8_FASE_5.map((x, i) => ({ ...x, seq: i })))
+  const [p] = passosDe(ls, [], medidasDasFases(ls), null).filter((q) => q.numero === 5)
+  assert.equal(Math.round(p!.ms! / 1000), 670)
+})
+
+test('16/11: a tentativa nova (volta reprovada) soma o relógio dela ao da anterior; a retomada de dúvida não', () => {
+  const fim = (seq: number, em: string, ms: number): EventoCru => ({ seq, em, event: 'fase-fim', ator: 'executor', fase: 2, custoUsd: 0, ms } as unknown as EventoCru)
+  const ini = (seq: number, em: string, resposta?: string): EventoCru => ({ seq, em, event: 'ferramenta-inicio', ator: 'techlead', nome: 'mcp__arquiteta__executar_fase', input: { numero: 2, ...(resposta ? { resposta_ao_dev: resposta } : {}) } } as unknown as EventoCru)
+  const ls = linhasDe([ini(0, '2026-11-16T10:00:00.000Z'), fim(1, '2026-11-16T10:05:00.000Z', 1), ini(2, '2026-11-16T10:06:00.000Z', 'segue'), fim(3, '2026-11-16T10:08:00.000Z', 1), ini(4, '2026-11-16T10:20:00.000Z'), fim(5, '2026-11-16T10:21:00.000Z', 1)])
+  // Tentativa 1: 10:00 a 10:08 (480 s, com a dúvida no meio); tentativa 2: 10:20 a 10:21 (60 s).
+  assert.equal(medidasDasFases(ls)['2']!.ms, 540_000)
 })

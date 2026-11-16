@@ -11,7 +11,7 @@
 // Os ids são estáveis entre leituras: o servidor relê tudo a cada tique e grava só o que ainda não está no arquivo.
 
 import { alvoLegivel, type Linha, quemRespondeu, voltaDepoisDaTriagem } from './linhas.ts'
-import { fraseDoEncerramento } from './dispensa.ts'
+import { fraseDoEncerramento, listaDeFases } from './dispensa.ts'
 import { horaDaPonteParaInstante } from './horaDaPonte.ts'
 import type { Fase, Qa, Triagem } from './tipos.ts'
 
@@ -120,6 +120,12 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
         else r.push({ ...base, id: `agente:${l.em}`, nivel: 2, papel: l.papel, fase: null, titulo: `${papelLegivel(l.papel)} assumiu${l.momento ? ` (${l.momento})` : ''}` })
         return
       case 'fase-inicio':
+        // 16/11 (rodada 9): as fases que começam em paralelo ganham UMA entrada, na linha da primeira; as outras do grupo não repetem.
+        if (l.paralelo && l.paralelo.length > 1) {
+          if (l.fase !== l.paralelo[0]) return
+          r.push({ ...base, id: `fase-inicio:${l.fase}:${l.tentativa}:${l.em}`, nivel: 1, papel: 'executor', fase: l.fase, titulo: `Começaram as fases ${listaDeFases(l.paralelo)}, em paralelo` })
+          return
+        }
         // 06/11 (item 11): a volta diz o porquê — o veredito da reprovação, que o redator passa para a linguagem do Jean.
         // 06/11 (quarta atividade teste): com o papel "executor" o redator escreveu "O dev devolveu a fase 2"; quem devolve é o
         // techlead, que julgou. A volta é dele; o começo da primeira tentativa continua do dev.

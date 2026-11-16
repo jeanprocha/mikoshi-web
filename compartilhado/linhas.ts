@@ -66,7 +66,7 @@ export type Linha =
   | (Base & { tipo: 'permissao'; ator: Ator; fase: number | null; toolName: string; classe: string | null; motivo: string; resumo: string; estado: EstadoDaPermissao; acao: AcaoDaPermissao | null; por: PorDaPermissao | null; guardados: number | null })
   /** E2: o fim de um turno da Conversa: o custo que o SDK contou, a duração, se foi interrompido e o erro, se houve. */
   | (Base & { tipo: 'turno-fim'; ator: Ator; fase: null; custoUsd: number | null; duracaoMs: number | null; turnos: number | null; interrompido: boolean; erro: string | null })
-  | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string; /** Tentativa 2 em diante: por que a anterior foi reprovada (o veredito de quem julgou). */ motivo?: string; /** 15/11: o dev voltou à MESMA tentativa, com a resposta do techlead a uma dúvida (não é tentativa nova). */ retomada?: true })
+  | (Base & { tipo: 'fase-inicio'; fase: number; tentativa: number; nome: string; /** Tentativa 2 em diante: por que a anterior foi reprovada (o veredito de quem julgou). */ motivo?: string; /** 15/11: o dev voltou à MESMA tentativa, com a resposta do techlead a uma dúvida (não é tentativa nova). */ retomada?: true; /** 16/11: as fases que começaram juntas (`paralelo-inicio`), em ordem; o diário diz uma frase só, na linha da primeira. */ paralelo?: number[] })
   /** `impasse` (08/11): a volta do dev NÃO concluiu a fase — `duvida`/`vermelho` voltam ao techlead; os outros vão à triagem. */
   | (Base & { tipo: 'fase-fim'; fase: number; codigo: number | null; comando: string | null; ms: number | null; custoUsd: number | null; resumo: string; impasse?: string })
   /** `respondidoPor` (G30): `duble` quando quem aprovou foi o dublê do Jean de uma rodada de teste; `null` é o Jean de verdade. */
@@ -289,6 +289,8 @@ const G29_MARCOS: Record<string, { ator: Condutor | 'documentador'; texto: (e: E
   'documentador-pulou': { ator: 'documentador', texto: (e) => `O agente de documentação pulou a documentação de fundo${e.ensaio === true ? ' (ensaio)' : ''}${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''}${typeof e.motivo === 'string' && e.motivo ? `: ${curta(e.motivo, 200)}` : '.'}` },
   'documentador-pendente': { ator: 'documentador', texto: (e) => `O agente de documentação deixou a documentação de fundo${e.ensaio === true ? ' (ensaio)' : ''}${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''} pendente (projeto sem commit autônomo): ver observacoes/documentacao-pendente.md.` },
   'documentador-erro': { ator: 'documentador', texto: (e) => `O agente de documentação falhou na documentação de fundo${e.ensaio === true ? ' (ensaio)' : ''}${typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''}${typeof e.mensagem === 'string' && e.mensagem ? `: ${curta(e.mensagem, 200)}` : '.'}` },
+  // 16/11 (rodada 9): atividade encerrada sem código — o agente de documentação não abre passada por repositório (`ponte/documentador.mjs`, evento `{ slug, triagem }`).
+  'documentador-sem-codigo': { ator: 'documentador', texto: (e) => `O agente de documentação não abriu passada de documentação: a atividade foi encerrada sem código${typeof e.triagem === 'string' && e.triagem.trim() ? ` (triagem ${e.triagem.trim()})` : typeof e.triagem === 'number' ? ` (triagem t-${e.triagem})` : ''}` },
   // G.29 bloco 1b (decisão 9): a Arquiteta documentou por `documentar`, sem fase; o custo entra na frase porque não há fase-fim que o mostre.
   'documentacao-feita': {
     ator: 'arquiteta',
@@ -320,7 +322,53 @@ function testeDecididoMarco(e: EventoCru): string {
  * O nome curto de um comando de verificação na linha da Frequência: "npm run lint" vira "lint", "npx tsc --noEmit" vira
  * "tsc --noEmit". Só tira o lançador; o que identifica o comando fica.
  */
-const comandoCurto = (c: string) => curta(c.replace(/^(?:npm run|npx|pnpm|yarn|node)\s+/, ''), 32)
+const comandoCurto = (c: string) => {
+  const dentro = comandoDeDentroDoDocker(c)
+  return dentro !== null ? curta(dentro, 40) : curta(c.replace(/^(?:npm run|npx|pnpm|yarn|node)\s+/, ''), 32)
+}
+
+/** Separa por espaço respeitando aspas simples e duplas (o comando da ponte vem de um `join`, as aspas só protegem espaços). */
+function palavrasDoComando(c: string): string[] {
+  const r: string[] = []
+  for (const m of c.matchAll(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)) r.push(m[0].replace(/^(["'])(.*)\1$/, '$2'))
+  return r
+}
+/** As opções do `docker run|exec` que levam valor no argumento seguinte; as outras (`--rm`, `-i`, `-t`, `-it`…) não levam. */
+const DOCKER_COM_VALOR = new Set(['-e', '--env', '-v', '--volume', '-u', '--user', '-w', '--workdir', '--name', '--network', '--net', '--entrypoint', '-p', '--publish', '--mount', '--env-file', '-l', '--label', '--platform', '-m', '--memory', '--cpus', '--add-host', '--hostname', '--pull', '--tmpfs', '--cap-add', '--cap-drop', '--group-add', '--shm-size', '--gpus', '--ulimit', '-f', '--file', '--project-name', '--profile', '--project-directory', '--index', '--ipc', '--pid', '--restart', '--log-driver', '--device', '--dns', '--link', '--volumes-from', '--stop-signal', '--health-cmd'])
+
+/**
+ * 16/11 (rodada 9 da REIN, item 1): todo comando de verificação da REIN vem embrulhado em `docker run … <imagem> <comando>` (ou
+ * `docker exec … <contêiner> …`, `docker compose run|exec … <serviço> …`) e o corte do texto só mostrava o embrulho. Devolve o nome curto do comando
+ * de DENTRO ("vue-tsc", "eslint", "excecoes:contar", "pint --test", "test --filter=Cliente", "npm test -- src/api"), ou `null` quando o comando não é
+ * docker ou não dá para achar o interno (aí vale o corte de sempre).
+ */
+export function comandoDeDentroDoDocker(c: string): string | null {
+  const p = palavrasDoComando(c.trim())
+  if (p[0] !== 'docker') return null
+  let i = 1
+  if (p[i] === 'compose') {
+    i++
+    while (i < p.length && p[i] !== 'run' && p[i] !== 'exec') i += DOCKER_COM_VALOR.has(p[i]!) ? 2 : 1
+  }
+  if (p[i] !== 'run' && p[i] !== 'exec') return null
+  i++
+  // As opções vão até o primeiro argumento que não é opção (nem valor de opção): é a imagem, o contêiner ou o serviço; o resto é o comando.
+  while (i < p.length && p[i]!.startsWith('-')) i += p[i]!.includes('=') || !DOCKER_COM_VALOR.has(p[i]!) ? 1 : 2
+  const interno = p.slice(i + 1)
+  if (i >= p.length || !interno.length) return null
+  let t = interno.join(' ')
+  // Só o que identifica o comando fica: tira o lançador e os argumentos de cache/ruído que são iguais em todas as linhas.
+  t = t
+    .replace(/^npx\s+/, '')
+    .replace(/^npm run(?:\s+--silent)?\s+/, '')
+    .replace(/^php artisan\s+/, '')
+    .replace(/^(?:\.\/)?vendor\/bin\//, '')
+    .replace(/\s--(?:tsBuildInfoFile|cache-location|exclude-group)(?:=|\s+)\S+/g, '')
+    .replace(/\s--(?:incremental|noEmit|cache|silent)(?=\s|$)/g, '')
+    .replace(/\s+\.(?=\s|$)/g, '')
+    .trim()
+  return t || null
+}
 
 /**
  * G.29 bloco 1: a linha mecânica da verificação do projeto ("verificação do projeto: lint 0 · tsc 1 (novo)"). O que falha
@@ -343,7 +391,12 @@ function verificacaoDoProjeto(e: EventoCru): { texto: string; falha: boolean } |
     const nova = codigo !== 0 && !ehAntigo && (antes === null || antes === 0)
     if (nova) falha = true
     const marca = nova ? ' (novo)' : ehAntigo ? ` (antigo: ${antigos.slice(0, 2).join(', ')}${antigos.length > 2 ? ` +${antigos.length - 2}` : ''})` : codigo !== 0 ? ' (já falhava)' : ''
-    return `${comandoCurto(r.comando as string)} ${codigo}${marca}`
+    // 16/11 (rodada 9, item 1): com `area`, a área é o nome da linha ("os 0", "cliente 0"); o comando interno só aparece sem área.
+    // `estourou` é o campo novo da ponte (comando passou do teto de tempo): não há código que mereça número, diz-se o tempo.
+    const area = typeof r.area === 'string' && r.area.trim() ? r.area.trim() : ''
+    const nome = area || comandoCurto(r.comando as string)
+    if (r.estourou === true) return `${nome}: não terminou (${Math.round((inteiro(r.ms) ?? 0) / 1000)} s)`
+    return `${nome} ${codigo}${marca}`
   })
   return { texto: `verificação do projeto: ${partes.join(' · ')}`, falha }
 }
@@ -780,6 +833,28 @@ export class Normalizador {
       this.ator = this.condutor
       return
     }
+    // 16/11 (rodada 9 da REIN): a fase que roda em PARALELO nasce por `executar_fases` ({numeros}), que não é `executar_fase`; sem registrar a
+    // tentativa aqui, a volta dela com `resposta_ao_dev` (depois de uma dúvida) parecia a primeira e saía "Começou a fase 3". Só marca a tentativa:
+    // a linha de início continua sem aparecer, como sempre foi no paralelo. O `paralelo-inicio` vale mais que a chamada, que pode ser recusada.
+    if (e.event === 'paralelo-inicio') {
+      const fases = (Array.isArray(e.fases) ? e.fases : []).filter((f): f is number => typeof f === 'number')
+      // Uma linha de início por fase (os passos e as pernas abrem por ela), com o grupo marcado; o diário junta numa frase. Não muda fase, ator nem hora corrente: são várias ao mesmo tempo.
+      for (const f of fases) {
+        const t = (this.tentativas.get(f) ?? 0) + 1
+        this.tentativas.set(f, t)
+        if (e.em) this.iniciosDasFases.set(f, e.em)
+        this.push({ id: `${id}:${f}`, seq: e.seq, em: e.em, tipo: 'fase-inicio', fase: f, tentativa: t, nome: this.nomes.get(f) ?? `Fase ${f}`, ...(fases.length > 1 ? { paralelo: fases } : {}) })
+      }
+      this.grupo = -1
+      return
+    }
+    // 16/11 (rodada 9 da REIN): a fase que roda em PARALELO nasce por `executar_fases` ({numeros}), não por `executar_fase`; sem registrar a
+    // tentativa aqui, a volta dela com `resposta_ao_dev` (depois de uma dúvida) parecia a primeira e saía "Começou a fase 3". Só marca a
+    // tentativa: a linha de início continua sem aparecer no paralelo, como sempre foi. Vale o `paralelo-inicio`, não a chamada, que pode ser recusada.
+    if (e.event === 'paralelo-inicio') {
+      for (const f of Array.isArray(e.fases) ? e.fases : []) if (typeof f === 'number') this.tentativas.set(f, (this.tentativas.get(f) ?? 0) + 1)
+      return
+    }
     // G.29 bloco 1: o harness rodou os comandos de verificação do projeto depois do dev. Fica na fase que rodou (o evento diz
     // o número) e é de quem conduz — o dev já devolveu a vez, ou está devolvendo.
     if (e.event === 'verificacao-da-fase') {
@@ -925,19 +1000,26 @@ export function linhasDe(eventos: EventoCru[], nomes: Map<number, string> = new 
 /**
  * Duração, custo e resultado do teste por fase, tirados das linhas. 08/11 (6.4 da REIN): o tempo e o custo SOMAM todas as voltas do dev
  * (tentativas e a continuação depois de uma dúvida) — a DEV 3 mostrava 3 min, a última tentativa, e levou 19. O teste é o da última.
+ * 16/11 (rodada 9 da REIN): o `ms` da linha `fase-fim` já é o relógio desde o INÍCIO DA TENTATIVA (a retomada depois de uma dúvida não reinicia a
+ * conta, ver `iniciosDasFases`), então somá-lo de novo contava o primeiro trecho duas vezes (fase em sequência e paralela: 1719 s para 670 s na fase 5
+ * da rodada 8). A regra é UMA: o tempo da fase é o relógio do início ao fim de cada tentativa, somadas as tentativas; dentro da tentativa vale o último `fase-fim`.
  */
 export function medidasDasFases(linhas: readonly Linha[]): Record<string, MedidaFase> {
   const m: Record<string, MedidaFase> = {}
+  /** O relógio das tentativas já fechadas, por fase; a tentativa em curso entra pelo último `fase-fim` dela. */
+  const fechadas = new Map<string, number>()
   const soma = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0))
   for (const l of linhas) {
     const k = `${l.fase}`
     if (l.tipo === 'fase-inicio') {
       const antes = m[k]
+      // Tentativa nova (não a retomada de uma dúvida): o que a anterior marcou fica como base; a retomada segue na mesma conta.
+      if (antes && l.retomada !== true) fechadas.set(k, antes.ms ?? 0)
       m[k] = { inicio: antes?.inicio ?? l.em, ms: antes?.ms ?? null, custoUsd: antes?.custoUsd ?? null, codigo: null, tentativa: l.tentativa, voltas: antes?.voltas ?? 0, ...(antes?.fim ? { fim: antes.fim } : {}) }
     }
     if (l.tipo === 'fase-fim' && m[k]) {
       const x = m[k]!
-      Object.assign(x, { fim: l.em, ms: soma(x.ms, l.ms), custoUsd: soma(x.custoUsd, l.custoUsd), codigo: l.codigo, voltas: (x.voltas ?? 0) + 1 })
+      Object.assign(x, { fim: l.em, ms: l.ms === null ? x.ms : (fechadas.get(k) ?? 0) + l.ms, custoUsd: soma(x.custoUsd, l.custoUsd), codigo: l.codigo, voltas: (x.voltas ?? 0) + 1 })
     }
   }
   return m
