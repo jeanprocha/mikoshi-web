@@ -7,6 +7,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { origemDaFase } from '../../compartilhado/agentes.ts'
 import type { EntradaDoDiario } from '../../compartilhado/diario.ts'
+import { contagemDeFases, detalheDaDispensa, estaDispensada } from '../../compartilhado/dispensa.ts'
 import type { Fase } from '../../compartilhado/tipos.ts'
 import { hora } from './formatos.ts'
 
@@ -89,7 +90,8 @@ export function secoesDoMarkdown(texto: string): { cabeca: string; secoes: { tit
 export function QuadroDoPlano({ fases, resumo, conteudo, topicos = {}, objetivo = null, criterios = [] }: { fases: readonly Fase[]; resumo: Record<number, string>; conteudo: string; /** 06/11 (plano por tópicos). */ topicos?: Record<number, { faz: string; exemplo: string; como: string }>; objetivo?: string | null; criterios?: readonly { id: string; texto: string }[] }) {
   const [modo, setModo] = useState<'quadro' | 'inteiro' | 'versoes'>('quadro')
   const ordenadas = [...fases].sort((a, b) => a.numero - b.numero)
-  const feitas = ordenadas.filter((f) => f.estado === 'ok').length
+  // 16/11: a dispensada fica `ok` na ponte mas não foi entregue: não conta como feita.
+  const { feitas, dispensadas } = contagemDeFases(ordenadas)
   const acrescentadas = ordenadas.filter((f) => origemDaFase(f.origem))
   const porOrigem = acrescentadas.reduce<Record<string, number>>((r, f) => ({ ...r, [String(f.origem)]: (r[String(f.origem)] ?? 0) + 1 }), {})
   const versoes = useMemo(() => secoesDoMarkdown(conteudo).secoes.filter((s) => /^(Plano|Fase|Fases)\b/.test(s.titulo)), [conteudo])
@@ -98,6 +100,7 @@ export function QuadroDoPlano({ fases, resumo, conteudo, topicos = {}, objetivo 
       <div className="quadro-cab">
         <strong>
           Plano · {ordenadas.length} {ordenadas.length === 1 ? 'fase' : 'fases'}, {feitas} {feitas === 1 ? 'feita' : 'feitas'}
+          {dispensadas > 0 && `, ${dispensadas} ${dispensadas === 1 ? 'dispensada' : 'dispensadas'}`}
         </strong>
         <div className="quadro-modos" role="group" aria-label="Como ver o plano">
           <button aria-pressed={modo === 'quadro'} onClick={() => setModo('quadro')}>
@@ -125,11 +128,12 @@ export function QuadroDoPlano({ fases, resumo, conteudo, topicos = {}, objetivo 
           ) : (
             <ol className="quadro-fases">
               {ordenadas.map((f) => (
-                <li key={f.numero} data-estado={f.estado}>
+                <li key={f.numero} data-estado={estaDispensada(f) ? 'dispensada' : f.estado}>
                   <span className="qn">{f.numero}</span>
                   <span className="qf">
                     {topicos[f.numero]?.faz ?? resumo[f.numero] ?? f.nome}
                     {f.tipo === 'ambiente' && <small> · no servidor</small>}
+                    {estaDispensada(f) && <span className="topico">{detalheDaDispensa(f)}</span>}
                     {topicos[f.numero]?.exemplo && (
                       <span className="topico">
                         <b>Exemplo</b> {topicos[f.numero]!.exemplo}
@@ -142,7 +146,7 @@ export function QuadroDoPlano({ fases, resumo, conteudo, topicos = {}, objetivo 
                     )}
                   </span>
                   <span className="qe">
-                    {ESTADO_DA_FASE[f.estado] ?? f.estado}
+                    {estaDispensada(f) ? 'dispensada' : (ESTADO_DA_FASE[f.estado] ?? f.estado)}
                     {origemDaFase(f.origem) && <small> · {ORIGEM[String(f.origem)] ?? String(f.origem)}</small>}
                   </span>
                 </li>

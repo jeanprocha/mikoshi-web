@@ -6,6 +6,7 @@
 // da atividade. Depois de uma devolução a atividade segue em `aguardando-ok` enquanto a
 // Arquiteta refaz o plano, e não há nada para o Jean responder: ali ela está trabalhando.
 
+import { ROTULO_ENCERRADA } from './dispensa.ts'
 import type { EstadoAtividade, Papel } from './tipos.ts'
 
 /** Os estados em que "a sessão não está de pé e nada foi perguntado" é erro (todos os ativos menos `recebida`, que ainda pode estar subindo). */
@@ -16,6 +17,8 @@ export type CorDoSinal = 'verde' | 'amarelo' | 'vermelho' | 'neutro'
 export type EntradaDoSinal = {
   estado: EstadoAtividade
   respondida?: boolean
+  /** 16/11: a triagem encerrou a atividade sem código; fechada, ela não é uma "Concluída" com entrega. */
+  encerradaSemCodigo?: boolean
   /** A pergunta aberta DESTA atividade (o servidor a entrega no detalhe e, no resumo, em `perguntaAberta`). */
   pergunta: { tipo: string } | null
   /** A última sessão da Arquiteta do projeto caiu com erro e nada começou depois. */
@@ -47,6 +50,7 @@ export const ESPERA: Record<string, string> = { 'gate-spec': 'O seu ok na SPEC',
 
 export function decidirSinal(e: EntradaDoSinal): DecisaoDoSinal {
   const fim = { comFase: false }
+  if (e.estado === 'concluida' && e.encerradaSemCodigo) return { cor: 'neutro', rotulo: ROTULO_ENCERRADA, motivo: 'A triagem parou a atividade: nenhum código foi escrito e não houve merge.', ...fim }
   if (e.estado === 'concluida') return { cor: 'neutro', rotulo: e.respondida ? 'Respondida' : 'Concluída', motivo: null, ...fim }
   if (e.estado === 'cancelada') return { cor: 'neutro', rotulo: 'Cancelada', motivo: null, ...fim }
   if (e.pergunta) return { cor: 'amarelo', rotulo: 'Esperando você', motivo: ESPERA[e.pergunta.tipo] ?? 'Uma pergunta da Arquiteta', comFase: true }

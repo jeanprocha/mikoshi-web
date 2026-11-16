@@ -108,6 +108,13 @@ export type Fase = {
   /** G.29 (28/10): o teste que o techlead decidiu para a fase. Lido com `testeDecididoDe`. */
   testeDecidido?: unknown
   acrescentadaEm?: string
+  /**
+   * 16/11 (299f211 da mikoshi): a triagem dispensou a fase — ela NÃO rodou e não vai rodar. O `estado` fica `ok` de propósito (quem só conhece
+   * pendente | em-curso | ok não quebra); quem precisa distinguir lê este campo (`dispensaDe`, em dispensa.ts).
+   */
+  dispensada?: { motivo: string; triagem: string; em: string }
+  /** 16/11: as fases que a triagem pôs no lugar desta (o motivo diz "substituída pela(s) fase(s) N da triagem t-X"). */
+  substituidaPor?: number[]
   [campo: string]: unknown
 }
 
@@ -128,6 +135,11 @@ export type Atividade = {
   custoFasesUsd?: number
   custoConducaoUsd?: number
   custoTotalUsd?: number
+  /**
+   * 16/11 (299f211 da mikoshi): a triagem encerrou a atividade sem código (a prova mostrou que o plano não se cumpre e nenhuma fase de código
+   * rodou). As pendentes foram dispensadas, a QA não roda e a atividade vai ao fechamento sem merge: não é uma entrega. Lido com `encerradaSemCodigoDe`.
+   */
+  encerradaSemCodigo?: { triagem: string; motivo: string; evidencia: string; fases: number[]; em: string }
   /** G.29 bloco 1b: quantas fases de correção o techlead abriu sozinho (a ponte recusa acima do teto). Lido com `correcoesDoTechleadDe`. */
   correcoesDoTechlead?: unknown
   /** G.29 bloco 1b: as documentações que a Arquiteta fez por `documentar`, sem fase. Lido com `documentacoesDe`. */
@@ -259,7 +271,10 @@ export type Resumo = {
   concluidaEm: string | null
   /** `true` quando era só uma pergunta ou um comando curto: a tela diz "Respondida", não "Concluída". */
   respondida?: true
-  fases: { total: number; ok: number; emCurso: number; acrescentadas: number }
+  /** `ok` NÃO conta as dispensadas (não foram entregues); `dispensadas` é quantas a triagem dispensou (16/11). Ausente em resumo de servidor antigo. */
+  fases: { total: number; ok: number; emCurso: number; acrescentadas: number; dispensadas?: number }
+  /** 16/11: a triagem encerrou a atividade sem código; a tela diz "Encerrada sem código" no lugar de "Concluída". */
+  encerradaSemCodigo?: true
   criterios: number
   custo: { fasesUsd: number; conducaoUsd: number; totalUsd: number; /** Estimativa ao vivo (a atividade está rodando): a tela mostra "≈". */ aoVivo?: boolean }
   perguntaAberta: { id: string; tipo: string } | null
@@ -289,7 +304,7 @@ export type Triagem = {
   fase: number | null
   bloqueia: boolean
   achados: string[]
-  resposta: { em?: string; decisao: 'fase' | 'pendencia' | 'jean' | string; fases: number[]; pendencias: string[]; texto: string } | null
+  resposta: { em?: string; decisao: 'fase' | 'pendencia' | 'jean' | 'encerrar' | string; fases: number[]; pendencias: string[]; texto: string } | null
 }
 
 /**
@@ -436,7 +451,7 @@ export type ResumoProjeto = Projeto & {
   emCurso: number
   concluidas: number
   ultimaEm: string | null
-  recentes: Pick<Resumo, 'slug' | 'titulo' | 'estado' | 'local' | 'criadaEm' | 'respondida'>[]
+  recentes: Pick<Resumo, 'slug' | 'titulo' | 'estado' | 'local' | 'criadaEm' | 'respondida' | 'encerradaSemCodigo'>[]
   /** O onboarding automático: falta .IA, pedidos esperando, e o motivo se a fila parou. */
   onboarding: { falta: boolean; naFila: number; bloqueio: string | null }
   /** A última sessão da Arquiteta neste projeto morreu com erro e nada começou depois. `login`: foi o login do Claude Code. */

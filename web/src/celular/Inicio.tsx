@@ -3,6 +3,7 @@
 
 import { Fragment, type ReactNode, useMemo, useRef, useState } from 'react'
 import { ESTADOS_ATIVOS, type Resumo } from '../../../compartilhado/tipos.ts'
+import { fraseDoResumoDeFases, ROTULO_ENCERRADA } from '../../../compartilhado/dispensa.ts'
 import { pede } from '../Ficha.tsx'
 import { plural, projeto, usd } from '../formatos.ts'
 import { NovoProjeto } from '../NovoProjeto.tsx'
@@ -27,7 +28,8 @@ function porEspera(pedidos: Map<string, PedidoAberto>) {
 /** `3 fases · 2 critérios · US$ 1,55`, sem o que for zero. */
 function fatosDe(r: Resumo): string {
   const f: string[] = []
-  if (r.fases.total > 0) f.push(`${r.fases.ok}/${r.fases.total} fases`)
+  if (r.encerradaSemCodigo) f.push(ROTULO_ENCERRADA)
+  if (r.fases.total > 0) f.push(fraseDoResumoDeFases(r.fases))
   if (r.criterios > 0) f.push(plural(r.criterios, 'critério', 'critérios'))
   if (r.custo.totalUsd > 0) f.push(`${r.custo.aoVivo ? '≈ ' : ''}${usd(r.custo.totalUsd)}`)
   return f.join(' · ')

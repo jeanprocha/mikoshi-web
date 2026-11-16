@@ -11,6 +11,7 @@ import { useEffect, useMemo } from 'react'
 import { medidasDasFases } from '../../../compartilhado/linhas.ts'
 import type { Linha } from '../../../compartilhado/linhas.ts'
 import { etapaDoPasso, type Passo, passosDe, resumoDosPassos } from '../../../compartilhado/passos.ts'
+import { detalheDaDispensa } from '../../../compartilhado/dispensa.ts'
 import type { Fase } from '../../../compartilhado/tipos.ts'
 import { ATOR, dur, usd } from '../formatos.ts'
 import { Icone } from './pecas.tsx'
@@ -25,6 +26,8 @@ function estadoEmPalavra(p: Passo): string {
   if (testeFalhou(p)) return 'teste falhou'
   if (p.estado === 'curso') return 'em andamento'
   if (p.estado === 'pendente') return 'a fazer'
+  // 16/11: a triagem dispensou a fase; ela não rodou (a ponte a grava `ok`, a tela não pode dizer "feito").
+  if (p.estado === 'dispensada') return 'dispensada'
   if (p.numero === null) return 'feito'
   return p.codigo === 0 ? 'passou' : 'feito'
 }
@@ -38,7 +41,8 @@ function PassoDaLista({ p, nota, slug, comDiff, atual, parado }: { p: Passo; not
   const nomeRepete = p.nome.toLowerCase() === etapa.toLowerCase()
   const quemJaDito = p.numero === null && p.nome.toLowerCase().includes(ATOR[p.ator].toLowerCase())
   const caminhoDoDiff = p.numero !== null ? `fases/fase-${p.numero}.diff` : null
-  const classeDoDisco = falhou ? 'falha' : feito ? 'ok' : curso ? 'vai' : ''
+  const dispensada = p.estado === 'dispensada'
+  const classeDoDisco = falhou ? 'falha' : dispensada ? 'dispensada' : feito ? 'ok' : curso ? 'vai' : ''
   const custo = p.custoUsd !== null && p.custoUsd > 0 ? usd(p.custoUsd) : null
   return (
     <li aria-current={atual ? 'step' : undefined}>
@@ -75,7 +79,7 @@ function PassoDaLista({ p, nota, slug, comDiff, atual, parado }: { p: Passo; not
         </summary>
         <div className="c-fases__corpo">
           {nota && <p>{nota}</p>}
-          <p className="c-passo__inteira">{p.ultima}</p>
+          <p className="c-passo__inteira">{dispensada ? detalheDaDispensa(p.fase) : p.ultima}</p>
           {p.msDosDevs !== undefined && (
             <p className="c-passo__devs">
               dos quais <span className="c-passo__dado">{dur(p.msDosDevs)}</span> dos devs
@@ -141,6 +145,7 @@ export function PassosDaAtividade({ slug, linhas, fases, resumoDoPlano, document
         {resumo.fases > 0 && (
           <>
             <span className="c-passo__dado">{`${resumo.feitas}/${resumo.fases}`}</span> fases
+            {resumo.dispensadas > 0 && `, ${resumo.dispensadas} ${resumo.dispensadas === 1 ? 'dispensada' : 'dispensadas'}`}
           </>
         )}
         {resumo.fases === 0 && (

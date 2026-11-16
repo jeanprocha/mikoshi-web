@@ -143,7 +143,7 @@ const POSICAO: Record<EstadoAtividade, number> = {
 
 /** O sinal da atividade (`decidirSinal`), com a sessão da Arquiteta do projeto e a fase em curso. É o mesmo da mesa. */
 function sinalDe(r: Resumo, p?: ResumoProjeto | null) {
-  return decidirSinal({ estado: r.estado, respondida: r.respondida, pergunta: r.perguntaAberta, falhou: p?.falhou ?? null, arquiteta: p?.arquiteta, temFase: r.fases.emCurso > 0, rotuloDoEstado: ESTADO[r.estado], agente: r.agente })
+  return decidirSinal({ estado: r.estado, respondida: r.respondida, encerradaSemCodigo: r.encerradaSemCodigo, pergunta: r.perguntaAberta, falhou: p?.falhou ?? null, arquiteta: p?.arquiteta, temFase: r.fases.emCurso > 0, rotuloDoEstado: ESTADO[r.estado], agente: r.agente })
 }
 
 export function noTrajeto(r: Resumo, p?: ResumoProjeto | null): No {

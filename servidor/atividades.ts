@@ -11,6 +11,7 @@ import { caminhos } from './config.ts'
 import { modeloDaQaDe, papelDe, pendenciasDe, previewAtivoDe, qaDe, triagemDe } from '../compartilhado/agentes.ts'
 import { lerPreview } from './preview.ts'
 import { diarioParaATela, resumoDoPlano, topicosDoPlano } from './diarioArquivo.ts'
+import { contagemDeFases, encerradaSemCodigoDe } from '../compartilhado/dispensa.ts'
 import { testeDe } from '../compartilhado/teste.ts'
 import { ESTADOS_ATIVOS, type Atividade, type Detalhe, type Local, type Pergunta, type Resumo } from '../compartilhado/tipos.ts'
 
@@ -161,6 +162,7 @@ function donasDasPerguntas(raiz: string, vivas: Atividade[], reter?: ReterCartao
 export function resumir(a: Atividade, local: Local, pergunta: Pergunta | null): Resumo {
   // G30: a marca de teste vai no resumo (e não só no detalhe) porque a baia, a lista do projeto e a ficha a mostram.
   const teste = testeDe(a.teste, a.merge)
+  const contagem = contagemDeFases(a.fases)
   return {
     slug: a.slug,
     apelido: a.apelido,
@@ -172,10 +174,13 @@ export function resumir(a: Atividade, local: Local, pergunta: Pergunta | null): 
     ...(a.respondida === true ? { respondida: true as const } : {}),
     fases: {
       total: a.fases.length,
-      ok: a.fases.filter((f) => f.estado === 'ok').length,
+      // 16/11: a dispensada fica `ok` na ponte mas não foi entregue: não entra em `ok` (a ficha diria "2/2 fases prontas" de uma que nunca rodou).
+      ok: contagem.feitas,
       emCurso: a.fases.filter((f) => f.estado === 'em-curso').length,
-      acrescentadas: a.fases.filter((f) => typeof f.acrescentadaEm === 'string').length
+      acrescentadas: a.fases.filter((f) => typeof f.acrescentadaEm === 'string').length,
+      ...(contagem.dispensadas > 0 ? { dispensadas: contagem.dispensadas } : {})
     },
+    ...(encerradaSemCodigoDe(a) ? { encerradaSemCodigo: true as const } : {}),
     criterios: Array.isArray(a.criterios) ? a.criterios.length : 0,
     custo: custo(a),
     perguntaAberta: pergunta ? { id: pergunta.id, tipo: pergunta.tipo } : null,

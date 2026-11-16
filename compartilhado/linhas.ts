@@ -25,6 +25,7 @@ import { type Opcao, opcoesDe } from './opcoes.ts'
 import { type AlvoDoGate, alvoDoGate, type ContextoDaConversa, ehGate, type Papel, type Pergunta } from './tipos.ts'
 import { contagemDePendencias, TETO_DE_OBSERVACOES_POR_PERNA } from './agentes.ts'
 import { estimarCustoUsd } from './custo.ts'
+import { fraseDoEncerramento } from './dispensa.ts'
 
 /**
  * Quem fala numa linha. G.29: `po`, `techlead` e `qa` são os agentes novos; `executor` é o dev (o JSONL novo pode
@@ -216,7 +217,14 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
     }
   },
   'triagem-pedida': { ator: 'techlead', texto: (e) => `Pediu triagem à Arquiteta${typeof e.motivo === 'string' && e.motivo.trim() ? `: ${curta(e.motivo, 220)}` : '.'}` },
-  'triagem-respondida': { ator: 'arquiteta', texto: (e) => `Respondeu a triagem${typeof e.decisao === 'string' && e.decisao ? `: ${e.decisao}` : ''}.` },
+  // 16/11 (299f211 da mikoshi): a decisão "encerrar" traz as fases dispensadas e vira a frase do encerramento, não o valor cru.
+  'triagem-respondida': {
+    ator: 'arquiteta',
+    texto: (e) => {
+      if (e.decisao === 'encerrar') return `${fraseDoEncerramento(Array.isArray(e.fases) ? (e.fases as unknown[]).filter((n): n is number => typeof n === 'number') : [])}.`
+      return `Respondeu a triagem${typeof e.decisao === 'string' && e.decisao ? `: ${e.decisao}` : ''}.`
+    }
+  },
   'pendencias-registradas': {
     ator: 'arquiteta',
     texto: (e) => {

@@ -375,6 +375,8 @@ a.c-sigla { text-decoration: none; }
 .c-fases__n svg { width: 13px; height: 13px; margin-top: -2px; }
 .c-fases__n.ok { border-color: var(--cor-linha); background: var(--cor-linha); color: var(--sigla-tinta); }
 .c-fases__n.vai { border-color: var(--cor-linha); }
+/* 16/11: fase dispensada pela triagem: não rodou. Borda tracejada e tinta apagada, sem o sinal de concluída (nem sucesso, nem erro). */
+.c-fases__n.dispensada { border-style: dashed; color: var(--tinta-2); }
 .c-fases__n.falha { border-color: var(--erro); background: var(--erro); color: var(--erro-tinta); }
 .c-fases__nome small.falha { color: var(--erro-texto); }
 .c-botoes--iguais { grid-template-columns: 1fr 1fr; }

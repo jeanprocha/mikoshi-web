@@ -1396,6 +1396,11 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
    Tudo em tom, contorno e inversão: nenhuma cor nova, nenhum tracejado (que é da ficha registrada). */
 
 /* O selo TESTE · rodada N · até <etapa>: na ficha da lista, ao lado do título da ficha grande. */
+.selo-encerrada { display: inline-block; flex: none; font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; padding: 3px 6px; border: 1px solid currentColor; color: var(--t, var(--texto)); white-space: nowrap; }
+.encerrada-detalhe { margin: 6px 0 0; font: 400 calc(12.5px * var(--tipo))/1.45 var(--sans); color: var(--texto-2); overflow-wrap: anywhere; }
+.encerrada-detalhe summary { cursor: pointer; font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1.3 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-3); }
+.encerrada-detalhe p { margin: 6px 0 0; }
+.encerrada-detalhe b { font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1 var(--cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-3); margin-right: 6px; }
 .selo-teste { display: inline-block; justify-self: start; align-self: start; flex: none; font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; padding: 3px 6px; border: 1px solid currentColor; color: var(--t, var(--texto)); white-space: nowrap; }
 .titulo-linha { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .titulo-linha h1 { min-width: 0; }
@@ -1600,6 +1605,9 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .lista-passos .passo .ms { font: 400 calc(11.5px * var(--tipo))/1.2 var(--mono); color: var(--texto-3); font-variant-numeric: tabular-nums; }
 .lista-passos .passo.feito .t { color: var(--texto-2); }
 .lista-passos .passo.pendente :is(.etapa, .agente, .t) { color: var(--texto-3); }
+/* 16/11: a fase dispensada não rodou: neutra e apagada como a pendente (nem sucesso, nem erro), sem o tempo. */
+.lista-passos .passo.dispensada :is(.etapa, .agente, .t, .ms) { color: var(--texto-3); }
+.lista-passos .passo.dispensada .dispensada-motivo { margin: 0 0 6px; color: var(--texto-2); }
 .lista-passos .passo.curso :is(.etapa, .t, .ms) { color: var(--texto); }
 .lista-passos .passo.curso .etapa::after { content: ''; width: 6px; height: 6px; background: currentColor; animation: pulso 2.4s ease-in-out infinite; }
 .lista-passos .passo[data-alerta] .etapa { color: var(--sinal-vermelho); }
@@ -2344,6 +2352,8 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .quadro-fases .qf small, .quadro-fases .qe small { font: 400 calc(11.5px * var(--tipo)) var(--mono); color: var(--texto-3); }
 .quadro-fases .qe { font: 400 calc(12px * var(--tipo))/1.3 var(--mono); color: var(--texto-2); white-space: nowrap; text-align: right; }
 .quadro-fases li[data-estado="pendente"] :is(.qn, .qf) { color: var(--texto-3); }
+/* 16/11: fase dispensada pela triagem: apagada como a pendente, sem o sinal de feita. */
+.quadro-fases li[data-estado="dispensada"] :is(.qn, .qf) { color: var(--texto-3); }
 .quadro-fases li[data-estado="em-curso"] .qe { color: var(--texto); }
 .quadro-mudou { margin: 0; font: 400 calc(13px * var(--tipo))/1.45 var(--sans); color: var(--texto-2); }
 .quadro-mudou b { font-weight: 600; color: var(--texto); }

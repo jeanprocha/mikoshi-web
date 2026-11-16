@@ -4,6 +4,7 @@
 
 import { useMemo, useState } from 'react'
 import { type Resumo } from '../../../compartilhado/tipos.ts'
+import { fraseDoResumoDeFases, ROTULO_ENCERRADA } from '../../../compartilhado/dispensa.ts'
 import { AcoesDaRegistrada } from '../AcoesDaRegistrada.tsx'
 import { pede } from '../Ficha.tsx'
 import { data, projeto as nomeDoProjeto, usd } from '../formatos.ts'
@@ -33,7 +34,9 @@ export function concluidasDo(lista: Lista | null, apelido: string): Resumo[] {
 /** "3/3 fases · 12 nov · US$ 1,55", sem o que não houver. */
 function fatosDaConcluida(r: Resumo): string {
   const f: string[] = []
-  if (r.fases.total > 0) f.push(`${r.fases.ok}/${r.fases.total} fases`)
+  // 16/11: encerrada pela triagem sem código não é uma entrega: a linha diz isso antes das fases.
+  if (r.encerradaSemCodigo) f.push(ROTULO_ENCERRADA)
+  if (r.fases.total > 0) f.push(fraseDoResumoDeFases(r.fases))
   const d = data(r.concluidaEm ?? r.criadaEm)
   if (d) f.push(d)
   if (r.custo.totalUsd > 0) f.push(usd(r.custo.totalUsd))

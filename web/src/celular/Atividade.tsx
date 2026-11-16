@@ -13,7 +13,9 @@ import { ultimaRespostaDoJean } from '../../../compartilhado/repeticao.ts'
 import { decidirSinal } from '../../../compartilhado/sinal.ts'
 import { ESTADOS_ATIVOS } from '../../../compartilhado/tipos.ts'
 import type { Linha } from '../../../compartilhado/linhas.ts'
+import { encerradaSemCodigoDe } from '../../../compartilhado/dispensa.ts'
 import { AmbienteDaAtividade } from '../Ambiente.tsx'
+import { DetalheDaEncerrada } from '../Encerrada.tsx'
 import { type CorpoResposta, type DetalheCompleto, EVENTO_VPN, responder, useAtividade, vpnApi } from '../dados.ts'
 import { AcoesDaRegistrada } from '../AcoesDaRegistrada.tsx'
 import { Pedido } from '../Pedido.tsx'
@@ -383,11 +385,12 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
   // O mesmo sinal da mesa (compartilhado/sinal.ts). Registrada, concluída e cancelada não carregam o erro da Arquiteta do projeto: não são dela.
   const semSessao = r.estado === 'registrada' || r.estado === 'concluida' || r.estado === 'cancelada'
   const emCurso = a.fases.find((f) => f.estado === 'em-curso') ?? null
-  const sinal = decidirSinal({ estado: r.estado, respondida: r.respondida, pergunta: detalhe.pergunta, falhou: semSessao ? null : (p?.falhou ?? null), arquiteta: p?.arquiteta, temFase: emCurso !== null, rotuloDoEstado: ESTADO[r.estado], agente: r.agente })
+  const sinal = decidirSinal({ estado: r.estado, respondida: r.respondida, encerradaSemCodigo: r.encerradaSemCodigo, pergunta: detalhe.pergunta, falhou: semSessao ? null : (p?.falhou ?? null), arquiteta: p?.arquiteta, temFase: emCurso !== null, rotuloDoEstado: ESTADO[r.estado], agente: r.agente })
   const frase = sinal.motivo ? `${sinal.rotulo}. ${comPonto(umaLinha(sinal.motivo))}` : `${sinal.rotulo}.`
   // A fase diz o que ENTREGA (a frase do redator) e onde está no plano, como a mesa escreve.
   const agoraFase = emCurso && sinal.comFase ? `Agora: ${detalhe.resumoDoPlano?.[emCurso.numero] ?? emCurso.nome} (fase ${emCurso.numero} de ${a.fases.length})` : null
 
+  const encerrada = encerradaSemCodigoDe(a)
   const pergunta = detalhe.pergunta
   const documentos = useMemo(() => new Set(detalhe.documentos.map((d) => d.caminho)), [detalhe.documentos])
   // As mesmas props que a Gaveta passa ao cartão (App.tsx e Gaveta.tsx): o conteúdo e a montagem da resposta são os de hoje.
@@ -426,6 +429,8 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
             <>
               <p className={no.marca === 'erro' ? 'c-erro-frase' : 'c-estado-frase'}>{frase}</p>
               {agoraFase && <p className="c-estado-frase c-estado-frase--fase">{agoraFase}</p>}
+              {/* 16/11: encerrada pela triagem sem código: o motivo e a evidência ficam a um toque, sob a frase "Encerrada sem código". */}
+              {encerrada && <DetalheDaEncerrada e={encerrada} />}
               {ativa && <AmbienteDaAtividade preview={detalhe.preview} />}
               {avisoDoRecado && (
                 <p className="c-aviso-recado" role="status">

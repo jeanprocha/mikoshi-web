@@ -6,6 +6,7 @@
 
 import { origemDaFase } from './agentes.ts'
 import { descricaoDoCartao } from './cartao.ts'
+import { rotuloDaDecisao } from './dispensa.ts'
 import { type Linha, voltaDepoisDaTriagem } from './linhas.ts'
 import { alvoDoGate, ehGate, type Fase, type Pergunta, type Qa, type Triagem } from './tipos.ts'
 
@@ -233,7 +234,7 @@ export function fatosDoDetalhe(d: { fases?: readonly Fase[]; qa?: Qa | null; tri
   if (t && novo(t.em)) {
     r.push({ chave: `triagem:${t.id}`, tipo: 'triagem', urgente: true, texto: `o techlead pediu TRIAGEM à Arquiteta${t.fase !== null ? ` na fase ${t.fase}` : ''}${t.bloqueia ? ' (bloqueia um critério)' : ''}: ${curto(t.motivo, 400)}` })
     if (t.resposta)
-      r.push({ chave: `triagem:${t.id}:resposta`, tipo: 'triagem', urgente: true, texto: `a Arquiteta respondeu a triagem: ${t.resposta.decisao}${t.resposta.fases.length ? ` (fases ${t.resposta.fases.join(', ')})` : ''}${t.resposta.pendencias.length ? ` (pendências ${t.resposta.pendencias.join(', ')})` : ''}${t.resposta.texto.trim() ? `: ${curto(t.resposta.texto, 400)}` : '.'}` })
+      r.push({ chave: `triagem:${t.id}:resposta`, tipo: 'triagem', urgente: true, texto: `a Arquiteta respondeu a triagem: ${rotuloDaDecisao(t.resposta.decisao)}${t.resposta.fases.length ? ` (fases ${t.resposta.fases.join(', ')})` : ''}${t.resposta.pendencias.length ? ` (pendências ${t.resposta.pendencias.join(', ')})` : ''}${t.resposta.texto.trim() ? `: ${curto(t.resposta.texto, 400)}` : '.'}` })
   }
   return r
 }

@@ -11,6 +11,7 @@ import type { Passo, Subitem } from '../../compartilhado/passos.ts'
 import { agruparSubitens, etapaDoPasso, type GrupoDeSubitens, resumoDosPassos, subitensDoPasso, temDetalhe } from '../../compartilhado/passos.ts'
 import { fasesEmCurso } from '../../compartilhado/pernas.ts'
 import type { TesteDecidido } from '../../compartilhado/tipos.ts'
+import { detalheDaDispensa } from '../../compartilhado/dispensa.ts'
 import { type EntradaDoDiario, entradasDoTrecho } from '../../compartilhado/diario.ts'
 import type { Conexao } from './dados.ts'
 import { FatoDoDiario } from './Leitores.tsx'
@@ -93,7 +94,7 @@ export function LinhaDePassos(p: {
         <div className="rota-cab-acoes">
           {/* 08/11 (6.4 da REIN): "10/10 fases · 55 min" eram só os devs; a atividade levou 3h16. Agora: a duração e, ao lado, os devs. */}
           <span title="Fases feitas de todas as do plano · a duração da atividade (do primeiro passo ao último, ou até agora) · o tempo dos devs, somando todas as voltas de cada fase">
-            {resumo.fases ? `${resumo.feitas}/${resumo.fases} fases · ${resumo.totalMs !== null ? `${dur(resumo.totalMs)} no total · ` : ''}devs ${dur(resumo.ms)}` : `${p.passos.length} ${p.passos.length === 1 ? 'passo' : 'passos'}`}
+            {resumo.fases ? `${resumo.feitas}/${resumo.fases} fases${resumo.dispensadas ? `, ${resumo.dispensadas} ${resumo.dispensadas === 1 ? 'dispensada' : 'dispensadas'}` : ''} · ${resumo.totalMs !== null ? `${dur(resumo.totalMs)} no total · ` : ''}devs ${dur(resumo.ms)}` : `${p.passos.length} ${p.passos.length === 1 ? 'passo' : 'passos'}`}
           </span>
           {/* 01/11: com várias fases abertas a lista fica longa; um clique fecha todas. */}
           <button className="recolher-tudo" disabled={!algumAberto} onClick={() => setAbertos({})} title="Recolher todas as fases abertas">
@@ -113,7 +114,7 @@ export function LinhaDePassos(p: {
   )
 }
 
-const ESTADO: Record<Passo['estado'], string> = { feito: 'feito', curso: 'em curso', pendente: 'pendente' }
+const ESTADO: Record<Passo['estado'], string> = { feito: 'feito', curso: 'em curso', pendente: 'pendente', dispensada: 'dispensada' }
 
 function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, perguntaAberta, fasesCorrendo, diff, aoVerDiff, fatos, frase, semDiario }: { passo: Passo; aberto: boolean; aoAlternar: () => void; agora: number; desdeVivo: number; perguntaAberta: string | null; fasesCorrendo: Set<number>; diff: number | null; aoVerDiff: (n: number) => void; /** 06/11: os fatos do diário deste trecho (níveis 1 e 2). */ fatos: readonly EntradaDoDiario[]; /** 06/11: a frase da fase no jeito do Jean (o que ela entrega). */ frase: string | null; /** Atividade sem diário: o técnico vem aberto, como era. */ semDiario: boolean }) {
   const f = x.fase
@@ -129,7 +130,7 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
   // 06/11: a linha fechada diz, na fase, o que ela entrega (a frase do redator; sem ela, o nome); na perna, o último fato do
   // diário dela (o de nível 1 antes do de 2); sem diário, o que dizia antes.
   const ultimoFato = [...fatos].reverse().find((e) => e.nivel === 1) ?? fatos.at(-1) ?? null
-  const descricao = x.numero !== null ? (frase ?? x.nome) : (ultimoFato?.titulo ?? x.ultima)
+  const descricao = x.estado === 'dispensada' ? `${x.nome} · ${x.ultima}` : x.numero !== null ? (frase ?? x.nome) : (ultimoFato?.titulo ?? x.ultima)
   const alerta = (x.numero !== null && x.codigo !== null && x.codigo !== 0 && !julgadaOk) || !!verificacao?.nova_falha
   return (
     <li className={`passo ${x.estado}${aberto ? ' aberto' : ''}${chegou ? ' chegou' : ''}`} aria-current={x.estado === 'curso' ? 'step' : undefined} data-ator={x.ator} data-alerta={alerta || undefined}>
@@ -144,7 +145,7 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
         {/* 03/11 (pedido do Jean): duração com unidade — "00:44" se confundia com a hora dos subitens (17:21:29). */}
         {/* 08/11 (6.4 da REIN): a perna do techlead contém os devs que rodou — os 36 min eram 9 dele e 26 dos devs, que também têm linha própria. */}
         <span className="ms" title={x.msDosDevs && x.ms !== null ? `O techlead: ${dur(Math.max(0, x.ms - x.msDosDevs))}; os devs dentro desta vez: ${dur(x.msDosDevs)} (cada DEV tem a linha dele)${x.custoUsd !== null ? ` · custo ${usd(x.custoUsd)}` : ''}` : x.custoUsd !== null ? `Tempo deste passo (custo ${usd(x.custoUsd)})` : 'Tempo deste passo'}>
-          {x.ms === null ? '—' : x.msDosDevs ? (
+          {x.estado === 'dispensada' ? '' : x.ms === null ? '—' : x.msDosDevs ? (
             <>
               {dur(Math.max(0, x.ms - x.msDosDevs))} <small className="ms-devs">+ {dur(x.msDosDevs)} dos devs</small>
             </>
@@ -200,6 +201,8 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
             )}
           </p>
           {/* 06/11 (S2): primeiro o que aconteceu, em linguagem do Jean (o diário); o técnico fica em "ver técnico". */}
+          {/* 16/11: a fase dispensada não rodou; o motivo inteiro (e a substituição) vem antes de tudo, não "feita". */}
+          {x.estado === 'dispensada' && <p className="u dispensada-motivo">{detalheDaDispensa(f)}</p>}
           {x.numero !== null && frase && frase !== x.nome && <p className="u nome-tecnico">{x.nome}</p>}
           {semDiario ? null : fatos.length > 0 ? (
             <ol className="passo-fatos" aria-label="O que aconteceu">
@@ -208,12 +211,12 @@ function PassoDaLinha({ passo: x, aberto, aoAlternar, agora, desdeVivo, pergunta
               ))}
             </ol>
           ) : (
-            <p className="passo-sem-linhas">{x.estado === 'pendente' ? 'Ainda não começou.' : x.estado === 'curso' ? 'Começando.' : 'Sem fatos no diário deste trecho.'}</p>
+            <p className="passo-sem-linhas">{x.estado === 'dispensada' ? 'Não rodou: nada no diário deste trecho.' : x.estado === 'pendente' ? 'Ainda não começou.' : x.estado === 'curso' ? 'Começando.' : 'Sem fatos no diário deste trecho.'}</p>
           )}
           {x.linhas.length > 0 || teste || diff !== null || padroes.length > 0 || verificacao ? (
             <details className="tecnico" open={semDiario || undefined}>
               <summary>ver técnico</summary>
-              {x.numero !== null && <p className="u">{x.ultima}</p>}
+              {x.numero !== null && x.estado !== 'dispensada' && <p className="u">{x.ultima}</p>}
               {x.estado !== 'pendente' && f && typeof f.comoProvar === 'string' && f.comoProvar.trim() && <p className="u">como provar: {f.comoProvar.trim()}</p>}
               {teste && <TesteDaFase teste={teste} />}
               {(padroes.length > 0 || verificacao) && <DetalheDaFase padroes={padroes} verificacao={verificacao} />}

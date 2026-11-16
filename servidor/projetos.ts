@@ -100,7 +100,7 @@ export async function resumirProjetos(raiz: string, checar: ChecarSessao, reter?
         emCurso: deste.filter((a) => a.local === 'atividades').length,
         concluidas: deste.filter((a) => a.local === 'backlog').length,
         ultimaEm: recentes[0]?.criadaEm ?? null,
-        recentes: recentes.slice(0, 3).map((a) => ({ slug: a.slug, titulo: a.titulo, estado: a.estado, local: a.local, criadaEm: a.criadaEm, ...(a.respondida ? { respondida: a.respondida } : {}) })),
+        recentes: recentes.slice(0, 3).map((a) => ({ slug: a.slug, titulo: a.titulo, estado: a.estado, local: a.local, criadaEm: a.criadaEm, ...(a.respondida ? { respondida: a.respondida } : {}), ...(a.encerradaSemCodigo ? { encerradaSemCodigo: a.encerradaSemCodigo } : {}) })),
         falhou: viva ? null : ultimaFalha(raiz, p.apelido),
         // Só atividade ANDANDO dona a pergunta: as só registradas (sub-atividades esperando a vez) não.
         // Contá-las escondia a pergunta feita antes de abrir a atividade (REIN, 2026-10-21).

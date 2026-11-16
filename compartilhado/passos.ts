@@ -11,9 +11,11 @@
 import { alvoLegivel, type Ator, type ItemDeFerramenta, type Linha, type MedidaFase } from './linhas.ts'
 import { descricaoDaLinha, duracaoDaPerna, nomeDaPerna, pernasDe } from './pernas.ts'
 import { horaDaPonteParaInstante } from './horaDaPonte.ts'
+import { estaDispensada, resumoDaDispensa } from './dispensa.ts'
 import type { Fase } from './tipos.ts'
 
-export type EstadoDoPasso = 'feito' | 'curso' | 'pendente'
+/** `dispensada` (16/11): a triagem dispensou a fase; ela não rodou. A ponte a grava `ok`, então só `fase.dispensada` a distingue de uma feita. */
+export type EstadoDoPasso = 'feito' | 'curso' | 'pendente' | 'dispensada'
 
 export type Passo = {
   id: string
@@ -92,11 +94,19 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
     const m = medidas[String(f.numero)]
     const plano = f.fase
     const fim = f.linhas.some((l) => l.tipo === 'fase-fim')
-    f.estado = plano?.estado === 'ok' ? 'feito' : plano?.estado === 'em-curso' ? 'curso' : plano?.estado === 'pendente' ? 'curso' : fim ? 'feito' : 'curso'
+    f.estado = estaDispensada(plano) ? 'dispensada' : plano?.estado === 'ok' ? 'feito' : plano?.estado === 'em-curso' ? 'curso' : plano?.estado === 'pendente' ? 'curso' : fim ? 'feito' : 'curso'
     f.fim = m?.fim ?? (fim ? (f.linhas.findLast((l) => l.tipo === 'fase-fim')?.em ?? null) : null)
     f.ms = m?.ms ?? (f.inicio && f.fim ? Date.parse(f.fim) - Date.parse(f.inicio) : f.inicio && f.estado === 'curso' && agora !== null ? agora - Date.parse(f.inicio) : null)
     f.custoUsd = m?.custoUsd ?? null
     f.codigo = m?.codigo ?? null
+    // A dispensada não tem tempo nem custo para mostrar: zero seria enganoso, e o que houve antes da dispensa não é "entrega".
+    if (f.estado === 'dispensada') {
+      f.ms = null
+      f.custoUsd = null
+      f.codigo = null
+      f.ultima = resumoDaDispensa(plano)
+      continue
+    }
     f.ultima = f.linhas.length ? descricaoDaLinha(f.linhas[f.linhas.length - 1]!) : 'começou'
   }
 
@@ -117,7 +127,7 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
     const inicio = horaIsoDaFase(f.emCursoDesde, f.emCursoDesde, fim ?? (agora !== null ? new Date(agora).toISOString() : null)) ?? fim
     if (!inicio) continue
     const ms = fim ? Date.parse(fim) - Date.parse(inicio) : f.estado === 'em-curso' && agora !== null ? agora - Date.parse(inicio) : null
-    const p: Passo = { id: `fase-${f.numero}`, numero: f.numero, nome: f.nome, ator: 'executor', momento: null, tentativa: f.tentativa ?? 1, estado: f.estado === 'ok' ? 'feito' : 'curso', inicio, fim, ms: ms !== null && ms >= 0 ? ms : null, custoUsd: null, ultima: f.estado === 'ok' ? 'feita no ambiente' : 'no ambiente', linhas: [], fase: f, codigo: null }
+    const p: Passo = { id: `fase-${f.numero}`, numero: f.numero, nome: f.nome, ator: 'executor', momento: null, tentativa: f.tentativa ?? 1, estado: estaDispensada(f) ? 'dispensada' : f.estado === 'ok' ? 'feito' : 'curso', inicio, fim, ms: estaDispensada(f) ? null : ms !== null && ms >= 0 ? ms : null, custoUsd: null, ultima: estaDispensada(f) ? resumoDaDispensa(f) : f.estado === 'ok' ? 'feita no ambiente' : 'no ambiente', linhas: [], fase: f, codigo: null }
     porFase.set(f.numero, p)
     passos.push(p)
   }
@@ -129,7 +139,8 @@ export function passosDe(linhas: readonly Linha[], fases: readonly Fase[], medid
   // As fases do plano que ainda não começaram, no fim, na ordem do plano.
   for (const f of [...fases].sort((a, b) => a.numero - b.numero)) {
     if (porFase.has(f.numero)) continue
-    ordenados.push({ id: `fase-${f.numero}`, numero: f.numero, nome: f.nome, ator: 'executor', momento: null, tentativa: f.tentativa ?? 1, estado: f.estado === 'ok' ? 'feito' : f.estado === 'em-curso' ? 'curso' : 'pendente', inicio: f.emCursoDesde ?? null, fim: f.concluidaEm ?? null, ms: null, custoUsd: null, ultima: f.estado === 'ok' ? 'feita (sem registro na frequência)' : typeof f.comoProvar === 'string' && f.comoProvar.trim() ? `como provar: ${f.comoProvar.trim()}` : 'ainda não começou', linhas: [], fase: f, codigo: null })
+    const dispensada = estaDispensada(f)
+    ordenados.push({ id: `fase-${f.numero}`, numero: f.numero, nome: f.nome, ator: 'executor', momento: null, tentativa: f.tentativa ?? 1, estado: dispensada ? 'dispensada' : f.estado === 'ok' ? 'feito' : f.estado === 'em-curso' ? 'curso' : 'pendente', inicio: dispensada ? null : (f.emCursoDesde ?? null), fim: dispensada ? null : (f.concluidaEm ?? null), ms: null, custoUsd: null, ultima: dispensada ? resumoDaDispensa(f) : f.estado === 'ok' ? 'feita (sem registro na frequência)' : typeof f.comoProvar === 'string' && f.comoProvar.trim() ? `como provar: ${f.comoProvar.trim()}` : 'ainda não começou', linhas: [], fase: f, codigo: null })
   }
   return ordenados
 }
@@ -150,7 +161,7 @@ export function horaIsoDaFase(iso: unknown, hhmm: unknown, referencia: string | 
  * desde 08/11, a DURAÇÃO da atividade (`totalMs`: do primeiro passo ao último, ou até agora) — na 6.4 o cabeçalho dizia "55 min" e a
  * atividade levou 3h16; os 55 eram só os devs.
  */
-export function resumoDosPassos(passos: readonly Passo[], agora: number | null = null): { fases: number; feitas: number; ms: number; totalMs: number | null; emCurso: Passo | null } {
+export function resumoDosPassos(passos: readonly Passo[], agora: number | null = null): { fases: number; feitas: number; dispensadas: number; ms: number; totalMs: number | null; emCurso: Passo | null } {
   const fases = passos.filter((p) => p.numero !== null)
   const emCurso = [...passos].reverse().find((p) => p.estado === 'curso') ?? null
   const inicios = passos.map((p) => (p.inicio ? Date.parse(p.inicio) : NaN)).filter((x) => !Number.isNaN(x))
@@ -158,7 +169,7 @@ export function resumoDosPassos(passos: readonly Passo[], agora: number | null =
   const comeco = inicios.length ? Math.min(...inicios) : null
   const fim = emCurso && agora !== null ? agora : fins.length ? Math.max(...fins) : null
   const totalMs = comeco !== null && fim !== null && fim >= comeco ? fim - comeco : null
-  return { fases: fases.length, feitas: fases.filter((p) => p.estado === 'feito').length, ms: fases.filter((p) => p.fase?.tipo !== 'ambiente').reduce((s, p) => s + (p.ms ?? 0), 0), totalMs, emCurso }
+  return { fases: fases.length, feitas: fases.filter((p) => p.estado === 'feito').length, dispensadas: fases.filter((p) => p.estado === 'dispensada').length, ms: fases.filter((p) => p.fase?.tipo !== 'ambiente').reduce((s, p) => s + (p.ms ?? 0), 0), totalMs, emCurso }
 }
 
 // 01/11: a linha fechada começa pela etapa, no vocabulário do Jean (SPEC, PLAN, DEV 2, QA) — o ícone e o número sozinhos

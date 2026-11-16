@@ -261,3 +261,9 @@
 .cel .c-fases__corpo .c-passo__inteira { overflow-wrap: anywhere; }
 .cel .c-fases__corpo :is(.c-passo__devs, .c-passo__teste) { font: 600 var(--f-1)/1.3 var(--fonte); color: var(--tinta-2); }
 .cel .c-fases__corpo .c-passo__teste.falha { color: var(--erro-texto); }
+
+/* 16/11: atividade encerrada pela triagem sem código: motivo e evidência a um toque, na cabeça. Tintas do celular (a mesa usa --texto-*). */
+.cel .encerrada-detalhe { margin-top: 6px; font: 400 var(--f-1)/1.4 var(--fonte); color: var(--tinta-2); }
+.cel .encerrada-detalhe summary { cursor: pointer; font-weight: 700; color: var(--tinta-2); }
+.cel .encerrada-detalhe b { font-weight: 700; margin-right: 6px; color: var(--tinta-2); }
+.cel .c-atv--fixa .encerrada-detalhe { display: none; }

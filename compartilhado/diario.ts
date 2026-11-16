@@ -11,6 +11,7 @@
 // Os ids são estáveis entre leituras: o servidor relê tudo a cada tique e grava só o que ainda não está no arquivo.
 
 import { alvoLegivel, type Linha, quemRespondeu, voltaDepoisDaTriagem } from './linhas.ts'
+import { fraseDoEncerramento } from './dispensa.ts'
 import { horaDaPonteParaInstante } from './horaDaPonte.ts'
 import type { Fase, Qa, Triagem } from './tipos.ts'
 
@@ -272,7 +273,7 @@ export function entradasDoDetalhe(d: { fases?: readonly Fase[]; qa?: Qa | null; 
     r.push({ id: `triagem:${t.id}`, em: t.em, nivel: 1, fonte: 'plataforma', papel: 'techlead', fase: t.fase, titulo: `Techlead parou e pediu decisão à Arquiteta: ${curto(t.motivo, 110)}`, texto: t.motivo, redigir: true })
     if (t.resposta) {
       const decisao = t.resposta.decisao === 'jean' ? 'levou a decisão para você' : t.resposta.decisao === 'fase' ? `abriu ${t.resposta.fases.length > 1 ? `as fases ${t.resposta.fases.join(', ')}` : `a fase ${t.resposta.fases[0] ?? ''}`}` : t.resposta.decisao === 'pendencia' ? 'registrou como pendência' : t.resposta.decisao
-      r.push({ id: `triagem:${t.id}:resposta`, em: t.resposta.em ?? t.em, nivel: 2, fonte: 'plataforma', papel: 'arquiteta', fase: t.fase, titulo: `Arquiteta decidiu a triagem: ${decisao}`, ...(t.resposta.texto.trim() ? { texto: t.resposta.texto.trim() } : {}), redigir: true })
+      r.push({ id: `triagem:${t.id}:resposta`, em: t.resposta.em ?? t.em, nivel: 2, fonte: 'plataforma', papel: 'arquiteta', fase: t.fase, titulo: t.resposta.decisao === 'encerrar' ? fraseDoEncerramento(t.resposta.fases) : `Arquiteta decidiu a triagem: ${decisao}`, ...(t.resposta.texto.trim() ? { texto: t.resposta.texto.trim() } : {}), redigir: true })
     }
   }
   return r

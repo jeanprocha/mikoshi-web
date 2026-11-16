@@ -28,6 +28,8 @@ import { aceitaRecado, BotoesDoRecado, type ModoDoRecado, RecadoDaAtividade } fr
 import { ESTADO, projeto, relogio, usd } from './formatos.ts'
 import { ROTULO_ATE, ROTULO_DESDE, type TesteDaAtividade } from '../../compartilhado/teste.ts'
 import { LinkDaRegua, SeloTeste } from './Teste.tsx'
+import { encerradaSemCodigoDe, ROTULO_ENCERRADA } from '../../compartilhado/dispensa.ts'
+import { DetalheDaEncerrada, SeloEncerrada } from './Encerrada.tsx'
 
 export type Props = {
   detalhe: DetalheCompleto
@@ -77,7 +79,7 @@ function sinalDaAtividade(d: DetalheCompleto, medidas: ReturnType<typeof medidas
   const r = d.resumo
   const emCurso = d.atividade.fases.find((f) => f.estado === 'em-curso') ?? null
   // A cor e o texto vêm de compartilhado/sinal.ts, o mesmo que pinta a bolinha da aba.
-  const x = decidirSinal({ estado: r.estado, respondida: r.respondida, pergunta: d.pergunta, falhou: falhou ?? null, arquiteta, temFase: emCurso !== null, rotuloDoEstado: ESTADO[r.estado], agente: r.agente })
+  const x = decidirSinal({ estado: r.estado, respondida: r.respondida, encerradaSemCodigo: r.encerradaSemCodigo, pergunta: d.pergunta, falhou: falhou ?? null, arquiteta, temFase: emCurso !== null, rotuloDoEstado: ESTADO[r.estado], agente: r.agente })
   // 06/11 (S5): a fase diz o que ENTREGA (a frase do redator) e onde está no plano ("fase 8 de 11"), não só o nome técnico.
   const total = d.atividade.fases.length
   const frase = emCurso ? (d.resumoDoPlano?.[emCurso.numero] ?? emCurso.nome) : null
@@ -115,6 +117,7 @@ export function Trabalho(p: Props) {
   const mudarModoDoRecado = (modo: ModoDoRecado) => setRecado((x) => ({ ...x, modo }))
   const r = detalhe.resumo
   const a = detalhe.atividade
+  const encerrada = encerradaSemCodigoDe(a)
   const pergunta = detalhe.pergunta
   // Item 6 (02/11): o cartão aberto chega ao chat, para o botão do marcador `acao` responder pelo mesmo caminho da dock.
   const cartoes = useMemo(() => cartoesDaAtividade(linhas), [linhas])
@@ -160,13 +163,16 @@ export function Trabalho(p: Props) {
             <div className="titulo-linha">
               <h1 title={aberta ? undefined : r.titulo}>{r.titulo}</h1>
               {r.teste && <SeloTeste teste={r.teste} />}
+              {/* 16/11: encerrada pela triagem sem código: a marca fica à vista, e o motivo no detalhe; não pode parecer uma entrega. */}
+              {r.encerradaSemCodigo && <SeloEncerrada />}
             </div>
             {aberta && (
               <>
                 <div className="sub">
-                  {ESTADO[r.estado]} · {r.slug}
+                  {r.estado === 'concluida' && r.encerradaSemCodigo ? ROTULO_ENCERRADA : ESTADO[r.estado]} · {r.slug}
                 </div>
                 {r.teste && <FichaDoTeste teste={r.teste} />}
+                {encerrada && <DetalheDaEncerrada e={encerrada} />}
                 <Branches atividade={a} />
               </>
             )}

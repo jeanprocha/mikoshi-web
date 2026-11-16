@@ -7,6 +7,7 @@
 // geral dele. Como no navegador: × ou o botão do meio fecha a aba.
 
 import { useEffect, useRef } from 'react'
+import { ROTULO_ENCERRADA } from '../../compartilhado/dispensa.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
 import { ESTADOS_ATIVOS, type Resumo, type ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Ativa } from './abas.ts'
@@ -18,8 +19,8 @@ import { COM_ARTIGO, ESTADO, projeto, sigla } from './formatos.ts'
  */
 function sinalDaAba(a: Resumo, p: Pick<ResumoProjeto, 'arquiteta' | 'falhou'> | null) {
   // O backlog já fechou: o estado do arquivo pode ter ficado em `executando` numa atividade antiga.
-  if (a.local === 'backlog') return decidirSinal({ estado: a.estado === 'cancelada' ? 'cancelada' : 'concluida', respondida: a.respondida, pergunta: null, falhou: null, temFase: false, rotuloDoEstado: ESTADO[a.estado] })
-  return decidirSinal({ estado: a.estado, respondida: a.respondida, pergunta: a.perguntaAberta, falhou: p?.falhou ?? null, arquiteta: p?.arquiteta, temFase: a.fases.emCurso > 0, rotuloDoEstado: ESTADO[a.estado], agente: a.agente })
+  if (a.local === 'backlog') return decidirSinal({ estado: a.estado === 'cancelada' ? 'cancelada' : 'concluida', respondida: a.respondida, encerradaSemCodigo: a.encerradaSemCodigo, pergunta: null, falhou: null, temFase: false, rotuloDoEstado: ESTADO[a.estado] })
+  return decidirSinal({ estado: a.estado, respondida: a.respondida, encerradaSemCodigo: a.encerradaSemCodigo, pergunta: a.perguntaAberta, falhou: p?.falhou ?? null, arquiteta: p?.arquiteta, temFase: a.fases.emCurso > 0, rotuloDoEstado: ESTADO[a.estado], agente: a.agente })
 }
 
 export function Abas(p: {
@@ -89,7 +90,7 @@ export function Abas(p: {
                 }
               }}
             >
-              <button className="aba-abrir" aria-current={p.ativa === a.slug ? 'page' : undefined} onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.respondida ? 'Respondida' : a.local === 'backlog' ? (a.estado === 'cancelada' ? 'Cancelada' : 'Concluída') : ESTADO[a.estado]}${a.local === 'atividades' && ESTADOS_ATIVOS.includes(a.estado) ? ` · com ${COM_ARTIGO[a.agente]}` : ''}`}>
+              <button className="aba-abrir" aria-current={p.ativa === a.slug ? 'page' : undefined} onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.respondida ? 'Respondida' : a.encerradaSemCodigo ? ROTULO_ENCERRADA : a.local === 'backlog' ? (a.estado === 'cancelada' ? 'Cancelada' : 'Concluída') : ESTADO[a.estado]}${a.local === 'atividades' && ESTADOS_ATIVOS.includes(a.estado) ? ` · com ${COM_ARTIGO[a.agente]}` : ''}`}>
                 <span className="bolinha" role="img" aria-label={sinal.rotulo} />
                 <span className="aba-titulo">{a.titulo}</span>
               </button>

@@ -2,6 +2,7 @@
 // projeto) e um cartão por projeto. O nome do projeto abre a página dele.
 
 import type { ResumoProjeto } from '../../compartilhado/tipos.ts'
+import { ROTULO_ENCERRADA } from '../../compartilhado/dispensa.ts'
 import type { Lista } from './dados.ts'
 import { pede } from './Ficha.tsx'
 import { ESTADO, projeto, relativo, sigla } from './formatos.ts'
@@ -105,7 +106,7 @@ export function Inicio(p: {
                             <li key={a.slug}>
                               <button onClick={() => p.aoAbrir(a.slug)}>
                                 <span>{a.titulo}</span>
-                                <small>{a.respondida ? 'Respondida' : a.local === 'backlog' ? 'Concluída' : ESTADO[a.estado]}</small>
+                                <small>{a.respondida ? 'Respondida' : a.encerradaSemCodigo ? ROTULO_ENCERRADA : a.local === 'backlog' ? 'Concluída' : ESTADO[a.estado]}</small>
                               </button>
                             </li>
                           ))}

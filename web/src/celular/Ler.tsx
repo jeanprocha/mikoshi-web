@@ -62,7 +62,7 @@ export function Ler() {
           {vazio && <p className="c-nota">Nenhuma atividade ainda. Os documentos aparecem aqui quando você pedir a primeira.</p>}
           <Secao titulo="Esperam você" itens={esperam} estado={() => 'espera o seu ok'} />
           <Secao titulo="Em curso" itens={andando} estado={() => 'em curso'} />
-          <Secao titulo="Concluídas" itens={concluidas} estado={(r) => `${r.respondida ? 'respondida' : 'concluída'}${dia(r.concluidaEm) ? ` em ${dia(r.concluidaEm)}` : ''}`} />
+          <Secao titulo="Concluídas" itens={concluidas} estado={(r) => `${r.respondida ? 'respondida' : r.encerradaSemCodigo ? 'encerrada sem código' : 'concluída'}${dia(r.concluidaEm) ? ` em ${dia(r.concluidaEm)}` : ''}`} />
         </div>
       </div>
     </div>

@@ -76,7 +76,7 @@ test('passos: uma linha por perna e uma por fase, em ordem de hora; a fase junta
   const pendente = passos[5]!
   assert.deepEqual([pendente.linhas.length, pendente.ultima, pendente.fase?.numero], [0, 'como provar: node testar.mjs lista', 2])
   // 08/11: totalMs é a duração da atividade (do primeiro passo ao último fim); sem 'agora', não corre com o passo em curso.
-  assert.deepEqual(resumoDosPassos(passos), { fases: 2, feitas: 1, ms: fase1.ms, totalMs: 200_000, emCurso: qa })
+  assert.deepEqual(resumoDosPassos(passos), { fases: 2, feitas: 1, dispensadas: 0, ms: fase1.ms, totalMs: 200_000, emCurso: qa })
 })
 
 test('passos: sem linha nenhuma, só o plano (tudo pendente); sem plano nem linha, vazio', () => {
