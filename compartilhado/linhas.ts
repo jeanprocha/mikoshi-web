@@ -247,7 +247,31 @@ const G29_MARCOS: Record<string, { ator: Condutor; texto: (e: EventoCru) => stri
       const repo = typeof e.repositorio === 'string' && e.repositorio ? ` em ${e.repositorio}` : ''
       const commit = typeof e.commit === 'string' && e.commit ? ` (commit ${e.commit.slice(0, 7)}${e.push === true ? ', publicado' : ''})` : ''
       if (!arquivos.length) return ''
-      return `Documentação de fundo${repo}: ${arquivos.length} arquivo${arquivos.length === 1 ? '' : 's'} — ${arquivos.map((a) => `\`${a}\``).join(', ')}${commit}.`
+      // 15/11: o agente de documentação também devolve lições para a Mikoshi (vão para a régua, não para o repositório); a linha só conta quantas.
+      const licoes = inteiro(e.licoes)
+      const paraAMikoshi = licoes !== null && licoes > 0 ? ` · ${licoes} ${licoes === 1 ? 'lição' : 'lições'} para a Mikoshi` : ''
+      return `Documentação de fundo${e.ensaio === true ? ' (ensaio)' : ''}${repo}: ${arquivos.length} arquivo${arquivos.length === 1 ? '' : 's'} — ${arquivos.map((a) => `\`${a}\``).join(', ')}${commit}${paraAMikoshi}.`
+    }
+  },
+  // 15/11: depois de todos os repositórios, o recado e as sobras da atividade vão à fila do chat do PROJETO (`ponte/documentador.mjs`).
+  // Uma linha só: o `recado-ao-chat` de cada repositório é detalhe e não vira linha. O `motivo` da ponte é texto livre: traduz o que se conhece.
+  'recado-ao-projeto': {
+    ator: 'arquiteta',
+    texto: (e) => {
+      const fatos = inteiro(e.recado) ?? 0
+      const sobras = inteiro(e.pendencias) ?? 0
+      const partes = [fatos > 0 ? `${fatos} ${fatos === 1 ? 'fato' : 'fatos'}` : '', sobras > 0 ? `${sobras} ${sobras === 1 ? 'sobra' : 'sobras'}` : ''].filter(Boolean)
+      const contagem = partes.length ? `${partes.join(' e ')}` : 'sem itens'
+      const ensaio = e.ensaio === true ? ' (ensaio)' : ''
+      if (e.enfileirado === true) return `Recado ao chat do projeto${ensaio}: ${contagem}, entregue${e.subiu === false ? ' na fila (o chat ainda não subiu)' : ''}`
+      const bruto = typeof e.motivo === 'string' ? e.motivo.trim() : ''
+      let motivo = ''
+      if (/rodada de teste/i.test(bruto)) motivo = 'rodada de teste'
+      else if (/nunca teve chat/i.test(bruto)) motivo = 'o projeto ainda não tem chat'
+      else if (/já entregue/i.test(bruto)) motivo = 'já tinha sido entregue'
+      else if (/ensaio/i.test(bruto) || (!bruto && e.ensaio === true)) motivo = e.ensaio === true ? '' : 'ensaio'
+      else if (bruto) motivo = curta(bruto.replace(/^não entreguei o recado:\s*/i, ''), 200)
+      return `Recado ao chat do projeto${ensaio} não foi enviado${motivo ? `: ${motivo}` : ''}`
     }
   },
   // 04/11: o plano de publicação que o ok do plano já cobriu: sem cartão, esta linha é o que o Jean vê.

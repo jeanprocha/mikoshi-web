@@ -241,4 +241,17 @@ test('sem repositório principal: dois repositórios, a base de cada um e a ativ
     { nome: 'api', pasta: join(raiz, 'projetos', 'rein', 'api'), branchBase: 'develop' },
     { nome: 'web', pasta: join(raiz, 'projetos', 'rein', 'web'), branchBase: 'main', somenteLeitura: true }
   ])
+
+  // `baseDaVerdade` é escrito à mão na ficha: chega à Arquiteta só no repositório que o tem, e regravar as regras da tela não o perde.
+  const { gravarPoliticaDaTela, repositoriosDaArquiteta } = await import('../servidor/gitprojeto.ts')
+  gravarPoliticaDaTela(raiz, 'rein', 'rein', (pol) => {
+    const git = (pol.git ?? {}) as { repositorios?: Array<{ pasta: string }> }
+    return { ...pol, git: { ...git, repositorios: (git.repositorios ?? []).map((x) => (basename(x.pasta) === 'api' ? { ...x, baseDaVerdade: true } : x)) } }
+  })
+  assert.deepEqual(repositoriosDaArquiteta(raiz, 'rein'), [
+    { nome: 'api', pasta: join(raiz, 'projetos', 'rein', 'api'), branchBase: 'develop', baseDaVerdade: true },
+    { nome: 'web', pasta: join(raiz, 'projetos', 'rein', 'web'), branchBase: 'main', somenteLeitura: true }
+  ])
+  assert.ok((await salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'api', somenteLeitura: false, protegidos: [] })).ok)
+  assert.equal(repositoriosDaArquiteta(raiz, 'rein').find((x) => x.nome === 'api')?.baseDaVerdade, true, 'a regravação das regras mantém o campo')
 })

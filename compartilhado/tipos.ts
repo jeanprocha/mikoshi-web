@@ -350,6 +350,8 @@ export type RepositorioDoProjeto = {
   escritaSoEm?: string[]
   /** O merge na base é do Jean, por PR: a Mikoshi publica a branch e para aí. */
   mergeDoJean?: boolean
+  /** O repositório que guarda a base da verdade (docs/) do projeto. Escrito à mão na ficha; a tela ainda não o edita. */
+  baseDaVerdade?: boolean
 }
 
 export type EstadoGit = {

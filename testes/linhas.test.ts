@@ -240,6 +240,29 @@ test('G.29 bloco 1b: a correção do techlead e a documentação da Arquiteta vi
   assert.ok(ls.every((l) => !ehMecanica(l)), 'os dois são marcos, não detalhe')
 })
 
+test('15/11: a documentação de fundo conta as lições para a Mikoshi e o ensaio; o recado ao projeto é uma linha só', () => {
+  const texto = (e: EventoCru) => linhasDe([e]).map((l) => l.tipo === 'fala' && l.texto)
+  const doc = { arquivos: ['docs/.IA/README.md'], repositorio: 'api', commit: 'abcdef123456', push: true }
+  assert.deepEqual(texto(ev('documentacao', doc)), ['Documentação de fundo em api: 1 arquivo — `docs/.IA/README.md` (commit abcdef1, publicado).'], 'sem lições, a linha é a de sempre')
+  assert.deepEqual(texto(ev('documentacao', { ...doc, licoes: 0 })), ['Documentação de fundo em api: 1 arquivo — `docs/.IA/README.md` (commit abcdef1, publicado).'])
+  assert.match(String(texto(ev('documentacao', { ...doc, licoes: 1 }))[0]), /publicado\) · 1 lição para a Mikoshi\.$/)
+  assert.match(String(texto(ev('documentacao', { ...doc, licoes: 3 }))[0]), /· 3 lições para a Mikoshi\.$/)
+  assert.match(String(texto(ev('documentacao', { ...doc, ensaio: true }))[0]), /^Documentação de fundo \(ensaio\) em api:/)
+
+  const recado = { slug: 'x', apelido: 'rein', recado: 2, pendencias: 1 }
+  assert.deepEqual(texto(ev('recado-ao-projeto', { ...recado, enfileirado: true, subiu: true })), ['Recado ao chat do projeto: 2 fatos e 1 sobra, entregue'])
+  assert.deepEqual(texto(ev('recado-ao-projeto', { ...recado, recado: 1, pendencias: 0, enfileirado: true, subiu: false })), ['Recado ao chat do projeto: 1 fato, entregue na fila (o chat ainda não subiu)'])
+  assert.deepEqual(texto(ev('recado-ao-projeto', { ...recado, pendencias: 3, recado: 0, enfileirado: true, subiu: true, ensaio: true })), ['Recado ao chat do projeto (ensaio): 3 sobras, entregue'])
+  const naoFoi = (motivo?: string, extra: Record<string, unknown> = {}) => texto(ev('recado-ao-projeto', { ...recado, enfileirado: false, ...(motivo ? { motivo } : {}), ...extra }))
+  assert.deepEqual(naoFoi('rodada de teste'), ['Recado ao chat do projeto não foi enviado: rodada de teste'])
+  assert.deepEqual(naoFoi('o projeto rein nunca teve chat (sem conversas/rein): não criei um'), ['Recado ao chat do projeto não foi enviado: o projeto ainda não tem chat'])
+  assert.deepEqual(naoFoi('já entregue'), ['Recado ao chat do projeto não foi enviado: já tinha sido entregue'])
+  assert.deepEqual(naoFoi('ensaio'), ['Recado ao chat do projeto não foi enviado: ensaio'])
+  assert.deepEqual(naoFoi(undefined, { ensaio: true }), ['Recado ao chat do projeto (ensaio) não foi enviado'])
+  assert.deepEqual(naoFoi('não entreguei o recado: EACCES'), ['Recado ao chat do projeto não foi enviado: EACCES'])
+  assert.deepEqual(texto(ev('recado-ao-chat', { slug: 'x', repositorio: 'api', itens: ['um fato'] })), [], 'o detalhe por repositório não vira linha')
+})
+
 test('G.29 bloco 1: a verificação do projeto e a observação recusada são linhas mecânicas; só a falha nova marca', () => {
   const ls = linhasDe([
     arq('executar_fase', { numero: 7 }),
