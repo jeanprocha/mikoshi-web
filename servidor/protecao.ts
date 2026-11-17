@@ -15,11 +15,12 @@
 // arquivos com a permissão padrão.
 
 import { execFile } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, join, normalize, sep } from 'node:path'
 import type { RepositorioDoProjeto } from '../compartilhado/tipos.ts'
-import { gravarPoliticaDaTela, lerPoliticaDaTela } from './gitprojeto.ts'
-import { lerProjetos } from './projetos.ts'
+import { caminhos } from './config.ts'
+import { gravarPoliticaDaTela, lerPoliticaDaTela, repositoriosDaArquiteta } from './gitprojeto.ts'
+import { chaveDe, lerProjetos } from './projetos.ts'
 
 type Recusa = { ok: false; status: 400 | 404 | 409 | 500; codigo: string; mensagem: string }
 const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Recusa => ({ ok: false, status, codigo, mensagem })
@@ -107,7 +108,10 @@ export async function aplicarRegras(r: RepositorioDoProjeto, antes?: Repositorio
     const pastas = (r.escritaSoEm ?? []).filter((p) => /^[A-Za-z0-9._/-]{1,120}$/.test(p) && !p.split('/').includes('..'))
     if (pastas.length) {
       mkdirSync(ganchos, { recursive: true })
-      const casos = pastas.map((p) => `${p.replace(/\/+$/, '')}/*`).join('|')
+      // 17/11 (REIN, Ctrl-e acha o C7): a entrada pode ser um ARQUIVO (`includes/classes/utilitarios/EmbutidoC7.php`): a tela e a guarda
+      // da ponte aceitam, e só com `entrada/*` o gancho barraria o commit dele no fim da atividade. Cada entrada casa por ela mesma e
+      // pelo que há dentro dela.
+      const casos = pastas.map((p) => p.replace(/\/+$/, '')).map((p) => `${p}|${p}/*`).join('|')
       writeFileSync(
         join(ganchos, 'pre-commit'),
         `#!/bin/sh\n${MARCA_GANCHO_PASTAS}\nfora=""\nfor f in $(git diff --cached --name-only); do\n  case "$f" in\n    ${casos}) ;;\n    *) fora="$fora $f" ;;\n  esac\ndone\nif [ -n "$fora" ]; then\n  echo "Neste repositório a Mikoshi só escreve em ${pastas.join(', ')} (Configuração > Integrações > Repositórios). Fora disso:$fora" >&2\n  exit 1\nfi\n`,
@@ -260,7 +264,29 @@ export async function salvarRegrasRepositorio(raiz: string, apelido: string, cor
   })
   const notas = await aplicarRegras(depois, antes)
   sincronizarFicha(raiz, apelido)
+  avisarASessaoDasRegras(raiz, apelido)
   return { ok: true, notas }
+}
+
+/**
+ * 17/11 (REIN, Ctrl-e acha o C7): a Arquiteta pediu ao Jean para ampliar o "escrita só em" do Ctrle no meio da atividade; ele salvou,
+ * respondeu o cartão, e a guarda seguiu negando: a ponte recebe a lista de repositórios UMA vez, no pedido de abertura. A saída foi
+ * cancelar a atividade e reenviar o pedido (12 minutos). Agora cada vez que as regras de um repositório são salvas a lista inteira,
+ * como a Arquiteta a recebe, vai para `sessoes/arq-<apelido>.repositorios.json`, com a hora. A ponte que está rodando relê o arquivo
+ * a cada retorno de ferramenta e aplica as REGRAS (escrita só em, protegidos, merge do Jean) aos repositórios que já tinha; a que
+ * nascer depois ignora o que for mais velho que ela (a lista dela já veio com a regra). Falha aqui não desfaz o que foi salvo.
+ */
+export function avisarASessaoDasRegras(raiz: string, apelido: string): void {
+  try {
+    const sessoes = caminhos(raiz).sessoes
+    if (!existsSync(sessoes)) return
+    const arquivo = join(sessoes, `${chaveDe(apelido)}.repositorios.json`)
+    const temporario = `${arquivo}.web-${process.pid}-${Date.now()}`
+    writeFileSync(temporario, `${JSON.stringify({ em: new Date().toISOString(), repositorios: repositoriosDaArquiteta(raiz, apelido) })}\n`, 'utf8')
+    renameSync(temporario, arquivo)
+  } catch {
+    // a regra já está salva; a sessão em curso só não fica sabendo
+  }
 }
 
 /** Depois de salvar a base: leva o clone para ela. */

@@ -180,3 +180,32 @@ test('merge do Jean sem pastas de escrita: o gancho segue dizendo que o merge é
   assert.notEqual(naBase.status, 0)
   assert.match(naBase.stderr, /merge na base deste repositório é do Jean, por PR/)
 })
+
+// 17/11 (REIN, Ctrl-e acha o C7): a entrada de "escrita só em" pode ser um arquivo; e a regra salva vai para a sessão que está rodando.
+test('escrita só em com um ARQUIVO: o commit dele passa, o do vizinho não; e a lista com a regra nova vai para a sessão do projeto', async () => {
+  const { raiz, pasta } = await projetoComCore()
+  const sessoes = join(raiz, 'mikoshi-ponte', 'sessoes')
+  mkdirSync(sessoes, { recursive: true })
+  const antes = Date.now()
+  const r = await salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'Core', somenteLeitura: false, protegidos: [], escritaSoEm: ['api/v1', 'includes/classes/utilitarios/EmbutidoC7.php'] })
+  assert.ok(r.ok)
+  assert.deepEqual(estadoGit(raiz, 'rein').repositorios[0]!.escritaSoEm, ['api/v1', 'includes/classes/utilitarios/EmbutidoC7.php'])
+
+  const ident = ['-c', 'user.name=x', '-c', 'user.email=x@x']
+  g(['checkout', '-q', '-b', 'feat/c7-por-base'], pasta)
+  mkdirSync(join(pasta, 'includes', 'classes', 'utilitarios'), { recursive: true })
+  writeFileSync(join(pasta, 'includes', 'classes', 'utilitarios', 'EmbutidoC7.php'), '<?php // liberado\n')
+  writeFileSync(join(pasta, 'includes', 'classes', 'utilitarios', 'Outro.php'), '<?php // vizinho\n')
+  g(['add', 'includes/classes/utilitarios/Outro.php'], pasta)
+  const vizinho = spawnSync('git', [...ident, 'commit', '-q', '-m', 'vizinho'], { cwd: pasta, encoding: 'utf8' })
+  assert.notEqual(vizinho.status, 0, 'o arquivo vizinho, fora da lista, tem de ser recusado')
+  g(['reset', '-q', 'HEAD', 'includes/classes/utilitarios/Outro.php'], pasta)
+  g(['add', 'includes/classes/utilitarios/EmbutidoC7.php'], pasta)
+  const liberado = spawnSync('git', [...ident, 'commit', '-q', '-m', 'arquivo da lista'], { cwd: pasta, encoding: 'utf8' })
+  assert.equal(liberado.status, 0, liberado.stderr)
+
+  // O arquivo da sessão: a hora e a lista como a Arquiteta a recebe (vazia com um repositório só, como no pedido de abertura).
+  const aviso = JSON.parse(readFileSync(join(sessoes, 'arq-rein.repositorios.json'), 'utf8')) as { em: string; repositorios: unknown[] }
+  assert.ok(Date.parse(aviso.em) >= antes - 1000, aviso.em)
+  assert.ok(Array.isArray(aviso.repositorios))
+})
