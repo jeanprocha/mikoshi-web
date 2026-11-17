@@ -28,7 +28,7 @@ export const ABA_DIARIO = '@diario'
 export const ABA_CARTAO = '@cartao:'
 const ehVirtual = (c: string | null) => c === ABA_PEDIDO || c === ABA_TRACO || c === ABA_DIARIO || !!c?.startsWith(ABA_CARTAO)
 
-export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1 e 2), as fases e a frase de cada uma, para o Diário e o quadro do plano. */ diario: readonly EntradaDoDiario[]; fases: readonly Fase[]; resumoDoPlano: Record<number, string>; /** 06/11 (plano por tópicos). */ topicosDoPlano?: Record<number, { faz: string; exemplo: string; como: string }>; objetivo?: string | null; criterios?: readonly { id: string; texto: string }[]; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** 30/10: quem pediu (a tela lê da Frequência). */ quem?: Quem; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; /** G30: a marca de teste da atividade, que o cartão usa (dublê, merge sem aprovar). */ teste?: TesteDaAtividade | null; /** 09/11: os cartões da atividade com a resposta, para reabrir um já respondido. */ cartoes?: readonly CartaoDaAtividade[]; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
+export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1 e 2), as fases e a frase de cada uma, para o Diário e o quadro do plano. */ diario: readonly EntradaDoDiario[]; fases: readonly Fase[]; resumoDoPlano: Record<number, string>; /** 06/11 (plano por tópicos). */ topicosDoPlano?: Record<number, { faz: string; exemplo: string; como: string }>; objetivo?: string | null; criterios?: readonly { id: string; texto: string }[]; slug: string; titulo: string; doc: string | null; pergunta: Pergunta | null; /** 17/11: o cartão que o CHAT da atividade abriu (a permissão que o Claude Code pede). Vem para a dock, acima do cartão da atividade: enquanto o Jean não o responde, o chat não recomenda nada. */ doChat?: { pergunta: Pergunta; chave: string; quem?: Quem; anterior?: RespostaAnterior | null } | null; /** 30/10: quem pediu (a tela lê da Frequência). */ quem?: Quem; /** A última resposta do Jean na atividade: o cartão avisa se ele a repete. */ anterior?: RespostaAnterior | null; /** G.29: o `qa.json` da atividade, para o cartão do merge mostrar a prova. */ qa?: Qa | null; /** 28/10: o modelo da QA que o plano.json decidiu, para o cartão do plano. */ modeloDaQa?: ModeloDaQaNaTela | null; /** G30: a marca de teste da atividade, que o cartão usa (dublê, merge sem aprovar). */ teste?: TesteDaAtividade | null; /** 09/11: os cartões da atividade com a resposta, para reabrir um já respondido. */ cartoes?: readonly CartaoDaAtividade[]; aoEscolher: (caminho: string) => void; aoFechar: () => void }) {
   const [docs, setDocs] = useState<Documento[] | null>(null)
   const [conteudo, setConteudo] = useState<Conteudo | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -63,7 +63,8 @@ export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1
   }, [props.aberta, props.slug])
 
   // 06/11: sem pedido aberto, a gaveta abre no Diário (o que aconteceu), não no primeiro arquivo.
-  const atual = props.doc ?? (props.pergunta ? ABA_PEDIDO : ABA_DIARIO)
+  const doChat = props.doChat ?? null
+  const atual = props.doc ?? (props.pergunta || doChat ? ABA_PEDIDO : ABA_DIARIO)
   const respondido = atual.startsWith(ABA_CARTAO) ? (props.cartoes?.find((c) => c.id === atual.slice(ABA_CARTAO.length) && c.pergunta && c.resposta) ?? null) : null
   // 06/11 (pedido do Jean): o que é da Mikoshi mora numa pasta só, que abre em seções. Sem escolha dele, a pasta fica aberta
   // quando o documento aberto é dela; abrir um documento do topo a fecha.
@@ -100,9 +101,9 @@ export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1
           </button>
         </div>
         <nav className="indice">
-          {props.pergunta && (
+          {(props.pergunta || doChat) && (
             <button className="aba-pedido" aria-pressed={atual === ABA_PEDIDO} onClick={() => props.aoEscolher(ABA_PEDIDO)}>
-              {rotuloDoPedido(props.pergunta, props.quem)}
+              {props.pergunta ? rotuloDoPedido(props.pergunta, props.quem) : rotuloDoPedido(doChat!.pergunta, doChat!.quem)}
             </button>
           )}
           {respondido && (
@@ -163,14 +164,24 @@ export function Gaveta(props: { aberta: boolean; /** 06/11: o diário (níveis 1
             </div>
           )}
         </nav>
-        <div className={`leitor${(atual === ABA_PEDIDO && props.pergunta) || respondido ? ' leitor-pedido' : ''}`}>
+        <div className={`leitor${(atual === ABA_PEDIDO && (props.pergunta || doChat)) || respondido ? ' leitor-pedido' : ''}`}>
           {respondido ? (
             <Pedido copiavel respondido={respondido.resposta} plano={{ objetivo: props.objetivo ?? null, criterios: props.criterios ?? [], topicos: props.topicosDoPlano ?? {} }} key={respondido.id} slug={props.slug} pergunta={respondido.pergunta!} qa={props.qa} modeloDaQa={props.modeloDaQa} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} />
           ) : atual.startsWith(ABA_CARTAO) ? (
             <p className="vazio-indice">Este cartão não está no histórico da atividade.</p>
           ) : atual === ABA_PEDIDO ? (
-            props.pergunta ? (
-              <Pedido copiavel plano={{ objetivo: props.objetivo ?? null, criterios: props.criterios ?? [], topicos: props.topicosDoPlano ?? {} }} key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} quem={props.quem} anterior={props.anterior} qa={props.qa} modeloDaQa={props.modeloDaQa} teste={props.teste ?? null} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
+            props.pergunta || doChat ? (
+              <>
+                {doChat && (
+                  <section className="pedido-do-chat" aria-label="O chat desta atividade pede">
+                    <p className="pedido-do-chat-nota">{props.pergunta ? 'O chat desta atividade parou para pedir isto. Enquanto você não responde, ele não recomenda o cartão abaixo.' : 'O chat desta atividade parou para pedir isto.'}</p>
+                    <Pedido key={doChat.pergunta.id} slug={doChat.chave} pergunta={doChat.pergunta} caminho={`/api/conversas/${doChat.chave}/responder`} quem={doChat.quem} anterior={doChat.anterior} />
+                  </section>
+                )}
+                {props.pergunta && (
+                  <Pedido copiavel plano={{ objetivo: props.objetivo ?? null, criterios: props.criterios ?? [], topicos: props.topicosDoPlano ?? {} }} key={props.pergunta.id} slug={props.slug} pergunta={props.pergunta} quem={props.quem} anterior={props.anterior} qa={props.qa} modeloDaQa={props.modeloDaQa} teste={props.teste ?? null} documentos={docs?.map((d) => d.caminho)} aoAbrirDocumento={props.aoEscolher} aoResponder={props.aoFechar} />
+                )}
+              </>
             ) : (
               <p className="vazio-indice">Nada esperando você agora.</p>
             )

@@ -1322,6 +1322,15 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 /* `align-content: start`: a caixa é uma grade que enche a gaveta, e sem isto as linhas esticam — as opções da pergunta viravam botões enormes (28/10). */
 .gaveta .pedido-conteudo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px 20px; align-content: start; }
 .gaveta .pedido-pe { flex: none; position: static; margin: 0; }
+/* 17/11: o cartão do chat da atividade (a permissão que o Claude Code pede) na dock, acima do cartão da atividade. Com os dois, o do
+   chat ocupa só o que precisa (até metade da altura) e o da atividade fica com o resto; sozinho, ele ocupa a dock como qualquer cartão. */
+.gaveta .pedido-do-chat { flex: none; min-height: 0; max-height: 50%; display: flex; flex-direction: column; margin-bottom: 14px; }
+/* Junto do cartão da atividade, o do chat mostra o pedido e os botões, sem rolar; o campo de texto livre dele segue na coluna do chat. */
+.gaveta .pedido-do-chat:not(:only-child) .pedido-pe { display: none; }
+.gaveta .pedido-do-chat:only-child { flex: 1; max-height: none; margin-bottom: 0; }
+.gaveta .pedido-do-chat .pedido { flex: 0 1 auto; }
+.gaveta .pedido-do-chat:only-child .pedido { flex: 1; }
+.pedido-do-chat-nota { flex: none; margin: 0 0 8px; font-size: calc(13px * var(--tipo)); color: var(--texto-2); }
 @media (max-width: 1100px) { .gaveta .pedido > .corpo { gap: 0; } .gaveta .pedido-conteudo { padding: 12px 16px 16px; } }
 /* A aba do pedido se distingue por um ponto, não pelo fundo: o fundo cheio é o de aba selecionada. */
 .indice .aba-pedido { font-weight: 600; color: var(--texto); }

@@ -65,6 +65,8 @@ function AppMesa() {
   const cartoes = useMemo(() => cartoesDaAtividade(linhas), [linhas])
   // §11 R4: a conversa da atividade aberta (`ca-<slug>`), a metade esquerda da tela dela.
   const conversaDaAtividade = useConversa(slug ? `ca-${slug}` : null)
+  /** 17/11: o cartão que o chat da atividade abriu (permissão do Claude Code); vai também para a dock (ver o efeito do pedido, abaixo). */
+  const cartaoDoChat = conversaDaAtividade.estado?.perguntaAberta ?? null
   const [gaveta, setGaveta] = useState<{ aberta: boolean; doc: string | null }>({ aberta: false, doc: null })
   const quemAbriu = useRef<Element | null>(null)
   // 31/10: a gaveta Terminal (shells na VPS, em abas), ao lado da de Documentos. Fica montada: os shells e o fluxo seguem com ela fechada.
@@ -196,10 +198,11 @@ function AppMesa() {
     const ver = (e: Event) => {
       const id = (e as CustomEvent<{ id?: string } | null>).detail?.id
       if (id && id !== detalhe?.pergunta?.id) abrirGaveta(`${ABA_CARTAO}${id}`)
-      else if (detalhe?.pergunta) abrirGaveta('@pedido')
+      else if (detalhe?.pergunta || cartaoDoChat) abrirGaveta('@pedido')
       else return
       setTimeout(() => {
-        const el = document.querySelector<HTMLElement>('#gaveta .pedido')
+        // 17/11: com o cartão do chat também na dock, o destaque é do cartão da ATIVIDADE (filho direto do leitor); sem ele, do que houver.
+        const el = document.querySelector<HTMLElement>('#gaveta .leitor > .pedido') ?? document.querySelector<HTMLElement>('#gaveta .pedido')
         if (!el) return
         el.scrollIntoView({ block: 'start', behavior: 'smooth' })
         el.classList.remove('destacado')
@@ -221,16 +224,23 @@ function AppMesa() {
 
   // O pedido que espera você é trabalhado na gaveta (2026-10-22): cada pedido NOVO a abre na aba dele.
   // Respondido, a aba some e a gaveta volta ao primeiro documento.
+  // 17/11 (pedido do Jean): o cartão do CHAT da atividade (a permissão que o Claude Code pede) também abre a dock. Ele só aparecia na
+  // coluna da conversa, ficou 27 minutos sem resposta numa atividade e 7 na seguinte, e nesse tempo o chat não recomenda cartão nenhum.
+  const idDoChat = cartaoDoChat?.id ?? null
   const pedidoVisto = useRef<string | null>(null)
+  const chatVisto = useRef<string | null>(null)
   useEffect(() => {
-    if (perguntaAberta && perguntaAberta !== pedidoVisto.current) {
-      pedidoVisto.current = perguntaAberta
+    const novoDaAtividade = !!perguntaAberta && perguntaAberta !== pedidoVisto.current
+    const novoDoChat = !!idDoChat && idDoChat !== chatVisto.current
+    if (perguntaAberta) pedidoVisto.current = perguntaAberta
+    if (idDoChat) chatVisto.current = idDoChat
+    if (novoDaAtividade || novoDoChat) {
       quemAbriu.current = document.activeElement
       setGaveta({ aberta: true, doc: '@pedido' })
-    } else if (!perguntaAberta) {
+    } else if (!perguntaAberta && !idDoChat) {
       setGaveta((g) => (g.doc === '@pedido' ? { ...g, doc: null } : g))
     }
-  }, [perguntaAberta])
+  }, [perguntaAberta, idDoChat])
 
   useEffect(() => {
     const onde = ws ? projeto(ws) : null
@@ -339,7 +349,7 @@ function AppMesa() {
           ir({ tipo: 'config', apelido })
         }}
       />
-      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} quem={detalhe.pergunta ? quemDoPedido(detalhe.pergunta, linhas) : undefined} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} diario={detalhe.diario ?? []} fases={detalhe.atividade.fases} resumoDoPlano={detalhe.resumoDoPlano ?? {}} topicosDoPlano={detalhe.topicosDoPlano ?? {}} objetivo={typeof detalhe.atividade.objetivo === 'string' ? detalhe.atividade.objetivo : null} criterios={detalhe.atividade.criterios ?? []} cartoes={cartoes} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
+      {slug && detalhe && <Gaveta aberta={gaveta.aberta} slug={slug} titulo={detalhe.resumo.titulo} doc={gaveta.doc} pergunta={detalhe.pergunta ?? null} doChat={cartaoDoChat ? { pergunta: cartaoDoChat, chave: `ca-${slug}`, quem: quemDoPedido(cartaoDoChat, conversaDaAtividade.linhas), anterior: ultimaRespostaDoJean(conversaDaAtividade.linhas) } : null} quem={detalhe.pergunta ? quemDoPedido(detalhe.pergunta, linhas) : undefined} anterior={ultimaRespostaDoJean(linhas)} qa={detalhe.qa ?? null} modeloDaQa={detalhe.planoQa ?? modeloDaQaDe(detalhe.atividade.qa)} teste={detalhe.resumo.teste ?? null} diario={detalhe.diario ?? []} fases={detalhe.atividade.fases} resumoDoPlano={detalhe.resumoDoPlano ?? {}} topicosDoPlano={detalhe.topicosDoPlano ?? {}} objetivo={typeof detalhe.atividade.objetivo === 'string' ? detalhe.atividade.objetivo : null} criterios={detalhe.atividade.criterios ?? []} cartoes={cartoes} aoEscolher={(c) => setGaveta({ aberta: true, doc: c })} aoFechar={fecharGaveta} />}
     </>
   )
 }

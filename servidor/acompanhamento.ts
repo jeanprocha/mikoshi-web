@@ -15,7 +15,7 @@ import { linhasDe } from '../compartilhado/linhas.ts'
 import { ehGate, type Pergunta } from '../compartilhado/tipos.ts'
 import { detalhe, lerAtividade, listar, perguntasAbertas } from './atividades.ts'
 import { caminhos } from './config.ts'
-import { arquivosDaConversa, type ExecutorSystemd, tirarAbertura, unidadeDaConversa } from './conversa.ts'
+import { arquivosDaConversa, type ExecutorSystemd, perguntaDaConversa, tirarAbertura, unidadeDaConversa } from './conversa.ts'
 import { eventosDaAtividade, fonteDoHistorico } from './historico.ts'
 import { paraConferirDoMerge } from './para-conferir.ts'
 import { lerProjetos } from './projetos.ts'
@@ -66,7 +66,7 @@ export function jeanEscreveuDepois(entrada: string, desde: string): boolean {
  * 12/11 (pedido do Jean): o cartão novo só aparece na tela junto com a recomendação do chat. Até lá ele fica retido: o servidor o
  * leva à conversa no aviso (o arquivo do cartão acorda o acompanhamento na hora) e a tela só o mostra quando o turno que leu esse
  * aviso termina. Conversa sem acompanhamento não segura nada; o chat que não responde em `ESPERA_MAXIMA_DO_CARTAO_MS` (fora do ar,
- * travado) também não: o cartão aparece sozinho, para o Jean nunca ficar sem ele.
+ * travado) também não, nem o que está esperando o Jean num cartão dele: o cartão aparece sozinho, para o Jean nunca ficar sem ele.
  */
 export const ESPERA_MAXIMA_DO_CARTAO_MS = 3 * 60_000
 
@@ -79,12 +79,41 @@ export function cartaoRetido(raiz: string, slug: string, p: CartaoDaConferencia,
   if (!estado || estado.encerrado) return false
   const nasceu = p.em ? Date.parse(p.em) : Number.NaN
   if (Number.isNaN(nasceu)) return false
+  // Passada a espera máxima nada mais segura o cartão (a devolução da conferência também só vale dentro dela): sai antes de ler o
+  // transcrito, porque esta função roda a cada leitura da tela enquanto o cartão estiver aberto.
+  if (agora - nasceu >= ESPERA_MAXIMA_DO_CARTAO_MS) return false
   const transcrito = arquivosDaConversa(raiz, chave).jsonl
+  // 17/11: o chat parou num cartão dele depois de este nascer: o cartão da atividade já está (ou esteve) na tela, e fica.
+  if (chatParouNumCartaoDele(raiz, chave, transcrito, nasceu)) return false
   // 14/11 (ponto 3, mudança 1): o chat devolveu o cartão na conferência — ele segue escondido até o tique gravar a devolução e a ponte
   // tirar o cartão (o Jean não vê um cartão que já voltou ao emissor).
   if (devolucaoDaConferencia(transcrito, p, agora)) return true
-  if (agora - nasceu >= ESPERA_MAXIMA_DO_CARTAO_MS) return false
   return !turnoDoCartaoTerminou(transcrito, p.id)
+}
+
+/**
+ * 17/11 (REIN, decisões da 22460): o chat parado num cartão DELE (a permissão que o Claude Code pede) só termina o turno quando o Jean
+ * responde. Segurar o cartão da atividade até lá só o escondia pelos 3 minutos do teto, e ele saía sem recomendação do mesmo jeito: o
+ * chat ficou 6 min 50 s numa permissão e o cartão do plano apareceu sozinho. Com cartão aberto no chat, o da atividade aparece na hora.
+ *
+ * Vale daí em diante para aquele cartão: o que o Jean já viu não volta a se esconder quando o chat retoma, nem é devolvido ao emissor
+ * pela conferência (a regra de 15/11: cartão que apareceu não some). Por isso conta também o cartão do chat aberto OU respondido
+ * depois de o cartão da atividade nascer, lido do transcrito (a ponte grava `pergunta` e `resposta` do cartão dela ali).
+ */
+export function chatParouNumCartaoDele(raiz: string, chave: string, transcrito: string, nasceu: number): boolean {
+  if (perguntaDaConversa(raiz, chave)) return true
+  const texto = caudaDoTranscrito(transcrito)
+  if (texto === null) return false
+  for (const l of texto.split('\n')) {
+    if (!l.includes('"event":"pergunta"') && !l.includes('"event":"resposta"')) continue
+    try {
+      const e = JSON.parse(l) as { event?: string; em?: unknown }
+      if ((e.event === 'pergunta' || e.event === 'resposta') && typeof e.em === 'string' && Date.parse(e.em) >= nasceu) return true
+    } catch {
+      // linha cortada no começo da cauda: ignora
+    }
+  }
+  return false
 }
 
 /** Quanto do fim do transcrito ler: o aviso do cartão e o turno dele são as últimas linhas. */
@@ -240,7 +269,10 @@ export async function acompanharAtividades(raiz: string, executor: ExecutorSyste
     // 14/11 (ponto 3, mudança 1): o chat devolveu o ok em conferência — a devolução vai ao emissor sem o Jean ver (a ponte a marca como do
     // chat pelo `respondidoPor`). Só com a sessão viva (alguém espera o arquivo) e sem resposta já esperando.
     if (pergunta && d?.atividade.apelido) {
-      const devolucao = devolucaoDaConferencia(arq.jsonl, pergunta, agora().getTime())
+      // 17/11: o cartão que já foi à tela porque o chat parou num cartão dele não é devolvido sozinho; a recomendação vai ao Jean.
+      const nasceu = pergunta.em ? Date.parse(pergunta.em) : Number.NaN
+      const jaNaTela = !Number.isNaN(nasceu) && chatParouNumCartaoDele(raiz, chave, arq.jsonl, nasceu)
+      const devolucao = jaNaTela ? null : devolucaoDaConferencia(arq.jsonl, pergunta, agora().getTime())
       const arquivo = join(caminhos(raiz).sessoes, `arq-${d.atividade.apelido}.resposta.json`)
       if (devolucao && !existsSync(arquivo)) {
         gravarResposta(arquivo, { id: pergunta.id, texto: devolucao, aprovado: false, respondidoPor: 'chat' })
