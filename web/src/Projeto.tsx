@@ -119,7 +119,7 @@ export function Projeto(p: {
         </header>
 
         {registrado?.notas && <p className="proj-notas">{registrado.notas}</p>}
-        <AvisoFalha falhou={registrado?.falhou ?? null} />
+        <AvisoFalha falhou={registrado?.falhou ?? null} apelido={apelido} />
         {registrado?.perguntaSolta && (
           <div className="pergunta-solta">
             <p className="cfg-nota">A Arquiteta perguntou antes de abrir a atividade:</p>

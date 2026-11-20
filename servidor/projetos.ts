@@ -311,7 +311,7 @@ export function lancarTmux(raiz: string): Lancar {
  * Claude Code na VPS tinha expirado, a sessão caiu em um segundo, e a tela
  * dizia "entregue" sem mais nada.
  */
-export function ultimaFalha(raiz: string, apelido: string): { mensagem: string; em: string | null; login: boolean } | null {
+export function ultimaFalha(raiz: string, apelido: string): { mensagem: string; em: string | null; login: boolean; tipo?: 'repositorios-invalidos' } | null {
   const arquivo = join(caminhos(raiz).sessoes, `${chaveDe(apelido)}.jsonl`)
   if (!existsSync(arquivo)) return null
   const texto = readFileSync(arquivo, 'utf8')
@@ -319,10 +319,10 @@ export function ultimaFalha(raiz: string, apelido: string): { mensagem: string; 
   // virava `{}` e a falha da sessão deixava de ser vista ("entregue" sem mais nada). Sem os nulos, e pulando o que não é
   // JSON, o último evento de verdade volta a ser o último.
   const linhas = texto.slice(-64 * 1024).split('\n').map((l) => l.replace(/\0/g, '')).filter((l) => l.trim())
-  const eventos: { event?: string; code?: number; mensagem?: string; em?: string }[] = []
+  const eventos: { event?: string; code?: number; mensagem?: string; em?: string; tipo?: string }[] = []
   for (const l of linhas) {
     try {
-      eventos.push(JSON.parse(l) as { event?: string; code?: number; mensagem?: string; em?: string })
+      eventos.push(JSON.parse(l) as { event?: string; code?: number; mensagem?: string; em?: string; tipo?: string })
     } catch {
       // linha cortada ou corrompida: pulada, não vira "último evento"
     }
@@ -330,6 +330,10 @@ export function ultimaFalha(raiz: string, apelido: string): { mensagem: string; 
   const ultimo = eventos.at(-1)
   if (ultimo?.event !== 'processo-fim' || ultimo.code === 0) return null
   const erro = [...eventos].reverse().find((e) => e.event === 'erro')
+  // 20/11: a ponte não abre mais a atividade com a lista de repositórios da ficha inválida e diz o motivo e o que corrigir NESTE erro.
+  // A mensagem tem uns 300 caracteres só de moldura: cortar em 300 comia justamente o "o que corrigir". Ela vem inteira (e ganha tipo).
+  if (erro?.tipo === 'repositorios-invalidos' && typeof erro.mensagem === 'string')
+    return { mensagem: erro.mensagem.replace(/\s+/g, ' ').trim().slice(0, 1000), em: erro.em ?? null, login: false, tipo: 'repositorios-invalidos' }
   const bruta = String(erro?.mensagem ?? `a sessão saiu com o código ${ultimo.code}`).split('\n')[0]!
   const mensagem = bruta.replace(/^Error:\s*/, '').replace(/^Claude Code returned an error result:\s*/, '').slice(0, 300)
   return { mensagem, em: erro?.em ?? null, login: /authenticat|oauth|login|credential/i.test(mensagem) }

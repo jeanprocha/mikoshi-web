@@ -51,3 +51,12 @@ test('última falha: bytes nulos no fim do arquivo (queda da VPS) não escondem 
   writeFileSync(arq, `${linhas.join('\n')}\n${'\0'.repeat(128)}\n`)
   assert.equal(ultimaFalha(raiz, 'sandbox')?.mensagem, 'algo quebrou')
 })
+
+test('última falha: a lista de repositórios inválida chega inteira, com o tipo (não cortada em 300 caracteres)', () => {
+  const raiz = raizTemporaria()
+  const arq = join(raiz, 'mikoshi-ponte/sessoes/arq-sandbox.jsonl')
+  const mensagem = `A atividade não abriu: a lista de repositórios da ficha do projeto está inválida (Core: "escrita só em" tem 201 caminhos (o máximo é 200)). Corrija a lista na ficha do projeto (regras dos repositórios) e abra a atividade de novo.`
+  assert.ok(mensagem.length > 200)
+  writeFileSync(arq, [{ event: 'erro', tipo: 'repositorios-invalidos', mensagem, em: '2026-11-20T10:00:00.000Z' }, { event: 'processo-fim', code: 1 }].map((e) => JSON.stringify(e)).join('\n') + '\n')
+  assert.deepEqual(ultimaFalha(raiz, 'sandbox'), { mensagem, em: '2026-11-20T10:00:00.000Z', login: false, tipo: 'repositorios-invalidos' })
+})

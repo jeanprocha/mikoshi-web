@@ -676,7 +676,7 @@ export class Normalizador {
       if (!mensagem) return
       const ator = atorDoEvento(e) === 'claude' ? 'claude' : (condutorDoEvento(e) ?? this.condutor)
       const login = RE_LOGIN_EXPIRADO.test(mensagem)
-      const texto = login ? `o login do Claude na VPS expirou: a sessão parou até você renovar o login (${curta(mensagem, 200)})` : `erro: ${curta(mensagem, 400)}`
+      const texto = login ? `o login do Claude na VPS expirou: a sessão parou até você renovar o login (${curta(mensagem, 200)})` : e.tipo === 'repositorios-invalidos' ? `erro: ${curta(mensagem, 1000)}` : `erro: ${curta(mensagem, 400)}`
       this.push({ id, seq: e.seq, em: e.em, tipo: 'mecanica', ator, fase: null, texto, falha: true, alarme: true })
       return
     }

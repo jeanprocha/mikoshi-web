@@ -628,3 +628,11 @@ test('16/11: a tentativa nova (volta reprovada) soma o relógio dela ao da anter
   // Tentativa 1: 10:00 a 10:08 (480 s, com a dúvida no meio); tentativa 2: 10:20 a 10:21 (60 s).
   assert.equal(medidasDasFases(ls)['2']!.ms, 540_000)
 })
+
+test('20/11: o erro de repositórios inválidos da ponte entra na linha com a mensagem inteira (o corte de 400 comia o "o que corrigir")', () => {
+  const fim = ' Corrija a lista na ficha do projeto (regras dos repositórios) e abra a atividade de novo.'
+  const mensagem = `A atividade não abriu: a lista de repositórios da ficha do projeto está inválida (Core: "escrita só em" tem 201 caminhos (o máximo é 200); ${'x'.repeat(300)}).${fim}`
+  assert.ok(mensagem.length > 400)
+  const [l] = linhasDe([ev('erro', { tipo: 'repositorios-invalidos', mensagem })])
+  assert.ok(l?.tipo === 'mecanica' && l.alarme === true && l.texto.endsWith(fim.trim()))
+})

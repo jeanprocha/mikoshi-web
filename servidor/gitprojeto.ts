@@ -29,6 +29,7 @@ import { basename, dirname, join } from 'node:path'
 import type { EstadoGit, NivelGit, Projeto, RepositorioDoProjeto } from '../compartilhado/tipos.ts'
 import { azureDeVerdade, type ClienteAzure, ORGANIZACAO } from './azure.ts'
 import type { ClienteGitHub } from './github.ts'
+import { acimaDoTeto, BRANCH_DA_PONTE, LIMITES_DA_FICHA, NOME_DO_REPOSITORIO } from './limites-da-ficha.ts'
 import { lerProjetos } from './projetos.ts'
 
 export const NIVEIS_GIT: NivelGit[] = ['so-local', 'branch-da-atividade', 'abre-pr', 'merge-autonomo']
@@ -416,6 +417,13 @@ export async function clonar(raiz: string, apelido: string, corpo: unknown, gith
   }
   if (estado.repositorios.some((r) => r.url === url)) return recusa(409, 'ja-esta-no-projeto', 'Este repositório já está no projeto.')
 
+  // Mesmas regras que a ponte aplica ao abrir a atividade (`validarRepositorios`): repositório a mais ou nome que ela recusa
+  // faria TODA atividade seguinte falhar na abertura. Conta também os que estão clonando, que já entram na lista.
+  const jaNaLista = estado.repositorios.length
+  const demais = acimaDoTeto(jaNaLista + 1, LIMITES_DA_FICHA.repositorios, 'repositório', 'repositórios', 'no projeto')
+  if (demais) return recusa(409, 'repositorios-demais', `${demais} Tire um da ficha antes de clonar outro.`)
+  if (!NOME_DO_REPOSITORIO.test(nomePasta))
+    return recusa(400, 'nome-invalido', `O nome "${nomePasta.slice(0, 80)}" tem ${nomePasta.length} caracteres ou símbolos que a plataforma não aceita; o teto é ${LIMITES_DA_FICHA.nome}, começando por letra ou número.`)
   const pasta = join(raiz, 'projetos', apelido, nomePasta)
   if (existsSync(pasta) && readdirSync(pasta).length) return recusa(409, 'pasta-ocupada', `Já existe uma pasta ${nomePasta} no projeto.`)
   const repo: RepositorioDoProjeto = { url, pasta }
@@ -533,7 +541,8 @@ export async function salvarBranchBase(raiz: string, apelido: string, corpo: unk
   const p = projetoOuRecusa(raiz, apelido)
   if ('ok' in p) return p
   const c = (corpo && typeof corpo === 'object' ? corpo : {}) as Record<string, unknown>
-  if (typeof c.branchBase !== 'string' || !BRANCH.test(c.branchBase)) return recusa(400, 'branch-invalida', 'Nome de branch inválido.')
+  // Além da regra da tela, a da ponte (não começa com "-", "/" nem "."; não termina em "." ): ela recusa a atividade se a base não passar.
+  if (typeof c.branchBase !== 'string' || !BRANCH.test(c.branchBase) || !BRANCH_DA_PONTE.test(c.branchBase)) return recusa(400, 'branch-invalida', 'Nome de branch inválido.')
   const lista = await branchesDoRepositorio(raiz, apelido, c.repositorio)
   if (!lista.ok) return lista
   if (!lista.branches.includes(c.branchBase)) return recusa(400, 'branch-inexistente', `A branch "${c.branchBase}" não existe no remoto. As que existem: ${lista.branches.slice(0, 15).join(', ')}.`)

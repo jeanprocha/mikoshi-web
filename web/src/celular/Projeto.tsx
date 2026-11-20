@@ -85,11 +85,15 @@ export function Projeto({ apelido }: { apelido: string }) {
         {falhou && (
           <div className="c-miolo">
             <div className="c-aviso c-projeto-aviso" role="alert">
-              <b>A última sessão da Arquiteta neste projeto caiu</b>
+              <b>{falhou.tipo === 'repositorios-invalidos' ? 'A atividade não abriu' : 'A última sessão da Arquiteta neste projeto caiu'}</b>
               {falhou.em ? ` (${new Date(falhou.em).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}
               <p className="c-erro-frase">{falhou.mensagem.split('\n')[0]!.trim()}</p>
               <p>
-                {falhou.login ? (
+                {falhou.tipo === 'repositorios-invalidos' ? (
+                  <>
+                    Corrija a lista na ficha do projeto: <Elo para={`/p/${apelido}/config/integracoes`}>abrir as regras dos repositórios</Elo>.
+                  </>
+                ) : falhou.login ? (
                   <>
                     O login do Claude Code na VPS expirou, e nenhuma sessão da Arquiteta roda até você entrar de novo. No seu terminal, rode <code>ssh -t mikoshi claude</code>, digite <code>/login</code> e siga o endereço que ele mostrar. Depois, entregue o pedido de novo.
                   </>

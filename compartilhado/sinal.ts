@@ -22,7 +22,7 @@ export type EntradaDoSinal = {
   /** A pergunta aberta DESTA atividade (o servidor a entrega no detalhe e, no resumo, em `perguntaAberta`). */
   pergunta: { tipo: string } | null
   /** A última sessão da Arquiteta do projeto caiu com erro e nada começou depois. */
-  falhou: { mensagem: string } | null
+  falhou: { mensagem: string; tipo?: string } | null
   /** A sessão da Arquiteta do projeto: `livre` é "não está de pé". Desconhecida (projetos ainda carregando) vale como de pé. */
   arquiteta?: 'livre' | 'trabalhando' | 'espera-voce'
   /** Há uma fase em curso (só muda o texto de "Executando"). */
@@ -54,7 +54,7 @@ export function decidirSinal(e: EntradaDoSinal): DecisaoDoSinal {
   if (e.estado === 'concluida') return { cor: 'neutro', rotulo: e.respondida ? 'Respondida' : 'Concluída', motivo: null, ...fim }
   if (e.estado === 'cancelada') return { cor: 'neutro', rotulo: 'Cancelada', motivo: null, ...fim }
   if (e.pergunta) return { cor: 'amarelo', rotulo: 'Esperando você', motivo: ESPERA[e.pergunta.tipo] ?? 'Uma pergunta da Arquiteta', comFase: true }
-  if (e.falhou) return { cor: 'vermelho', rotulo: 'A sessão da Arquiteta caiu', motivo: e.falhou.mensagem, comFase: true }
+  if (e.falhou) return { cor: 'vermelho', rotulo: e.falhou.tipo === 'repositorios-invalidos' ? 'A atividade não abriu' : 'A sessão da Arquiteta caiu', motivo: e.falhou.mensagem, comFase: true }
   // Sem pergunta aberta, uma atividade que diz estar andando com a sessão fora do ar é erro, não espera.
   // G.29: os estados novos (plano, qa, revisao, aguardando-merge) também têm uma sessão por trás — a de quem tem a bola.
   if (ESTADOS_COM_SESSAO.includes(e.estado) && e.arquiteta === 'livre') {

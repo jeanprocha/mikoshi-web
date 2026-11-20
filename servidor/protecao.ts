@@ -20,6 +20,7 @@ import { basename, join, normalize, sep } from 'node:path'
 import type { RepositorioDoProjeto } from '../compartilhado/tipos.ts'
 import { caminhos } from './config.ts'
 import { gravarPoliticaDaTela, lerPoliticaDaTela, repositoriosDaArquiteta } from './gitprojeto.ts'
+import { acimaDoTeto, LIMITES_DA_FICHA } from './limites-da-ficha.ts'
 import { chaveDe, lerProjetos } from './projetos.ts'
 
 type Recusa = { ok: false; status: 400 | 404 | 409 | 500; codigo: string; mensagem: string }
@@ -231,7 +232,9 @@ export async function salvarRegrasRepositorio(raiz: string, apelido: string, cor
   if (!antes) return recusa(404, 'repositorio-inexistente', 'Repositório não encontrado neste projeto.')
   if (typeof c.somenteLeitura !== 'boolean') return recusa(400, 'regra-invalida', 'Diga se o repositório é só leitura.')
   const brutos = Array.isArray(c.protegidos) ? c.protegidos : []
-  if (brutos.length > 30) return recusa(400, 'protegidos-demais', 'Até 30 arquivos protegidos.')
+  // O teto é o da ponte (era 30 aqui e 50 lá): a ponte recusa a atividade inteira se passar, então a recusa é ao salvar.
+  const protegidosDemais = acimaDoTeto(brutos.length, LIMITES_DA_FICHA.protegidos, 'arquivo', 'arquivos', 'em "protegidos"')
+  if (protegidosDemais) return recusa(400, 'protegidos-demais', protegidosDemais)
   const protegidos: string[] = []
   for (const b of brutos) {
     const t = typeof b === 'string' ? b.trim().replace(/^\.?\//, '') : ''
@@ -242,6 +245,8 @@ export async function salvarRegrasRepositorio(raiz: string, apelido: string, cor
   }
   // Escrita só em algumas pastas e merge do Jean (2026-10-22). Pasta: caminho relativo que não sai do repositório.
   const brutasEscrita = Array.isArray(c.escritaSoEm) ? c.escritaSoEm : []
+  const escritaDemais = acimaDoTeto(brutasEscrita.length, LIMITES_DA_FICHA.escritaSoEm, 'caminho', 'caminhos', "em 'escrita só em'")
+  if (escritaDemais) return recusa(400, 'escrita-so-em-demais', escritaDemais)
   const escritaSoEm: string[] = []
   for (const b of brutasEscrita) {
     const t = typeof b === 'string' ? b.trim().replace(/^\.?\//, '').replace(/\/+$/, '') : ''

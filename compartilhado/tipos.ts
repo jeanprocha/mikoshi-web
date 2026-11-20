@@ -455,7 +455,7 @@ export type ResumoProjeto = Projeto & {
   /** O onboarding automático: falta .IA, pedidos esperando, e o motivo se a fila parou. */
   onboarding: { falta: boolean; naFila: number; bloqueio: string | null }
   /** A última sessão da Arquiteta neste projeto morreu com erro e nada começou depois. `login`: foi o login do Claude Code. */
-  falhou: { mensagem: string; em: string | null; login: boolean } | null
+  falhou: { mensagem: string; em: string | null; login: boolean; /** `repositorios-invalidos`: a ponte não abriu a atividade por causa da lista da ficha (a mensagem vem inteira). */ tipo?: 'repositorios-invalidos' } | null
   /** Pergunta da Arquiteta feita antes de existir atividade em curso (no onboarding, por exemplo). */
   perguntaSolta: Pergunta | null
 }

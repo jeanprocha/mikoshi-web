@@ -279,7 +279,7 @@ export function NovaAtividade(p: {
                 {envio.mensagem}
               </p>
             )}
-            {caiu && <AvisoFalha falhou={caiu} />}
+            {caiu && <AvisoFalha falhou={caiu} apelido={atual?.apelido} />}
           </>
         )}
       </div>

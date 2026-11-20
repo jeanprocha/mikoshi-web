@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ClienteGitHub } from '../servidor/github.ts'
 import { clonar, criarProjeto, esperarClones, estadoGit, salvarBranchBase, salvarGit } from '../servidor/gitprojeto.ts'
+import { gravarPoliticaDaTela } from '../servidor/gitprojeto.ts'
+import { LIMITES_DA_FICHA } from '../servidor/limites-da-ficha.ts'
 import { estadoOnboarding, pedidoDeOnboarding } from '../servidor/onboarding.ts'
 import { lerProjetos } from '../servidor/projetos.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from '../servidor/protecao.ts'
@@ -208,4 +210,56 @@ test('escrita só em com um ARQUIVO: o commit dele passa, o do vizinho não; e a
   const aviso = JSON.parse(readFileSync(join(sessoes, 'arq-rein.repositorios.json'), 'utf8')) as { em: string; repositorios: unknown[] }
   assert.ok(Date.parse(aviso.em) >= antes - 1000, aviso.em)
   assert.ok(Array.isArray(aviso.repositorios))
+})
+
+// 20/11: a ponte não abre a atividade se a lista de repositórios da ficha passar dos tetos dela (`validarRepositorios`).
+// A ficha recusa ao salvar, com a contagem e o teto, e no teto exato passa.
+test('a ficha trava os tetos da ponte: números copiados, escrita só em e protegidos recusam acima e passam no limite', async () => {
+  assert.deepEqual(LIMITES_DA_FICHA, { repositorios: 20, protegidos: 50, escritaSoEm: 200, caminho: 300, nome: 60 }, 'mudou na ponte? mude aqui junto')
+  const { raiz } = await projetoComCore()
+  const regras = (extra: Record<string, unknown>) => salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'Core', somenteLeitura: false, ...extra })
+
+  const muitosEscrita = Array.from({ length: 201 }, (_, i) => `api/v1/p${i}`)
+  const e201 = await regras({ protegidos: [], escritaSoEm: muitosEscrita })
+  assert.equal(!e201.ok && e201.codigo, 'escrita-so-em-demais')
+  assert.equal(!e201.ok && e201.mensagem, "201 caminhos em 'escrita só em'; o teto é 200.")
+  assert.ok((await regras({ protegidos: [], escritaSoEm: muitosEscrita.slice(0, 200) })).ok, '200 passa')
+  assert.equal(estadoGit(raiz, 'rein').repositorios[0]!.escritaSoEm?.length, 200)
+
+  const muitosProtegidos = Array.from({ length: 51 }, (_, i) => `segredos/s${i}.php`)
+  const p51 = await regras({ protegidos: muitosProtegidos, escritaSoEm: [] })
+  assert.equal(!p51.ok && p51.codigo, 'protegidos-demais')
+  assert.equal(!p51.ok && p51.mensagem, '51 arquivos em "protegidos"; o teto é 50.')
+  assert.ok((await regras({ protegidos: muitosProtegidos.slice(0, 50), escritaSoEm: [] })).ok, '50 passa')
+
+  // Uma ficha válida de hoje (poucas regras) continua salvando.
+  assert.ok((await regras({ protegidos: ['app/config/config.php'], escritaSoEm: ['api/v1'], mergeDoJean: true })).ok)
+})
+
+test('a ficha recusa o 21º repositório e a base que a ponte recusaria; com 20 no total, passa', async () => {
+  const raiz = raizTemporaria()
+  const bare = origem()
+  const gh: ClienteGitHub = {
+    usuario: async (t) => (t === TOKEN ? { login: 'jeanprocha', venceEm: null } : null),
+    repositorios: async () => [],
+    urlDeClone: () => bare
+  }
+  criarProjeto(raiz, { nome: 'Rein' })
+  await salvarGit(raiz, 'rein', { token: TOKEN, identidade: { nome: 'Jean Pierre Rocha', email: 'jeanprocha89@gmail.com' } }, gh)
+  const ficha = (n: number) =>
+    gravarPoliticaDaTela(raiz, 'rein', 'Rein', (pol) => ({
+      ...pol,
+      git: { ...((pol.git ?? {}) as object), repositorios: Array.from({ length: n }, (_, i) => ({ url: `https://x/r${i}.git`, pasta: join(raiz, 'projetos', 'rein', `r${i}`) })) }
+    }))
+  ficha(20)
+  const r21 = await clonar(raiz, 'rein', { dono: 'rein', nome: 'Novo' }, gh)
+  assert.equal(!r21.ok && r21.codigo, 'repositorios-demais')
+  assert.match(!r21.ok ? r21.mensagem : '', /21 repositórios no projeto; o teto é 20/)
+  ficha(19)
+  assert.ok((await clonar(raiz, 'rein', { dono: 'rein', nome: 'Novo' }, gh)).ok, 'o 20º passa')
+  await esperarClones()
+  const nome = await clonar(raiz, 'rein', { dono: 'rein', nome: 'a'.repeat(61) }, gh)
+  assert.ok(!nome.ok, 'nome acima de 60 caracteres: a ponte recusaria')
+  const base = await salvarBranchBase(raiz, 'rein', { repositorio: 'Novo', branchBase: '-main' })
+  assert.equal(!base.ok && base.codigo, 'branch-invalida')
 })

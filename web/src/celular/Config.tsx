@@ -49,9 +49,9 @@ export function ConfigDoCelular({ apelido, secao }: { apelido: string; secao: st
         {falhou && (
           <div className="c-miolo">
             <div className="c-aviso" role="alert">
-              <b>A última sessão da Arquiteta neste projeto caiu</b>
+              <b>{falhou.tipo === 'repositorios-invalidos' ? 'A atividade não abriu' : 'A última sessão da Arquiteta neste projeto caiu'}</b>
               <p className="c-cfg-erro">{falhou.mensagem.split('\n')[0]!.trim()}</p>
-              <p>{falhou.login ? 'O login do Claude Code na VPS expirou. Entre de novo pelo terminal (ssh -t mikoshi claude, depois /login) e entregue o pedido de novo.' : 'Nada foi feito nesta sessão. Entregue o pedido de novo quando der.'}</p>
+              <p>{falhou.tipo === 'repositorios-invalidos' ? 'Corrija as regras dos repositórios abaixo, em Integrações, e abra a atividade de novo.' : falhou.login ? 'O login do Claude Code na VPS expirou. Entre de novo pelo terminal (ssh -t mikoshi claude, depois /login) e entregue o pedido de novo.' : 'Nada foi feito nesta sessão. Entregue o pedido de novo quando der.'}</p>
             </div>
           </div>
         )}
