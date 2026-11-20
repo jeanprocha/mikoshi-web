@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # VPN por openvpn3 na VPS, no padrão do vpn.sh da DKT: sobe, faz uma operação e
-# derruba. Ao subir, arma um desligamento automático (padrão 5 min), para a VPN
-# nunca ficar de pé esquecida. Nada aqui imprime o conteúdo do perfil nem o
+# derruba. Ao subir, arma um desligamento automático (padrão 5 min; a web pede 15 min
+# por VPN_LIMITE e o rearma enquanto manda), para a VPN nunca ficar de pé esquecida. Nada aqui imprime o conteúdo do perfil nem o
 # endereço do servidor de VPN.
 #
 #   vpn-openvpn3.sh <perfil> subir            sobe e arma o desligamento
 #   vpn-openvpn3.sh <perfil> descer           derruba e desarma
 #   vpn-openvpn3.sh <perfil> estado           conectada ou não, e as rotas do túnel
+#   vpn-openvpn3.sh <perfil> interface        só o nome da interface do túnel (ex.: tun0); a web lê os bytes dela
 #   vpn-openvpn3.sh <perfil> testar [h:p...]  sobe, testa cada host:porta, derruba
 #
 # Sem host:porta, `testar` usa ~/acessos/<projeto>/vpn/alvos (um por linha),
@@ -22,7 +23,7 @@ set -uo pipefail
 
 PERFIL="${1:-}"
 ACAO="${2:-}"
-[ -n "$PERFIL" ] && [ -n "$ACAO" ] || { sed -n '6,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$PERFIL" ] && [ -n "$ACAO" ] || { sed -n '6,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 [[ "$PERFIL" =~ ^[A-Za-z0-9._-]{1,40}$ ]] || { echo "perfil inválido: $PERFIL" >&2; exit 2; }
 shift 2
 
@@ -112,6 +113,8 @@ case "$ACAO" in
       if [ -f "$SEM_LIMITE" ]; then echo "  sem desligamento automático (VPN da atividade)"; else systemctl --user list-timers "$UNIDADE.timer" --no-legend 2>/dev/null | awk '{print "  cai sozinha em: " $1 " " $2 " " $3}'; fi
       rotas
     else echo "VPN $PERFIL: fora."; fi ;;
+  # A web mede o tráfego do túnel (/sys/class/net/<interface>/statistics) para saber se a VPN está em uso; o nome muda a cada sessão.
+  interface) conectada && dispositivo ;;
   testar) testar "$@" ;;
-  *) echo "ação desconhecida: $ACAO (subir, descer, estado, testar)" >&2; exit 2 ;;
+  *) echo "ação desconhecida: $ACAO (subir, descer, estado, interface, testar)" >&2; exit 2 ;;
 esac

@@ -262,7 +262,9 @@ export const vpnApi = {
     return r.ok ? { ok: true, estado: r.dados } : r
   },
   ligar: async (apelido: string) => comEstado(await escrever<EstadoDaVpn>(`/api/projetos/${apelido}/vpn/ligar`, {})),
-  desligar: async (apelido: string) => comEstado(await escrever<EstadoDaVpn>(`/api/projetos/${apelido}/vpn/desligar`, {}))
+  desligar: async (apelido: string) => comEstado(await escrever<EstadoDaVpn>(`/api/projetos/${apelido}/vpn/desligar`, {})),
+  /** O sinal de que o Jean está mexendo na tela: adia o prazo ocioso. Silencioso: falhar não vira erro na tela. */
+  uso: (apelido: string) => escrever(`/api/projetos/${apelido}/vpn/uso`, {})
 }
 function comEstado(r: Escrita<EstadoDaVpn>): { ok: true; estado: EstadoDaVpn } | { ok: false; mensagem: string } {
   if (!r.ok) return { ok: false, mensagem: r.mensagem }

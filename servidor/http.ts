@@ -23,7 +23,7 @@ import { lerDecisoes, salvarDecisao } from './decisoes.ts'
 import { lerQa, salvarQa } from './qa.ts'
 import { azureDeVerdade, type ClienteAzure } from './azure.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
-import { ambientesDoConsole, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn } from './console-banco.ts'
+import { ambientesDoConsole, CONFERENCIA_VPN_MS, VPN_OCIOSA_MS, conferirVpns, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn, usoDaTela } from './console-banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
 import { criarPortaria, type Portaria, veioPelaCloudflare } from './portaria.ts'
 import { estadoRede, type ExecutorRede, executorDeVerdade, salvarRede, testarRede } from './rede.ts'
@@ -41,7 +41,7 @@ import { derrubarPreviewDaAtividade, ROTA_PREVIEW, rotaPreview } from './preview
 import { type CriadorDePty, criadorDePtyDeVerdade, LIMITE_ENTRADA, pastaDosTerminais, recusaDoTerminal, Terminais } from './terminal.ts'
 import { criarChatPrincipal, excluirChatPrincipal, fecharChatPrincipal, listarChatsPrincipais, reabrirChatPrincipal, renomearChatPrincipal } from './conversa.ts'
 import { acompanhamentoAberto, acompanharAtividades, avisarPorPush, cartaoRetido, ligarAcompanhamento } from './acompanhamento.ts'
-import { assinar as assinarPush, cancelar as cancelarPush, chavesVapid } from './push.ts'
+import { assinar as assinarPush, cancelar as cancelarPush, chavesVapid, enviarAviso } from './push.ts'
 import { atualizarUsoDoPlano, lerUsoDoPlano } from './usoDoPlano.ts'
 import { atualizarDiarios } from './diario.ts'
 import { redatorDaPonte } from './redator.ts'
@@ -107,6 +107,8 @@ export type OpcoesSse = {
   /** 31/10: quem roda as consultas da gaveta Banco (o teste passa um falso) e quanto a VPN que ela subiu fica de pé ociosa. */
   consultaBanco?: ExecutorConsulta
   vpnOciosaMs?: number
+  /** 20/11: de quanto em quanto tempo o servidor confere o tráfego e o prazo ocioso das VPNs da web; 0 desliga (testes). */
+  vpnConferenciaMs?: number
 }
 
 /**
@@ -295,7 +297,7 @@ const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repo
 /** 31/10: a gaveta Banco (servidor/console-banco.ts). Tudo com a chave do navegador: o dado do banco é do cliente. */
 const ROTA_CONSOLE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/console-banco(?:\/(esquema|consulta))?$/
 /** 31/10: o botão VPN da atividade (estado, ligar, desligar), com a chave do navegador. */
-const ROTA_VPN = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/vpn(?:\/(ligar|desligar))?$/
+const ROTA_VPN = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/vpn(?:\/(ligar|desligar|uso))?$/
 const ROTA_TERMINAIS = /^\/api\/terminais(?:\/(t[0-9a-f]{8})(?:\/(saida|entrada|tamanho|fechar))?)?$/
 const ROTA_CONVERSA = /^\/api\/conversas\/([a-z0-9][a-z0-9._-]{0,200})(?:\/(historico|eventos|mensagem|responder|parar|nova|modelo|anexos|fechar|reabrir|renomear|excluir)(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,139}))?)?$/
 /** A mensagem da Conversa vai até 20 mil caracteres, em UTF-8 e escapados. */
@@ -481,7 +483,10 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const servicos = op.servicos ?? clientesDeVerdade
   const rede = op.rede ?? executorDeVerdade(cfg.raiz)
   const banco = op.banco ?? bancoDeVerdade
-  const opConsole = { consulta: op.consultaBanco ?? consultaDeVerdade, rede, banco, ...(op.vpnOciosaMs !== undefined ? { ociosaMs: op.vpnOciosaMs } : {}) }
+  // A VPN que a regra derruba por inatividade avisa pelo push que já existe (o mesmo canal dos avisos da atividade).
+  const avisarVpn = (apelido: string, quando: string) =>
+    enviarAviso(cfg.raiz, { titulo: `${apelido} · VPN desligada`, corpo: `Ficou ${Math.round((op.vpnOciosaMs ?? VPN_OCIOSA_MS) / 60_000)} minutos sem uso, então a VPN foi desligada.`, url: '/', tag: `vpn:${apelido}:${quando}` })
+  const opConsole = { consulta: op.consultaBanco ?? consultaDeVerdade, rede, banco, avisar: avisarVpn, ...(op.vpnOciosaMs !== undefined ? { ociosaMs: op.vpnOciosaMs } : {}) }
   const systemd = op.systemd === undefined ? systemctlPadrao() : op.systemd
   // 12/11 (pedido do Jean): onde o acompanhamento roda (a VPS), a tela segura o cartão novo até o chat responder o aviso dele —
   // o cartão e a recomendação aparecem juntos. Fora dela não há chat para esperar.
@@ -539,6 +544,11 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           return void (async () => {
             const c = await corpoDeEscrita(req, res, autorizar)
             if (!c) return
+            if (vp[2] === 'uso') {
+              // O sinal da tela (clique, tecla, mensagem): só adia o prazo; sem log, vem no máximo um por minuto.
+              const u = usoDaTela(cfg.raiz, apelido, opConsole)
+              return 'status' in u ? json(res, u.status, { erro: u.codigo, mensagem: u.mensagem }) : json(res, 200, u)
+            }
             const r = vp[2] === 'ligar' ? await ligarVpn(cfg.raiz, apelido, opConsole) : await desligarVpn(cfg.raiz, apelido, opConsole)
             if ('status' in r) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
             console.log(`[mikoshi-web] ${apelido}: VPN ${vp[2] === 'ligar' ? 'ligada' : 'desligada'} pelo botão (${r.ligada ? 'de pé' : 'fora'})`)
@@ -893,6 +903,20 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         .catch((err: unknown) => console.error('[mikoshi-web] despacho falhou', err))
         .finally(() => (rodando = false))
     }, cada)
+    t.unref()
+    servidor.on('close', () => clearInterval(t))
+  }
+  // 20/11: a VPN que a web segura cai por inatividade (10 min sem consulta, tráfego ou tela); quem confere é este tique.
+  const confereVpn = op.vpnConferenciaMs ?? CONFERENCIA_VPN_MS
+  if (confereVpn > 0) {
+    let rodando = false
+    const t = setInterval(() => {
+      if (rodando) return
+      rodando = true
+      conferirVpns(cfg.raiz, opConsole)
+        .catch((err: unknown) => console.error('[mikoshi-web] conferência da VPN falhou', err))
+        .finally(() => (rodando = false))
+    }, confereVpn)
     t.unref()
     servidor.on('close', () => clearInterval(t))
   }

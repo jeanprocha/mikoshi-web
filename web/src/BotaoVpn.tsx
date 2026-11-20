@@ -1,11 +1,16 @@
 // O botão VPN da atividade (31/10, pedido do Jean): ao lado do Banco, com uma bolinha do estado da VPN do projeto — cinza
 // desligada, verde ligada, vermelha com problema (a última subida falhou) — e, ao clicar, um seletor que liga e desliga.
 // O estado é lido a cada 20 s com a aba visível, depois de cada clique e depois de cada consulta da gaveta Banco (que sobe a
-// VPN sozinha). Ligar pela web mantém o desligamento automático do script: a VPN cai 5 min depois do último uso.
+// VPN sozinha). A VPN ligada pela web fica de pé enquanto houver ação (consulta, tráfego no túnel ou o Jean mexendo nesta tela)
+// e cai 10 min depois da última; quem decide é o servidor. Aqui só se manda o sinal de "tela em uso" e se mostra o motivo
+// quando ela caiu por inatividade (o aviso do navegador vem do push do servidor, o mesmo canal dos outros avisos).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { EstadoDaVpn } from '../../compartilhado/tipos.ts'
 import { EVENTO_VPN, vpnApi } from './dados.ts'
+
+/** No máximo um sinal de "tela em uso" por minuto: o prazo é de 10, não precisa de mais. */
+const SINAL_DE_USO_MS = 60_000
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
@@ -17,6 +22,8 @@ export function BotaoVpn(p: { apelido: string }) {
   const [mudando, setMudando] = useState<'ligar' | 'desligar' | null>(null)
   const [falha, setFalha] = useState<string | null>(null)
   const caixa = useRef<HTMLDivElement>(null)
+  const ultimoSinal = useRef(0)
+  const avisada = useRef<string | null>(null)
 
   const ler = useCallback(async () => {
     const r = await vpnApi.estado(p.apelido)
@@ -35,6 +42,34 @@ export function BotaoVpn(p: { apelido: string }) {
       window.removeEventListener(EVENTO_VPN, aoMudar)
     }
   }, [ler])
+
+  // Tela em uso: clique, tecla ou envio de mensagem (que é clique ou Enter) com a aba visível e a VPN ligada pela web. A leitura
+  // automática do estado acima NÃO entra aqui: ela roda a cada 20 s e manteria a VPN de pé para sempre.
+  const nossa = !!estado?.ligada && !!estado.nossa
+  useEffect(() => {
+    if (!nossa) return
+    const sinal = () => {
+      const agora = Date.now()
+      if (document.visibilityState !== 'visible' || agora - ultimoSinal.current < SINAL_DE_USO_MS) return
+      ultimoSinal.current = agora
+      void vpnApi.uso(p.apelido)
+    }
+    document.addEventListener('pointerdown', sinal, true)
+    document.addEventListener('keydown', sinal, true)
+    return () => {
+      document.removeEventListener('pointerdown', sinal, true)
+      document.removeEventListener('keydown', sinal, true)
+    }
+  }, [nossa, p.apelido])
+
+  // A VPN caiu por inatividade: abre o seletor uma vez com o motivo (quem não estava olhando recebe o push do servidor).
+  const caiuEm = estado?.desligadaPorInatividadeEm ?? null
+  useEffect(() => {
+    if (caiuEm && avisada.current !== caiuEm) {
+      avisada.current = caiuEm
+      setAberto(true)
+    }
+  }, [caiuEm])
 
   // O seletor fecha com Esc ou com um clique fora dele.
   useEffect(() => {
@@ -75,10 +110,12 @@ export function BotaoVpn(p: { apelido: string }) {
       : mudando === 'desligar'
         ? 'Derrubando a VPN…'
         : estado.ligada && estado.nossa && estado.caiEm
-          ? `Ligada pela web. Cai sozinha às ${hora(estado.caiEm)} se ninguém usar; cada consulta no Banco adia.`
+          ? `Ligada pela web. Fica ligada enquanto você usa a tela ou a VPN. Sem nenhum uso, cai às ${hora(estado.caiEm)}.`
           : estado.ligada
             ? 'Ligada por outro (um agente ou um teste): quem subiu derruba no fim. Desligar aqui derruba para todos.'
-            : 'Desligada. Ligar sobe a VPN na VPS; ela cai sozinha 5 min depois do último uso.'
+            : estado.desligadaPorInatividadeEm
+              ? `Desligada às ${hora(estado.desligadaPorInatividadeEm)}: ficou 10 minutos sem uso. Ligue de novo quando precisar.`
+              : 'Desligada. Ligar sobe a VPN na VPS; ela fica ligada enquanto você usa e cai depois de 10 minutos sem uso.'
 
   return (
     <div className="vpn" ref={caixa}>
@@ -109,8 +146,8 @@ export function BotaoVpn(p: { apelido: string }) {
             </p>
           )}
           {estado.ligada && !mudando && (
-            <button className="vpn-renovar" onClick={() => void fazer('ligar')} title="Rearma o desligamento automático: mais 5 min a partir de agora">
-              Manter mais 5 min
+            <button className="vpn-renovar" onClick={() => void fazer('ligar')} title="Conta como uso agora: o prazo de 10 minutos recomeça">
+              Manter mais 10 min
             </button>
           )}
         </div>

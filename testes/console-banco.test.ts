@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ConfigRede } from '../compartilhado/tipos.ts'
 import type { Credenciais, ExecutorBanco } from '../servidor/banco.ts'
-import { agruparEsquema, ambientesDoConsole, consultarNoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
+import { agruparEsquema, ambientesDoConsole, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
 import { criarProjeto } from '../servidor/gitprojeto.ts'
 import { criarServidor } from '../servidor/http.ts'
-import { type ExecutorRede, salvarRede } from '../servidor/rede.ts'
+import { type ExecutorRede, lerTrafegoDe, salvarRede } from '../servidor/rede.ts'
 import { salvarVariavel } from '../servidor/variaveis.ts'
 import { esperar, raizTemporaria } from './apoio.ts'
 
@@ -18,14 +18,20 @@ import { esperar, raizTemporaria } from './apoio.ts'
 const SENHA = 's3nh4-do-banco'
 
 function redeFalsa() {
+  // As suítes reusam o apelido `rein`; o estado da VPN que a web segura é do módulo, então cada rede falsa começa limpa.
+  zerarVpnsDoConsole()
   const log: string[] = []
+  const limites: (number | undefined)[] = []
   let dePe = false
+  let bytes = 0
   const exec: ExecutorRede = {
     perfis: async () => ['ReinVPN'],
     snxDisponivel: () => true,
     dePe: async () => dePe,
-    subir: async (c: ConfigRede) => {
+    trafego: async () => (dePe ? bytes : null),
+    subir: async (c: ConfigRede, opcoes) => {
       log.push(`subir ${c.perfil}`)
+      limites.push(opcoes?.limiteS)
       dePe = true
       return { ok: true, linhas: ['rota: 192.168.2.0/24'] }
     },
@@ -36,7 +42,7 @@ function redeFalsa() {
     },
     tcp: async () => true
   }
-  return { exec, log }
+  return { exec, log, limites, usar: (b: number) => (bytes += b) }
 }
 
 const bancoDisponivel: ExecutorBanco = { disponiveis: async () => ['mariadb', 'sqlserver'], consultar: async () => ({ ok: true, versao: 'x', tabelas: 0 }) }
@@ -237,23 +243,176 @@ test('rotas: o erro do banco volta sem a senha; o esquema agrupa; cada consulta 
   assert.ok(!JSON.stringify(log).includes(SENHA))
 })
 
-test('VPN: sobe uma vez para várias consultas (mesmo juntas), fica de pé e cai sozinha quando o console fica ocioso', async () => {
+/** Um relógio de mentira: o teste anda o tempo com `passa`, sem esperar de verdade. */
+function relogio(inicio = '2026-11-20T12:00:00Z') {
+  let t = new Date(inicio).getTime()
+  return { agora: () => new Date(t), passa: (ms: number) => (t += ms) }
+}
+const MIN = 60_000
+const CFG = { tipo: 'openvpn3' as const, perfil: 'ReinVPN', alvos: [] }
+
+async function vpnDeTeste(extra: { avisos?: string[] } = {}) {
   const raiz = await projetoComBanco()
   const rede = redeFalsa()
-  await salvarRede(raiz, 'rein', { tipo: 'openvpn3', perfil: 'ReinVPN', alvos: [] }, rede.exec)
+  await salvarRede(raiz, 'rein', CFG, rede.exec)
   rede.log.length = 0
   const falsa = consultaFalsa(() => ({ ok: true, colunas: ['a'], linhas: [['1']], cortado: false }))
-  const opcoes = { consulta: falsa.exec, rede: rede.exec, banco: bancoDisponivel, ociosaMs: 150 }
-  const juntas = await Promise.all([1, 2, 3].map(() => consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, opcoes)))
+  const r = relogio()
+  const o = { consulta: falsa.exec, rede: rede.exec, banco: bancoDisponivel, agora: r.agora, avisar: async (a: string, q: string) => void extra.avisos?.push(`${a} ${q}`) }
+  /** Anda o tempo de conferência em conferência (como o tique de 30 s do servidor), com `uso` bytes de tráfego por tique. */
+  const andar = async (ms: number, uso = 0) => {
+    for (let gasto = 0; gasto < ms; gasto += CONFERENCIA_VPN_MS) {
+      r.passa(CONFERENCIA_VPN_MS)
+      rede.usar(uso)
+      await conferirVpns(raiz, o)
+    }
+  }
+  return { raiz, rede, falsa, r, o, andar }
+}
+
+test('VPN: sobe uma vez para várias consultas (mesmo juntas) e cada consulta adia a queda', async () => {
+  const { raiz, rede, falsa, o, andar } = await vpnDeTeste()
+  const juntas = await Promise.all([1, 2, 3].map(() => consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)))
   assert.ok(juntas.every((r) => r.ok))
   assert.deepEqual(rede.log, ['subir ReinVPN'], 'três consultas juntas: a VPN subiu uma vez só')
-  await esperar(80)
-  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, opcoes)
-  await esperar(100)
-  assert.deepEqual(rede.log, ['subir ReinVPN'], 'a consulta nova adiou a queda')
-  await esperar(150)
-  assert.deepEqual(rede.log, ['subir ReinVPN', 'descer'], 'ociosa, a VPN que o console subiu cai')
+  await andar(9 * MIN)
+  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
+  await andar(9 * MIN)
+  assert.ok(!rede.log.includes('descer'), 'a consulta aos 9 min adiou a queda')
+  await andar(2 * MIN)
+  assert.equal(rede.log.at(-1), 'descer', 'ociosa, a VPN que o console subiu cai')
+  assert.equal(falsa.chamadas.length, 4)
   assert.ok(existsSync(join(raiz, 'mikoshi-web', 'consultas', 'rein.jsonl')))
+})
+
+test('VPN (a): ligada à mão e sem ação nenhuma, desliga aos 10 min, avisa e o estado traz o motivo', async () => {
+  const avisos: string[] = []
+  const { raiz, rede, r, o, andar } = await vpnDeTeste({ avisos })
+  const ligou = await ligarVpn(raiz, 'rein', o)
+  assert.ok(!('status' in ligou))
+  assert.deepEqual([ligou.ligada, ligou.nossa, ligou.desligadaPorInatividadeEm], [true, true, null])
+  assert.equal(ligou.caiEm, new Date(r.agora().getTime() + VPN_OCIOSA_MS).toISOString(), 'diz quando cai: 10 min depois do ligar')
+  assert.equal(VPN_OCIOSA_MS, 10 * MIN)
+  await andar(9 * MIN + 30_000)
+  assert.ok(!rede.log.includes('descer'), 'aos 9,5 min ainda está de pé')
+  await andar(30_000)
+  assert.equal(rede.log.at(-1), 'descer', 'aos 10 min sem ação, desliga')
+  const em = r.agora().toISOString()
+  assert.deepEqual(avisos, [`rein ${em}`], 'o Jean é avisado uma vez, com a hora')
+  const estado = await estadoDaVpn(raiz, 'rein', o)
+  assert.ok(!('status' in estado))
+  assert.deepEqual([estado.ligada, estado.nossa, estado.caiEm, estado.desligadaPorInatividadeEm], [false, false, null, em])
+  // Ligar de novo apaga o motivo; desligar à mão também não deixa "inatividade".
+  await ligarVpn(raiz, 'rein', o)
+  assert.equal(((await estadoDaVpn(raiz, 'rein', o)) as { desligadaPorInatividadeEm: string | null }).desligadaPorInatividadeEm, null)
+  await desligarVpn(raiz, 'rein', o)
+  assert.equal(((await estadoDaVpn(raiz, 'rein', o)) as { desligadaPorInatividadeEm: string | null }).desligadaPorInatividadeEm, null, 'desligada à mão não é inatividade')
+})
+
+test('VPN (b): com tráfego acima do piso a cada conferência segue de pé depois de 30 min; só ruído abaixo do piso não segura', async () => {
+  const { raiz, rede, o, andar } = await vpnDeTeste()
+  await ligarVpn(raiz, 'rein', o)
+  await andar(30 * MIN, TRAFEGO_PISO_BYTES)
+  assert.ok(!rede.log.includes('descer'), '30 min de tráfego: segue de pé')
+  assert.equal(((await estadoDaVpn(raiz, 'rein', o)) as { nossa: boolean }).nossa, true)
+  // Ruído (keepalive, DNS, broadcast) abaixo do piso: não é uso, e a VPN cai 10 min depois do último tráfego de verdade.
+  await andar(9 * MIN, TRAFEGO_PISO_BYTES - 1)
+  assert.ok(!rede.log.includes('descer'))
+  await andar(2 * MIN, TRAFEGO_PISO_BYTES - 1)
+  assert.equal(rede.log.at(-1), 'descer', 'só ruído: cai 10 min depois da última ação')
+})
+
+test('VPN (c): o sinal de uso da tela aos 9 min anda o prazo; cai 10 min depois dele', async () => {
+  const { raiz, rede, r, o, andar } = await vpnDeTeste()
+  await ligarVpn(raiz, 'rein', o)
+  await andar(9 * MIN)
+  const sinal = usoDaTela(raiz, 'rein', o)
+  assert.ok(sinal.ok)
+  assert.equal(sinal.caiEm, new Date(r.agora().getTime() + 10 * MIN).toISOString())
+  assert.equal(((await estadoDaVpn(raiz, 'rein', o)) as { caiEm: string }).caiEm, sinal.caiEm, 'o horário previsto anda a cada ação')
+  await andar(9 * MIN)
+  assert.ok(!rede.log.includes('descer'), '18 min depois de ligar, mas 9 depois do sinal: de pé')
+  await andar(MIN)
+  assert.equal(rede.log.at(-1), 'descer', '10 min depois do sinal: cai')
+})
+
+test('VPN (d): a VPN ligada por outro nunca é derrubada pela regra, nem o sinal da tela a adota', async () => {
+  const { raiz, rede, o, andar } = await vpnDeTeste()
+  await rede.exec.subir(CFG) // um agente, uma atividade ou um teste
+  rede.log.length = 0
+  rede.limites.length = 0
+  await andar(40 * MIN)
+  assert.deepEqual(rede.log, [], 'nem derruba nem mexe no prazo dela')
+  assert.deepEqual(usoDaTela(raiz, 'rein', o), { ok: true, caiEm: null })
+  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
+  await andar(40 * MIN)
+  assert.deepEqual(rede.log, [], 'a consulta numa VPN que não é nossa também não rearma nem derruba')
+  const estado = (await estadoDaVpn(raiz, 'rein', o)) as { ligada: boolean; nossa: boolean; caiEm: string | null }
+  assert.deepEqual([estado.ligada, estado.nossa, estado.caiEm], [true, false, null])
+})
+
+test('VPN (e): a rede de segurança do script nunca fica abaixo do prazo ocioso e é rearmada enquanto a VPN é nossa', async () => {
+  // O script derruba VPN_REDE_SEGURANCA_S depois do último `subir`; o último `subir` tem no máximo RENOVAR + CONFERÊNCIA de idade.
+  assert.ok(VPN_REDE_SEGURANCA_S * 1000 > VPN_OCIOSA_MS + RENOVAR_VPN_MS + CONFERENCIA_VPN_MS, 'sobra folga sobre o prazo ocioso')
+  assert.ok(RENOVAR_VPN_MS + CONFERENCIA_VPN_MS < 5 * MIN, 'o vpn.sh do snx-rs (5 min fixos) também é rearmado a tempo')
+  const { raiz, rede, o, andar } = await vpnDeTeste()
+  await ligarVpn(raiz, 'rein', o)
+  assert.deepEqual(rede.limites, [VPN_REDE_SEGURANCA_S], 'subiu pedindo a rede de segurança de 15 min')
+  await andar(30 * MIN, TRAFEGO_PISO_BYTES) // só tráfego: ninguém clica, e o script não pode derrubar por conta própria
+  const rearmes = rede.limites.length - 1
+  assert.ok(rearmes >= 7, `30 min de uso rearmam a cada ~4 min (foram ${rearmes})`)
+  assert.ok(rede.limites.every((l) => l !== undefined && l * 1000 > VPN_OCIOSA_MS), 'todo `subir` leva um limite acima de 10 min')
+})
+
+test('VPN (f): ler o estado sozinho, ou a tela sem sinal, não renova o prazo', async () => {
+  const { raiz, rede, o, andar } = await vpnDeTeste()
+  await ligarVpn(raiz, 'rein', o)
+  const antes = ((await estadoDaVpn(raiz, 'rein', o)) as { caiEm: string }).caiEm
+  for (let i = 0; i < 30; i++) {
+    // O botão relê o estado a cada 20 s; aqui uma leitura por conferência basta para provar que ler não adia.
+    await andar(CONFERENCIA_VPN_MS)
+    assert.equal(((await estadoDaVpn(raiz, 'rein', o)) as { caiEm: string | null }).caiEm ?? antes, antes, 'o horário previsto não anda sozinho')
+    if (rede.log.includes('descer')) break
+  }
+  assert.equal(rede.log.at(-1), 'descer', 'só leitura: cai 10 min depois do ligar')
+})
+
+test('VPN: conferência que vê o túnel fora larga a posse; contador de bytes que recomeça não é uso', async () => {
+  const { raiz, rede, o, andar } = await vpnDeTeste()
+  await ligarVpn(raiz, 'rein', o)
+  await andar(MIN, TRAFEGO_PISO_BYTES)
+  await rede.exec.descer(CFG) // caiu por outro lado (o script, outra aba)
+  rede.log.length = 0
+  await andar(11 * MIN)
+  assert.deepEqual(rede.log, [], 'não derruba de novo nem diz "inatividade" por uma queda que não foi a regra')
+  const estado = (await estadoDaVpn(raiz, 'rein', o)) as { nossa: boolean; desligadaPorInatividadeEm: string | null }
+  assert.deepEqual([estado.nossa, estado.desligadaPorInatividadeEm], [false, null])
+})
+
+test('tráfego do túnel: soma rx e tx de /sys/class/net/<interface>/statistics; nome estranho e interface ausente dão null', () => {
+  const base = raizTemporaria()
+  mkdirSync(join(base, 'tun0', 'statistics'), { recursive: true })
+  writeFileSync(join(base, 'tun0', 'statistics', 'rx_bytes'), '1000\n')
+  writeFileSync(join(base, 'tun0', 'statistics', 'tx_bytes'), '234\n')
+  assert.equal(lerTrafegoDe('tun0', base), 1234)
+  assert.equal(lerTrafegoDe('tun9', base), null)
+  assert.equal(lerTrafegoDe('../tun0', base), null, 'o nome vem de saída de script: nunca sai da pasta')
+})
+
+test('rota do sinal de uso da tela: precisa da chave e só adia a VPN que é da web', async () => {
+  const raiz = await projetoComBanco()
+  const rede = redeFalsa()
+  await salvarRede(raiz, 'rein', CFG, rede.exec)
+  const falsa = consultaFalsa(() => ({ ok: true, colunas: ['a'], linhas: [['1']], cortado: false }))
+  const base = await servidor(raiz, { consulta: falsa.exec, rede: rede.exec })
+  const post = (a: string) => fetch(`${base}/api/projetos/rein/vpn/${a}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  assert.deepEqual(await (await post('uso')).json(), { ok: true, caiEm: null }, 'sem VPN nossa: nada a adiar')
+  await post('ligar')
+  const uso = (await (await post('uso')).json()) as { ok: boolean; caiEm: string }
+  assert.ok(uso.ok && Date.parse(uso.caiEm) > Date.now())
+  await post('desligar')
+  const sem = await servidor(raiz, { autorizar: false, consulta: falsa.exec, rede: rede.exec })
+  assert.equal((await fetch(`${sem}/api/projetos/rein/vpn/uso`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401)
 })
 
 test('erro do MariaDB: sai a consulta ecoada, fica a linha do ERROR', () => {
@@ -316,37 +475,13 @@ test('escrita: prévia desfaz e diz quantas linhas; gravar só depois da prévia
   assert.deepEqual(log.map((l) => [l.escrita ?? 'leitura', l.afetadas ?? l.linhas]), [['previa', 3], ['gravada', 3], ['previa', 3], ['leitura', 1]])
 })
 
-test('VPN segurada pelo console: a consulta rearma o desligamento automático do script (no máximo uma vez por intervalo)', async () => {
-  const raiz = await projetoComBanco()
-  const rede = redeFalsa()
-  await salvarRede(raiz, 'rein', { tipo: 'openvpn3', perfil: 'ReinVPN', alvos: [] }, rede.exec)
-  // Quem não subiu a VPN não rearma: ela está de pé por outro (um agente, o terminal) antes da primeira consulta.
-  await rede.exec.subir({ tipo: 'openvpn3', perfil: 'ReinVPN', alvos: [] })
-  rede.log.length = 0
-  const falsa = consultaFalsa(() => ({ ok: true, colunas: ['a'], linhas: [['1']], cortado: false }))
-  const o = { consulta: falsa.exec, rede: rede.exec, banco: bancoDisponivel, ociosaMs: 60_000, renovarMs: 60 }
-  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
-  await esperar(80)
-  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
-  assert.deepEqual(rede.log, [], 'a VPN não é do console: nada de rearmar')
-  // Caiu (o homem-morto de outro) e o console sobe: agora é dele e cada consulta depois do intervalo rearma.
-  await rede.exec.descer({ tipo: 'openvpn3', perfil: 'ReinVPN', alvos: [] })
-  rede.log.length = 0
-  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
-  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
-  assert.deepEqual(rede.log, ['subir ReinVPN'], 'logo depois de subir não rearma')
-  await esperar(80)
-  await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_', sql: 'SELECT 1' }, o)
-  assert.deepEqual(rede.log, ['subir ReinVPN', 'subir ReinVPN'], 'passado o intervalo, a consulta rearma')
-})
-
 test('botão VPN: estado, ligar (sobe ou adota e rearma), desligar; erro de subida fica vermelho até dar certo; sem a chave nada', async () => {
   const raiz = await projetoComBanco()
   const rede = redeFalsa()
   const cfgRede = { tipo: 'openvpn3' as const, perfil: 'ReinVPN', alvos: [] }
   const falsa = consultaFalsa(() => ({ ok: true, colunas: ['a'], linhas: [['1']], cortado: false }))
   const base = await servidor(raiz, { consulta: falsa.exec, rede: rede.exec })
-  const estado = async () => (await (await fetch(`${base}/api/projetos/rein/vpn`)).json()) as { tipo: string; nome: string | null; ligada: boolean; nossa: boolean; caiEm: string | null; erro: string | null }
+  const estado = async () => (await (await fetch(`${base}/api/projetos/rein/vpn`)).json()) as { tipo: string; nome: string | null; ligada: boolean; nossa: boolean; caiEm: string | null; erro: string | null; desligadaPorInatividadeEm: string | null }
   const acao = (a: string) => fetch(`${base}/api/projetos/rein/vpn/${a}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
 
   // Sem VPN configurada: o botão não aparece (tipo "nenhuma") e ligar é recusado.
@@ -355,7 +490,7 @@ test('botão VPN: estado, ligar (sobe ou adota e rearma), desligar; erro de subi
 
   await salvarRede(raiz, 'rein', cfgRede, rede.exec)
   rede.log.length = 0
-  assert.deepEqual(await estado(), { tipo: 'openvpn3', nome: 'ReinVPN', ligada: false, nossa: false, caiEm: null, erro: null })
+  assert.deepEqual(await estado(), { tipo: 'openvpn3', nome: 'ReinVPN', ligada: false, nossa: false, caiEm: null, erro: null, desligadaPorInatividadeEm: null })
   const ligou = (await (await acao('ligar')).json()) as Awaited<ReturnType<typeof estado>>
   assert.deepEqual([ligou.ligada, ligou.nossa, ligou.erro], [true, true, null])
   assert.ok(ligou.caiEm && Date.parse(ligou.caiEm) > Date.now(), 'diz quando cai sozinha')

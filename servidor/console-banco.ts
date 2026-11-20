@@ -18,17 +18,18 @@
 // A senha nunca vai na linha de comando: no MariaDB vai num arquivo de opções 600 apagado no fim; no SQL Server, e a consulta
 // também, vão pelo ambiente do processo do PHP. Toda mensagem de erro passa pelo filtro que troca a senha por ••••.
 //
-// A VPN do projeto sobe na primeira consulta e fica de pé enquanto o console é usado. O script da VPN arma, a cada `subir`, um
-// desligamento automático de 5 min (o "homem-morto" de ~/acessos/bin/vpn-openvpn3.sh) e só o rearma num `subir` novo; então,
-// enquanto a VPN é do console, cada consulta chama `subir` de novo (no máximo uma vez por minuto) e ela cai uns 5 min depois da
-// última consulta. Sem isso ela caía 5 min depois de SUBIR, no meio do uso (31/10, o "Can't connect" da HML). Cada consulta vai para `mikoshi-web/consultas/<projeto>.jsonl` (quando, ambiente, SQL, linhas, tempo).
+// A VPN do projeto sobe na primeira consulta (ou no botão da tela) e fica de pé enquanto houver AÇÃO: consulta no console,
+// tráfego pelo túnel ou o Jean mexendo na tela do projeto. Passados `VPN_OCIOSA_MS` sem nenhuma, a conferência periódica
+// (`conferirVpns`) a derruba e guarda o motivo. O desligamento automático do script (o "homem-morto") fica só como rede de
+// segurança para o serviço morrer com a VPN de pé: maior que o prazo ocioso e rearmado por nós enquanto a VPN é nossa.
+// Cada consulta vai para `mikoshi-web/consultas/<projeto>.jsonl` (quando, ambiente, SQL, linhas, tempo).
 // Todas as rotas pedem a chave do navegador liberado (o dado do banco é do cliente).
 
 import { execFile } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AmbienteDoConsole, ColunaDoEsquema, EstadoDaVpn, ResultadoDoConsole, TabelaDoEsquema, TipoBanco } from '../compartilhado/tipos.ts'
+import type { AmbienteDoConsole, ColunaDoEsquema, ConfigRede, EstadoDaVpn, ResultadoDoConsole, TabelaDoEsquema, TipoBanco } from '../compartilhado/tipos.ts'
 import { BASE_RE, conjuntosDoProjeto, type Credenciais, type ExecutorBanco, HOST_RE, NOME_TIPO, opcaoMariadb, PORTA_PADRAO } from './banco.ts'
 import { lerProjetos } from './projetos.ts'
 import { type ExecutorRede, lerConfigRede } from './rede.ts'
@@ -38,10 +39,31 @@ export const MAX_LINHAS = 500
 /** O teto de uma célula na tela: um texto maior chega cortado (a tela diz que cortou). */
 export const TETO_DA_CELULA = 4000
 export const LIMITE_SQL = 20_000
-/** Quanto a VPN que o console subiu fica de pé depois da última consulta (o mesmo do homem-morto do script). */
-export const VPN_OCIOSA_MS = 5 * 60_000
-/** De quanto em quanto tempo uma consulta rearma o homem-morto da VPN que o console segura. */
-export const RENOVAR_VPN_MS = 60_000
+/**
+ * Quanto a VPN ligada pela web fica de pé sem NENHUMA ação (consulta, tráfego, tela em uso). Pedido do Jean (20/11): os 5 min
+ * fixos derrubavam a VPN no meio do trabalho; agora ela dura enquanto ele (ou a rede) a usa.
+ */
+export const VPN_OCIOSA_MS = 10 * 60_000
+/** De quanto em quanto tempo o servidor confere o tráfego e o prazo ocioso das VPNs que a web segura. */
+export const CONFERENCIA_VPN_MS = 30_000
+/**
+ * O desligamento automático do script (VPN_LIMITE, em segundos) enquanto a VPN é nossa. Precisa ser MAIOR que o prazo ocioso
+ * mais o intervalo de rearme e a conferência, senão o script derrubaria a VPN antes da regra dos 10 min (ver o teste).
+ */
+export const VPN_REDE_SEGURANCA_S = 15 * 60
+/**
+ * De quanto em quanto tempo rearmamos esse desligamento do script enquanto a VPN é nossa. O vpn.sh do snx-rs tem o dele fixo
+ * em 5 min (não aceita VPN_LIMITE): 4 min + a conferência de 30 s cabem nele.
+ */
+export const RENOVAR_VPN_MS = 4 * 60_000
+/**
+ * Quantos bytes (rx + tx) por conferência o túnel precisa mexer para contar como uso. O keepalive do openvpn3 corre dentro do
+ * canal UDP e nem aparece na interface do túnel. Medido na VPS em 20/11, com a VPN da REIN de pé durante uma atividade, em
+ * janelas de 30 s: 0 bytes com o túnel parado; de 430 a 1.340 bytes em janelas sem trabalho visível (resto de conexão ou
+ * keepalive de conexão aberta, não identificado); de 2,9 a 9,1 KiB com uso. 2 KiB separa os dois grupos: conexão esquecida
+ * aberta não segura a VPN, e uma consulta, um ssh ou um curl seguram. Se o ruído de outro cliente passar disso, o número sobe aqui.
+ */
+export const TRAFEGO_PISO_BYTES = 2048
 
 export type DialetoSql = 'mariadb' | 'sqlserver'
 
@@ -260,13 +282,50 @@ function emFila<T>(apelido: string, fn: () => Promise<T>): Promise<T> {
   return agora
 }
 
-const subidasAqui = new Map<string, ReturnType<typeof setTimeout> | null>()
-/** Quando o console rearmou por último o homem-morto da VPN de cada projeto. */
+/** Os projetos cuja VPN foi a web que subiu (ou adotou pelo botão): só desses a regra dos 10 min vale. */
+const nossas = new Set<string>()
+/** A última ação (consulta, tráfego, tela, ligar) de cada VPN nossa, em ms: daqui sai o prazo ocioso e o `caiEm`. */
+const ultimaAcao = new Map<string, number>()
+/** Quando rearmamos por último o desligamento automático do script. */
 const renovadas = new Map<string, number>()
+/** O último total de bytes visto no túnel; a diferença para o atual é o tráfego da conferência. */
+const trafegoVisto = new Map<string, number>()
+/** A VPN que a regra derrubou por inatividade, até alguém ligar ou desligar à mão (a tela mostra o aviso). */
+const caiuPorInatividade = new Map<string, string>()
 /** A última subida que falhou, por projeto (o botão VPN fica vermelho até uma subida dar certo ou alguém desligar). */
 const errosDaVpn = new Map<string, string>()
 
-/** Garante a VPN do projeto (se ele tem uma). Se foi o console que a subiu, ela cai depois de `ociosaMs` sem consulta. */
+const agoraMs = (o: OpcoesDoConsole) => (o.agora ?? (() => new Date()))().getTime()
+
+function esquecerVpn(apelido: string) {
+  nossas.delete(apelido)
+  ultimaAcao.delete(apelido)
+  renovadas.delete(apelido)
+  trafegoVisto.delete(apelido)
+}
+
+/** Só para os testes: as suítes reusam o apelido do projeto entre casos. */
+export function zerarVpnsDoConsole() {
+  for (const a of [...nossas]) esquecerVpn(a)
+  caiuPorInatividade.clear()
+  errosDaVpn.clear()
+}
+
+/** Registra uma ação sobre a VPN do projeto (só conta se a VPN é nossa). Devolve o instante em que ela passa a cair. */
+export function registrarAcaoNaVpn(apelido: string, o: OpcoesDoConsole): string | null {
+  if (!nossas.has(apelido)) return null
+  const agora = agoraMs(o)
+  ultimaAcao.set(apelido, agora)
+  return new Date(agora + (o.ociosaMs ?? VPN_OCIOSA_MS)).toISOString()
+}
+
+/** Rearma o desligamento automático do script (o `subir` de uma VPN já de pé só faz isso). Falhar não derruba nada: a VPN está de pé. */
+async function rearmarRede(cfg: ConfigRede, apelido: string, o: OpcoesDoConsole) {
+  renovadas.set(apelido, agoraMs(o))
+  await o.rede.subir(cfg, { limiteS: VPN_REDE_SEGURANCA_S }).catch(() => undefined)
+}
+
+/** Garante a VPN do projeto (se ele tem uma). Se foi a web que a subiu, ela cai depois de `ociosaMs` sem ação (ver `conferirVpns`). */
 async function garantirRede(raiz: string, apelido: string, o: OpcoesDoConsole): Promise<{ ok: boolean; linhas: string[] }> {
   const { rede } = o
   const ociosaMs = o.ociosaMs ?? VPN_OCIOSA_MS
@@ -274,7 +333,7 @@ async function garantirRede(raiz: string, apelido: string, o: OpcoesDoConsole): 
   if (cfg.tipo === 'nenhuma') return { ok: true, linhas: [] }
   const linhas: string[] = []
   if (!(await rede.dePe(cfg))) {
-    const s = await rede.subir(cfg)
+    const s = await rede.subir(cfg, { limiteS: VPN_REDE_SEGURANCA_S })
     linhas.push(...s.linhas)
     if (!s.ok) {
       await rede.descer(cfg).catch(() => undefined)
@@ -282,26 +341,60 @@ async function garantirRede(raiz: string, apelido: string, o: OpcoesDoConsole): 
       return { ok: false, linhas: [...linhas, 'A VPN não subiu.'] }
     }
     errosDaVpn.delete(apelido)
-    linhas.push(`VPN de pé (cai ${Math.round(ociosaMs / 60_000)} min depois da última consulta).`)
-    subidasAqui.set(apelido, null)
-    renovadas.set(apelido, Date.now())
-  } else if (subidasAqui.has(apelido) && Date.now() - (renovadas.get(apelido) ?? 0) >= (o.renovarMs ?? RENOVAR_VPN_MS)) {
-    // Já de pé e nossa: o `subir` só rearma o homem-morto. Se falhar, a consulta segue (a VPN está de pé agora).
-    renovadas.set(apelido, Date.now())
-    await rede.subir(cfg).catch(() => undefined)
+    caiuPorInatividade.delete(apelido)
+    linhas.push(`VPN de pé (cai ${Math.round(ociosaMs / 60_000)} min depois da última ação).`)
+    nossas.add(apelido)
+    trafegoVisto.delete(apelido)
+    renovadas.set(apelido, agoraMs(o))
+  } else if (nossas.has(apelido) && agoraMs(o) - (renovadas.get(apelido) ?? 0) >= (o.renovarMs ?? RENOVAR_VPN_MS)) {
+    await rearmarRede(cfg, apelido, o)
   }
-  if (subidasAqui.has(apelido)) {
-    const t = subidasAqui.get(apelido)
-    if (t) clearTimeout(t)
-    const novo = setTimeout(() => {
-      subidasAqui.delete(apelido)
-      renovadas.delete(apelido)
-      void rede.descer(cfg).catch(() => undefined)
-    }, ociosaMs)
-    novo.unref?.()
-    subidasAqui.set(apelido, novo)
-  }
+  // Uma consulta é ação: adia o prazo ocioso.
+  registrarAcaoNaVpn(apelido, o)
   return { ok: true, linhas }
+}
+
+/**
+ * A conferência periódica (a cada `CONFERENCIA_VPN_MS`, ligada no http.ts): para cada VPN nossa, lê o tráfego do túnel (mudou
+ * mais que o piso desde a última conferência? é ação), rearma o desligamento do script quando está na hora e, passado o prazo
+ * ocioso sem nenhuma ação, derruba a VPN e guarda o motivo. A VPN ligada por outro (agente, atividade, teste) nunca entra aqui:
+ * só mexe nas que estão em `nossas`. Devolve os projetos cuja VPN caiu por inatividade.
+ */
+export async function conferirVpns(raiz: string, o: OpcoesDoConsole): Promise<string[]> {
+  const caidas: string[] = []
+  for (const apelido of [...nossas]) {
+    await emFila(apelido, async () => {
+      if (!nossas.has(apelido)) return
+      const cfg = lerConfigRede(raiz, apelido)
+      if (cfg.tipo === 'nenhuma' || !(await o.rede.dePe(cfg).catch(() => false))) return esquecerVpn(apelido)
+      const total = await o.rede.trafego?.(cfg).catch(() => null)
+      if (typeof total === 'number') {
+        const antes = trafegoVisto.get(apelido)
+        trafegoVisto.set(apelido, total)
+        // Contador que voltou atrás é interface nova (a VPN recomeçou): só vira a nova referência, não é uso.
+        if (antes !== undefined && total >= antes && total - antes >= TRAFEGO_PISO_BYTES) registrarAcaoNaVpn(apelido, o)
+      }
+      const agora = agoraMs(o)
+      if (agora - (ultimaAcao.get(apelido) ?? agora) >= (o.ociosaMs ?? VPN_OCIOSA_MS)) {
+        const quando = new Date(agora).toISOString()
+        esquecerVpn(apelido)
+        caiuPorInatividade.set(apelido, quando)
+        await o.rede.descer(cfg).catch(() => undefined)
+        console.log(`[mikoshi-web] ${apelido}: VPN desligada por inatividade às ${quando} (${Math.round((o.ociosaMs ?? VPN_OCIOSA_MS) / 60_000)} min sem uso)`)
+        caidas.push(apelido)
+        await o.avisar?.(apelido, quando)
+      } else if (agora - (renovadas.get(apelido) ?? 0) >= (o.renovarMs ?? RENOVAR_VPN_MS)) {
+        await rearmarRede(cfg, apelido, o)
+      }
+    }).catch((e: unknown) => console.error('[mikoshi-web] conferência da VPN falhou', e))
+  }
+  return caidas
+}
+
+/** `POST …/vpn/uso`: o Jean está mexendo na tela do projeto. Só adia o prazo se a VPN é nossa; não mexe na rede. */
+export function usoDaTela(raiz: string, apelido: string, o: OpcoesDoConsole): { ok: true; caiEm: string | null } | Recusa {
+  if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
+  return { ok: true, caiEm: registrarAcaoNaVpn(apelido, o) }
 }
 
 // ------------------------------------------------------------------ o botão VPN da atividade
@@ -311,26 +404,32 @@ const nomeDaVpn = (raiz: string, apelido: string) => {
   return cfg.tipo === 'openvpn3' ? cfg.perfil : cfg.tipo === 'snx-rs' ? 'VPN da DKT' : null
 }
 
-/** `GET …/vpn`: a VPN do projeto está de pé? Se foi a web que subiu e ela já caiu (o homem-morto), larga a posse. */
+/**
+ * `GET …/vpn`: a VPN do projeto está de pé? Se foi a web que subiu e ela já caiu (o script, o botão em outra aba), larga a posse.
+ * Ler o estado NUNCA conta como ação: a tela lê a cada 20 s sozinha, e isso manteria a VPN de pé para sempre.
+ */
 export async function estadoDaVpn(raiz: string, apelido: string, o: OpcoesDoConsole): Promise<EstadoDaVpn | Recusa> {
   if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
   const cfg = lerConfigRede(raiz, apelido)
-  if (cfg.tipo === 'nenhuma') return { tipo: 'nenhuma', nome: null, ligada: false, nossa: false, caiEm: null, erro: null }
+  if (cfg.tipo === 'nenhuma') return { tipo: 'nenhuma', nome: null, ligada: false, nossa: false, caiEm: null, erro: null, desligadaPorInatividadeEm: null }
   const ligada = await o.rede.dePe(cfg).catch(() => false)
-  if (!ligada && subidasAqui.has(apelido)) {
-    const t = subidasAqui.get(apelido)
-    if (t) clearTimeout(t)
-    subidasAqui.delete(apelido)
-    renovadas.delete(apelido)
+  if (!ligada && nossas.has(apelido)) esquecerVpn(apelido)
+  const nossa = ligada && nossas.has(apelido)
+  const ultima = ultimaAcao.get(apelido)
+  return {
+    tipo: cfg.tipo,
+    nome: nomeDaVpn(raiz, apelido),
+    ligada,
+    nossa,
+    caiEm: nossa && ultima !== undefined ? new Date(ultima + (o.ociosaMs ?? VPN_OCIOSA_MS)).toISOString() : null,
+    erro: ligada ? null : (errosDaVpn.get(apelido) ?? null),
+    desligadaPorInatividadeEm: ligada ? null : (caiuPorInatividade.get(apelido) ?? null)
   }
-  const nossa = ligada && subidasAqui.has(apelido)
-  const armada = renovadas.get(apelido)
-  return { tipo: cfg.tipo, nome: nomeDaVpn(raiz, apelido), ligada, nossa, caiEm: nossa && armada !== undefined ? new Date(armada + (o.ociosaMs ?? VPN_OCIOSA_MS)).toISOString() : null, erro: ligada ? null : (errosDaVpn.get(apelido) ?? null) }
 }
 
 /**
- * `POST …/vpn/ligar`: sobe a VPN (ou, se já estava de pé, adota e rearma) e a deixa com a web: ela cai sozinha 5 min depois
- * da última consulta ou do último "ligar" — o homem-morto do script continua valendo, a VPN nunca fica esquecida de pé.
+ * `POST …/vpn/ligar`: sobe a VPN (ou, se já estava de pé, adota e rearma) e a deixa com a web: ela fica de pé enquanto houver
+ * ação e cai sozinha 10 min depois da última (consulta, tráfego, tela, ou este "ligar"). O script segue com a rede de segurança.
  */
 export async function ligarVpn(raiz: string, apelido: string, o: OpcoesDoConsole): Promise<EstadoDaVpn | Recusa> {
   if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
@@ -339,9 +438,11 @@ export async function ligarVpn(raiz: string, apelido: string, o: OpcoesDoConsole
   const r = await emFila(apelido, async () => {
     if (await o.rede.dePe(cfg).catch(() => false)) {
       // De pé por outro (um agente, um teste): passa a ser da web e o `subir` rearma o homem-morto.
-      if (!subidasAqui.has(apelido)) subidasAqui.set(apelido, null)
+      nossas.add(apelido)
       renovadas.delete(apelido)
+      trafegoVisto.delete(apelido)
     }
+    caiuPorInatividade.delete(apelido)
     return garantirRede(raiz, apelido, { ...o, renovarMs: 0 })
   })
   if (!r.ok) return recusa(503, 'vpn', `A VPN não subiu: ${r.linhas.slice(-3).join(' · ')}`)
@@ -354,11 +455,9 @@ export async function desligarVpn(raiz: string, apelido: string, o: OpcoesDoCons
   const cfg = lerConfigRede(raiz, apelido)
   if (cfg.tipo === 'nenhuma') return recusa(409, 'sem-vpn', 'Este projeto não tem VPN (Configuração → Rede).')
   await emFila(apelido, async () => {
-    const t = subidasAqui.get(apelido)
-    if (t) clearTimeout(t)
-    subidasAqui.delete(apelido)
-    renovadas.delete(apelido)
+    esquecerVpn(apelido)
     errosDaVpn.delete(apelido)
+    caiuPorInatividade.delete(apelido)
     await o.rede.descer(cfg).catch(() => undefined)
   })
   return estadoDaVpn(raiz, apelido, o)
@@ -366,7 +465,7 @@ export async function desligarVpn(raiz: string, apelido: string, o: OpcoesDoCons
 
 // ------------------------------------------------------------------ o que as rotas chamam
 
-export type OpcoesDoConsole = { consulta: ExecutorConsulta; rede: ExecutorRede; banco: ExecutorBanco; ociosaMs?: number; renovarMs?: number; agora?: () => Date }
+export type OpcoesDoConsole = { consulta: ExecutorConsulta; rede: ExecutorRede; banco: ExecutorBanco; ociosaMs?: number; renovarMs?: number; agora?: () => Date; /** Quem avisa o Jean (push) que a VPN caiu por inatividade. */ avisar?: (apelido: string, quando: string) => Promise<unknown> }
 
 /** `GET …/console-banco`: os ambientes do projeto, com o que falta para cada um funcionar. */
 export async function ambientesDoConsole(raiz: string, apelido: string, banco: ExecutorBanco): Promise<{ ok: true; ambientes: AmbienteDoConsole[]; vpn: string } | Recusa> {

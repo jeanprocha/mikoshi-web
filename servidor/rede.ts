@@ -31,14 +31,36 @@ export type ExecutorRede = {
   perfis(): Promise<string[]>
   snxDisponivel(): boolean
   dePe(cfg: ConfigRede): Promise<boolean>
-  subir(cfg: ConfigRede): Promise<{ ok: boolean; linhas: string[] }>
+  /** `limiteS`: o desligamento automático (rede de segurança) que o script arma; sem ele vale o padrão do script. */
+  subir(cfg: ConfigRede, opcoes?: { limiteS?: number }): Promise<{ ok: boolean; linhas: string[] }>
   descer(cfg: ConfigRede): Promise<{ linhas: string[] }>
   tcp(host: string, porta: number, ms: number): Promise<boolean>
+  /** rx + tx, em bytes, da interface do túnel (null se não dá para ler). Ausente: o tráfego não conta como uso. */
+  trafego?(cfg: ConfigRede): Promise<number | null>
 }
 
-function rodar(cmd: string, args: string[], ms: number): Promise<{ codigo: number; saida: string }> {
+/** A interface do snx-rs é fixa (INTERFACE_VPN no vpn.sh da ponte). */
+export const INTERFACE_SNX = 'snx-tun'
+const INTERFACE_RE = /^[A-Za-z0-9._-]{1,15}$/
+
+/**
+ * Soma os contadores de bytes da interface (rx + tx). Leitura de arquivo em /sys: sem processo, sem sudo, de graça a cada
+ * conferência. `base` é injetável para o teste.
+ */
+export function lerTrafegoDe(dispositivo: string, base = '/sys/class/net'): number | null {
+  if (!INTERFACE_RE.test(dispositivo)) return null
+  try {
+    const n = (c: string) => Number(readFileSync(join(base, dispositivo, 'statistics', c), 'utf8').trim())
+    const total = n('rx_bytes') + n('tx_bytes')
+    return Number.isFinite(total) ? total : null
+  } catch {
+    return null
+  }
+}
+
+function rodar(cmd: string, args: string[], ms: number, env: Record<string, string> = {}): Promise<{ codigo: number; saida: string }> {
   return new Promise((ok) => {
-    execFile(cmd, args, { timeout: ms, maxBuffer: 256 * 1024, env: { ...process.env, LC_ALL: 'C.UTF-8' } }, (erro, stdout, stderr) => {
+    execFile(cmd, args, { timeout: ms, maxBuffer: 256 * 1024, env: { ...process.env, LC_ALL: 'C.UTF-8', ...env } }, (erro, stdout, stderr) => {
       const codigo = erro ? (typeof (erro as { code?: unknown }).code === 'number' ? ((erro as { code: number }).code) : 124) : 0
       ok({ codigo, saida: `${stdout}${stderr}` })
     })
@@ -51,6 +73,7 @@ const semEndereco = (l: string) => l.replace(/\b\d{1,3}(\.\d{1,3}){3}:\d+\b/g, '
 export function executorDeVerdade(raiz: string): ExecutorRede {
   const script = join(raiz, 'acessos', 'bin', 'vpn-openvpn3.sh')
   const snx = join(raiz, 'mikoshi-ponte', 'vpn.sh')
+  const dispositivos = new Map<string, string>()
   return {
     async perfis() {
       const r = await rodar('openvpn3', ['configs-list'], 15_000)
@@ -66,13 +89,31 @@ export function executorDeVerdade(raiz: string): ExecutorRede {
       if (cfg.tipo === 'snx-rs') return (await rodar(snx, ['estado'], 20_000)).saida.trim() === 'conectada'
       return false
     },
-    async subir(cfg) {
-      const r = cfg.tipo === 'openvpn3' ? await rodar(script, [cfg.perfil!, 'subir'], 90_000) : await rodar('sudo', ['-n', snx, 'subir'], 90_000)
+    async subir(cfg, opcoes) {
+      // O limite vai por VPN_LIMITE só no openvpn3; o vpn.sh do snx-rs tem o homem-morto fixo em 5 min (e o sudo -n não repassa env).
+      const env: Record<string, string> = opcoes?.limiteS ? { VPN_LIMITE: String(opcoes.limiteS) } : {}
+      const r = cfg.tipo === 'openvpn3' ? await rodar(script, [cfg.perfil!, 'subir'], 90_000, env) : await rodar('sudo', ['-n', snx, 'subir'], 90_000)
       return { ok: r.codigo === 0, linhas: linhas(r.saida).map(semEndereco).slice(-12) }
     },
     async descer(cfg) {
       const r = cfg.tipo === 'openvpn3' ? await rodar(script, [cfg.perfil!, 'descer'], 30_000) : await rodar('sudo', ['-n', snx, 'descer'], 30_000)
       return { linhas: linhas(r.saida).map(semEndereco).slice(-4) }
+    },
+    async trafego(cfg) {
+      if (cfg.tipo === 'snx-rs') return lerTrafegoDe(INTERFACE_SNX)
+      if (cfg.tipo !== 'openvpn3') return null
+      // O nome da interface do openvpn3 muda a cada sessão (tun0, tun1…); o script o diz (ação `interface`). Guarda-se o nome
+      // enquanto o contador dele lê; se a leitura falha, pergunta de novo (a sessão pode ter mudado).
+      const chave = cfg.perfil!
+      let dev = dispositivos.get(chave)
+      let total = dev ? lerTrafegoDe(dev) : null
+      if (total === null) {
+        dev = (await rodar(script, [chave, 'interface'], 15_000)).saida.trim().split('\n')[0] ?? ''
+        if (!dev) return null
+        dispositivos.set(chave, dev)
+        total = lerTrafegoDe(dev)
+      }
+      return total
     },
     tcp: (host, porta, ms) =>
       new Promise((ok) => {

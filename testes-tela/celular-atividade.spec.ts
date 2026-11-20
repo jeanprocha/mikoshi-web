@@ -33,7 +33,16 @@ async function concluida(page: Page) {
   })
 }
 
-const vpnLigada = (page: Page) => page.route('**/api/projetos/*/vpn', (rota) => rota.fulfill({ json: { tipo: 'openvpn3', nome: 'Rede do laboratório', ligada: true, nossa: true, caiEm: '2026-11-04T12:05:00Z', erro: null } }))
+const vpnLigada = (page: Page, nossa = true) => page.route('**/api/projetos/*/vpn', (rota) => rota.fulfill({ json: { tipo: 'openvpn3', nome: 'Rede do laboratório', ligada: true, nossa, caiEm: nossa ? '2026-11-04T12:05:00Z' : null, erro: null, desligadaPorInatividadeEm: null } }))
+/** Conta os sinais de "tela em uso" (POST …/vpn/uso) que a página manda. */
+const contarUsos = async (page: Page) => {
+  const usos: string[] = []
+  await page.route('**/api/projetos/*/vpn/uso', (rota) => {
+    usos.push(`${rota.request().method()} ${new URL(rota.request().url()).pathname}`)
+    return rota.fulfill({ json: { ok: true, caiEm: null } })
+  })
+  return usos
+}
 
 test('a barra não mostra mais o custo e traz o botão de opções, de pelo menos 40 px', async ({ page }) => {
   await abrir(page, telaDe('atividade', true), true)
@@ -100,7 +109,39 @@ test('com a VPN ligada o botão leva o ponto e o aviso, e o painel mostra o esta
   // Abre o seletor, onde se liga, desliga e prorroga.
   await vpn.getByRole('button').first().tap()
   await expect(painel(page).getByRole('switch', { name: 'Desligar a VPN' })).toBeVisible()
-  await expect(painel(page).getByRole('button', { name: /Manter mais 5 min/ })).toBeVisible()
+  await expect(painel(page).getByRole('button', { name: /Manter mais 10 min/ })).toBeVisible()
+})
+
+test('VPN derrubada por inatividade: o painel diz que ficou 10 minutos sem uso', async ({ page }) => {
+  await page.route('**/api/projetos/*/vpn', (rota) => rota.fulfill({ json: { tipo: 'openvpn3', nome: 'Rede do laboratório', ligada: false, nossa: false, caiEm: null, erro: null, desligadaPorInatividadeEm: '2026-11-04T12:00:00Z' } }))
+  await abrir(page, telaDe('atividade', true), true)
+  await opcoes(page).tap()
+  // O seletor abre sozinho uma vez, com o motivo.
+  await expect(painel(page).getByRole('status').filter({ hasText: 'ficou 10 minutos sem uso' })).toBeVisible()
+})
+
+test('VPN nossa: um toque na página manda um sinal de uso e o segundo, logo depois, não manda outro', async ({ page }) => {
+  await vpnLigada(page)
+  const usos = await contarUsos(page)
+  await abrir(page, telaDe('atividade', true), true)
+  await opcoes(page).tap()
+  await expect(painel(page).locator('.vpn')).toBeVisible()
+  await page.touchscreen.tap(5, 5)
+  await expect.poll(() => usos.length).toBe(1)
+  await page.touchscreen.tap(8, 8)
+  await page.waitForTimeout(500)
+  expect(usos).toEqual([`POST /api/projetos/${usos[0]!.split('/')[3]}/vpn/uso`])
+})
+
+test('VPN que não é nossa: o toque na página não manda sinal de uso', async ({ page }) => {
+  await vpnLigada(page, false)
+  const usos = await contarUsos(page)
+  await abrir(page, telaDe('atividade', true), true)
+  await opcoes(page).tap()
+  await expect(painel(page).locator('.vpn')).toBeVisible()
+  await page.touchscreen.tap(5, 5)
+  await page.waitForTimeout(500)
+  expect(usos).toEqual([])
 })
 
 test('sem VPN ligada o botão fica sem ponto', async ({ page }) => {
