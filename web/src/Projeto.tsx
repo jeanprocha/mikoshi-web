@@ -10,6 +10,7 @@ import type { Lista } from './dados.ts'
 import { Ficha, FichaCompacta, pede } from './Ficha.tsx'
 import { projeto as nomeDoProjeto } from './formatos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
+import { BotaoVpn } from './BotaoVpn.tsx'
 import { Pedido } from './Pedido.tsx'
 import { ARQUITETA, NovaAtividade } from './NovaAtividade.tsx'
 
@@ -69,6 +70,11 @@ export function Projeto(p: {
   aoAbrir: (slug: string) => void
   aoNova: () => void
   aoConfig: () => void
+  /** As gavetas Terminal e Banco são da mesa toda (App): aqui só os botões que as abrem, os mesmos da tela da atividade. */
+  terminalAberto: boolean
+  aoAbrirTerminal: () => void
+  bancoAberto: boolean
+  aoAbrirBanco: () => void
 }) {
   const { apelido, lista, agora } = p
   const registrado = p.projetos?.find((x) => x.apelido === apelido) ?? null
@@ -96,6 +102,19 @@ export function Projeto(p: {
           <div className="ficha-grande ficha-projeto" data-estado={registrado?.arquiteta === 'trabalhando' ? 'executando' : 'concluida'} data-arquiteta={registrado?.arquiteta}>
             <div className="titulo">
               <h1>{nomeDoProjeto(apelido)}</h1>
+              {/* 21/11 (pedido do Jean): Terminal, Banco e VPN aqui também, para usar o projeto sem abrir uma atividade. São os
+                  mesmos botões da tela da atividade (mesmas classes: o foco volta para eles quando a gaveta fecha). */}
+              <div className="cab-acoes proj-acoes">
+                <button className="chamar-pasta chamar-terminal" onClick={p.aoAbrirTerminal} aria-expanded={p.terminalAberto} aria-controls="terminal-gaveta" title="Um terminal na VPS, na pasta projetos, com várias abas">
+                  <strong>Terminal</strong>
+                  <span>na VPS</span>
+                </button>
+                <button className="chamar-pasta chamar-banco" onClick={p.aoAbrirBanco} aria-expanded={p.bancoAberto} aria-controls="banco-gaveta" title="Consultar o banco do projeto (escrita só em DEV e HML, com prévia)">
+                  <strong>Banco</strong>
+                  <span>SQL</span>
+                </button>
+                <BotaoVpn apelido={apelido} />
+              </div>
             </div>
             <div className="kpis">
               <div className="campo">

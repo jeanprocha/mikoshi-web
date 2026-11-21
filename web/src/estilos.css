@@ -161,8 +161,16 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* 02/11 (pedido do Jean): sem a sigla — o nome e a régua. */
 .cab .ficha-grande.ficha-projeto { grid-template-columns: minmax(0, 1fr) auto; }
 .ficha-projeto > * { padding-top: 12px; padding-bottom: 12px; }
-.ficha-projeto .titulo { min-width: 0; align-self: center; }
-.ficha-projeto h1 { font-size: calc(24px * var(--tipo)); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ficha-projeto .titulo { min-width: 0; align-self: center; display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; flex-wrap: wrap; }
+.ficha-projeto h1 { flex: 1 1 auto; min-width: 0; font-size: calc(24px * var(--tipo)); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 21/11: Terminal, Banco e VPN dentro da ficha do projeto. São os botões da tela da atividade, mais baixos (a ficha é uma linha
+   só) e com as cores DA FICHA: ela muda de tinta quando a Arquiteta trabalha, e o contorno fixo da mesa sumiria no fundo claro. */
+.proj-acoes { flex: none; flex-wrap: wrap; }
+.proj-acoes .chamar-pasta { min-width: 0; padding: 7px 14px; gap: 5px; border-color: var(--r); color: var(--t); }
+.proj-acoes .chamar-pasta:hover, .proj-acoes .chamar-pasta[aria-expanded="true"] { background: var(--t); color: var(--b); }
+.proj-acoes .chamar-pasta:focus-visible { outline: 2px solid var(--t); outline-offset: 2px; }
+/* O seletor da VPN abre sobre a mesa, não sobre a ficha: volta para a tinta da mesa. */
+.proj-acoes .vpn-seletor { color: var(--texto); }
 .ficha-projeto .sub { display: flex; gap: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ficha-projeto .sub code { font: inherit; color: inherit; overflow: hidden; text-overflow: ellipsis; }
 .ficha-projeto .sub span { flex: none; }

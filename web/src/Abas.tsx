@@ -6,7 +6,7 @@
 // abre a aba de atividade nova. A sigla do projeto, à esquerda, leva à Visão
 // geral dele. Como no navegador: × ou o botão do meio fecha a aba.
 
-import { useEffect, useRef } from 'react'
+import { type MouseEvent, useEffect, useRef } from 'react'
 import { ROTULO_ENCERRADA } from '../../compartilhado/dispensa.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
 import { ESTADOS_ATIVOS, type Resumo, type ResumoProjeto } from '../../compartilhado/tipos.ts'
@@ -22,6 +22,22 @@ function sinalDaAba(a: Resumo, p: Pick<ResumoProjeto, 'arquiteta' | 'falhou'> | 
   if (a.local === 'backlog') return decidirSinal({ estado: a.estado === 'cancelada' ? 'cancelada' : 'concluida', respondida: a.respondida, encerradaSemCodigo: a.encerradaSemCodigo, pergunta: null, falhou: null, temFase: false, rotuloDoEstado: ESTADO[a.estado] })
   return decidirSinal({ estado: a.estado, respondida: a.respondida, encerradaSemCodigo: a.encerradaSemCodigo, pergunta: a.perguntaAberta, falhou: p?.falhou ?? null, arquiteta: p?.arquiteta, temFase: a.fases.emCurso > 0, rotuloDoEstado: ESTADO[a.estado], agente: a.agente })
 }
+
+/**
+ * O botão do meio fecha a aba, como no navegador. O que faz funcionar é cancelar o `mousedown`: onde o navegador tem a rolagem
+ * automática do botão do meio (Chrome e Edge no Windows, por padrão), o clique sobre a barra entra nesse modo e o `auxclick` nunca
+ * chega. Medido em 21/11 no Chromium: sem a rolagem a aba fechava; com ela só chegavam `mousedown` e `mouseup`, e a aba ficava.
+ */
+const fechaNoMeio = (fechar: () => void) => ({
+  onMouseDown: (e: MouseEvent) => {
+    if (e.button === 1) e.preventDefault()
+  },
+  onAuxClick: (e: MouseEvent) => {
+    if (e.button !== 1) return
+    e.preventDefault()
+    fechar()
+  }
+})
 
 export function Abas(p: {
   apelido: string
@@ -59,12 +75,7 @@ export function Abas(p: {
           <div
             className="aba geral aba-config"
             data-atual={p.ativa === 'config' || undefined}
-            onAuxClick={(e) => {
-              if (e.button === 1) {
-                e.preventDefault()
-                p.aoFecharConfig()
-              }
-            }}
+            {...fechaNoMeio(p.aoFecharConfig)}
           >
             <button className="aba-abrir" aria-current={p.ativa === 'config' ? 'page' : undefined} onClick={p.aoConfig}>
               <span className="aba-titulo">Configuração</span>
@@ -83,12 +94,7 @@ export function Abas(p: {
               data-cor={sinal.cor}
               data-fechada={a.local === 'backlog' || undefined}
               data-atual={p.ativa === a.slug || undefined}
-              onAuxClick={(e) => {
-                if (e.button === 1) {
-                  e.preventDefault()
-                  p.aoFechar(a)
-                }
-              }}
+              {...fechaNoMeio(() => p.aoFechar(a))}
             >
               <button className="aba-abrir" aria-current={p.ativa === a.slug ? 'page' : undefined} onClick={() => p.aoAbrir(a.slug)} title={`${a.titulo} · ${a.respondida ? 'Respondida' : a.encerradaSemCodigo ? ROTULO_ENCERRADA : a.local === 'backlog' ? (a.estado === 'cancelada' ? 'Cancelada' : 'Concluída') : ESTADO[a.estado]}${a.local === 'atividades' && ESTADOS_ATIVOS.includes(a.estado) ? ` · com ${COM_ARTIGO[a.agente]}` : ''}`}>
                 <span className="bolinha" role="img" aria-label={sinal.rotulo} />
