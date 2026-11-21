@@ -616,3 +616,17 @@ export type TabelaDoEsquema = { nome: string; tipo: 'tabela' | 'visao'; colunas:
 export type ResultadoDoConsole = { colunas: string[]; linhas: (string | null)[][]; cortado: boolean; max: number; celulasCortadas: number; ms: number; alvo: string; rede: string[]; escrita?: EscritaDoConsole }
 /** Uma escrita do console: a prévia (rodou e desfez) ou a gravada; `afetadas` null quando o banco não disse. */
 export type EscritaDoConsole = { modo: 'previa' | 'gravada'; afetadas: number | null; tabela: string | null; semWhere: boolean }
+
+// ---- As tasks do Azure DevOps (21/11/2026): o Azure é só leitura; a web guarda a configuração e a última sincronização.
+
+/** O que o dono marcou para acompanhar: o nome do projeto NO AZURE, os itens (pais) e, se quiser, só os cards de uma pessoa. */
+export type ConfigDeTasksDoAzure = { projeto: string; itens: number[]; responsavel: string | null }
+export type UltimaSincronizacaoDeTasks = { em: string; ok: boolean; cards?: number; criadas?: string[]; atualizadas?: string[]; mensagem?: string }
+export type EstadoDeTasksDoAzure = {
+  conectado: boolean
+  organizacao: string | null
+  config: ConfigDeTasksDoAzure | null
+  /** A ponte desta máquina já tem o `tasks.mjs`. */
+  moduloDasTasks: boolean
+  ultima: UltimaSincronizacaoDeTasks | null
+}

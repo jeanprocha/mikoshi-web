@@ -21,7 +21,8 @@ import { lerConfiguracao } from './configuracao.ts'
 import { lerVariaveis, salvarVariavel } from './variaveis.ts'
 import { lerDecisoes, salvarDecisao } from './decisoes.ts'
 import { lerQa, salvarQa } from './qa.ts'
-import { azureDeVerdade, type ClienteAzure } from './azure.ts'
+import { azureDeVerdade, type ClienteAzure, type ClienteDeItensDoAzure, itensDoAzureDeVerdade } from './azure.ts'
+import { estadoDeTasksDoAzure, lerConfigDeTasksDoAzure, type RodarTasks, salvarConfigDeTasksDoAzure, sincronizarTasksDoAzure, tasksDaPonte } from './tasks-do-azure.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
 import { ambientesDoConsole, CONFERENCIA_VPN_MS, VPN_OCIOSA_MS, conferirVpns, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn, usoDaTela } from './console-banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
@@ -78,6 +79,12 @@ export type OpcoesSse = {
   autorizar?: Autorizar
   github?: ClienteGitHub
   azure?: ClienteAzure
+  /** 21/11: o Azure DevOps lido como work items (só leitura), injetável para os testes. */
+  itensDoAzure?: ClienteDeItensDoAzure
+  /** 21/11: o comando das tasks da ponte (`tasks.mjs`); `null` = a ponte não o tem. O teste passa um falso. */
+  rodarTasks?: (raiz: string) => RodarTasks | null
+  /** 21/11: a cada quanto as tasks do Azure são sincronizadas (card novo no board aparece sozinho); 0 desliga (testes). */
+  tasksAzureMs?: number
   /** Vercel e Railway, injetáveis para os testes. */
   servicos?: Clientes
   /** A VPN e o banco de verdade; os testes trocam por falsos. */
@@ -283,6 +290,8 @@ const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configu
 const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes|rede|testar-rede|testar-banco|repositorio-regras|decisoes|qa)$/
 const ROTA_REDE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(rede|banco)$/
 const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
+/** 21/11: as tasks do Azure de um projeto: GET o estado, POST a configuração, POST `/sincronizar` lê o Azure agora. */
+const ROTA_TASKS_AZURE = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks-azure(\/sincronizar)?$/
 const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
 const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repositorios$/
 /**
@@ -480,6 +489,8 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const autorizar: Autorizar = op.autorizar ?? ((req) => chaveDo(req) !== null)
   const github = op.github ?? githubDeVerdade
   const azure = op.azure ?? azureDeVerdade
+  const itensDoAzure = op.itensDoAzure ?? itensDoAzureDeVerdade
+  const rodarTasks = op.rodarTasks ?? ((raiz: string) => tasksDaPonte(raiz))
   const servicos = op.servicos ?? clientesDeVerdade
   const rede = op.rede ?? executorDeVerdade(cfg.raiz)
   const banco = op.banco ?? bancoDeVerdade
@@ -663,6 +674,12 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           return json(res, 405, { erro: 'método não permitido' })
         }
         if (p === '/api/projetos') return void rotaConfig(req, res, autorizar, (corpo) => criarProjeto(cfg.raiz, corpo), 201).catch(falhou)
+        const ta = ROTA_TASKS_AZURE.exec(p)
+        if (ta) {
+          const apelido = ta[1] as string
+          if (ta[2]) return void rotaConfig(req, res, autorizar, () => sincronizarTasksDoAzure(cfg.raiz, apelido, { cliente: itensDoAzure, rodarTasks: rodarTasks(cfg.raiz) })).catch(falhou)
+          return void rotaConfig(req, res, autorizar, (corpo) => salvarConfigDeTasksDoAzure(cfg.raiz, apelido, corpo)).catch(falhou)
+        }
         const g = ROTA_GIT.exec(p)
         if (g) {
           const apelido = g[1] as string
@@ -812,6 +829,12 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         const leitura = rb[2] === 'rede' ? estadoRede(cfg.raiz, rb[1]!, rede) : estadoBanco(cfg.raiz, rb[1]!, banco)
         return void leitura.then((e) => json(res, 200, e), falhou)
       }
+      const taz = ROTA_TASKS_AZURE.exec(p)
+      if (taz && !taz[2]) {
+        if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
+        if (!lerProjetos(cfg.raiz).some((x) => x.apelido === taz[1])) return json(res, 404, { erro: 'projeto-inexistente', mensagem: 'Projeto não encontrado.' })
+        return json(res, 200, estadoDeTasksDoAzure(cfg.raiz, taz[1] as string))
+      }
       const ig = ROTA_INTEGRACOES.exec(p)
       if (ig) {
         if (!autorizar(req)) return json(res, 401, { erro: 'sem-chave', mensagem: SEM_CHAVE })
@@ -917,6 +940,35 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         .catch((err: unknown) => console.error('[mikoshi-web] conferência da VPN falhou', err))
         .finally(() => (rodando = false))
     }, confereVpn)
+    t.unref()
+    servidor.on('close', () => clearInterval(t))
+  }
+  // 21/11: card novo no board do Azure aparece sozinho nas tasks. Em série, um projeto de cada vez; o log só fala quando muda
+  // algo ou quando a falha é diferente da última (senão encheria a cada 5 minutos).
+  const tasksAzureMs = op.tasksAzureMs ?? 300_000
+  if (tasksAzureMs > 0) {
+    let rodando = false
+    const ultimaFalha = new Map<string, string>()
+    const t = setInterval(() => {
+      if (rodando) return
+      rodando = true
+      void (async () => {
+        for (const projeto of lerProjetos(cfg.raiz)) {
+          const config = lerConfigDeTasksDoAzure(cfg.raiz, projeto.apelido)
+          if (!config || !config.itens.length) continue
+          const r = await sincronizarTasksDoAzure(cfg.raiz, projeto.apelido, { cliente: itensDoAzure, rodarTasks: rodarTasks(cfg.raiz) })
+          if (r.ok) {
+            ultimaFalha.delete(projeto.apelido)
+            if (r.criadas.length + r.atualizadas.length > 0) console.log(`[mikoshi-web] tasks do Azure (${projeto.apelido}): ${r.criadas.length} criadas, ${r.atualizadas.length} atualizadas`)
+          } else if (ultimaFalha.get(projeto.apelido) !== r.mensagem) {
+            ultimaFalha.set(projeto.apelido, r.mensagem)
+            console.log(`[mikoshi-web] tasks do Azure (${projeto.apelido}): ${r.mensagem}`)
+          }
+        }
+      })()
+        .catch((err: unknown) => console.error('[mikoshi-web] tasks do Azure falhou', err))
+        .finally(() => (rodando = false))
+    }, tasksAzureMs)
     t.unref()
     servidor.on('close', () => clearInterval(t))
   }
