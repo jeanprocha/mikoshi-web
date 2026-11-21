@@ -47,13 +47,14 @@ export function Abas(p: {
 
   return (
     <nav className="abas" aria-label={`Abas da workstation ${projeto(p.apelido)}`}>
-      <button className="ws" onClick={p.aoGeral} title={`Visão geral de ${projeto(p.apelido)}`} aria-label={`${sigla(p.apelido)}: visão geral de ${projeto(p.apelido)}`}>
+      {/* 21/11: a página do projeto passou a ser a lista de tasks; a aba fixa leva o nome do que ela mostra. */}
+      <button className="ws" onClick={p.aoGeral} title={`Tasks de ${projeto(p.apelido)}`} aria-label={`${sigla(p.apelido)}: tasks de ${projeto(p.apelido)}`}>
         {sigla(p.apelido)}
       </button>
       {/* 04/11 (axe): as abas navegam entre telas, e cada uma tem o × ao lado do botão: é navegação com aria-current, não tablist. */}
       <div className="abas-trilho" ref={barra}>
         <button className="aba geral" aria-current={p.ativa === 'geral' ? 'page' : undefined} onClick={p.aoGeral}>
-          <span className="aba-titulo">Visão geral</span>
+          <span className="aba-titulo">Tasks</span>
         </button>
         {(p.config || p.ativa === 'config') && (
           <div
