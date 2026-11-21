@@ -23,6 +23,7 @@ import { lerDecisoes, salvarDecisao } from './decisoes.ts'
 import { lerQa, salvarQa } from './qa.ts'
 import { azureDeVerdade, type ClienteAzure, type ClienteDeItensDoAzure, itensDoAzureDeVerdade } from './azure.ts'
 import { estadoDeTasksDoAzure, lerConfigDeTasksDoAzure, type RodarTasks, salvarConfigDeTasksDoAzure, sincronizarTasksDoAzure, tasksDaPonte } from './tasks-do-azure.ts'
+import { comentarNaTask, criarTask, detalheDaTask, lerTasksDoProjeto, mudarStatusDaTask } from './tasks.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
 import { ambientesDoConsole, CONFERENCIA_VPN_MS, VPN_OCIOSA_MS, conferirVpns, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn, usoDaTela } from './console-banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
@@ -290,6 +291,8 @@ const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configu
 const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes|rede|testar-rede|testar-banco|repositorio-regras|decisoes|qa)$/
 const ROTA_REDE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(rede|banco)$/
 const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
+// As tasks do projeto. `tasks` seguido de `/` ou fim: `tasks-azure` (outra rota) nunca casa, porque o hífen não é nenhum dos dois.
+const ROTA_TASKS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks(?:\/([A-Za-z0-9.]{1,20})(?:\/(comentar|status))?)?$/
 /** 21/11: as tasks do Azure de um projeto: GET o estado, POST a configuração, POST `/sincronizar` lê o Azure agora. */
 const ROTA_TASKS_AZURE = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks-azure(\/sincronizar)?$/
 const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
@@ -674,6 +677,14 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           return json(res, 405, { erro: 'método não permitido' })
         }
         if (p === '/api/projetos') return void rotaConfig(req, res, autorizar, (corpo) => criarProjeto(cfg.raiz, corpo), 201).catch(falhou)
+        const tk = ROTA_TASKS.exec(p)
+        if (tk) {
+          const apelido = tk[1] as string
+          const deps = () => ({ rodarTasks: rodarTasks(cfg.raiz), lista: listar(cfg.raiz, reter) })
+          if (!tk[2]) return void rotaConfig(req, res, autorizar, (corpo) => criarTask(cfg.raiz, apelido, corpo, deps()), 201).catch(falhou)
+          if (tk[3] === 'comentar') return void rotaConfig(req, res, autorizar, (corpo) => comentarNaTask(cfg.raiz, apelido, tk[2] as string, corpo, deps())).catch(falhou)
+          if (tk[3] === 'status') return void rotaConfig(req, res, autorizar, (corpo) => mudarStatusDaTask(cfg.raiz, apelido, tk[2] as string, corpo, deps())).catch(falhou)
+        }
         const ta = ROTA_TASKS_AZURE.exec(p)
         if (ta) {
           const apelido = ta[1] as string
@@ -720,6 +731,19 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
       }
       if (p === '/api/atividades') return json(res, 200, listar(cfg.raiz, reter))
       if (p === '/api/perguntas') return json(res, 200, perguntasAbertas(cfg.raiz, reter))
+      // As tasks: leitura como a de `/api/atividades` (sem chave, com a mesma lista e o mesmo `reter`); a escrita é dos POST.
+      if (p === '/api/tasks') {
+        const lista = listar(cfg.raiz, reter)
+        return json(res, 200, { projetos: lerProjetos(cfg.raiz).map((x) => lerTasksDoProjeto(cfg.raiz, x.apelido, lista)) })
+      }
+      const tkg = ROTA_TASKS.exec(p)
+      if (tkg && !tkg[3]) {
+        if (!lerProjetos(cfg.raiz).some((x) => x.apelido === tkg[1])) return json(res, 404, { erro: 'projeto-inexistente', mensagem: 'Projeto não encontrado.' })
+        const lista = listar(cfg.raiz, reter)
+        if (!tkg[2]) return json(res, 200, lerTasksDoProjeto(cfg.raiz, tkg[1] as string, lista))
+        const d = detalheDaTask(cfg.raiz, tkg[1] as string, tkg[2], lista)
+        return d ? json(res, 200, d) : json(res, 404, { erro: 'task-inexistente', mensagem: 'Task não encontrada.' })
+      }
       // G30: as referências do modo teste (o que a tela oferece em "Rodada de teste") e a régua das rodadas que já rodaram.
       // Não têm segredo (pedido de teste, números da medição), então qualquer navegador desta origem lê, como as decisões.
       if (p === '/api/referencias') return json(res, 200, listarReferencias(pastaDasReferencias(cfg)))

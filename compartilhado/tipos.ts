@@ -630,3 +630,41 @@ export type EstadoDeTasksDoAzure = {
   moduloDasTasks: boolean
   ultima: UltimaSincronizacaoDeTasks | null
 }
+
+// ---- As tasks do projeto na tela (21/11/2026). O contrato de arquivo é da ponte (`tasks.mjs`); a web só lê e pede a gravação.
+
+export type StatusDaTask = 'nova' | 'aberta' | 'executando' | 'espera-voce' | 'pendencia' | 'bloqueada' | 'erro' | 'cancelada' | 'finalizada'
+export type TaskDaTela = {
+  id: string
+  apelido: string
+  titulo: string
+  /** O status que a tela mostra: o gravado, ou o que a última atividade ligada diz quando ela corre ou concluiu. */
+  status: StatusDaTask
+  /** O status gravado no registro. */
+  gravado: Exclude<StatusDaTask, 'executando'>
+  pai: string | null
+  origem: { tipo: string; ref?: string; nota?: string }
+  azure: { id: number; estado?: string; titulo?: string; pai?: number } | null
+  spec: { em: string; por: string; tipo: string; porte: string; criterios: number } | null
+  perguntas: string[]
+  motivo: string | null
+  criadaEm: string
+  mudouEm: string
+  /** Os slugs ligados, na ordem. */
+  atividades: string[]
+  /** O resumo da ÚLTIMA atividade ligada (o mesmo que as fichas usam), quando a pasta existe. */
+  atividade: Resumo | null
+  temRetratoDoAzure: boolean
+}
+export type EventoDaTask = { em: string; tipo: string; por?: string; texto?: string; de?: string; para?: string; motivo?: string; slug?: string }
+export type DetalheDaTask = TaskDaTela & { pedido: string | null; specMd: string | null; retratoDoAzure: string | null; eventos: EventoDaTask[] }
+export type TasksDoProjeto = {
+  apelido: string
+  /** A ponte desta máquina tem o comando das tasks: sem ele a tela só lê. */
+  moduloDasTasks: boolean
+  tasks: TaskDaTela[]
+  /** As atividades do projeto que nenhuma task cita (antes da adoção, são todas): a tela continua mostrando-as. */
+  semTask: string[]
+  /** Os itens do Azure acompanhados e a última leitura; `null` sem configuração. Sem a organização (a rota de leitura não pede chave). */
+  azure: { itens: number[]; ultima: { em: string; ok: boolean; mensagem?: string } | null } | null
+}
