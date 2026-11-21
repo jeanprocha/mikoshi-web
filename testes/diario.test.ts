@@ -326,3 +326,19 @@ test('documentação: o agente de documentação escreveu quando há o evento de
   assert.equal(entradasDasLinhas(linhasDe([feita] as never), new Map(), { agora: agora + 60_000 }).length, 1, 'passada a espera, é da Arquiteta')
   assert.ok(haFimEsperandoTeste(linhasDe([feita] as never), agora), 'o tique volta a olhar')
 })
+
+// 21/11 (B4): cartão com conferência pedida não é "para você" enquanto o chat confere, nem quando o chat o devolve.
+test('entradasDasLinhas: o cartão em conferência é "na conferência"; "para você" só quando chega ao dono', () => {
+  const cartao = (extra: Record<string, unknown> = {}) => ({ seq: 1, em: '2026-11-21T11:31:13Z', event: 'pergunta', id: 'c1', tipo: 'gate-plano', texto: 'o plano', spec: { texto: 'a spec' }, ...extra })
+  const titulos = (eventos: any[], retido?: boolean) => entradasDasLinhas(linhasDe(eventos, new Map()), new Map(), retido === undefined ? {} : { cartaoRetido: () => retido }).filter((e) => e.fonte === 'cartao').map((e) => `${e.id} | ${e.titulo}`)
+  const devolucao = { seq: 2, em: '2026-11-21T11:32:40Z', event: 'resposta', id: 'c1', tipo: 'gate-plano', aprovado: false, respondidoPor: 'chat', texto: '1. falta C3' }
+
+  assert.deepEqual(titulos([cartao({ conferencia: 'pedir' })], true), ['conferencia:c1 | Cartão na conferência do chat (SPEC e plano)'])
+  // A conferência acabou sem devolver: o cartão é do dono, uma vez (o fato da conferência já foi gravado no tique anterior).
+  assert.deepEqual(titulos([cartao({ conferencia: 'pedir' })], false), ['pergunta:c1 | Cartão para você: pede o seu ok (SPEC e plano)'])
+  // O chat devolveu: nunca "para você", mesmo com a ponte já tendo tirado o cartão.
+  assert.deepEqual(titulos([cartao({ conferencia: 'pedir' }), devolucao], false), ['conferencia:c1 | Cartão na conferência do chat (SPEC e plano)'])
+  // Sem conferência, ou sem a função (leitura de arquivo pronto): como sempre.
+  assert.deepEqual(titulos([cartao()], true), ['pergunta:c1 | Cartão para você: pede o seu ok (SPEC e plano)'])
+  assert.deepEqual(titulos([cartao({ conferencia: 'pedir' })]), ['pergunta:c1 | Cartão para você: pede o seu ok (SPEC e plano)'])
+})

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
-import { abertura, homeDe, lerProjetos, MODELO_ARQUITETA } from '../servidor/projetos.ts'
+import { abertura, criarRecebida, homeDe, lerProjetos, MODELO_ARQUITETA } from '../servidor/projetos.ts'
 import { raizTemporaria } from './apoio.ts'
 
 // ------------------------------------------------------------------ registro
@@ -250,4 +250,16 @@ test('abrir: a conversa da atividade nasce com ela — a primeira mensagem (pedi
   const j2 = (await r2.json()) as { slug: string; conversa?: unknown }
   assert.equal(j2.conversa, undefined)
   assert.equal(existsSync(join(raiz, 'mikoshi-ponte', 'conversas', `ca-${j2.slug}`)), false)
+})
+
+// 21/11 (B5): o comando `/exec-spec PROJ` não entra no nome da pasta; o título do documento, sim.
+test('criarRecebida: /exec-spec e /exec-plan dão o nome pelo título do documento; sem documento ou pedido comum, o texto de sempre', () => {
+  const raiz = raizTemporaria()
+  const nome = (pedido: string) => criarRecebida(raiz, 'proj', pedido, new Date(2026, 10, 21)).slug
+  assert.equal(nome('/exec-spec PROJ\n\n# Poda das bases: Ação e Fé (v2)\n\ncorpo'), 'proj-2026-11-21-poda-das-bases-acao-e-fe-v2')
+  assert.equal(nome('/exec-plan\n   \n## Plano do Cache\ncorpo'), 'proj-2026-11-21-plano-do-cache')
+  assert.equal(nome('/exec-spec PROJ'), 'proj-2026-11-21-exec-spec-proj')
+  assert.equal(nome('/exec-spec PROJ\n\n---\n'), 'proj-2026-11-21-exec-spec-proj-2')
+  assert.equal(nome('/exec-specificar algo'), 'proj-2026-11-21-exec-specificar-algo')
+  assert.equal(nome('Confira a homologação por tipo de OS.'), 'proj-2026-11-21-confira-a-homologacao-por-tipo-de-os')
 })

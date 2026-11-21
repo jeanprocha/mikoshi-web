@@ -13,7 +13,7 @@
 import { alvoLegivel, type Linha, quemRespondeu, voltaDepoisDaTriagem } from './linhas.ts'
 import { fraseDoEncerramento, listaDeFases } from './dispensa.ts'
 import { horaDaPonteParaInstante } from './horaDaPonte.ts'
-import type { Fase, Qa, Triagem } from './tipos.ts'
+import type { Fase, Pergunta, Qa, Triagem } from './tipos.ts'
 
 export type NivelDoDiario = 1 | 2 | 3
 export type FonteDoDiario = 'plataforma' | 'cartao' | 'resposta' | 'chat-jean' | 'chat-claude' | 'documento'
@@ -85,6 +85,11 @@ export type OpcoesDasLinhas = {
   decisaoDoReviewFinal?: string
   /** 15/11 (rodada 4 da REIN): os ids (`d-1`) das documentações que o atividade.json diz serem do agente de documentação (`origem: 'agente'`). */
   documentacoesDoAgente?: readonly string[]
+  /**
+   * 21/11 (B4): o cartão com `conferencia: 'pedir'` ainda está escondido do dono (a conferência do chat não terminou). Sem a função, todo cartão
+   * vale como já entregue (leitura de arquivo pronto, testes).
+   */
+  cartaoRetido?: (cartao: Pergunta) => boolean
 }
 
 /** Quanto um `documentacao-feita` sem sinal de quem escreveu espera o `documentacao-da-verdade` (que vem segundos depois) antes de entrar como da Arquiteta. */
@@ -202,9 +207,19 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
         if (l.erro) r.push({ ...base, id: `turno-fim:${l.em}`, nivel: 1, papel: l.ator, fase: null, titulo: `Uma sessão terminou com erro: ${curto(l.erro, TITULO)}`, texto: l.erro })
         return
       case 'pergunta': {
+        // 21/11 (B4): o diário dizia "Cartão para você" no instante em que o cartão abria com conferência pedida, e o chat o devolvia ao
+        // agente um minuto e meio depois: o dono nunca o viu, e quem acompanha pelo diário foi enganado. Enquanto a conferência não
+        // terminou, ou quando ela devolveu, o fato é outro (id próprio, para não repetir); "para você" só quando o cartão chega ao dono.
+        if (l.gate && l.cartao?.conferencia === 'pedir') {
+          const devolvido = linhas.some((x) => x.tipo === 'gate' && x.perguntaId === l.perguntaId && x.respondidoPor === 'chat' && !x.aprovado)
+          if (devolvido || opcoes.cartaoRetido?.(l.cartao)) {
+            r.push({ ...base, id: `conferencia:${l.perguntaId || l.em}`, nivel: 2, fonte: 'cartao', papel: l.ator, fase: l.fase, titulo: `Cartão na conferência do chat (${l.specJunto ? 'SPEC e plano' : 'decisão'})`, ref: l.perguntaId })
+            return
+          }
+        }
         const titulo = l.gate ? `Cartão para você: pede o seu ok (${l.specJunto ? 'SPEC e plano' : 'decisão'})` : `Cartão para você: ${curto(l.texto, TITULO)}`
-        const opcoes = l.opcoes.length ? `\n\nOpções: ${l.opcoes.map((o) => o.rotulo).join(' · ')}` : ''
-        r.push({ ...base, id: `pergunta:${l.perguntaId || l.em}`, nivel: 1, fonte: 'cartao', papel: l.ator, fase: l.fase, titulo, texto: `${l.texto.trim()}${opcoes}${l.recomendacao ? `\n\nRecomendação: ${l.recomendacao}` : ''}`, ref: l.perguntaId, redigir: true })
+        const opcoesDoCartao = l.opcoes.length ? `\n\nOpções: ${l.opcoes.map((o) => o.rotulo).join(' · ')}` : ''
+        r.push({ ...base, id: `pergunta:${l.perguntaId || l.em}`, nivel: 1, fonte: 'cartao', papel: l.ator, fase: l.fase, titulo, texto: `${l.texto.trim()}${opcoesDoCartao}${l.recomendacao ? `\n\nRecomendação: ${l.recomendacao}` : ''}`, ref: l.perguntaId, redigir: true })
         return
       }
       case 'gate':

@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { type CabecalhoDoPlano, cabecalhosDoPlano, type DecisaoDaQa, type EntradaDoDiario, entradasDasLinhas, entradasDoChat, entradasDoDetalhe, entradasDoPlano, type EventoDoChat, haFimEsperandoTeste, juntarEntradas, type MensagemDaFila } from '../compartilhado/diario.ts'
 import { documentacoesDe } from '../compartilhado/agentes.ts'
 import { linhasDe } from '../compartilhado/linhas.ts'
+import { cartaoRetido } from './acompanhamento.ts'
 import { detalhe } from './atividades.ts'
 import { arquivosDaConversa } from './conversa.ts'
 import { caminhos } from './config.ts'
@@ -138,7 +139,7 @@ function coletar(raiz: string, slug: string, pasta: string, agora?: number): { f
       })
     : []
   return {
-    fatos: juntarEntradas(entradasDasLinhas(linhas, new Map(), { agora, achadosDoReviewFinal, decisaoDoReviewFinal: decisaoDoReviewFinal(atividade), documentacoesDoAgente: (documentacoesDe(atividade?.documentacoes) ?? []).filter((x) => x.origem === 'agente').map((x) => x.id) }), detalheDaAtividade, entradasDoChat(jsonl<EventoDoChat>(conversa.jsonl), jsonl<MensagemDaFila>(conversa.entrada)), entradasDoPlano(cabecalhos)),
+    fatos: juntarEntradas(entradasDasLinhas(linhas, new Map(), { agora, cartaoRetido: (p) => cartaoRetido(raiz, slug, p, agora), achadosDoReviewFinal, decisaoDoReviewFinal: decisaoDoReviewFinal(atividade), documentacoesDoAgente: (documentacoesDe(atividade?.documentacoes) ?? []).filter((x) => x.origem === 'agente').map((x) => x.id) }), detalheDaAtividade, entradasDoChat(jsonl<EventoDoChat>(conversa.jsonl), jsonl<MensagemDaFila>(conversa.entrada)), entradasDoPlano(cabecalhos)),
     esperandoTeste: agora !== undefined && haFimEsperandoTeste(linhas, agora)
   }
 }

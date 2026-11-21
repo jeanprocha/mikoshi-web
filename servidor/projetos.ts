@@ -140,6 +140,28 @@ export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | nu
   )
 }
 
+const slugDoTexto = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/, '')
+
+/**
+ * 21/11 (B5): o pedido `/exec-spec REIN` + documento virava pasta `rein-<data>-exec-spec-rein-<título>`: o comando entrava no nome.
+ * Quando o texto abre com `/exec-spec` ou `/exec-plan`, o nome sai do título do documento (a primeira linha não vazia depois da linha do
+ * comando, sem o `# `); sem documento ou sem título aproveitável, fica o texto inteiro como sempre.
+ */
+export function textoDoNome(pedido: string): string {
+  const [comando = '', ...resto] = pedido.trimStart().split('\n')
+  if (!/^\/exec-(spec|plan)(\s|$)/.test(comando)) return pedido
+  const titulo = resto.map((l) => l.trim()).find(Boolean)?.replace(/^#+\s*/, '').trim()
+  return titulo && slugDoTexto(titulo) ? titulo : pedido
+}
+
 /**
  * A atividade nasce no envio (2026-10-22). Antes ela só existia quando a
  * Arquiteta chamava `iniciar_atividade`, minutos depois: a tela demorava a
@@ -153,15 +175,7 @@ export function criarRecebida(raiz: string, apelido: string, pedido: string, ago
   const c = caminhos(raiz)
   const pad = (n: number) => String(n).padStart(2, '0')
   const data = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(agora.getDate())}`
-  const texto =
-    pedido
-      .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60)
-      .replace(/-+$/, '') || 'atividade'
+  const texto = slugDoTexto(textoDoNome(pedido)) || 'atividade'
   // Uma recebida que ficou para trás (a sessão caiu antes de a Arquiteta decidir) não pode virar a dona deste
   // pedido: a Arquiteta assume a ativa mais antiga. Ela fecha como respondida (o mesmo fim que a ponte dá à recebida
   // que não virou trabalho: concluída com `respondida`, nunca cancelada) e vai para o backlog, com o porquê.
