@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "id": "22276.3",
+  "apelido": "laboratorio",
+  "titulo": "Produtos: buscar por código",
+  "status": "aberta",
+  "origem": {
+    "tipo": "azure",
+    "ref": "22276"
+  },
+  "pai": "22276",
+  "azure": null,
+  "spec": {
+    "em": "2026-11-04T10:05:00.000Z",
+    "por": "po",
+    "tipo": "código",
+    "porte": "pequena",
+    "criterios": 3
+  },
+  "atividades": [],
+  "criadaEm": "2026-11-04T10:00:00.000Z",
+  "mudouEm": "2026-11-04T10:05:00.000Z",
+  "pedido": "Buscar um produto pelo código na api/v1 do Ctrl-e.\nA OS passa a mostrar a descrição que veio da rota."
+}

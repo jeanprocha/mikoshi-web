@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "id": "T41",
+  "apelido": "laboratorio",
+  "titulo": "Segunda poda da base de armadilhas do Laboratório",
+  "status": "aberta",
+  "origem": {
+    "tipo": "chat"
+  },
+  "pai": null,
+  "azure": null,
+  "spec": {
+    "em": "2026-11-04T11:20:00.000Z",
+    "por": "po",
+    "tipo": "documentação",
+    "porte": "pequena",
+    "criterios": 4
+  },
+  "atividades": [],
+  "criadaEm": "2026-11-04T11:15:00.000Z",
+  "mudouEm": "2026-11-04T11:20:00.000Z",
+  "pedido": "Reduzir a base de armadilhas ao que ainda faz um agente errar."
+}

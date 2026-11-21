@@ -28,7 +28,8 @@ const abrirPasso = async (p: Page, etapa: string) => {
 
 export const TELAS: Tela[] = [
   { nome: 'home', rota: '/' },
-  { nome: 'projeto', rota: '/p/laboratorio', preparar: async (p) => void (await p.locator('.ir-nova').first().waitFor()) },
+  // Espera o cabeçalho das tasks (a tela do projeto em volta da task trocou os botões `.ir-nova` pelo `.tasks-cab`) e a lista chegar.
+  { nome: 'projeto', rota: '/p/laboratorio', preparar: async (p) => void (await p.locator('.tasks-cab').first().waitFor(), await p.locator('.task-bloco').first().waitFor()) },
   { nome: 'nova-atividade', rota: '/p/laboratorio/nova', preparar: async (p) => void (await p.locator('.aba-nova .pedido-novo').waitFor({ state: 'attached' })) },
   { nome: 'configuracao', rota: '/p/laboratorio/config', preparar: async (p) => void (await p.locator('.cfg-indice').waitFor()) },
   { nome: 'regua', rota: '/regua' },
@@ -68,6 +69,8 @@ export const TELAS: Tela[] = [
     rota: '/p/laboratorio',
     so: 'desktop',
     preparar: async (p) => {
+      // A página do projeto agora desenha as tasks depois de lê-las: espera a lista, senão a captura pega a tela ainda vazia.
+      await p.locator('.task-bloco').first().waitFor()
       await p.locator('.uso-botao').click()
       await p.locator('.uso-cartao').waitFor()
     }

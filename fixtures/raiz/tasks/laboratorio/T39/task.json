@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "id": "T39",
+  "apelido": "laboratorio",
+  "titulo": "Trocar o gerador de ids",
+  "status": "cancelada",
+  "origem": {
+    "tipo": "jean"
+  },
+  "pai": null,
+  "azure": null,
+  "spec": null,
+  "atividades": [],
+  "criadaEm": "2026-11-02T08:00:00.000Z",
+  "mudouEm": "2026-11-02T08:40:00.000Z",
+  "motivo": "não vale mais"
+}

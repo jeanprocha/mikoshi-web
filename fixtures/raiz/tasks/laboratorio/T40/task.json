@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "id": "T40",
+  "apelido": "laboratorio",
+  "titulo": "Conferir o README do Laboratório",
+  "status": "finalizada",
+  "origem": {
+    "tipo": "jean"
+  },
+  "pai": null,
+  "azure": null,
+  "spec": null,
+  "atividades": [],
+  "criadaEm": "2026-11-02T09:00:00.000Z",
+  "mudouEm": "2026-11-02T15:30:00.000Z"
+}

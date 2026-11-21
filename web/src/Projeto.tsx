@@ -1,17 +1,18 @@
 // As duas abas fixas de uma workstation (um projeto).
 //
-// Visão geral: a ficha do projeto, as notas e todas as atividades dele
+// Visão geral: o cabeçalho do projeto, as tasks (a unidade de trabalho visível) e, embaixo, as atividades que nenhuma task cita,
 // agrupadas pelo que pedem do Jean; clicar numa atividade abre a aba dela.
 // Nova atividade (o "+"): o pedido já neste projeto.
 
 import { useState } from 'react'
 import type { Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
-import type { Lista } from './dados.ts'
+import { type Lista, useTasksDoProjeto } from './dados.ts'
 import { Ficha, FichaCompacta, pede } from './Ficha.tsx'
 import { projeto as nomeDoProjeto } from './formatos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
 import { Pedido } from './Pedido.tsx'
-import { ARQUITETA, NovaAtividade } from './NovaAtividade.tsx'
+import { NovaAtividade } from './NovaAtividade.tsx'
+import { AreaDasTasks } from './Tasks.tsx'
 
 // 30/10 (pedido do Jean): "Esperam você" e "Em execução" são cartões; "Registradas" e "Concluídas" são linhas compactas,
 // e só as primeiras aparecem — na REIN eram 30 e 89 cartões, e a Visão geral virou uma parede. `compacto` é a linha;
@@ -71,6 +72,8 @@ export function Projeto(p: {
   aoConfig: () => void
 }) {
   const { apelido, lista, agora } = p
+  // 21/11: a tela é em volta da task. Os hooks vêm antes de qualquer retorno antecipado.
+  const { dados, erro: erroDasTasks, recarregar } = useTasksDoProjeto(apelido)
   const registrado = p.projetos?.find((x) => x.apelido === apelido) ?? null
   const emCurso = (lista?.emCurso ?? []).filter((a) => a.apelido === apelido).sort((x, y) => Date.parse(y.criadaEm) - Date.parse(x.criadaEm))
   const concluidas = (lista?.backlog ?? []).filter((a) => a.apelido === apelido)
@@ -86,95 +89,68 @@ export function Projeto(p: {
       </main>
     )
 
+  // As atividades que nenhuma task cita seguem aparecendo, com os mesmos quatro grupos e os mesmos componentes de antes. Sem
+  // resposta das tasks (rota fora do ar, ou ainda carregando) todas contam como "sem task": o projeto continua funcionando como sempre.
+  const citadas = dados ? new Set(dados.tasks.flatMap((t) => t.atividades)) : new Set<string>()
+  const semTask = todas.filter((a) => !citadas.has(a.slug))
+  const comTasks = (dados?.tasks.length ?? 0) > 0
+  const grupos = semTask.length
+    ? GRUPOS.map((grupo) => {
+        const itens = semTask.filter(grupo.filtro)
+        if (!itens.length) return null
+        // A chave leva o projeto: trocar de projeto recomeça o "mostrar as outras" fechado.
+        return <GrupoDeAtividades key={`${apelido}:${grupo.titulo}`} grupo={grupo} itens={itens} agora={agora} aoAbrir={p.aoAbrir} />
+      })
+    : null
+  const atividadesSemTask = grupos ? (
+    <section className="tasks-sem-task" aria-label={comTasks ? 'Atividades sem task' : undefined}>
+      {comTasks && <h2 className="task-grupo-titulo">Atividades sem task<b>{semTask.length}</b></h2>}
+      {grupos}
+    </section>
+  ) : null
+
   return (
     <main className="trabalho inicio pagina-projeto">
       <div className="inicio-corpo">
-        {/* A ficha do projeto é uma linha só: o nome e a régua de números à direita (em curso, esperam você, concluídas,
-            Arquiteta). 02/11 (pedido do Jean): só o nome — sem a sigla e sem a pasta — e DENTRO do corpo, com a mesma largura dos
-            botões e das listas embaixo (antes o cabeçalho tinha margem própria e não alinhava). */}
-        <header className="cab">
-          <div className="ficha-grande ficha-projeto" data-estado={registrado?.arquiteta === 'trabalhando' ? 'executando' : 'concluida'} data-arquiteta={registrado?.arquiteta}>
-            <div className="titulo">
-              <h1>{nomeDoProjeto(apelido)}</h1>
-            </div>
-            <div className="kpis">
-              <div className="campo">
-                <span>Em curso</span>
-                <b>{lista ? emCurso.length : '—'}</b>
-              </div>
-              <div className="campo" data-pede={lista ? emCurso.some(pede) : undefined}>
-                <span>Esperam você</span>
-                <b>{lista ? emCurso.filter(pede).length : '—'}</b>
-              </div>
-              <div className="campo">
-                <span>Concluídas</span>
-                <b>{lista ? concluidas.length : '—'}</b>
-              </div>
-              <div className="campo">
-                <span>Arquiteta</span>
-                <b className="arq-estado">{registrado ? ARQUITETA[registrado.arquiteta] : '—'}</b>
-              </div>
-            </div>
-          </div>
-        </header>
+        {/* O cabeçalho (nome, linha da Arquiteta e do Azure, botões e a régua de filtros) mora em Tasks.tsx. A chave leva o projeto:
+            filtro, task aberta e formulário recomeçam ao trocar de projeto. Os avisos abaixo continuam exatamente como eram. */}
+        <AreaDasTasks
+          key={apelido}
+          apelido={apelido}
+          nome={nomeDoProjeto(apelido)}
+          registrado={registrado}
+          dados={dados}
+          erro={erroDasTasks}
+          recarregar={recarregar}
+          agora={agora}
+          aoAbrir={p.aoAbrir}
+          aoNova={p.aoNova}
+          aoConfig={p.aoConfig}
+          semAtividades={lista ? todas.length === 0 : null}
+          atividadesSemTask={atividadesSemTask}
+          avisos={
+            <>
+              {registrado?.notas && <p className="proj-notas">{registrado.notas}</p>}
+              <AvisoFalha falhou={registrado?.falhou ?? null} apelido={apelido} />
+              {registrado?.perguntaSolta && (
+                <div className="pergunta-solta">
+                  <p className="cfg-nota">A Arquiteta perguntou antes de abrir a atividade:</p>
+                  <Pedido key={registrado.perguntaSolta.id} slug={apelido} pergunta={registrado.perguntaSolta} caminho={`/api/projetos/${apelido}/responder`} />
+                </div>
+              )}
 
-        {registrado?.notas && <p className="proj-notas">{registrado.notas}</p>}
-        <AvisoFalha falhou={registrado?.falhou ?? null} apelido={apelido} />
-        {registrado?.perguntaSolta && (
-          <div className="pergunta-solta">
-            <p className="cfg-nota">A Arquiteta perguntou antes de abrir a atividade:</p>
-            <Pedido key={registrado.perguntaSolta.id} slug={apelido} pergunta={registrado.perguntaSolta} caminho={`/api/projetos/${apelido}/responder`} />
-          </div>
-        )}
-
-        {registrado && (registrado.onboarding.falta || registrado.onboarding.naFila > 0) && (
-          <p className={`aviso-onboarding${registrado.onboarding.bloqueio ? ' parado' : ''}`} role="status">
-            {registrado.onboarding.bloqueio
-              ? registrado.onboarding.bloqueio
-              : registrado.onboarding.naFila > 0
-                ? `${registrado.onboarding.naFila === 1 ? '1 pedido espera' : `${registrado.onboarding.naFila} pedidos esperam`} o onboarding terminar; ele sobe sozinho depois.`
-                : 'Este projeto ainda não tem a documentação (.IA). O primeiro pedido começa pelo onboarding, numa aba própria.'}
-          </p>
-        )}
-
-        {registrado && (
-          <div className="proj-acoes">
-            <button className="ir-nova" onClick={p.aoNova}>
-              <span className="mais" aria-hidden="true">+</span>
-              <span>
-                <strong>Nova atividade</strong>
-                <small>abre uma aba com o pedido para a Arquiteta, já neste projeto</small>
-              </span>
-            </button>
-            <button className="ir-nova ir-config" onClick={p.aoConfig}>
-              <span className="mais" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.4">
-                  <path d="M3 5h14M3 10h14M3 15h14" />
-                  <rect x="11" y="3" width="3" height="4" fill="currentColor" />
-                  <rect x="5" y="8" width="3" height="4" fill="currentColor" />
-                  <rect x="12" y="13" width="3" height="4" fill="currentColor" />
-                </svg>
-              </span>
-              <span>
-                <strong>Configuração</strong>
-                <small>{registrado.onboarding.falta ? 'git, integrações, VPN, banco · falta a .IA' : 'git, integrações, VPN, banco e variáveis'}</small>
-              </span>
-            </button>
-          </div>
-        )}
-
-        {!lista ? (
-          <p className="vazio-baia proj-vazio">Carregando as atividades…</p>
-        ) : todas.length === 0 ? (
-          <p className="vazio-baia proj-vazio">Nenhuma atividade neste projeto ainda. A primeira começa pelo botão acima.</p>
-        ) : (
-          GRUPOS.map((grupo) => {
-            const itens = todas.filter(grupo.filtro)
-            if (!itens.length) return null
-            // A chave leva o projeto: trocar de projeto recomeça o "mostrar as outras" fechado.
-            return <GrupoDeAtividades key={`${apelido}:${grupo.titulo}`} grupo={grupo} itens={itens} agora={agora} aoAbrir={p.aoAbrir} />
-          })
-        )}
+              {registrado && (registrado.onboarding.falta || registrado.onboarding.naFila > 0) && (
+                <p className={`aviso-onboarding${registrado.onboarding.bloqueio ? ' parado' : ''}`} role="status">
+                  {registrado.onboarding.bloqueio
+                    ? registrado.onboarding.bloqueio
+                    : registrado.onboarding.naFila > 0
+                      ? `${registrado.onboarding.naFila === 1 ? '1 pedido espera' : `${registrado.onboarding.naFila} pedidos esperam`} o onboarding terminar; ele sobe sozinho depois.`
+                      : 'Este projeto ainda não tem a documentação (.IA). O primeiro pedido começa pelo onboarding, numa aba própria.'}
+                </p>
+              )}
+            </>
+          }
+        />
       </div>
     </main>
   )

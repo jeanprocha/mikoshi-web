@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "id": "22276.5",
+  "apelido": "laboratorio",
+  "titulo": "Serviços: buscar por código",
+  "status": "nova",
+  "origem": {
+    "tipo": "azure",
+    "ref": "22276"
+  },
+  "pai": "22276",
+  "azure": null,
+  "spec": null,
+  "atividades": [],
+  "criadaEm": "2026-11-04T11:51:00.000Z",
+  "mudouEm": "2026-11-04T11:51:00.000Z",
+  "pedido": "Buscar um serviço pelo código na api/v1."
+}

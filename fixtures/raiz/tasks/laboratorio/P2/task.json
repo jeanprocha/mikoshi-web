@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "id": "P2",
+  "apelido": "laboratorio",
+  "titulo": "testar.mjs não cobre prazo em formato inválido",
+  "status": "pendencia",
+  "origem": {
+    "tipo": "pendencia",
+    "nota": "achado do review sem decisão"
+  },
+  "pai": null,
+  "azure": null,
+  "spec": null,
+  "atividades": [],
+  "criadaEm": "2026-11-03T12:00:00.000Z",
+  "mudouEm": "2026-11-03T12:00:00.000Z"
+}

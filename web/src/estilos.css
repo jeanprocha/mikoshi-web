@@ -2463,3 +2463,149 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .pedido .cartao-feito strong { font-weight: 700; }
 .pedido :is(.cartao-era, .cartao-feito time, .cartao-feito svg) { color: var(--pede-tinta-2); }
 .pedido.respondido .opcao.escolhida { background: var(--pede-acao); color: var(--pede-acao-tinta); border-color: var(--pede-acao); }
+
+/* ------------------------------------------------ as tasks do projeto (21/11/2026)
+   A coluna da direita da página do projeto na mesa, em volta da task (web/src/Tasks.tsx). Só classes `task-` e `tasks-`: nada
+   do que já existia mudou (a `.ficha` e o `.ficha-grande` seguem como estavam, e o celular tem a casca dele). Cor só pelos tokens;
+   a Escala de Urgência é a da `.ficha`: pede = branco de chamada deslocado, executando = ficha acesa, aberta/bloqueada/erro =
+   ficha baixa, nova e pendência = só contorno tracejado. */
+
+/* O cabeçalho: nome, a linha em mono (Arquiteta e Azure), os botões e a régua de seis números que são filtros. */
+.tasks-cab { margin: 22px 0 14px; border: 1px solid var(--linha-media); border-radius: var(--raio-cartao); background: var(--superficie); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05); }
+.tasks-cab-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 18px 12px; }
+.tasks-cab h1 { margin: 0; font: 600 calc(28px * var(--tipo))/1.05 var(--cond); }
+.tasks-cab-linha { margin: 0; flex: 1 1 400px; min-width: 0; font: 400 calc(11.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-2); overflow-wrap: anywhere; }
+.tasks-cab-acoes { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.tasks-regua { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); border-top: 1px solid var(--linha); }
+.tasks-regua button { display: grid; gap: 9px; justify-items: start; padding: 12px 18px; text-align: left; color: var(--texto); transition: background var(--rapido), color var(--rapido); }
+.tasks-regua button + button { border-left: 1px solid var(--linha); }
+.tasks-regua button:first-child { border-radius: 0 0 0 11px; }
+.tasks-regua button:last-child { border-radius: 0 0 11px 0; }
+.tasks-regua span { font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
+.tasks-regua b { font: 400 calc(22px * var(--tipo))/1 var(--mono); }
+/* Esperam você sobe para a tinta principal quando há alguma: é o único rótulo que pede o Jean. */
+.tasks-regua button[data-pede] span { color: var(--texto); }
+.tasks-regua button:hover:not([disabled]) { background: var(--marca-mais); }
+/* Filtro ligado: o botão inverte (tom e aria-pressed; o texto "Filtro: …" também diz). */
+.tasks-regua button[aria-pressed="true"] { background: var(--texto); color: var(--fundo); }
+.tasks-regua button[aria-pressed="true"] span { color: var(--fundo); }
+.tasks-regua button[disabled] { opacity: 0.4; cursor: not-allowed; }
+.tasks-leitura { margin: 0 0 14px; }
+
+/* Botões da mesa: contorno de controle, caixa alta condensada; o hover inverte. */
+.task-botao { display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--linha-forte); border-radius: var(--raio-controle); color: var(--texto); font: 600 calc(13px * var(--tipo))/1 var(--cond); letter-spacing: 0.1em; text-transform: uppercase; transition: background var(--rapido), color var(--rapido), border-color var(--rapido), transform var(--rapido); }
+.task-botao:hover:not([disabled]) { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
+.task-botao:active:not([disabled]) { transform: translateY(1px); }
+.task-botao[disabled] { opacity: 0.4; cursor: not-allowed; }
+.task-botao.cheio { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
+.task-botao.cheio:hover:not([disabled]) { background: var(--texto-2); border-color: var(--texto-2); }
+.task-icone { display: grid; place-content: center; width: 32px; height: 32px; border: 1px solid var(--linha-forte); border-radius: var(--raio-controle); color: var(--texto); transition: background var(--rapido), color var(--rapido), border-color var(--rapido); }
+.task-icone:hover { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
+.task-icone:hover circle { fill: var(--texto); }
+.task-link { text-decoration: underline; text-underline-offset: 3px; color: var(--texto); }
+
+/* A árvore: grupos por item do Azure, a família (pai e filhas recuadas por um fio) e a ficha. */
+.task-grupo { display: grid; grid-template-columns: minmax(0, 1fr); }
+.task-grupo-titulo { margin: 22px 0 12px; display: flex; align-items: baseline; gap: 8px; font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--texto-3); }
+.task-grupo-titulo span { font: 400 calc(11.5px * var(--tipo))/1 var(--mono); letter-spacing: 0; color: var(--texto-2); }
+.task-grupo-titulo b { margin-left: auto; font: 400 calc(11.5px * var(--tipo))/1 var(--mono); letter-spacing: 0; text-transform: none; }
+.task-arvore { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.task-familia { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 12px; border-top: 1px solid var(--linha); }
+.task-arvore > :first-child.task-familia { padding-top: 0; border-top: 0; }
+.task-filhas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-left: 10px; padding-left: 14px; border-left: 1px solid var(--linha); }
+.task-pai[data-aberta] { outline: 2px solid var(--texto); outline-offset: 2px; border-radius: var(--raio-bloco); }
+.task-pai-cab { display: flex; align-items: center; gap: 10px; width: 100%; padding: 2px 0; text-align: left; }
+.task-pai-cab .task-id { flex: none; font: 400 calc(11.5px * var(--tipo))/1 var(--mono); color: var(--texto-2); }
+.task-pai-cab strong { min-width: 0; font: 600 calc(15px * var(--tipo))/1.15 var(--cond); letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task-pai-cab:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.task-progresso { margin-left: auto; flex: none; display: flex; align-items: center; gap: 8px; font: 400 calc(11.5px * var(--tipo))/1 var(--mono); color: var(--texto-2); }
+.task-segmentos { display: flex; gap: 3px; }
+.task-segmentos i { width: 12px; height: 3px; border-radius: 1px; background: var(--linha-media); }
+.task-segmentos i[data-feito] { background: var(--ficha-tinta); }
+.task-pai .task-detalhe { margin-top: 8px; border: 1px solid var(--linha); border-radius: var(--raio-bloco); }
+
+.task-bloco {
+  --b: var(--ficha); --t: var(--ficha-tinta); --t2: var(--ficha-tinta-2); --r: var(--ficha-regua);
+  --ib: transparent; --it: var(--ficha-tinta); --traco: solid;
+  border: 1px var(--traco) var(--r); border-radius: var(--raio-bloco); background: var(--b); color: var(--t);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05);
+  transition: background var(--rapido), border-color var(--rapido), box-shadow var(--rapido);
+}
+.task-bloco[data-status="executando"] { --b: var(--vivo); --t: var(--vivo-tinta); --t2: var(--vivo-tinta-2); --r: var(--vivo-regua); --ib: var(--vivo-ind); --it: var(--vivo-ind-tinta); }
+/* O branco de chamada sai da fila 14px para a direita; a margem negativa à direita mantém a largura (como a .ficha.espera, sem transform). */
+.task-bloco[data-status="espera-voce"] { --b: var(--pede); --t: var(--pede-tinta); --t2: var(--pede-tinta-2); --r: var(--pede-regua); --ib: var(--pede-tinta); --it: var(--pede); margin: 0 -14px 0 14px; }
+.task-bloco:is([data-status="nova"], [data-status="pendencia"]) { --b: transparent; --t: var(--texto-2); --t2: var(--texto-3); --r: var(--tracejado); --it: var(--texto-2); --traco: dashed; box-shadow: none; }
+.task-bloco[data-fechada] { --t: var(--ficha-tinta-2); --it: var(--ficha-tinta-2); }
+.task-bloco[data-aberta] { outline: 2px solid var(--texto); outline-offset: 2px; }
+.task-bloco:has(> .task-ficha:hover) { border-color: var(--texto-3); box-shadow: 0 8px 18px -12px oklch(0 0 0 / 0.9), inset 0 1px 0 oklch(1 0 0 / 0.05); }
+.task-bloco:is([data-status="nova"], [data-status="pendencia"]):has(> .task-ficha:hover) { box-shadow: none; }
+
+.task-ficha { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; width: 100%; min-height: 56px; text-align: left; border-radius: 7px; color: inherit; }
+.task-bloco[data-aberta] .task-ficha { border-radius: 7px 7px 0 0; }
+.task-ind { display: grid; place-content: center; justify-items: center; gap: 5px; border-right: 1px var(--traco) var(--r); background: var(--ib); color: var(--it); border-radius: 7px 0 0 7px; font: 500 calc(11.5px * var(--tipo))/1 var(--mono); }
+.task-bloco[data-aberta] .task-ind { border-radius: 7px 0 0 0; }
+.task-ind small { font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; opacity: 0.8; }
+.task-nome { min-width: 0; display: grid; align-content: center; gap: 6px; padding: 8px 12px; }
+.task-titulo { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.task-titulo strong { min-width: 0; font: 600 calc(15px * var(--tipo))/1.15 var(--cond); letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.task-tag { flex: none; padding: 3px 5px; border: 1px solid currentColor; border-radius: var(--raio-etiqueta); font: 500 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1 var(--mono); color: var(--t2, var(--texto-3)); }
+.task-linha { display: flex; align-items: center; gap: 6px; font: 400 calc(11.5px * var(--tipo))/1.3 var(--mono); color: var(--t2); overflow-wrap: anywhere; }
+/* O vermelho é só erro e sempre com a palavra junto: o ponto vai ao lado de "erro" (e de "Não gravou"), nunca sozinho. */
+.task-ponto { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--sinal-vermelho); }
+.task-nums { display: grid; align-content: center; justify-items: end; gap: 5px; min-width: 92px; padding: 8px 12px; border-left: 1px var(--traco) var(--r); font: 400 calc(11.5px * var(--tipo))/1 var(--mono); color: var(--t2); }
+.task-nums b { font-weight: 500; color: var(--t); }
+/* Finalizada e cancelada: uma linha compacta de tinta apagada. */
+.task-bloco[data-fechada] .task-ficha { min-height: 30px; align-items: center; }
+.task-bloco[data-fechada] .task-ind { border-right: 0; background: transparent; }
+.task-bloco[data-fechada] .task-nome { padding: 0 12px; }
+.task-bloco[data-fechada] .task-titulo strong { font-size: calc(14px * var(--tipo)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task-bloco[data-fechada] .task-nums { border-left: 0; padding: 0 12px; white-space: nowrap; }
+
+/* O detalhe, no mesmo bloco da ficha. Cores explícitas: o painel é sempre grafite, mesmo debaixo do branco de chamada. */
+.task-detalhe { display: grid; gap: 12px; padding: 14px 16px 16px; border-top: 1px solid var(--linha-media); border-radius: 0 0 7px 7px; background: var(--superficie); color: var(--texto-2); }
+.task-secao { display: grid; gap: 6px; }
+.task-secao h3, .task-secao label, .task-confirma label { margin: 0; font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
+.task-texto { margin: 0; max-width: 72ch; font: 400 calc(14px * var(--tipo))/1.45 var(--sans); color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-perguntas { margin: 0; padding-left: 18px; display: grid; gap: 4px; max-width: 72ch; font: 400 calc(14px * var(--tipo))/1.45 var(--sans); color: var(--texto); }
+.task-origem { margin: 0; font: 400 calc(11.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-3); }
+.task-quieto { margin: 0; font: 400 calc(11.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-3); }
+.task-doc { max-width: 72ch; font-size: calc(14px * var(--tipo)); line-height: 1.5; color: var(--texto); }
+.task-doc :is(h1, h2, h3, h4) { margin: 14px 0 6px; font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
+.task-doc :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+.task-doc :is(p, ul, ol) { margin: 0 0 8px; }
+.task-doc ul, .task-doc ol { padding-left: 18px; }
+.task-recolhido summary { cursor: pointer; width: fit-content; font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-2); }
+.task-recolhido[open] summary { margin-bottom: 10px; }
+.task-azure { margin: 0; padding: 10px 12px; max-height: 320px; overflow: auto; border-radius: var(--raio-bloco); background: var(--fundo); font: 400 calc(12px * var(--tipo))/1.5 var(--mono); color: var(--texto-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-comentarios { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.task-comentarios li { display: grid; gap: 4px; }
+.task-quem { font: 400 calc(11.5px * var(--tipo))/1 var(--mono); color: var(--texto-3); }
+.task-campo { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--linha-forte); border-radius: var(--raio-controle); background: transparent; color: var(--texto); font: 400 calc(14px * var(--tipo))/1.45 var(--sans); resize: vertical; }
+.task-acoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.task-confirma { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--linha-media); border-radius: var(--raio-bloco); }
+.task-confirma p { margin: 0; color: var(--texto); font: 400 calc(14px * var(--tipo))/1.45 var(--sans); }
+.task-recusa { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--texto); font: 400 calc(14px * var(--tipo))/1.45 var(--sans); }
+.task-recusa .task-ponto { align-self: center; }
+.task-recusa strong { font-weight: 600; }
+
+/* Nova task e o erro da rota: blocos de uma coluna, abaixo do cabeçalho (não é modal). */
+.task-nova, .task-erro { display: grid; gap: 12px; margin: 0 0 14px; padding: 16px 18px; border: 1px solid var(--linha-media); border-radius: var(--raio-cartao); background: var(--superficie); }
+.task-nova { max-width: 760px; }
+.task-erro { justify-items: start; }
+.task-erro p { margin: 0; color: var(--texto); }
+.task-filtro { margin: 0 0 4px; }
+
+/* O pé da árvore: Pendências (tracejada) e Finalizadas, cada uma abre a sua lista no lugar. */
+.task-pe-grupo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 18px; }
+.task-pe { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 12px; border: 1px solid var(--ficha-regua); border-radius: var(--raio-bloco); background: var(--ficha); color: var(--ficha-tinta); text-align: left; }
+.task-pe[data-tracejada] { border: 1px dashed var(--tracejado); background: transparent; color: var(--texto-2); }
+.task-pe:hover { border-color: var(--texto-3); }
+.task-pe-rotulo, .task-pe-ver { font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; }
+.task-pe-n { font: 400 calc(11.5px * var(--tipo))/1 var(--mono); }
+.task-pe-resumo { flex: 1; min-width: 0; font: 400 calc(13px * var(--tipo))/1.3 var(--sans); color: var(--ficha-tinta-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task-pe[data-tracejada] .task-pe-resumo { color: var(--texto-3); }
+.task-pe-ver { display: flex; align-items: center; gap: 6px; flex: none; }
+.task-pe-lista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 6px; padding-left: 10px; }
+.task-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.task-lista > li { min-width: 0; }
+.tasks-sem-task { margin-top: 8px; }

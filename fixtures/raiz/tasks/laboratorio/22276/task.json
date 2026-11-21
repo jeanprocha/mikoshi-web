@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "id": "22276",
+  "apelido": "laboratorio",
+  "titulo": "consumir clientes do ctrle6 no ctrle7 OS3",
+  "status": "aberta",
+  "origem": {
+    "tipo": "azure",
+    "ref": "22276"
+  },
+  "pai": null,
+  "azure": {
+    "id": 22276,
+    "estado": "In Progress",
+    "titulo": "consumir clientes do ctrle6 no ctrle7 OS3",
+    "pai": 22068
+  },
+  "spec": null,
+  "atividades": [],
+  "criadaEm": "2026-11-01T10:00:00.000Z",
+  "mudouEm": "2026-11-04T09:10:00.000Z",
+  "pedido": "Card do Azure 22276: a OS3 deve ler clientes pela api/v1 e deixar de consultar o banco do ctrle6."
+}

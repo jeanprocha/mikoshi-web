@@ -3,7 +3,7 @@
 // que chegar depois). Os tipos são os do próprio servidor, só como tipo.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { AmbienteDoConsole, ChatPrincipal, ContextoDaConversa, Detalhe, EstadoDaVpn, ResultadoDoConsole, TabelaDoEsquema, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
+import type { AmbienteDoConsole, ChatPrincipal, DetalheDaTask, TaskDaTela, TasksDoProjeto, ContextoDaConversa, Detalhe, EstadoDaVpn, ResultadoDoConsole, TabelaDoEsquema, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Documento } from '../../compartilhado/tipos.ts'
 import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
 import { registrarNomes } from './formatos.ts'
@@ -539,3 +539,39 @@ export async function lerDocumentoDaRodada(referencia: string, rodada: number, n
     return null
   }
 }
+
+// ------------------------------------------------------------------ as tasks do projeto (21/11/2026)
+// A leitura não pede chave (como `/api/atividades`); as escritas passam por `escrever` (levam a chave do navegador) e o servidor as
+// entrega ao comando da ponte, que é quem recusa uma transição inválida.
+
+/** As tasks de um projeto, relidas na mesma cadência da lista. */
+export function useTasksDoProjeto(apelido: string) {
+  // O apelido vai junto do dado: `recarregar` refaz o efeito e não pode apagar a lista (a tela piscaria "Carregando"), mas a troca de projeto sim.
+  const [lido, setLido] = useState<{ apelido: string; dados: TasksDoProjeto } | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [pedido, setPedido] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    setErro(null)
+    const ler = () =>
+      json<TasksDoProjeto>(`/api/projetos/${apelido}/tasks`)
+        .then((d) => vivo && (setLido({ apelido, dados: d }), setErro(null)))
+        .catch((e: unknown) => vivo && setErro(String(e)))
+    ler()
+    const t = setInterval(ler, LISTA_MS)
+    return () => {
+      vivo = false
+      clearInterval(t)
+    }
+  }, [apelido, pedido])
+  return { dados: lido?.apelido === apelido ? lido.dados : null, erro, recarregar: () => setPedido((n) => n + 1) }
+}
+
+/** O detalhe de uma task (pedido, SPEC, retrato do Azure, eventos). */
+export const detalheDaTask = (apelido: string, id: string) => json<DetalheDaTask>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}`)
+
+type TaskGravada = { task: TaskDaTela }
+export const criarTask = (apelido: string, corpo: { titulo: string; pedido?: string; pai?: string }) => escrever<TaskGravada>(`/api/projetos/${apelido}/tasks`, corpo)
+export const comentarNaTask = (apelido: string, id: string, texto: string) => escrever<TaskGravada>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}/comentar`, { texto })
+export const mudarStatusDaTask = (apelido: string, id: string, para: 'nova' | 'pendencia' | 'bloqueada' | 'cancelada' | 'finalizada', motivo?: string) =>
+  escrever<TaskGravada>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}/status`, { para, ...(motivo ? { motivo } : {}) })

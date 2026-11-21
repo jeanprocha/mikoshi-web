@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "id": "22276.4",
+  "apelido": "laboratorio",
+  "titulo": "Serviços: listar pela api/v1",
+  "status": "aberta",
+  "origem": {
+    "tipo": "azure",
+    "ref": "22276"
+  },
+  "pai": "22276",
+  "azure": null,
+  "spec": {
+    "em": "2026-11-04T08:00:00.000Z",
+    "por": "po",
+    "tipo": "código",
+    "porte": "média",
+    "criterios": 4
+  },
+  "atividades": [
+    "laboratorio-2026-10-16-tarefas-vencidas-simulada"
+  ],
+  "criadaEm": "2026-11-04T07:50:00.000Z",
+  "mudouEm": "2026-11-04T11:48:00.000Z"
+}

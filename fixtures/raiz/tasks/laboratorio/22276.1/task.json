@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "22276.1",
+  "apelido": "laboratorio",
+  "titulo": "Cliente: buscar e criar pela api/v1",
+  "status": "finalizada",
+  "origem": {
+    "tipo": "azure",
+    "ref": "22276"
+  },
+  "pai": "22276",
+  "azure": null,
+  "spec": null,
+  "atividades": [
+    "laboratorio-2026-09-14-renomear-uma-tarefa"
+  ],
+  "criadaEm": "2026-11-01T10:30:00.000Z",
+  "mudouEm": "2026-09-14T22:10:00.000Z"
+}

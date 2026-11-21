@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -22,6 +22,9 @@ const CANCELADA = 'laboratorio-2026-09-14-renomear-uma-tarefa'
 /** Raiz das fixtures com os projetos `rein` e `laboratorio`, e uma atividade do backlog marcada como cancelada. */
 function mundo() {
   const raiz = raizTemporaria()
+  // As fixtures agora trazem tasks de exemplo no `laboratorio` (scripts/montar-tasks.mjs, para a tela). Estes testes montam as suas
+  // próprias tasks, e as de exemplo citam as mesmas atividades: começam do zero.
+  rmSync(join(raiz, 'tasks'), { recursive: true, force: true })
   writeFileSync(
     join(raiz, 'mikoshi-web', 'projetos.json'),
     JSON.stringify([

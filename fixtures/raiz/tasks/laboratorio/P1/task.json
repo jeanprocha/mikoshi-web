@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "id": "P1",
+  "apelido": "laboratorio",
+  "titulo": "README sem exemplo de listar --vencidas",
+  "status": "pendencia",
+  "origem": {
+    "tipo": "pendencia",
+    "nota": "achado do review sem decisão"
+  },
+  "pai": null,
+  "azure": null,
+  "spec": null,
+  "atividades": [],
+  "criadaEm": "2026-11-03T11:00:00.000Z",
+  "mudouEm": "2026-11-03T11:00:00.000Z"
+}
