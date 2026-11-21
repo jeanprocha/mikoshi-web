@@ -107,6 +107,8 @@ export function agruparPorItemDoAzure(topo: NoDaArvore[]): GrupoDeTopo[] {
 
 export type ContagemDeTasks = { esperam: number; executando: number; abertas: number; novas: number; pendencias: number; finalizadas: number }
 
+const PORTE_POR_EXTENSO: Record<string, string> = { pequeno: 'pequeno', medio: 'médio', grande: 'grande' }
+
 /**
  * A task que tem filhas é só o CONTÊINER delas (o card grande do Azure que foi dividido): o trabalho a entregar são as filhas. Por isso ela
  * não conta como "aberta" nem "nova", nem entra na lista do que está pronto para entregar; senão o card dividido aparecia duas vezes.
@@ -209,7 +211,8 @@ export function linhaDoStatus(t: TaskDaTela, relativo: (iso: string) => string, 
       return com([passo, fases].filter(Boolean).join(', '))
     }
     case 'aberta':
-      return com(['SPEC pronta' + (t.spec?.em ? ` ${relativo(t.spec.em)}` : ''), t.spec?.porte].filter(Boolean).join(' · '))
+      // O porte vem como a ponte o grava (`pequeno`, `medio`, `grande`): na frase leva a palavra "porte" e o acento.
+      return com(['SPEC pronta' + (t.spec?.em ? ` ${relativo(t.spec.em)}` : ''), t.spec?.porte ? `porte ${PORTE_POR_EXTENSO[t.spec.porte] ?? t.spec.porte}` : null].filter(Boolean).join(' · '))
     case 'nova':
       return com('sem SPEC')
     case 'pendencia':

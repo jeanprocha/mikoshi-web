@@ -7,5 +7,5 @@ Estado: In Progress · Item pai: 22068 (Projeto OS Field)
 <script>alert('texto de terceiros: a tela não interpreta HTML')</script>
 
 ## Comentários
-- Jeni (03/11 16:40): a rota de busca por documento já está na homologação.
-- Marcos (04/11 09:05): falta decidir o que fazer com cliente sem endereço.
+- Colega do time (03/11 16:40): a rota de busca por documento já está na homologação.
+- Outra pessoa do time (04/11 09:05): falta decidir o que fazer com cliente sem endereço.

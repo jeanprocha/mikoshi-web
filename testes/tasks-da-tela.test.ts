@@ -190,7 +190,9 @@ test('linha de status: o status em palavras e o detalhe', () => {
   const pede = task('1', 'espera-voce', { atividade: atividade({ estado: 'aguardando-ok', perguntaAberta: { id: 'p', tipo: 'gate-plano' } }) })
   assert.equal(linhaDoStatus(pede, rel, dat), 'espera você · o seu ok no plano')
   assert.equal(linhaDoStatus(task('2', 'executando', { atividade: atividade({ estado: 'qa', fases: { total: 5, ok: 3, emCurso: 1, acrescentadas: 0 } }) }), rel, dat), 'executando · QA, 3 de 5 fases')
-  assert.equal(linhaDoStatus(task('3', 'aberta', { spec: { em: '2026-11-04T10:05', por: 'po', tipo: 'código', porte: 'pequena', criterios: 3 } }), rel, dat), 'aberta · SPEC pronta há 05 · pequena')
+  assert.equal(linhaDoStatus(task('3', 'aberta', { spec: { em: '2026-11-04T10:05', por: 'po', tipo: 'desenvolvimento', porte: 'pequeno', criterios: 3 } }), rel, dat), 'aberta · SPEC pronta há 05 · porte pequeno')
+  // O porte vem como a ponte grava (`medio`, sem acento): a frase o escreve por extenso.
+  assert.equal(linhaDoStatus(task('3', 'aberta', { spec: { em: '2026-11-04T10:05', por: 'po', tipo: 'desenvolvimento', porte: 'medio', criterios: 3 } }), rel, dat), 'aberta · SPEC pronta há 05 · porte médio')
   assert.equal(linhaDoStatus(task('4', 'nova'), rel, dat), 'nova · sem SPEC')
   assert.equal(linhaDoStatus(task('5', 'bloqueada', { motivo: 'espera a Jeni' }), rel, dat), 'bloqueada · espera a Jeni')
   assert.equal(linhaDoStatus(task('6', 'erro', { motivo: 'a SPEC não passou no gate' }), rel, dat), 'erro · a SPEC não passou no gate')
@@ -251,7 +253,7 @@ test('Principal: a atividade que uma task cita aparece só pela task; sem task, 
 })
 
 test('Principal: Prontas são as abertas de todos os projetos, a SPEC mais recente primeiro', () => {
-  const spec = (h: number) => ({ em: hAtras(h), por: 'po', tipo: 'código', porte: 'pequena', criterios: 2 })
+  const spec = (h: number) => ({ em: hAtras(h), por: 'po', tipo: 'desenvolvimento', porte: 'pequeno', criterios: 2 })
   const projetos = [doProjeto('rein', [task('22276.5', 'aberta', { spec: spec(2) }), task('T41', 'aberta', { spec: spec(1) })]), doProjeto('mik', [task('T3', 'aberta', { spec: spec(26) }), task('T4', 'nova')])]
   const s = secoesDaPrincipal(projetos, { emCurso: [] }, AGORA)
   assert.deepEqual(s.prontas.map((t) => `${t.apelido}:${t.id}`), ['rein:T41', 'rein:22276.5', 'mik:T3'])

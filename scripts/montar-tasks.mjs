@@ -52,29 +52,59 @@ function gravar(apelido, t, { spec, azureMd, eventos } = {}) {
   if (eventos) writeFileSync(join(dir, 'eventos.jsonl'), eventos.map((e) => JSON.stringify(e)).join('\n') + '\n')
 }
 
-const SPEC_CURTA = `# SPEC — Produtos: buscar por código
+const SPEC_CURTA = `# Produtos: buscar por código
 
 ## Objetivo
-Buscar um produto pelo código na api/v1 do Ctrl-e, para a OS deixar de ler a tabela de produtos direto.
+Buscar um produto pelo código na api/v1 do Ctrl-e, para a OS deixar de ler a tabela de produtos direto. Hoje a OS lê a tabela do legado, e cada mudança de coluna lá quebra a tela aqui.
+
+## O pedido
+"Agora o foco é pôr produtos e serviços pela api/v1."
+
+## Escopo
+### Dentro
+- a rota que devolve um produto pelo código
+- a OS mostrando a descrição que veio da rota
+### Fora
+- a listagem de produtos
+- qualquer mudança na tabela do legado
+
+## Decisões já tomadas
+- produto que não existe responde 404, com a mensagem em português
+- a OS não guarda cópia da descrição: lê da rota a cada abertura
 
 ## Como saber que ficou certo
-- C1: quando o código existe, a rota devolve descrição, unidade e preço (prova: api)
-- C2: quando o código não existe, devolve 404 com "produto não encontrado" (prova: api)
-- C3: quando a OS abre, o item mostra a descrição que veio da rota (prova: tela)
+- C1: quando o código existe, a rota deve devolver descrição, unidade e preço (prova: api)
+- C2: quando o código não existe, a rota deve devolver 404 com a mensagem "produto não encontrado" (prova: api)
+- C3: quando a OS abre, o item deve mostrar a descrição que veio da rota (prova: tela)
+
+## Experiência
+Fluxo: 1. O técnico abre a OS. 2. A tela busca cada item pelo código. 3. Ele vê a descrição, a unidade e o preço de cada item.
+O que ela lê: "produto não encontrado"
+O que muda em cada tela: OS — a descrição do item passa a vir da rota
+Cenários: C1: quando a rota é chamada com um código que existe, então a resposta traz descrição, unidade e preço. C2: quando a rota é chamada com um código que não existe, então a resposta é 404 com "produto não encontrado". C3: quando o técnico abre a OS, então ele vê no item a descrição que veio da rota.
+
+## Ambiente
+tipo: desenvolvimento
+porte: pequeno
 `
 
-// Passa das 30 linhas de propósito: a tela a recolhe atrás de "Ver a SPEC".
-const SPEC_LONGA = `# SPEC — Segunda poda da base de armadilhas
+// As duas SPECs são VÁLIDAS no leitor de SPEC de verdade da ponte (`lerSpecPronta`): conferidas em 21/11/2026. A primeira versão destas
+// fixtures não passava (faltava o "Dentro" do escopo e o tipo e porte), e uma fixture de SPEC que a ponte recusaria ensina errado.
+// Esta passa das 30 linhas de propósito: a tela a recolhe atrás de "Ver a SPEC".
+const SPEC_LONGA = `# Segunda poda da base de armadilhas do Laboratório
 
 ## Objetivo
-Reduzir a base de armadilhas do Laboratório ao que ainda faz um agente errar, sem perder o porquê de cada regra que fica.
+Reduzir a base de armadilhas do Laboratório ao que ainda faz um agente errar, sem perder o porquê de cada regra que fica. A primeira poda cumpriu o teto de linhas, mas deixou itens que o código ou um teste já dizem.
 
-## Dentro
+## O pedido
+"O Laboratório merece uma segunda poda, com mais critério."
+
+## Escopo
+### Dentro
 - ler as armadilhas atuais e marcar as que o código já diz
 - apagar as que viraram teste
 - juntar as que dizem a mesma coisa
-
-## Fora
+### Fora
 - mudar a documentação de produto
 - mexer no CLAUDE.md do repositório
 
@@ -82,20 +112,17 @@ Reduzir a base de armadilhas do Laboratório ao que ainda faz um agente errar, s
 - o teto é de 120 linhas
 - cada armadilha que fica leva uma linha de porquê
 - nada de histórico de quando a regra nasceu
-- armadilha de ambiente (PATH, line endings) fica agrupada no começo
+- armadilha de ambiente (PATH, fim de linha) fica agrupada no começo
 
 ## Como saber que ficou certo
-- C1: quando a base for aberta, ela deve ter no máximo 120 linhas
-- C2: quando uma armadilha ficar, ela deve dizer o porquê numa linha
-- C3: quando uma armadilha sair, ela deve ter um teste ou um trecho de código que a substitui
-- C4: quando o diff for revisado, nenhum arquivo fora da base de armadilhas deve ter mudado
+- C1: quando a base for aberta, ela deve ter no máximo 120 linhas (prova: codigo)
+- C2: quando uma armadilha ficar, ela deve dizer o porquê numa linha (prova: codigo)
+- C3: quando uma armadilha sair, ela deve ter um teste ou um trecho de código que a substitui (prova: codigo)
+- C4: quando o diff for revisado, nenhum arquivo fora da base de armadilhas deve ter mudado (prova: codigo)
 
-## Riscos
-- apagar uma regra que ainda pega alguém: por isso cada saída aponta o teste que a cobre
-- a base ficar curta demais e perder o contexto: por isso o piso é de 40 linhas
-
-## Não verificado
-- se há armadilhas no CLAUDE.md que repetem as da base
+## Ambiente
+tipo: documentacao
+porte: pequeno
 `
 
 const AZURE_MD = `# 22276 — consumir clientes do ctrle6 no ctrle7 OS3
@@ -107,8 +134,8 @@ Estado: In Progress · Item pai: 22068 (Projeto OS Field)
 <script>alert('texto de terceiros: a tela não interpreta HTML')</script>
 
 ## Comentários
-- Jeni (03/11 16:40): a rota de busca por documento já está na homologação.
-- Marcos (04/11 09:05): falta decidir o que fazer com cliente sem endereço.
+- Colega do time (03/11 16:40): a rota de busca por documento já está na homologação.
+- Outra pessoa do time (04/11 09:05): falta decidir o que fazer com cliente sem endereço.
 `
 
 // ------------------------------------------------------------------ laboratorio
@@ -159,7 +186,7 @@ gravar(
     titulo: 'Produtos: buscar por código',
     status: 'aberta',
     origem: { tipo: 'azure', ref: '22276' },
-    spec: { em: iso('04', '10:05'), por: 'po', tipo: 'código', porte: 'pequena', criterios: 3 },
+    spec: { em: iso('04', '10:05'), por: 'po', tipo: 'desenvolvimento', porte: 'pequeno', criterios: 3 },
     criadaEm: iso('04', '10:00'),
     mudouEm: iso('04', '10:05'),
     pedido: 'Buscar um produto pelo código na api/v1 do Ctrl-e.\nA OS passa a mostrar a descrição que veio da rota.'
@@ -175,7 +202,7 @@ gravar('laboratorio', {
   titulo: 'Serviços: listar pela api/v1',
   status: 'aberta',
   origem: { tipo: 'azure', ref: '22276' },
-  spec: { em: iso('04', '08:00'), por: 'po', tipo: 'código', porte: 'média', criterios: 4 },
+  spec: { em: iso('04', '08:00'), por: 'po', tipo: 'desenvolvimento', porte: 'medio', criterios: 4 },
   atividades: [VIVA_COM_PERGUNTA],
   criadaEm: iso('04', '07:50'),
   mudouEm: iso('04', '11:48')
@@ -212,7 +239,7 @@ gravar(
     titulo: 'Segunda poda da base de armadilhas do Laboratório',
     status: 'aberta',
     origem: { tipo: 'chat' },
-    spec: { em: iso('04', '11:20'), por: 'po', tipo: 'documentação', porte: 'pequena', criterios: 4 },
+    spec: { em: iso('04', '11:20'), por: 'po', tipo: 'documentacao', porte: 'pequeno', criterios: 4 },
     criadaEm: iso('04', '11:15'),
     mudouEm: iso('04', '11:20'),
     pedido: 'Reduzir a base de armadilhas ao que ainda faz um agente errar.'
@@ -252,7 +279,7 @@ gravar('ctrle2', {
   titulo: 'Renomear uma tarefa pela linha de comando',
   status: 'aberta',
   origem: { tipo: 'jean' },
-  spec: { em: iso('04', '08:00'), por: 'po', tipo: 'código', porte: 'pequena', criterios: 2 },
+  spec: { em: iso('04', '08:00'), por: 'po', tipo: 'desenvolvimento', porte: 'pequeno', criterios: 2 },
   atividades: [VIVA_QUE_CORRE],
   criadaEm: iso('04', '07:40'),
   mudouEm: iso('04', '08:30')
