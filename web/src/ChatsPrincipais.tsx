@@ -11,6 +11,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatPrincipal, ContextoDaConversa } from '../../compartilhado/tipos.ts'
+import { AbrirAtividadeDoChat } from './BlocoDeTask.tsx'
 import { Conversa } from './Conversa.tsx'
 import { chatsApi, useConversa } from './dados.ts'
 import { haTempo, hora, usd } from './formatos.ts'
@@ -35,7 +36,7 @@ function guardar(chave: string) {
 
 const nomeDoChat = (c: ChatPrincipal) => c.titulo ?? 'Novo chat'
 
-export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number; celular?: { lugarDoBotao: HTMLElement | null } }) {
+export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number; celular?: { lugarDoBotao: HTMLElement | null }; /** A mesa dá; o celular não (o cartão do bloco `task` fica só com o texto). */ aoAbrirAtividade?: (slug: string) => void }) {
   const celular = p.celular
   const botaoDoCelular = useRef<HTMLButtonElement>(null)
   const [chats, setChats] = useState<ChatPrincipal[] | null>(null)
@@ -203,7 +204,9 @@ export function ChatsPrincipais(p: { contexto: ContextoDaConversa; agora: number
       </div>
       )}
       {ativa ? (
-        <Conversa key={ativa} chave={ativa} dados={dados} contexto={p.contexto} titulo="Chat principal" descricao="" semCabecalho recolhe={!!celular} agora={p.agora} vazio={{ titulo: 'Nada neste chat ainda.', texto: 'Escreva embaixo: a primeira mensagem abre uma sessão do Claude Code na VPS. Ela sabe em que tela você está.' }} />
+        <AbrirAtividadeDoChat.Provider value={p.aoAbrirAtividade ?? null}>
+          <Conversa key={ativa} chave={ativa} dados={dados} contexto={p.contexto} titulo="Chat principal" descricao="" semCabecalho recolhe={!!celular} agora={p.agora} vazio={{ titulo: 'Nada neste chat ainda.', texto: 'Escreva embaixo: a primeira mensagem abre uma sessão do Claude Code na VPS. Ela sabe em que tela você está.' }} />
+        </AbrirAtividadeDoChat.Provider>
       ) : (
         <div className="vazio">
           <strong>Abrindo os chats…</strong>

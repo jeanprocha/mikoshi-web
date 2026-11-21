@@ -124,7 +124,8 @@ function AppMesa() {
   // projeto — a direita é o conteúdo da tela —, com a etiqueta de onde o Jean está; na atividade o chat da esquerda é o dela.
   const contextoDaPrincipal: ContextoDaConversa | null = rota.tipo === 'inicio' ? { tela: 'home' } : (rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config') && ws ? { tela: 'projeto', apelido: ws } : null
   // 31/10: o chat principal tem abas (um chat novo é outra sessão do Claude Code).
-  const chatPrincipal = contextoDaPrincipal && <ChatsPrincipais contexto={contextoDaPrincipal} agora={agora} />
+  // A seta adia a leitura: `abrirAtividade` é declarada mais abaixo (const), e o JSX desta linha roda antes dela.
+  const chatPrincipal = contextoDaPrincipal && <ChatsPrincipais contexto={contextoDaPrincipal} agora={agora} aoAbrirAtividade={(s) => abrirAtividade(s)} />
 
   // Abrir uma atividade (por clique ou pelo endereço) abre a aba dela; a
   // workstation lembra a última aba vista.

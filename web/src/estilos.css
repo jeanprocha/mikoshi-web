@@ -2653,3 +2653,12 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
    escopado em `.nova` e por isso não chega aqui. Mesmas cores e o mesmo hover; nenhum token novo. */
 .task-detalhe .botao.principal { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
 .task-detalhe .botao.principal:hover:not([disabled]) { background: var(--texto-2); border-color: var(--texto-2); }
+
+/* O cartão do bloco `task` do chat (BlocoDeTask.tsx): usa a faixa da "Ação recomendada" (.acao-recomendada) e só acrescenta o que é dele. */
+.task-cartao-id { font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-2); }
+.task-cartao-estado { margin: 8px 0 0; font: 400 calc(13px * var(--tipo))/1.45 var(--sans); color: var(--texto); }
+.task-cartao-estado:empty { display: none; }
+.task-cartao-estado strong { font-weight: 600; }
+.task-cartao-slug { font-family: var(--mono); overflow-wrap: anywhere; }
+/* O cartão recebe foco por código (tabIndex -1) quando não há botão para onde ir; sem anel, que não é um controle. */
+.task-cartao:focus { outline: none; }

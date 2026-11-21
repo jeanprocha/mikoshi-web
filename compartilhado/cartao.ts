@@ -175,6 +175,40 @@ export function separarAcoes(texto: string): { texto: string; acoes: AcaoDoChat[
   return { texto: acoes.length || limpo !== texto ? limpo.replace(/\n{3,}/g, '\n\n').trim() : texto, acoes }
 }
 
+// ------------------------------------------------------------------ o bloco `task` (chat): entregar uma task à Arquiteta
+
+/** O que o chat pede para virar botão: `{"projeto": apelido, "id": id da task, "acao": "entregar"}` num bloco ```task. */
+export type TaskDoChat = { projeto: string; id: string; acao: 'entregar' }
+
+// Mesmo formato do bloco `acao` (JSON na linha de baixo ou na mesma linha da abertura). Exige espaço depois de "task", então
+// "```tasks" ou "```taskfoo" não casam.
+const BLOCO_TASK = /```task(?:[^\S\n]+|[^\S\n]*\n)([\s\S]*?)\n?```[^\S\n]*\n?/g
+// As mesmas regras da rota (servidor): o texto do chat é dado, e daqui ele vira endereço de escrita — só passa o que casa.
+const APELIDO_DA_TASK = /^[a-z0-9][a-z0-9-]{0,39}$/
+const ID_DA_TASK = /^(?:[TP][1-9]\d{0,4}|[1-9]\d{2,8})(?:\.[1-9]\d{0,2})?$/
+
+/**
+ * Tira da fala os blocos ```task VÁLIDOS e os devolve na ordem. Bloco inválido (JSON torto, apelido ou id fora da regra, `acao` que
+ * não seja exatamente "entregar") fica no texto como está — a tela o mostra como código, como qualquer bloco desconhecido; campo a
+ * mais é tolerado e descartado. Não age: quem entrega é o clique do dono no botão.
+ */
+export function separarBlocosDeTask(texto: string): { texto: string; tasks: TaskDoChat[] } {
+  const tasks: TaskDoChat[] = []
+  const limpo = texto.replace(BLOCO_TASK, (inteiro: string, corpo: string) => {
+    try {
+      const j = JSON.parse(corpo) as Record<string, unknown>
+      if (j && typeof j === 'object' && typeof j.projeto === 'string' && APELIDO_DA_TASK.test(j.projeto) && typeof j.id === 'string' && ID_DA_TASK.test(j.id) && j.acao === 'entregar') {
+        tasks.push({ projeto: j.projeto, id: j.id, acao: 'entregar' })
+        return ''
+      }
+    } catch {
+      // JSON torto: fica como texto
+    }
+    return inteiro
+  })
+  return { texto: tasks.length ? limpo.replace(/\n{3,}/g, '\n\n').trim() : texto, tasks }
+}
+
 /** Para comparar o comentário com o resto da fala: quebras, espaços repetidos e a crase dos blocos não contam. */
 const normalizar = (s: string) => s.replace(/[`~]/g, '').replace(/\s+/g, ' ').trim()
 

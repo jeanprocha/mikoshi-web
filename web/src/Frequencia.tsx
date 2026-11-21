@@ -14,7 +14,8 @@
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, respostasDoBotao, secaoDaAcao, separarAcoes, separarComoConferi, separarPorQue } from '../../compartilhado/cartao.ts'
+import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, respostasDoBotao, secaoDaAcao, separarAcoes, separarBlocosDeTask, separarComoConferi, separarPorQue, type TaskDoChat } from '../../compartilhado/cartao.ts'
+import { BlocoDeTask } from './BlocoDeTask.tsx'
 import { type CartaoDaAtividade, cartoesDasFalas, resumoDoAviso } from '../../compartilhado/avisos.ts'
 import { CartaoResolvido, rotuloDoCartao, verCartao } from './ResultadoDoCartao.tsx'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
@@ -452,11 +453,20 @@ function MensagemDeChat({ l, nova, chave, agora, presa = false }: { l: Extract<L
   if (l.aviso) return <AvisoDoAcompanhamento l={l} nova={nova} agora={agora} cartao={cartao} />
   const jean = l.ator === 'jean'
   // Itens 5 e 6 (02/11): na fala do Claude o marcador ```acao sai do texto (vira botão) e a ação recomendada ganha a faixa.
-  const { texto, acoes } = jean ? { texto: l.texto, acoes: [] } : separarAcoes(l.texto)
+  const { texto: semAcoes, acoes } = jean ? { texto: l.texto, acoes: [] } : separarAcoes(l.texto)
+  // O bloco ```task (entregar uma task à Arquiteta) só vale na fala do Claude: na do Jean é o texto que ele escreveu.
+  const { texto, tasks } = jean ? { texto: semAcoes, tasks: [] as TaskDoChat[] } : separarBlocosDeTask(semAcoes)
   return (
     <li className={`msg-linha ${jean ? 'do-jean' : 'do-claude'}${nova ? ' chegou' : ''}`}>
       <div className="msg">
-        {texto && <div className={`fala${l.marco ? ' marco' : ''}`}>{jean ? md(texto) : <FalaComAcao texto={texto} acoes={acoes} titulo={cartao ? rotuloDoCartao(cartao.pergunta) : null} presa={presa} />}</div>}
+        {(texto || tasks.length > 0) && (
+          <div className={`fala${l.marco ? ' marco' : ''}`}>
+            {jean ? md(texto) : texto && <FalaComAcao texto={texto} acoes={acoes} titulo={cartao ? rotuloDoCartao(cartao.pergunta) : null} presa={presa} />}
+            {tasks.map((t, i) => (
+              <BlocoDeTask key={`${t.projeto}-${t.id}-${i}`} task={t} />
+            ))}
+          </div>
+        )}
         {l.anexos && l.anexos.length > 0 && (
           <ul className="msg-anexos" aria-label="Anexos">
             {l.anexos.map((a) => (
