@@ -238,10 +238,16 @@ function acoesDeStatus(t: TaskDaTela): AcaoDeStatus[] {
         { rotulo: 'Priorizar', para: 'nova', confirma: false },
         { rotulo: 'Descartar', para: 'cancelada', confirma: true }
       ]
+    // A task em erro (a PO desistiu depois de duas tentativas, por exemplo) volta a `nova` por decisão do dono: a ponte zera as tentativas
+    // nessa volta e a PO a pega de novo. Sem esta ação a task em erro só tinha como sair cancelada.
+    case 'erro':
+      return [
+        { rotulo: 'Tentar de novo', para: 'nova', confirma: false },
+        { rotulo: 'Cancelar task', para: 'cancelada', confirma: true }
+      ]
     case 'nova':
     case 'aberta':
     case 'espera-voce':
-    case 'erro':
     // Bloqueada só cancela: voltar "para o status de antes" não é possível pela rota.
     case 'bloqueada':
       return [{ rotulo: 'Cancelar task', para: 'cancelada', confirma: true }]
