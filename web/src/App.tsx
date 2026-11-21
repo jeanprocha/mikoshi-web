@@ -23,7 +23,7 @@ import { Liberar } from './Liberar.tsx'
 import { Regua } from './Regua.tsx'
 import { NovoProjeto } from './NovoProjeto.tsx'
 import { modeloDaQaDe } from '../../compartilhado/agentes.ts'
-import { useRota } from './navegacao.ts'
+import { pedirTask, useRota } from './navegacao.ts'
 import { Configuracao } from './Configuracao.tsx'
 import { ChatsPrincipais } from './ChatsPrincipais.tsx'
 import { Dividido } from './Dividido.tsx'
@@ -136,6 +136,11 @@ function AppMesa() {
   }, [ws, ativa])
 
   const abrirAtividade = (s: string) => ir({ tipo: 'atividade', slug: s })
+  // A Principal leva à Visão geral do projeto da task, que abre a task (o pedido vai por `navegacao.ts`, lido uma vez pela tela do projeto).
+  const abrirTask = (apelido: string, id: string) => {
+    pedirTask(apelido, id)
+    ir({ tipo: 'projeto', apelido })
+  }
   const abrirWorkstation = (apelido: string) => ir(rotaDaWorkstation(apelido, lista))
   // Clicar no projeto que já está aberto leva à Visão geral dele (pedido do Jean, 2026-10-24); um projeto de fora
   // abre na última aba que ele tinha, como sempre.
@@ -276,7 +281,7 @@ function AppMesa() {
           aoMenu={setMenuAberto}
         />
         {rota.tipo === 'inicio' ? (
-          <Dividido className="tela" rotulo="Início" esquerda={chatPrincipal} direita={<Inicio projetos={projetos} erro={erroProjetos} lista={lista} agora={agora} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoProjeto={abrirWorkstation} aoNovaNo={novaNo} aoMudar={() => (reler(), relerProjetos())} />} />
+          <Dividido className="tela" rotulo="Início" esquerda={chatPrincipal} direita={<Inicio projetos={projetos} erro={erroProjetos} lista={lista} agora={agora} pedirNo={pedirNo} aoAbrir={abrirAtividade} aoTask={abrirTask} aoProjeto={abrirWorkstation} aoNovaNo={novaNo} aoMudar={() => (reler(), relerProjetos())} />} />
         ) : rota.tipo === 'regua' ? (
           <Regua referencia={rota.referencia ?? null} aoReferencia={(r) => ir({ tipo: 'regua', referencia: r })} aoTodas={() => ir({ tipo: 'regua' })} />
         ) : (

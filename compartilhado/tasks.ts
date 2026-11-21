@@ -1,7 +1,7 @@
 // 21/11/2026: as regras PURAS da tela das tasks (a árvore, as contagens, o rótulo de cada ficha). Sem Node nem DOM: roda no
 // navegador e nos testes. O status que chega aqui é o EXIBIDO (`TaskDaTela.status`), o mesmo que o servidor calcula.
 
-import { alvoDoGate, ESTADOS_ATIVOS, type Resumo, type StatusDaTask, type TaskDaTela } from './tipos.ts'
+import { alvoDoGate, ESTADOS_ATIVOS, type Resumo, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from './tipos.ts'
 
 export const ROTULO_DO_STATUS: Record<StatusDaTask, string> = {
   nova: 'nova',
@@ -227,4 +227,122 @@ export function linhaDoAzure(azure: { itens: number[]; ultima: { em: string; ok:
   const itens = azure.itens.length === 0 ? 'nenhum item marcado' : azure.itens.length === 1 ? `acompanha o item ${azure.itens[0]}` : `acompanha os itens ${listaDeNumeros(azure.itens)}`
   const leitura = !azure.ultima ? 'ainda não leu' : azure.ultima.ok ? `lido ${relativo(azure.ultima.em)}` : `a última leitura falhou: ${azure.ultima.mensagem ?? 'sem mensagem'}`
   return `Azure DevOps · ${itens} · ${leitura}`
+}
+
+// ------------------------------------------------------------------ a Principal (a home em volta das tasks)
+
+/**
+ * Os estados em que uma atividade viva SEM task conta como "em execução". Mora aqui (e `Projeto.tsx` importa daqui) para a Visão
+ * geral do projeto e a Principal nunca discordarem do que é "andando": G.29 trata plano, QA, revisão e o merge já dado como trabalho andando.
+ */
+export const EM_EXECUCAO: readonly string[] = ['executando', 'spec', 'plano', 'qa', 'revisao', 'aguardando-merge']
+
+/**
+ * "Pede o Jean" é a pergunta aberta, não o estado (2026-10-24: depois de uma devolução a atividade fica em `aguardando-ok` com a
+ * Arquiteta refazendo o plano, e aí não há nada a responder). É a mesma regra de `pede` em `web/src/Ficha.tsx`; está repetida aqui
+ * porque `compartilhado/` não importa do front.
+ */
+export const atividadePedeVoce = (a: Resumo) => a.local === 'atividades' && a.perguntaAberta !== null
+
+const DIA_MS = 24 * 60 * 60 * 1000
+
+/** Um item de "Esperam você" ou de "Executando": ou a task, ou uma atividade viva que nenhuma task cita. `desde` é o relógio da espera. */
+export type ItemDaPrincipal = { tipo: 'task'; task: TaskDaTela; desde: number } | { tipo: 'atividade'; atividade: Resumo; desde: number }
+
+export type SecoesDaPrincipal = {
+  esperam: ItemDaPrincipal[]
+  executando: ItemDaPrincipal[]
+  /** As tasks `aberta` (SPEC pronta) de todos os projetos: o que o Jean pode entregar. */
+  prontas: TaskDaTela[]
+  /** As tasks que vieram do Azure nas últimas 24 h, da mais nova para a mais antiga. */
+  azureHoje: TaskDaTela[]
+  /** As tasks `nova` (sem SPEC ainda). Não é seção da Principal: só aparece quando o filtro "Novas" da régua está ligado. */
+  novas: TaskDaTela[]
+  /**
+   * Os seis números da régua. Esperam e executando contam o que a seção mostra (tasks E atividades sem task): o número do
+   * cabeçalho tem de ser o da lista embaixo. Os outros quatro são só de tasks (atividade sem task não tem esses status).
+   */
+  totais: ContagemDeTasks
+}
+
+const ms = (iso: string | null | undefined) => {
+  const n = Date.parse(iso ?? '')
+  return Number.isNaN(n) ? NaN : n
+}
+/** Data inválida vai para o fim de uma lista que começa pelo mais antigo (sem data, não dá para dizer que espera há muito). */
+const aoFim = (n: number) => (Number.isNaN(n) ? Infinity : n)
+
+/**
+ * As quatro listas da Principal e os seis totais, de todos os projetos. Uma atividade que alguma task cita NÃO entra como
+ * atividade: ela já aparece pela task (senão apareceria duas vezes). `lista` é a de `/api/atividades` (`null` enquanto carrega).
+ */
+export function secoesDaPrincipal(projetos: TasksDoProjeto[], lista: { emCurso: Resumo[] } | null, agoraMs: number): SecoesDaPrincipal {
+  const tasks = projetos.flatMap((p) => p.tasks)
+  const citadas = new Set(tasks.flatMap((t) => t.atividades))
+  const semTask = (lista?.emCurso ?? []).filter((a) => !citadas.has(a.slug))
+
+  const daTask = (t: TaskDaTela): ItemDaPrincipal => ({ tipo: 'task', task: t, desde: aoFim(ms(t.mudouEm)) })
+  const daAtividade = (a: Resumo): ItemDaPrincipal => ({ tipo: 'atividade', atividade: a, desde: aoFim(ms(a.criadaEm)) })
+  // A que espera há mais tempo primeiro; o empate cai na ordem natural da task (e a atividade depois da task).
+  const maisAntigaPrimeiro = (a: ItemDaPrincipal, b: ItemDaPrincipal) =>
+    a.desde - b.desde || (a.tipo === 'task' && b.tipo === 'task' ? ordemNatural(a.task, b.task) : a.tipo === 'task' ? -1 : b.tipo === 'task' ? 1 : 0)
+
+  const esperam = [...tasks.filter((t) => t.status === 'espera-voce').map(daTask), ...semTask.filter(atividadePedeVoce).map(daAtividade)].sort(maisAntigaPrimeiro)
+  const executando = [...tasks.filter((t) => t.status === 'executando').map(daTask), ...semTask.filter((a) => a.local === 'atividades' && !atividadePedeVoce(a) && EM_EXECUCAO.includes(a.estado)).map(daAtividade)].sort(maisAntigaPrimeiro)
+
+  // A SPEC mais recente primeiro: é a que acabou de ficar pronta para entregar. Sem data da SPEC, vale a última mudança.
+  const dataDaSpec = (t: TaskDaTela) => ms(t.spec?.em) || ms(t.mudouEm) || 0
+  const prontas = tasks.filter((t) => t.status === 'aberta').sort((a, b) => dataDaSpec(b) - dataDaSpec(a) || ordemNatural(a, b))
+
+  const azureHoje = tasks
+    .filter((t) => {
+      const criada = ms(t.criadaEm)
+      return t.origem.tipo === 'azure' && !Number.isNaN(criada) && agoraMs - criada < DIA_MS
+    })
+    .sort((a, b) => ms(b.criadaEm) - ms(a.criadaEm) || ordemNatural(a, b))
+
+  const novas = tasks.filter((t) => t.status === 'nova').sort((a, b) => ms(b.criadaEm) - ms(a.criadaEm) || ordemNatural(a, b))
+
+  return { esperam, executando, prontas, azureHoje, novas, totais: { ...contarPorStatus(tasks), esperam: esperam.length, executando: executando.length } }
+}
+
+// ------------------------------------------------------------------ as tasks do Azure na Configuração
+
+export const MAX_ITENS_DO_AZURE = 20
+
+/**
+ * O que o Jean digitou no campo "Itens acompanhados": números separados por vírgula, espaço ou quebra de linha. A regra é a da rota
+ * (`salvarConfigDeTasksDoAzure`): até 20 números de 3 a 9 dígitos, sem repetir. Texto vazio é válido e significa "nenhum item"
+ * (é como se para de acompanhar). Os zeros à esquerda são recusados: "0123" não é o item 123 do Azure.
+ */
+export function lerItensDigitados(texto: string): { ok: true; itens: number[] } | { ok: false; erro: string } {
+  const pedacos = texto.split(/[\s,;]+/).filter(Boolean)
+  const itens: number[] = []
+  for (const p of pedacos) {
+    if (!/^[1-9]\d{2,8}$/.test(p)) return { ok: false, erro: `“${p.slice(0, 20)}” não é um número de item do Azure (3 a 9 dígitos).` }
+    const n = Number(p)
+    if (itens.includes(n)) return { ok: false, erro: `O item ${n} aparece mais de uma vez.` }
+    itens.push(n)
+  }
+  if (itens.length > MAX_ITENS_DO_AZURE) return { ok: false, erro: `São até ${MAX_ITENS_DO_AZURE} itens; você digitou ${itens.length}.` }
+  return { ok: true, itens }
+}
+
+/**
+ * A linha de estado do bloco "Tasks do Azure" da Configuração: a última leitura, ou a falha dela com a mensagem (o Jean precisa saber
+ * por que a lista parou), ou "Ainda não leu.". `relativo` escreve "há 3 min" (ou "agora").
+ */
+export function linhaDaUltimaLeitura(ultima: { em: string; ok: boolean; cards?: number; mensagem?: string } | null, relativo: (iso: string) => string): string {
+  if (!ultima) return 'Ainda não leu.'
+  if (!ultima.ok) return `A última leitura falhou ${relativo(ultima.em)}: ${(ultima.mensagem ?? 'sem mensagem').replace(/[.\s]+$/, '')}.`
+  const cards = ultima.cards === undefined ? '' : `, ${ultima.cards} ${ultima.cards === 1 ? 'card' : 'cards'}`
+  return `Última leitura: ${relativo(ultima.em)}${cards}.`
+}
+
+/** O resultado de "Sincronizar agora", em uma frase. */
+export function frasesDaSincronizacao(r: { cards: number; criadas: unknown[]; atualizadas: unknown[]; finaisIgnorados: number; deOutros: number }): string {
+  const n = (x: number, um: string, varios: string) => `${x} ${x === 1 ? um : varios}`
+  const fora = [r.finaisIgnorados ? `${n(r.finaisIgnorados, 'já fechado', 'já fechados')}` : '', r.deOutros ? `${n(r.deOutros, 'de outra pessoa', 'de outras pessoas')}` : ''].filter(Boolean)
+  const resto = fora.length ? `; ${fora.join(' e ')} ${fora.length === 1 && (r.finaisIgnorados === 1 || r.deOutros === 1) ? 'ficou' : 'ficaram'} de fora` : ''
+  return `Leu ${n(r.cards, 'card', 'cards')}: ${n(r.criadas.length, 'nova', 'novas')}, ${n(r.atualizadas.length, 'atualizada', 'atualizadas')}${resto}.`
 }

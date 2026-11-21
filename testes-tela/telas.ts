@@ -27,7 +27,8 @@ const abrirPasso = async (p: Page, etapa: string) => {
 }
 
 export const TELAS: Tela[] = [
-  { nome: 'home', rota: '/' },
+  // A Principal desenha as tasks de todos os projetos depois de lê-las: espera o cabeçalho e a primeira ficha, senão a captura pega a tela vazia.
+  { nome: 'home', rota: '/', preparar: async (p) => void (await p.locator('.tasks-cab').first().waitFor(), await p.locator('.task-bloco').first().waitFor()) },
   // Espera o cabeçalho das tasks (a tela do projeto em volta da task trocou os botões `.ir-nova` pelo `.tasks-cab`) e a lista chegar.
   { nome: 'projeto', rota: '/p/laboratorio', preparar: async (p) => void (await p.locator('.tasks-cab').first().waitFor(), await p.locator('.task-bloco').first().waitFor()) },
   { nome: 'nova-atividade', rota: '/p/laboratorio/nova', preparar: async (p) => void (await p.locator('.aba-nova .pedido-novo').waitFor({ state: 'attached' })) },

@@ -2,9 +2,11 @@
 // dos commits, o nível de git do Claude e os repositórios. O token vai num
 // campo só de escrita e nunca volta para a tela.
 
-import { useState } from 'react'
-import type { EstadoGit, NivelGit } from '../../compartilhado/tipos.ts'
-import { escrever, lerComChave } from './dados.ts'
+import { useEffect, useId, useState } from 'react'
+import { frasesDaSincronizacao, lerItensDigitados, linhaDaUltimaLeitura } from '../../compartilhado/tasks.ts'
+import type { EstadoDeTasksDoAzure, EstadoGit, NivelGit } from '../../compartilhado/tipos.ts'
+import { escrever, lerComChave, lerTasksDoAzure, salvarTasksDoAzure, sincronizarTasksDoAzure } from './dados.ts'
+import { relativo } from './formatos.ts'
 
 const NIVEIS: { id: NivelGit; titulo: string; texto: string }[] = [
   { id: 'so-local', titulo: 'Só local', texto: 'Commit na branch da atividade, sem push.' },
@@ -71,15 +73,19 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
 
   if (!git.gerenciavel)
     return (
-      <section className="cfg-bloco" aria-label="Git">
-        <div className="rotulo">Git</div>
-        <div className="corpo">
-          <p className="cfg-linha">
-            A ficha deste projeto foi escrita à mão e usa a conta <b>{git.conta}</b>, compartilhada com outras integrações. Por enquanto, o git dele continua se ajustando na VPS, em ~/acessos. Nível de git hoje:{' '}
-            <b>{NIVEIS.find((n) => n.id === git.nivel)?.titulo ?? 'Branch da atividade'}</b>.
-          </p>
-        </div>
-      </section>
+      <>
+        <section className="cfg-bloco" aria-label="Git">
+          <div className="rotulo">Git</div>
+          <div className="corpo">
+            <p className="cfg-linha">
+              A ficha deste projeto foi escrita à mão e usa a conta <b>{git.conta}</b>, compartilhada com outras integrações. Por enquanto, o git dele continua se ajustando na VPS, em ~/acessos. Nível de git hoje:{' '}
+              <b>{NIVEIS.find((n) => n.id === git.nivel)?.titulo ?? 'Branch da atividade'}</b>.
+            </p>
+          </div>
+        </section>
+        {/* A ficha escrita à mão também pode ter o Azure conectado (o token mora na conta), e as tasks dependem só disso: sem este bloco aqui o projeto não teria onde marcar os itens. */}
+        {git.azure && <ConfigTasksDoAzure apelido={apelido} />}
+      </>
     )
 
   const visiveis = (repos ?? []).filter((r) => `${r.dono}/${r.nome}`.toLowerCase().includes(filtro.trim().toLowerCase())).slice(0, 50)
@@ -138,6 +144,8 @@ export function ConfigGit({ apelido, git, aoMudar }: { apelido: string; git: Est
       </section>
 
       <ConfigAzure apelido={apelido} azure={git.azure} aoMudar={aoMudar} />
+      {/* O bloco das tasks só existe com o Azure conectado: sem o token a ponte não tem como ler os cards (a rota recusa com 409). */}
+      {git.azure && <ConfigTasksDoAzure apelido={apelido} />}
 
       <section className="cfg-bloco" aria-label="Permissão de git">
         <div className="rotulo">Permissão de git</div>
@@ -463,6 +471,130 @@ function ConfigAzure({ apelido, azure, aoMudar }: { apelido: string; azure: Esta
         <p className="cfg-nota">
           O push e a branch das atividades funcionam com o Azure DevOps. Abrir PR e fazer merge lá a Arquiteta ainda não sabe: a ponte só tem a integração do GitHub.
         </p>
+      </div>
+    </section>
+  )
+}
+
+/**
+ * As tasks do Azure: de quais itens (pais) a Mikoshi lê os cards filhos. A Mikoshi só LÊ o Azure; a configuração mora no projeto
+ * (`/api/projetos/<a>/tasks-azure`) e a leitura corre sozinha a cada poucos minutos, então "Sincronizar agora" só adianta o relógio.
+ */
+function ConfigTasksDoAzure({ apelido }: { apelido: string }) {
+  const [estado, setEstado] = useState<EstadoDeTasksDoAzure | null>(null)
+  const [falhaDeLeitura, setFalhaDeLeitura] = useState<string | null>(null)
+  const [projeto, setProjeto] = useState('')
+  const [itens, setItens] = useState('')
+  const [responsavel, setResponsavel] = useState('')
+  const [ocupado, setOcupado] = useState<'salvar' | 'sincronizar' | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const idProjeto = useId()
+  const idItens = useId()
+  const idResp = useId()
+
+  /** Lê o estado; `preencher` põe o salvo nos campos (na primeira leitura e depois de salvar, nunca por cima do que o Jean está digitando). */
+  async function ler(preencher: boolean) {
+    const r = await lerTasksDoAzure(apelido)
+    if (!r.ok) return setFalhaDeLeitura(r.mensagem)
+    setFalhaDeLeitura(null)
+    setEstado(r.dados)
+    if (preencher) {
+      setProjeto(r.dados.config?.projeto ?? '')
+      setItens(r.dados.config?.itens.join(', ') ?? '')
+      setResponsavel(r.dados.config?.responsavel ?? '')
+    }
+  }
+  useEffect(() => {
+    void ler(true)
+    // O apelido não muda sem remontar a tela (a Configuração leva a chave do projeto).
+  }, [apelido])
+
+  const lidos = lerItensDigitados(itens)
+  const salvo = estado?.config ?? null
+  const mudou = projeto.trim() !== (salvo?.projeto ?? '') || (lidos.ok && lidos.itens.join(',') !== (salvo?.itens ?? []).join(',')) || responsavel.trim() !== (salvo?.responsavel ?? '')
+  const podeSalvar = !!estado && ocupado === null && lidos.ok && projeto.trim() !== '' && mudou
+  // O botão só existe com o que a rota exige: configuração salva com item e a ponte com o módulo (senão ela recusa com 409).
+  const podeSincronizar = !!estado && estado.moduloDasTasks && (salvo?.itens.length ?? 0) > 0
+
+  async function salvar() {
+    if (!lidos.ok) return
+    setOcupado('salvar')
+    setErro(null)
+    setAviso(null)
+    const r = await salvarTasksDoAzure(apelido, { projeto: projeto.trim(), itens: lidos.itens, responsavel: responsavel.trim() || null })
+    setOcupado(null)
+    if (!r.ok) return setErro(r.mensagem)
+    setAviso('Configuração salva. Os cards novos entram na próxima leitura.')
+    await ler(true)
+  }
+
+  async function sincronizar() {
+    setOcupado('sincronizar')
+    setErro(null)
+    setAviso(null)
+    const r = await sincronizarTasksDoAzure(apelido)
+    setOcupado(null)
+    if (!r.ok) setErro(r.mensagem)
+    else setAviso(frasesDaSincronizacao(r))
+    await ler(false)
+  }
+
+  return (
+    <section className="cfg-bloco" aria-label="Tasks do Azure">
+      <div className="rotulo">Tasks do Azure</div>
+      <div className="corpo">
+        <p className="cfg-linha">A Mikoshi só lê o Azure. Entram como task os cards filhos dos itens que você marcar aqui; card novo aparece sozinho, em até 5 minutos.</p>
+
+        <div className="tasks-cfg-campo">
+          <label htmlFor={idProjeto}>Projeto no Azure</label>
+          <input id={idProjeto} className="campo-nome" value={projeto} maxLength={64} disabled={ocupado !== null} onChange={(e) => setProjeto(e.target.value)} spellCheck={false} />
+          <span className="cfg-nota">o nome que aparece depois da organização, no endereço do board</span>
+        </div>
+        <div className="tasks-cfg-campo">
+          <label htmlFor={idItens}>Itens acompanhados</label>
+          <input id={idItens} className="campo-nome" value={itens} disabled={ocupado !== null} onChange={(e) => setItens(e.target.value)} spellCheck={false} inputMode="numeric" aria-invalid={!lidos.ok} aria-describedby={lidos.ok ? undefined : `${idItens}-erro`} />
+          <span className="cfg-nota">o número do item pai, por exemplo 22068; vários, separados por vírgula ou espaço</span>
+          {!lidos.ok && (
+            <p id={`${idItens}-erro`} className="recusa" role="alert">
+              {lidos.erro}
+            </p>
+          )}
+        </div>
+        <div className="tasks-cfg-campo">
+          <label htmlFor={idResp}>Só os cards de</label>
+          <input id={idResp} className="campo-nome" value={responsavel} maxLength={120} disabled={ocupado !== null} onChange={(e) => setResponsavel(e.target.value)} spellCheck={false} />
+          <span className="cfg-nota">seu nome ou e-mail como aparece no Azure; vazio traz os de todos</span>
+        </div>
+
+        <div className="cfg-linha-form">
+          <button className="botao principal" disabled={!podeSalvar} onClick={() => void salvar()}>
+            {ocupado === 'salvar' ? 'Salvando…' : 'Salvar'}
+          </button>
+          {podeSincronizar && (
+            <button className="botao" disabled={ocupado !== null} onClick={() => void sincronizar()}>
+              {ocupado === 'sincronizar' ? 'Lendo o Azure…' : 'Sincronizar agora'}
+            </button>
+          )}
+        </div>
+        {aviso && <p className="cfg-ok">{aviso}</p>}
+        {erro && (
+          <p className="recusa" role="alert">
+            {erro}
+          </p>
+        )}
+        {falhaDeLeitura && (
+          <p className="recusa" role="alert">
+            Não consegui ler o estado das tasks do Azure: {falhaDeLeitura}
+          </p>
+        )}
+        {estado && (
+          <p className="cfg-nota">
+            {estado.moduloDasTasks
+              ? linhaDaUltimaLeitura(estado.ultima, (iso) => relativo(iso, Date.now()))
+              : 'A ponte desta máquina ainda não tem o módulo das tasks: a configuração fica salva e a leitura começa quando ele chegar.'}
+          </p>
+        )}
       </div>
     </section>
   )

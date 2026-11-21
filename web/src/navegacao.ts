@@ -68,3 +68,12 @@ export function irPara(caminhoNovo: string) {
   history.pushState(null, '', `${caminhoNovo}${location.search}`)
   dispatchEvent(new PopStateEvent('popstate'))
 }
+
+// A Principal leva a uma task do projeto JÁ aberta. O pedido vai por aqui, e não por `?task=` no endereço: `ir` e `irPara` acrescentam
+// `location.search` a todo endereço, então um `?task=` ficaria grudado em cada tela seguinte. É um recado de uma vez só: a tela do
+// projeto o lê ao abrir (`taskPedida`) e o apaga no mesmo efeito (`limparTaskPedida`); quem não passa pela Principal nunca o vê.
+let taskDoPedido: { apelido: string; id: string } | null = null
+export const pedirTask = (apelido: string, id: string) => void (taskDoPedido = { apelido, id })
+/** Leitura sem efeito (o React pode chamar o inicializador duas vezes em desenvolvimento); quem consome apaga em `limparTaskPedida`. */
+export const taskPedida = (apelido: string): string | null => (taskDoPedido?.apelido === apelido ? taskDoPedido.id : null)
+export const limparTaskPedida = () => void (taskDoPedido = null)

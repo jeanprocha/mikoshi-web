@@ -4,6 +4,9 @@ import {
   agruparPorItemDoAzure,
   arvoreDeTasks,
   contarPorStatus,
+  frasesDaSincronizacao,
+  lerItensDigitados,
+  linhaDaUltimaLeitura,
   linhaDoAzure,
   linhaDoStatus,
   oQuePede,
@@ -12,9 +15,10 @@ import {
   progressoDoPai,
   ROTULO_DO_STATUS,
   rotuloDoIndicador,
+  secoesDaPrincipal,
   URGENCIA
 } from '../compartilhado/tasks.ts'
-import type { Resumo, StatusDaTask, TaskDaTela } from '../compartilhado/tipos.ts'
+import type { Resumo, StatusDaTask, TaskDaTela, TasksDoProjeto } from '../compartilhado/tipos.ts'
 
 // As regras puras da tela das tasks (compartilhado/tasks.ts): ordem, árvore, contagens, progresso, rótulos.
 
@@ -205,4 +209,101 @@ test('linha do Azure: um ou vários itens, última leitura boa, falha e "ainda n
   assert.equal(linhaDoAzure({ itens: [1000, 2000, 3000], ultima: null }, rel), 'Azure DevOps · acompanha os itens 1000, 2000 e 3000 · ainda não leu')
   assert.equal(linhaDoAzure({ itens: [22068], ultima: { em: 'x', ok: false, mensagem: 'token recusado' } }, rel), 'Azure DevOps · acompanha o item 22068 · a última leitura falhou: token recusado')
   assert.equal(linhaDoAzure({ itens: [], ultima: null }, rel), 'Azure DevOps · nenhum item marcado · ainda não leu')
+})
+
+// ------------------------------------------------------------------ a Principal
+
+const doProjeto = (apelido: string, tasks: TaskDaTela[]): TasksDoProjeto => ({ apelido, moduloDasTasks: true, tasks: tasks.map((t) => ({ ...t, apelido })), semTask: [], azure: null })
+const AGORA = Date.parse('2026-11-21T12:00:00.000Z')
+const hAtras = (h: number) => new Date(AGORA - h * 3_600_000).toISOString()
+const chavesDe = (xs: { tipo: string; task?: TaskDaTela; atividade?: Resumo }[]) => xs.map((x) => (x.tipo === 'task' ? `t:${x.task!.apelido}:${x.task!.id}` : `a:${x.atividade!.slug}`))
+
+test('Principal: Esperam você mistura task e atividade sem task, a que espera há mais tempo primeiro', () => {
+  const projetos = [
+    doProjeto('rein', [task('22276.4', 'espera-voce', { mudouEm: hAtras(1) }), task('22143', 'espera-voce', { mudouEm: hAtras(5) })]),
+    doProjeto('lab', [task('T7', 'espera-voce', { mudouEm: hAtras(3) })])
+  ]
+  const lista = {
+    emCurso: [
+      atividade({ slug: 'dkt-a', apelido: 'dkt', estado: 'aguardando-ok', criadaEm: hAtras(4), perguntaAberta: { id: 'p', tipo: 'gate-plano' } }),
+      atividade({ slug: 'dkt-b', apelido: 'dkt', estado: 'aguardando-ok', criadaEm: hAtras(0.5), perguntaAberta: null }) // sem pergunta: não pede o Jean
+    ]
+  }
+  const s = secoesDaPrincipal(projetos, lista, AGORA)
+  assert.deepEqual(chavesDe(s.esperam), ['t:rein:22143', 'a:dkt-a', 't:lab:T7', 't:rein:22276.4'])
+  assert.equal(s.totais.esperam, 4, 'o número do cabeçalho é o da lista: conta a atividade sem task')
+})
+
+test('Principal: a atividade que uma task cita aparece só pela task; sem task, em execução usa a mesma lista do projeto', () => {
+  const projetos = [doProjeto('rein', [task('1', 'executando', { mudouEm: hAtras(2), atividades: ['rein-x'] })])]
+  const lista = {
+    emCurso: [
+      atividade({ slug: 'rein-x', apelido: 'rein', estado: 'executando' }), // citada
+      atividade({ slug: 'rein-y', apelido: 'rein', estado: 'qa', criadaEm: hAtras(6) }),
+      atividade({ slug: 'rein-z', apelido: 'rein', estado: 'recebida' }), // "Registradas": não está em execução
+      atividade({ slug: 'rein-w', apelido: 'rein', estado: 'executando', local: 'backlog' })
+    ]
+  }
+  const s = secoesDaPrincipal(projetos, lista, AGORA)
+  assert.deepEqual(chavesDe(s.executando), ['a:rein-y', 't:rein:1'])
+  assert.equal(s.totais.executando, 2)
+  assert.deepEqual(secoesDaPrincipal(projetos, null, AGORA).executando.map((x) => x.tipo), ['task'], 'sem a lista de atividades, só as tasks')
+})
+
+test('Principal: Prontas são as abertas de todos os projetos, a SPEC mais recente primeiro', () => {
+  const spec = (h: number) => ({ em: hAtras(h), por: 'po', tipo: 'código', porte: 'pequena', criterios: 2 })
+  const projetos = [doProjeto('rein', [task('22276.5', 'aberta', { spec: spec(2) }), task('T41', 'aberta', { spec: spec(1) })]), doProjeto('mik', [task('T3', 'aberta', { spec: spec(26) }), task('T4', 'nova')])]
+  const s = secoesDaPrincipal(projetos, { emCurso: [] }, AGORA)
+  assert.deepEqual(s.prontas.map((t) => `${t.apelido}:${t.id}`), ['rein:T41', 'rein:22276.5', 'mik:T3'])
+  assert.deepEqual(s.novas.map((t) => t.id), ['T4'])
+})
+
+test('Principal: "Chegaram do Azure hoje" são as do Azure criadas nas últimas 24 h, a mais nova primeiro', () => {
+  const doAzure = (id: string, h: number) => task(id, 'nova', { origem: { tipo: 'azure', ref: id }, criadaEm: hAtras(h) })
+  const projetos = [doProjeto('rein', [doAzure('22422', 3), doAzure('22400', 23.9), doAzure('22300', 24), doAzure('22200', 30), task('T1', 'nova', { criadaEm: hAtras(1) }), task('22500', 'aberta', { origem: { tipo: 'azure' }, criadaEm: 'sem data' })])]
+  const s = secoesDaPrincipal(projetos, { emCurso: [] }, AGORA)
+  assert.deepEqual(s.azureHoje.map((t) => t.id), ['22422', '22400'], 'exatamente 24 h já saiu; origem de outro tipo e data inválida ficam de fora')
+})
+
+test('Principal: os seis totais somam todos os projetos e vazio dá tudo zero', () => {
+  const projetos = [
+    doProjeto('rein', [task('1', 'aberta'), task('2', 'aberta'), task('3', 'pendencia'), task('4', 'finalizada'), task('5', 'cancelada')]),
+    doProjeto('lab', [task('T1', 'aberta'), task('T2', 'nova'), task('T3', 'pendencia'), task('T4', 'finalizada')])
+  ]
+  assert.deepEqual(secoesDaPrincipal(projetos, { emCurso: [] }, AGORA).totais, { esperam: 0, executando: 0, abertas: 3, novas: 1, pendencias: 2, finalizadas: 2 })
+  const vazio = secoesDaPrincipal([], null, AGORA)
+  assert.deepEqual(vazio.totais, { esperam: 0, executando: 0, abertas: 0, novas: 0, pendencias: 0, finalizadas: 0 })
+  assert.deepEqual([vazio.esperam, vazio.executando, vazio.prontas, vazio.azureHoje], [[], [], [], []])
+})
+
+// ------------------------------------------------------------------ as tasks do Azure na Configuração
+
+test('lerItensDigitados: vírgula, espaço e quebra de linha; repetido, fora da faixa, vazio e mais de 20', () => {
+  assert.deepEqual(lerItensDigitados('22068'), { ok: true, itens: [22068] })
+  assert.deepEqual(lerItensDigitados('22068, 22070,22071'), { ok: true, itens: [22068, 22070, 22071] })
+  assert.deepEqual(lerItensDigitados('  22068   22070\n22071 '), { ok: true, itens: [22068, 22070, 22071] })
+  assert.deepEqual(lerItensDigitados(''), { ok: true, itens: [] })
+  assert.deepEqual(lerItensDigitados(' , '), { ok: true, itens: [] })
+  assert.deepEqual(lerItensDigitados('100 999999999'), { ok: true, itens: [100, 999999999] }, 'os limites da faixa valem')
+  const repetido = lerItensDigitados('22068 22070 22068')
+  assert.equal(repetido.ok, false)
+  assert.match(repetido.ok ? '' : repetido.erro, /22068.*mais de uma vez/)
+  for (const ruim of ['99', '1000000000', '0123', 'abc', '22068 x', '-5', '22,5']) assert.equal(lerItensDigitados(ruim).ok, false, `"${ruim}" não é um item`)
+  const vinte = Array.from({ length: 20 }, (_, i) => 1000 + i).join(' ')
+  assert.equal(lerItensDigitados(vinte).ok, true)
+  const vinteEUm = lerItensDigitados(`${vinte} 5000`)
+  assert.equal(vinteEUm.ok, false)
+  assert.match(vinteEUm.ok ? '' : vinteEUm.erro, /até 20.*21/)
+})
+
+test('linha da última leitura e frase da sincronização', () => {
+  const rel = () => 'há 3 min'
+  assert.equal(linhaDaUltimaLeitura(null, rel), 'Ainda não leu.')
+  assert.equal(linhaDaUltimaLeitura({ em: 'x', ok: true, cards: 4 }, rel), 'Última leitura: há 3 min, 4 cards.')
+  assert.equal(linhaDaUltimaLeitura({ em: 'x', ok: true, cards: 1 }, rel), 'Última leitura: há 3 min, 1 card.')
+  assert.equal(linhaDaUltimaLeitura({ em: 'x', ok: true }, rel), 'Última leitura: há 3 min.')
+  assert.equal(linhaDaUltimaLeitura({ em: 'x', ok: false, mensagem: 'token recusado.' }, rel), 'A última leitura falhou há 3 min: token recusado.')
+  assert.equal(frasesDaSincronizacao({ cards: 6, criadas: ['a', 'b'], atualizadas: ['c'], finaisIgnorados: 3, deOutros: 1 }), 'Leu 6 cards: 2 novas, 1 atualizada; 3 já fechados e 1 de outra pessoa ficaram de fora.')
+  assert.equal(frasesDaSincronizacao({ cards: 1, criadas: ['a'], atualizadas: [], finaisIgnorados: 0, deOutros: 0 }), 'Leu 1 card: 1 nova, 0 atualizadas.')
+  assert.equal(frasesDaSincronizacao({ cards: 2, criadas: [], atualizadas: [], finaisIgnorados: 1, deOutros: 0 }), 'Leu 2 cards: 0 novas, 0 atualizadas; 1 já fechado ficou de fora.')
 })

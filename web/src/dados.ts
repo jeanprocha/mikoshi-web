@@ -3,7 +3,7 @@
 // que chegar depois). Os tipos são os do próprio servidor, só como tipo.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { AmbienteDoConsole, ChatPrincipal, DetalheDaTask, TaskDaTela, TasksDoProjeto, ContextoDaConversa, Detalhe, EstadoDaVpn, ResultadoDoConsole, TabelaDoEsquema, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
+import type { AmbienteDoConsole, ChatPrincipal, ConfigDeTasksDoAzure, DetalheDaTask, EstadoDeTasksDoAzure, TaskDaTela, TasksDoProjeto, ContextoDaConversa, Detalhe, EstadoDaVpn, ResultadoDoConsole, TabelaDoEsquema, EstadoDaConversa, Resumo, ResumoDoTerminal, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import type { Documento } from '../../compartilhado/tipos.ts'
 import { type EventoCru, type Linha, Normalizador } from '../../compartilhado/linhas.ts'
 import { registrarNomes } from './formatos.ts'
@@ -575,3 +575,33 @@ export const criarTask = (apelido: string, corpo: { titulo: string; pedido?: str
 export const comentarNaTask = (apelido: string, id: string, texto: string) => escrever<TaskGravada>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}/comentar`, { texto })
 export const mudarStatusDaTask = (apelido: string, id: string, para: 'nova' | 'pendencia' | 'bloqueada' | 'cancelada' | 'finalizada', motivo?: string) =>
   escrever<TaskGravada>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}/status`, { para, ...(motivo ? { motivo } : {}) })
+
+/**
+ * As tasks de TODOS os projetos (a Principal), relidas na cadência da lista. Sem chave, como `/api/atividades`. `recarregar` refaz já
+ * e não apaga o que está na tela (senão a home piscaria "Carregando" a cada gravação).
+ */
+export function useTasks() {
+  const [dados, setDados] = useState<TasksDoProjeto[] | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [pedido, setPedido] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    const ler = () =>
+      json<{ projetos: TasksDoProjeto[] }>('/api/tasks')
+        .then((d) => vivo && (setDados(d.projetos), setErro(null)))
+        .catch((e: unknown) => vivo && setErro(String(e)))
+    ler()
+    const t = setInterval(ler, LISTA_MS)
+    return () => {
+      vivo = false
+      clearInterval(t)
+    }
+  }, [pedido])
+  return { dados, erro, recarregar: () => setPedido((n) => n + 1) }
+}
+
+// As tasks do Azure de um projeto (Configuração). A leitura pede a chave (a organização e o estado da leitura são do projeto); as escritas, também.
+export const lerTasksDoAzure = (apelido: string) => lerComChave<EstadoDeTasksDoAzure>(`/api/projetos/${apelido}/tasks-azure`)
+export const salvarTasksDoAzure = (apelido: string, config: ConfigDeTasksDoAzure) => escrever<{ config: ConfigDeTasksDoAzure }>(`/api/projetos/${apelido}/tasks-azure`, config)
+export type LeituraDoAzure = { cards: number; criadas: string[]; atualizadas: string[]; finaisIgnorados: number; deOutros: number }
+export const sincronizarTasksDoAzure = (apelido: string) => escrever<LeituraDoAzure>(`/api/projetos/${apelido}/tasks-azure/sincronizar`, {})

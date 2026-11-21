@@ -4,7 +4,7 @@
 // agrupadas pelo que pedem do Jean; clicar numa atividade abre a aba dela.
 // Nova atividade (o "+"): o pedido já neste projeto.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { type Lista, useTasksDoProjeto } from './dados.ts'
 import { Ficha, FichaCompacta, pede } from './Ficha.tsx'
@@ -13,6 +13,8 @@ import { AvisoFalha } from './AvisoFalha.tsx'
 import { Pedido } from './Pedido.tsx'
 import { NovaAtividade } from './NovaAtividade.tsx'
 import { AreaDasTasks } from './Tasks.tsx'
+import { limparTaskPedida, taskPedida } from './navegacao.ts'
+import { EM_EXECUCAO } from '../../compartilhado/tasks.ts'
 
 // 30/10 (pedido do Jean): "Esperam você" e "Em execução" são cartões; "Registradas" e "Concluídas" são linhas compactas,
 // e só as primeiras aparecem — na REIN eram 30 e 89 cartões, e a Visão geral virou uma parede. `compacto` é a linha;
@@ -20,8 +22,8 @@ import { AreaDasTasks } from './Tasks.tsx'
 type Grupo = { titulo: string; filtro: (a: Resumo) => boolean; compacto?: boolean; mostrar?: number }
 export const MOSTRAR_POR_PADRAO = 12
 // G.29: plano, QA, revisão e o merge já dado são trabalho andando, como executando e spec. `aguardando-ok` sem pergunta
-// (a Arquiteta refazendo o plano) e `recebida` seguem em "Registradas", como antes.
-const EM_EXECUCAO: readonly string[] = ['executando', 'spec', 'plano', 'qa', 'revisao', 'aguardando-merge']
+// (a Arquiteta refazendo o plano) e `recebida` seguem em "Registradas", como antes. A lista (`EM_EXECUCAO`) agora é de
+// `compartilhado/tasks.ts`: a Principal usa a mesma, e as duas telas não podem discordar do que é "em execução".
 const GRUPOS: Grupo[] = [
   { titulo: 'Esperam você', filtro: pede },
   { titulo: 'Em execução', filtro: (a) => a.local === 'atividades' && !pede(a) && EM_EXECUCAO.includes(a.estado) },
@@ -74,6 +76,11 @@ export function Projeto(p: {
   const { apelido, lista, agora } = p
   // 21/11: a tela é em volta da task. Os hooks vêm antes de qualquer retorno antecipado.
   const { dados, erro: erroDasTasks, recarregar } = useTasksDoProjeto(apelido)
+  // Vindo da Principal, a task a abrir. O estado inicial lê sem apagar; o efeito apaga, para o recado valer uma vez só.
+  // O apelido vai junto: a tela do projeto fica montada ao trocar de projeto pela baia, e a task de A não pode abrir em B.
+  const [pedido] = useState(() => ({ apelido, id: taskPedida(apelido) }))
+  const abrirTask = pedido.apelido === apelido ? pedido.id : null
+  useEffect(() => limparTaskPedida(), [])
   const registrado = p.projetos?.find((x) => x.apelido === apelido) ?? null
   const emCurso = (lista?.emCurso ?? []).filter((a) => a.apelido === apelido).sort((x, y) => Date.parse(y.criadaEm) - Date.parse(x.criadaEm))
   const concluidas = (lista?.backlog ?? []).filter((a) => a.apelido === apelido)
@@ -116,6 +123,7 @@ export function Projeto(p: {
             filtro, task aberta e formulário recomeçam ao trocar de projeto. Os avisos abaixo continuam exatamente como eram. */}
         <AreaDasTasks
           key={apelido}
+          abrirTask={abrirTask}
           apelido={apelido}
           nome={nomeDoProjeto(apelido)}
           registrado={registrado}

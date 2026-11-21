@@ -6,13 +6,14 @@
 // Regra de ouro desta tela: nenhum botão finge uma ação. Só existe botão para o que uma rota faz de verdade (criar, comentar,
 // mudar o status) ou para navegar ("Abrir a atividade"). Entregar a task à Arquiteta é a etapa seguinte e não aparece aqui.
 
-import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   agruparPorItemDoAzure,
   arvoreDeTasks,
   contarPorStatus,
+  type ContagemDeTasks,
   estaFechada,
   linhaDoAzure,
   linhaDoStatus,
@@ -25,7 +26,7 @@ import {
 } from '../../compartilhado/tasks.ts'
 import { ESTADOS_ATIVOS, type DetalheDaTask, type ResumoProjeto, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import { comentarNaTask, criarTask, detalheDaTask, mudarStatusDaTask } from './dados.ts'
-import { relativo, usd } from './formatos.ts'
+import { projeto as nomeDoProjeto, relativo, usd } from './formatos.ts'
 import { ARQUITETA } from './NovaAtividade.tsx'
 
 const MOSTRAR_POR_PADRAO = 12
@@ -36,7 +37,7 @@ const LINHAS_DA_SPEC = 30
 
 export type Filtro = 'esperam' | 'executando' | 'abertas' | 'novas' | 'pendencias' | 'finalizadas'
 const STATUS_DO_FILTRO: Partial<Record<Filtro, StatusDaTask>> = { esperam: 'espera-voce', executando: 'executando', abertas: 'aberta', novas: 'nova' }
-const REGUA: { filtro: Filtro; rotulo: string }[] = [
+export const REGUA: { filtro: Filtro; rotulo: string }[] = [
   { filtro: 'esperam', rotulo: 'Esperam você' },
   { filtro: 'executando', rotulo: 'Executando' },
   { filtro: 'abertas', rotulo: 'Abertas' },
@@ -44,6 +45,37 @@ const REGUA: { filtro: Filtro; rotulo: string }[] = [
   { filtro: 'pendencias', rotulo: 'Pendências' },
   { filtro: 'finalizadas', rotulo: 'Finalizadas' }
 ]
+
+/**
+ * A régua de seis números. É a mesma do projeto e da Principal. `soNumero` lista os filtros que NÃO viram botão (na Principal,
+ * pendências e finalizadas só mostram o total): são `<div>` com o mesmo desenho, para a régua não prometer um filtro que a tela não tem.
+ */
+export function ReguaDeTasks(p: { contagem: ContagemDeTasks; carregada: boolean; filtro: Filtro | null; aoFiltrar: (f: Filtro) => void; soNumero?: readonly Filtro[] }) {
+  return (
+    <div className="tasks-regua" role="group" aria-label="Filtrar as tasks por status">
+      {REGUA.map((r) => {
+        const n = p.contagem[r.filtro]
+        const miolo = (
+          <>
+            <span>{r.rotulo}</span>
+            <b>{p.carregada ? n : '—'}</b>
+          </>
+        )
+        if (p.soNumero?.includes(r.filtro))
+          return (
+            <div key={r.filtro} className="tasks-regua-numero">
+              {miolo}
+            </div>
+          )
+        return (
+          <button key={r.filtro} type="button" aria-pressed={p.filtro === r.filtro} disabled={!p.carregada} data-pede={r.filtro === 'esperam' && n > 0 ? true : undefined} onClick={() => p.aoFiltrar(r.filtro)}>
+            {miolo}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 // ------------------------------------------------------------------ pequenos formatos
 
@@ -92,21 +124,32 @@ type PropsDeBloco = {
   aoAlternar: (id: string) => void
   /** O que abre embaixo da ficha, dentro do mesmo bloco. */
   detalhe: ReactNode
+  /** Na Principal: a sigla do projeto vai no indicador e o número da task embaixo; o clique leva ao projeto (não expande, então sem `aria-expanded`). */
+  sigla?: string
+  /** Na Principal: o que vai na coluna da direita no lugar de "há quanto tempo" e custo (ex.: "chegou 09:12"). */
+  numero?: string
 }
 
 /** A ficha de uma task: indicador (número e rótulo), nome (título e linha de status) e números (tempo e custo). O clique abre o detalhe no lugar. */
-function BlocoDeTask(p: PropsDeBloco) {
+export function BlocoDeTask(p: PropsDeBloco) {
   const t = p.task
   const fechada = estaFechada(t)
   const custo = t.atividade && !fechada ? `${aoVivo(t)}${usd(t.atividade.custo.totalUsd)}` : null
   const linha = linhaDoStatus(t, (iso) => relativo(iso, p.agora), data)
   return (
-    <section className="task-bloco" data-status={t.status} data-fechada={fechada || undefined} data-aberta={p.aberta || undefined} aria-label={`Task ${t.id}, ${ROTULO_DO_STATUS[t.status]}`}>
-      <button type="button" className="task-ficha" aria-expanded={p.aberta} onClick={() => p.aoAlternar(t.id)}>
-        <span className="task-ind">
-          <span className="task-id">{t.id}</span>
-          {!fechada && <small>{rotuloDoIndicador(t)}</small>}
-        </span>
+    <section className="task-bloco" data-task={t.id} data-status={t.status} data-fechada={fechada || undefined} data-aberta={p.aberta || undefined} aria-label={`Task ${t.id}, ${ROTULO_DO_STATUS[t.status]}${p.sigla ? `, ${nomeDoProjeto(t.apelido)}` : ''}`}>
+      <button type="button" className="task-ficha" aria-expanded={p.sigla ? undefined : p.aberta} onClick={() => p.aoAlternar(t.id)}>
+        {p.sigla ? (
+          <span className="task-ind task-ind-sigla">
+            <span className="task-sigla">{p.sigla}</span>
+            <small>{t.id}</small>
+          </span>
+        ) : (
+          <span className="task-ind">
+            <span className="task-id">{t.id}</span>
+            {!fechada && <small>{rotuloDoIndicador(t)}</small>}
+          </span>
+        )}
         <span className="task-nome">
           <span className="task-titulo">
             <strong>{t.titulo}</strong>
@@ -120,7 +163,9 @@ function BlocoDeTask(p: PropsDeBloco) {
           )}
         </span>
         <span className="task-nums">
-          {fechada ? (
+          {p.numero ? (
+            <span>{p.numero}</span>
+          ) : fechada ? (
             <span>{linha}</span>
           ) : (
             <>
@@ -142,7 +187,7 @@ function CabecalhoDoPai(p: PropsDeBloco & { filhas: TaskDaTela[] }) {
   const { feitas, total } = progressoDoPai(p.filhas)
   const segmentos = Array.from({ length: total }, (_, i) => i < feitas)
   return (
-    <section className="task-pai" data-aberta={p.aberta || undefined} aria-label={`Task ${t.id}, com ${total} filhas`}>
+    <section className="task-pai" data-task={t.id} data-aberta={p.aberta || undefined} aria-label={`Task ${t.id}, com ${total} filhas`}>
       <button type="button" className="task-pai-cab" aria-expanded={p.aberta} onClick={() => p.aoAlternar(t.id)}>
         <span className="task-id">{t.id}</span>
         <strong>{t.titulo}</strong>
@@ -489,14 +534,39 @@ export function AreaDasTasks(p: {
   avisos: ReactNode
   /** As atividades que nenhuma task cita, com os mesmos grupos de sempre; `null` quando não há nenhuma. */
   atividadesSemTask: ReactNode
+  /** A task a deixar aberta e à vista quando a lista chegar (vinda da Principal). Lida uma vez; sem ela a tela se comporta como sempre. */
+  abrirTask?: string | null
 }) {
   const { dados } = p
   const [filtro, setFiltro] = useState<Filtro | null>(null)
   const [aberta, setAberta] = useState<string | null>(null)
+  // A task pedida pode chegar antes da lista (a rota das tasks ainda carrega): guarda-se o pedido e se cumpre uma vez, quando `dados` chega.
+  const pedida = useRef(p.abrirTask ?? null)
+  const rolarAte = useRef<string | null>(null)
   const [formAberto, setFormAberto] = useState(false)
   const [versao, setVersao] = useState(0)
   const [pendenciasAbertas, setPendenciasAbertas] = useState(false)
   const [fechadasAbertas, setFechadasAbertas] = useState(false)
+
+  // Cumpre o pedido da Principal: abre a task e, se ela mora numa lista recolhida (pendência, finalizada), abre a lista também.
+  useEffect(() => {
+    if (!pedida.current || !dados) return
+    const t = dados.tasks.find((x) => x.id === pedida.current)
+    pedida.current = null
+    if (!t) return
+    if (t.status === 'pendencia') setPendenciasAbertas(true)
+    if (estaFechada(t)) setFechadasAbertas(true)
+    setAberta(t.id)
+    rolarAte.current = t.id
+  }, [dados])
+  // Depois que o detalhe entrou no DOM, rola até a task (o detalhe empurra a ficha, então não dá para rolar antes).
+  useEffect(() => {
+    const id = rolarAte.current
+    if (!id || aberta !== id) return
+    rolarAte.current = null
+    const alvo = [...document.querySelectorAll<HTMLElement>('[data-task]')].find((e) => e.dataset.task === id)
+    alvo?.scrollIntoView({ block: 'start' })
+  }, [aberta, dados])
 
   const arvore = useMemo(() => arvoreDeTasks(dados?.tasks ?? []), [dados])
   const contagem = useMemo(() => contarPorStatus(dados?.tasks ?? []), [dados])
@@ -578,17 +648,7 @@ export function AreaDasTasks(p: {
             )}
           </div>
         </div>
-        <div className="tasks-regua" role="group" aria-label="Filtrar as tasks por status">
-          {REGUA.map((r) => {
-            const n = contagem[r.filtro]
-            return (
-              <button key={r.filtro} type="button" aria-pressed={filtro === r.filtro} disabled={!dados} data-pede={r.filtro === 'esperam' && n > 0 ? true : undefined} onClick={() => filtrarPor(r.filtro)}>
-                <span>{r.rotulo}</span>
-                <b>{dados ? n : '—'}</b>
-              </button>
-            )
-          })}
-        </div>
+        <ReguaDeTasks contagem={contagem} carregada={!!dados} filtro={filtro} aoFiltrar={filtrarPor} />
       </header>
 
       {dados && !escrita && <p className="task-quieto tasks-leitura">Só leitura: a ponte desta máquina ainda não tem o módulo das tasks.</p>}
