@@ -667,8 +667,11 @@ export type TasksDoProjeto = {
   tasks: TaskDaTela[]
   /** As atividades do projeto que nenhuma task cita (antes da adoção, são todas): a tela continua mostrando-as. */
   semTask: string[]
-  /** A PO das tasks: `ligada` = o arquivo da ponte existe; `rodando` = o id da task que ela escreve agora, só quando é deste projeto. */
-  po: { ligada: boolean; rodando: string | null }
+  /**
+   * A PO das tasks: `ligada` = o arquivo da ponte existe; `rodando` = o id da task que ela escreve agora, só quando é deste projeto;
+   * `pausa` = a fila parou sozinha porque a API recusou a sessão (login, limite do plano), com o motivo e até quando. Ausente sem pausa.
+   */
+  po: { ligada: boolean; rodando: string | null; pausa?: { ate: string; motivo: string } }
   /** Os itens do Azure acompanhados e a última leitura; `null` sem configuração. Sem a organização (a rota de leitura não pede chave). */
   azure: { itens: number[]; ultima: { em: string; ok: boolean; mensagem?: string } | null } | null
 }

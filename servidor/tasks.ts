@@ -88,6 +88,25 @@ function lerPo(v: unknown): TaskDaTela['po'] {
 
 const arquivoPoLigada = (raiz: string) => join(raiz, 'mikoshi-ponte', 'po-das-tasks.ligada')
 const arquivoPoTrava = (raiz: string) => join(raiz, 'tasks', '.po-trava', 'dono.json')
+const arquivoPoPausa = (raiz: string) => join(raiz, 'tasks', '.po-pausa.json')
+
+/**
+ * A pausa que a fila da PO pôs sozinha quando a API recusou a sessão (login caído, limite do plano, serviço fora). É da casa toda,
+ * então vale para qualquer projeto. Sem ela na tela, a task nova diria "na fila da PO" por horas sem ninguém saber que a fila parou.
+ */
+function pausaDaPo(raiz: string): { ate: string; motivo: string } | null {
+  const bruto = lerTexto(arquivoPoPausa(raiz), 10_000)
+  if (bruto === null) return null
+  try {
+    const j = JSON.parse(bruto) as Record<string, unknown> | null
+    if (!j || typeof j !== 'object' || !texto(j.ate)) return null
+    const ate = Date.parse(j.ate)
+    if (Number.isNaN(ate) || ate <= Date.now()) return null
+    return { ate: j.ate, motivo: texto(j.motivo) ? j.motivo.slice(0, 200) : 'a API recusou a sessão' }
+  } catch {
+    return null
+  }
+}
 
 /** `rodando` só vale para o projeto dono da rodada: a trava é da casa toda (uma rodada de cada vez), e a task de outro projeto não está "sendo escrita" aqui. */
 function estadoDaPo(raiz: string, apelido: string): TasksDoProjeto['po'] {
@@ -101,7 +120,8 @@ function estadoDaPo(raiz: string, apelido: string): TasksDoProjeto['po'] {
       // trava torta (escrita pela metade): como se não houvesse rodada
     }
   }
-  return { ligada: existsSync(arquivoPoLigada(raiz)), rodando }
+  const pausa = pausaDaPo(raiz)
+  return { ligada: existsSync(arquivoPoLigada(raiz)), rodando, ...(pausa ? { pausa } : {}) }
 }
 
 /** Um `task.json` torto (JSON ruim, id diferente da pasta, status fora da lista, título que não é texto, atividades que não é lista) é PULADO: a tela não cai por um registro ruim. */

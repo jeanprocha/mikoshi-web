@@ -502,7 +502,15 @@ function DetalheDaTaskTela(p: PropsDoDetalhe) {
 
 // ------------------------------------------------------------------ a Nova task
 
-function NovaTask(p: { apelido: string; /** A PO em segundo plano está ligada nesta máquina: muda o que acontece com a task depois de nascer. */ poLigada: boolean; aoCriou: (id: string) => void; aoCancelar: () => void }) {
+function NovaTask(p: {
+  apelido: string
+  /** A PO em segundo plano está ligada nesta máquina: muda o que acontece com a task depois de nascer. */
+  poLigada: boolean
+  /** O motivo, quando a fila da PO parou sozinha: a task entra na fila, mas a SPEC não vem agora. */
+  poParada?: string
+  aoCriou: (id: string) => void
+  aoCancelar: () => void
+}) {
   const [titulo, setTitulo] = useState('')
   const [pedido, setPedido] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -535,9 +543,11 @@ function NovaTask(p: { apelido: string; /** A PO em segundo plano está ligada n
         <textarea id={idP} className="task-campo" rows={4} maxLength={6000} value={pedido} disabled={ocupado} onChange={(e) => setPedido(e.target.value)} />
       </div>
       <p className="task-quieto">
-        {p.poLigada
-          ? 'A task nasce nova e entra na fila da PO, que escreve a SPEC sozinha. Se ela tiver dúvida, a task aparece em "espera você" com as perguntas.'
-          : 'A task nasce nova e fica assim até alguém escrever a SPEC: a PO em segundo plano está desligada nesta máquina.'}
+        {p.poLigada && p.poParada
+          ? `A task nasce nova e entra na fila da PO, mas a fila está parada agora: ${p.poParada}. Ela volta a tentar sozinha.`
+          : p.poLigada
+            ? 'A task nasce nova e entra na fila da PO, que escreve a SPEC sozinha. Se ela tiver dúvida, a task aparece em "espera você" com as perguntas.'
+            : 'A task nasce nova e fica assim até alguém escrever a SPEC: a PO em segundo plano está desligada nesta máquina.'}
       </p>
       {recusa && (
         <p className="task-recusa" role="alert">
@@ -741,6 +751,7 @@ export function AreaDasTasks(p: {
         <NovaTask
           apelido={p.apelido}
           poLigada={dados?.po?.ligada === true}
+          poParada={dados?.po?.pausa?.motivo}
           aoCancelar={() => setFormAberto(false)}
           aoCriou={(id) => {
             setFormAberto(false)

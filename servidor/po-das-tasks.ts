@@ -76,6 +76,8 @@ export async function tiqueDaPo(raiz: string, rodar: RodarPo | null, ultimaFalha
   }
   ultimaFalha.msg = null
   if (r.rodou !== true) return null
+  // A API recusou a sessão: não é resultado da task, é a fila que parou. A ponte pausa sozinha, então esta linha sai uma vez por pausa.
+  if (r.resultado === 'sem-modelo') return `[mikoshi-web] PO das tasks parada: ${typeof r.detalhe === 'string' && r.detalhe ? r.detalhe : 'a API recusou a sessão'}`
   const custo = typeof r.custoUsd === 'number' ? r.custoUsd.toFixed(2) : '?'
   return `[mikoshi-web] PO das tasks (${String(r.apelido ?? '?')} ${String(r.id ?? '?')}): ${String(r.resultado ?? '?')}, US$ ${custo}`
 }

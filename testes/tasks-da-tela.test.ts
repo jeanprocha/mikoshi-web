@@ -346,6 +346,11 @@ test('linha da task nova: depende da PO do projeto (rodando, na fila, tentou 2 v
   // Desligada com uma rodada ainda em curso (o dono apagou o arquivo no meio): a trava é um fato, a linha o diz.
   assert.equal(linhaDoStatus(nova(), rel, dat, { ligada: false, rodando: '22276.6' }), 'nova · a PO está escrevendo a SPEC')
   assert.equal(linhaDoStatus(nova(), rel, dat), 'nova · sem SPEC', 'sem a PO do projeto (tela sem os dados): a frase de sempre')
+  // A fila parou sozinha (login caído, limite do plano): a linha diz o motivo em vez de "na fila".
+  const pausa = { ate: '2026-11-21T23:57:00.000Z', motivo: 'o login do Claude Code expirou ou não existe' }
+  assert.equal(linhaDoStatus(nova(), rel, dat, { ligada: true, rodando: null, pausa }), 'nova · a PO está parada: o login do Claude Code expirou ou não existe')
+  assert.equal(linhaDoStatus(nova({ tentativas: 2, resultado: 'erro', proposta: [] }), rel, dat, { ligada: true, rodando: null, pausa }), 'nova · a PO tentou 2 vezes e não fechou a SPEC', 'a task que a PO já largou não volta com a fila')
+  assert.equal(linhaDoStatus(nova(), rel, dat, { ligada: false, rodando: null, pausa }), 'nova · sem SPEC', 'desligada: a pausa não interessa')
 })
 
 test('linha da task que espera a PO: as perguntas, ou a divisão proposta', () => {

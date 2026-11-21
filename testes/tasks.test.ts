@@ -738,6 +738,24 @@ test('po do projeto: ligada pelo arquivo; rodando só quando a trava é deste pr
   assert.equal(ler().ligada, false)
 })
 
+test('po do projeto: a pausa da fila aparece com o motivo enquanto vale; vencida ou torta, some', () => {
+  const raiz = mundo()
+  const ler = (ap = 'rein') => lerTasksDoProjeto(raiz, ap, listar(raiz)).po
+  mkdirSync(join(raiz, 'tasks'), { recursive: true })
+  const arquivo = join(raiz, 'tasks', '.po-pausa.json')
+  const daqui = (min: number) => new Date(Date.now() + min * 60_000).toISOString()
+  const ate = daqui(20)
+  writeFileSync(arquivo, JSON.stringify({ desde: daqui(-10), ate, tipo: 'authentication_failed', motivo: 'o login do Claude Code expirou ou não existe' }))
+  assert.deepEqual(ler().pausa, { ate, motivo: 'o login do Claude Code expirou ou não existe' })
+  assert.deepEqual(ler('laboratorio').pausa, { ate, motivo: 'o login do Claude Code expirou ou não existe' }, 'a pausa é da casa toda')
+  writeFileSync(arquivo, JSON.stringify({ ate, motivo: 5 }))
+  assert.equal(ler().pausa?.motivo, 'a API recusou a sessão', 'sem motivo legível, a frase de sempre')
+  for (const torto of ['{ json ruim', '[]', 'null', JSON.stringify({ motivo: 'sem hora' }), JSON.stringify({ ate: 'ontem' }), JSON.stringify({ ate: daqui(-1), motivo: 'vencida' })]) {
+    writeFileSync(arquivo, torto)
+    assert.deepEqual(ler(), { ligada: false, rodando: null }, torto)
+  }
+})
+
 function pergunta(raiz: string, id = 'T1', extra: Record<string, unknown> = {}) {
   gravarTask(raiz, 'rein', id, { status: 'espera-voce', perguntas: ['Vale também para o celular?'], po: { tentativas: 1, ultimaEm: '2026-11-21T10:00:00.000Z', resultado: 'perguntas' }, ...extra })
 }

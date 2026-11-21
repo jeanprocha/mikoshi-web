@@ -228,7 +228,10 @@ export function linhaDoStatus(t: TaskDaTela, relativo: (iso: string) => string, 
     case 'nova':
       // A PO ligada e o rastro dela dizem em que pé está a SPEC; sem ela (ou sem saber dela), a frase de sempre.
       if (po?.rodando === t.id) return com('a PO está escrevendo a SPEC')
-      if (po?.ligada) return com((t.po?.tentativas ?? 0) >= 2 ? 'a PO tentou 2 vezes e não fechou a SPEC' : 'na fila da PO')
+      if (po?.ligada && (t.po?.tentativas ?? 0) >= 2) return com('a PO tentou 2 vezes e não fechou a SPEC')
+      // A fila parou sozinha (login caído, limite do plano): "na fila" seria verdade e não diria por que nada anda.
+      if (po?.ligada && po.pausa) return com(`a PO está parada: ${po.pausa.motivo}`)
+      if (po?.ligada) return com('na fila da PO')
       return com('sem SPEC')
     case 'pendencia':
       return com(t.origem.nota ?? 'achado sem decisão')

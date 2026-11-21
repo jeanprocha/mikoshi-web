@@ -58,6 +58,22 @@ test('tique: ligada, chama `proxima --home <raiz>`; rodou: false não loga; rodo
   assert.deepEqual(t.linhas, ['[mikoshi-web] PO das tasks (rein 22276.6): perguntas, US$ 0.30'])
 })
 
+test('tique: a API recusou a sessão (sem-modelo): o log diz que a fila parou e por quê, sem tratar como resultado da task', async () => {
+  const raiz = raizTemporaria()
+  ligar(raiz)
+  let n = 0
+  const t = await comTique(raiz, async () => {
+    n++
+    return n === 1
+      ? { ok: true, rodou: true, apelido: 'rein', id: 'T1', resultado: 'sem-modelo', custoUsd: 0, duracaoMs: 1300, detalhe: 'o login do Claude Code expirou ou não existe (authentication_failed)', pausaAte: '2026-11-21T23:57:00.000Z' }
+      : { ok: true, rodou: false, porque: 'pausada até 2026-11-21T23:57:00.000Z: o login do Claude Code expirou ou não existe' }
+  })
+  await esperar(200)
+  t.parar()
+  assert.ok(n >= 3, 'os tiques seguintes caem na pausa')
+  assert.deepEqual(t.linhas, ['[mikoshi-web] PO das tasks parada: o login do Claude Code expirou ou não existe (authentication_failed)'])
+})
+
 test('tique: uma rodada lenta não é sobreposta pela seguinte', async () => {
   const raiz = raizTemporaria()
   ligar(raiz)
