@@ -67,6 +67,43 @@ function statusExibido(gravado: Gravado, atividade: Resumo | null): StatusDaTask
 
 const texto = (v: unknown): v is string => typeof v === 'string'
 
+/**
+ * O rastro da PO das tasks no `task.json` (campo opcional `po`). Tudo validado: um campo torto vira `null` e a tela só deixa de
+ * dizer "a PO tentou N vezes", em vez de cair. A proposta de divisão leva só os títulos (o pedido de cada filha fica no arquivo).
+ */
+function lerPo(v: unknown): TaskDaTela['po'] {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null
+  const o = v as Record<string, unknown>
+  if (typeof o.tentativas !== 'number' || !Number.isInteger(o.tentativas) || o.tentativas < 0 || !texto(o.resultado)) return null
+  const proposta: { titulo: string }[] = []
+  if (o.proposta !== undefined) {
+    if (!Array.isArray(o.proposta)) return null
+    for (const item of o.proposta) {
+      if (!item || typeof item !== 'object' || !texto((item as Record<string, unknown>).titulo)) return null
+      proposta.push({ titulo: (item as { titulo: string }).titulo })
+    }
+  }
+  return { tentativas: o.tentativas, resultado: o.resultado, proposta }
+}
+
+const arquivoPoLigada = (raiz: string) => join(raiz, 'mikoshi-ponte', 'po-das-tasks.ligada')
+const arquivoPoTrava = (raiz: string) => join(raiz, 'tasks', '.po-trava', 'dono.json')
+
+/** `rodando` só vale para o projeto dono da rodada: a trava é da casa toda (uma rodada de cada vez), e a task de outro projeto não está "sendo escrita" aqui. */
+function estadoDaPo(raiz: string, apelido: string): TasksDoProjeto['po'] {
+  let rodando: string | null = null
+  const bruto = lerTexto(arquivoPoTrava(raiz), 10_000)
+  if (bruto !== null) {
+    try {
+      const j = JSON.parse(bruto) as Record<string, unknown> | null
+      if (j && typeof j === 'object' && j.apelido === apelido && texto(j.id) && ID_DE_TASK.test(j.id)) rodando = j.id
+    } catch {
+      // trava torta (escrita pela metade): como se não houvesse rodada
+    }
+  }
+  return { ligada: existsSync(arquivoPoLigada(raiz)), rodando }
+}
+
 /** Um `task.json` torto (JSON ruim, id diferente da pasta, status fora da lista, título que não é texto, atividades que não é lista) é PULADO: a tela não cai por um registro ruim. */
 function lerRegistro(raiz: string, apelido: string, id: string): Record<string, unknown> | null {
   if (!ID_DE_TASK.test(id)) return null
@@ -114,6 +151,7 @@ function paraATela(raiz: string, r: Record<string, unknown>, apelido: string, li
         ? { em: sp.em, por: texto(sp.por) ? sp.por : '', tipo: texto(sp.tipo) ? sp.tipo : '', porte: texto(sp.porte) ? sp.porte : '', criterios: typeof sp.criterios === 'number' ? sp.criterios : 0 }
         : null,
     perguntas: Array.isArray(r.perguntas) ? r.perguntas.filter(texto) : [],
+    po: lerPo(r.po),
     motivo: texto(r.motivo) ? r.motivo : null,
     criadaEm: texto(r.criadaEm) ? r.criadaEm : '',
     mudouEm: texto(r.mudouEm) ? r.mudouEm : '',
@@ -162,6 +200,7 @@ export function lerTasksDoProjeto(raiz: string, apelido: string, lista: ListaDeA
     moduloDasTasks: estado.moduloDasTasks,
     tasks,
     semTask,
+    po: estadoDaPo(raiz, apelido),
     azure: config ? { itens: config.itens, ultima: ultima ? { em: ultima.em, ok: ultima.ok, ...(ultima.mensagem !== undefined ? { mensagem: ultima.mensagem } : {}) } : null } : null
   }
 }
@@ -322,6 +361,41 @@ export async function comentarNaTask(raiz: string, apelido: string, id: string, 
       gravar(raiz, apelido, rodar, ['comentar', '--projeto', apelido, '--home', raiz, '--id', id, '--de', 'jean', '--texto-arquivo', arquivo as string], () => id, deps.lista)
     )
   )
+}
+
+// ------------------------------------------------------------------ responder à PO
+
+/**
+ * 21/11: quando a PO das tasks tem dúvida, a task fica `espera-voce` (gravado) com as `perguntas`. A resposta do dono é um
+ * comentário dele e a volta da task a `nova`: a PO roda de novo e lê o comentário. Os dois comandos rodam na fila do projeto e
+ * a regra é conferida DENTRO dela, com a lista de agora: dois cliques seguidos não gravam dois comentários.
+ * `espera-voce` com atividade viva é outra coisa (um ok da Arquiteta, que a web não responde por aqui) e é recusado.
+ */
+export async function responderAPo(raiz: string, apelido: string, id: string, corpo: unknown, deps: DependenciasDeTask): Promise<ResultadoDeTask> {
+  const nao = taskExistente(raiz, apelido, id)
+  if (nao) return nao
+  const c = campos(corpo)
+  const t = texto(c.texto) ? c.texto.trim() : ''
+  if (!t || t.length > 2000) return recusa(400, 'texto-invalido', 'A resposta precisa ter de 1 a 2000 caracteres.')
+  if (!deps.rodarTasks) return recusa(409, 'sem-modulo', SEM_MODULO)
+  const rodar = deps.rodarTasks
+  return emFila(`${raiz}|${apelido}`, async () => {
+    const r = lerRegistro(raiz, apelido, id)
+    const task = r ? paraATela(raiz, r, apelido, deps.lista) : null
+    if (!task) return recusa(404, 'task-inexistente', 'Task não encontrada.')
+    const comAtividadeViva = !!task.atividade && task.atividade.local === 'atividades' && ESTADOS_ATIVOS.includes(task.atividade.estado)
+    if (task.gravado !== 'espera-voce' || task.status !== 'espera-voce' || comAtividadeViva) {
+      return recusa(409, 'task-nao-espera', 'Esta task não está esperando uma resposta sua à PO.')
+    }
+    const comentou = await comTemporario('resposta.md', t, (arquivo) =>
+      gravar(raiz, apelido, rodar, ['comentar', '--projeto', apelido, '--home', raiz, '--id', id, '--de', 'jean', '--texto-arquivo', arquivo as string], () => id, deps.lista)
+    )
+    if (!comentou.ok) return comentou
+    const voltou = await gravar(raiz, apelido, rodar, ['status', '--projeto', apelido, '--home', raiz, '--id', id, '--para', 'nova'], () => id, deps.lista)
+    // O comentário já está no disco: dizer isso evita que o dono escreva a resposta de novo e a PO leia duas.
+    if (!voltou.ok) return recusa(500, 'resposta-pela-metade', `Sua resposta ficou registrada como comentário, mas a task não voltou a nova (${voltou.mensagem.replace(/[.\s]+$/, '')}). Não envie a resposta de novo: o comentário já está lá.`)
+    return voltou
+  })
 }
 
 /** Os status que a tela pode pedir. `aberta` só nasce da SPEC; `espera-voce` e `erro` são da plataforma. */

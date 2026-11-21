@@ -23,7 +23,8 @@ import { lerDecisoes, salvarDecisao } from './decisoes.ts'
 import { lerQa, salvarQa } from './qa.ts'
 import { azureDeVerdade, type ClienteAzure, type ClienteDeItensDoAzure, itensDoAzureDeVerdade } from './azure.ts'
 import { estadoDeTasksDoAzure, lerConfigDeTasksDoAzure, type RodarTasks, salvarConfigDeTasksDoAzure, sincronizarTasksDoAzure, tasksDaPonte } from './tasks-do-azure.ts'
-import { comentarNaTask, criarTask, detalheDaTask, entregarTask, lerTasksDoProjeto, mudarStatusDaTask } from './tasks.ts'
+import { comentarNaTask, criarTask, detalheDaTask, entregarTask, lerTasksDoProjeto, mudarStatusDaTask, responderAPo } from './tasks.ts'
+import { poDaPonte, type RodarPo, tiqueDaPo } from './po-das-tasks.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
 import { ambientesDoConsole, CONFERENCIA_VPN_MS, VPN_OCIOSA_MS, conferirVpns, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn, usoDaTela } from './console-banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
@@ -86,6 +87,10 @@ export type OpcoesSse = {
   rodarTasks?: (raiz: string) => RodarTasks | null
   /** 21/11: a cada quanto as tasks do Azure são sincronizadas (card novo no board aparece sozinho); 0 desliga (testes). */
   tasksAzureMs?: number
+  /** 21/11: o script da PO das tasks (`po-das-tasks.mjs`); `null` = a ponte não o tem. O teste passa um falso. */
+  rodarPo?: (raiz: string) => RodarPo | null
+  /** 21/11: a cada quanto o tique dispara a fila da PO (só se `po-das-tasks.ligada` existe); 0 desliga (testes). */
+  poDasTasksMs?: number
   /** Vercel e Railway, injetáveis para os testes. */
   servicos?: Clientes
   /** A VPN e o banco de verdade; os testes trocam por falsos. */
@@ -292,7 +297,7 @@ const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios
 const ROTA_REDE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(rede|banco)$/
 const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
 // As tasks do projeto. `tasks` seguido de `/` ou fim: `tasks-azure` (outra rota) nunca casa, porque o hífen não é nenhum dos dois.
-const ROTA_TASKS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks(?:\/([A-Za-z0-9.]{1,20})(?:\/(comentar|status|entregar))?)?$/
+const ROTA_TASKS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks(?:\/([A-Za-z0-9.]{1,20})(?:\/(comentar|status|entregar|responder))?)?$/
 /** 21/11: as tasks do Azure de um projeto: GET o estado, POST a configuração, POST `/sincronizar` lê o Azure agora. */
 const ROTA_TASKS_AZURE = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks-azure(\/sincronizar)?$/
 const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
@@ -498,6 +503,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   const azure = op.azure ?? azureDeVerdade
   const itensDoAzure = op.itensDoAzure ?? itensDoAzureDeVerdade
   const rodarTasks = op.rodarTasks ?? ((raiz: string) => tasksDaPonte(raiz))
+  const rodarPo = op.rodarPo ?? ((raiz: string) => poDaPonte(raiz))
   const servicos = op.servicos ?? clientesDeVerdade
   const rede = op.rede ?? executorDeVerdade(cfg.raiz)
   const banco = op.banco ?? bancoDeVerdade
@@ -688,6 +694,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           if (!tk[2]) return void rotaConfig(req, res, autorizar, (corpo) => criarTask(cfg.raiz, apelido, corpo, deps()), 201).catch(falhou)
           if (tk[3] === 'comentar') return void rotaConfig(req, res, autorizar, (corpo) => comentarNaTask(cfg.raiz, apelido, tk[2] as string, corpo, deps())).catch(falhou)
           if (tk[3] === 'status') return void rotaConfig(req, res, autorizar, (corpo) => mudarStatusDaTask(cfg.raiz, apelido, tk[2] as string, corpo, deps())).catch(falhou)
+          if (tk[3] === 'responder') return void rotaConfig(req, res, autorizar, (corpo) => responderAPo(cfg.raiz, apelido, tk[2] as string, corpo, deps())).catch(falhou)
           if (tk[3] === 'entregar') {
             const id = tk[2] as string
             return void rotaConfig(
@@ -1018,6 +1025,23 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         .catch((err: unknown) => console.error('[mikoshi-web] tasks do Azure falhou', err))
         .finally(() => (rodando = false))
     }, tasksAzureMs)
+    t.unref()
+    servidor.on('close', () => clearInterval(t))
+  }
+  // 21/11: a fila da PO das tasks. Uma chamada por vez (a rodada dura minutos, mais que o intervalo) e só com o arquivo `ligada`:
+  // a PO gasta, então o interruptor é do dono. Quem decide qual task roda é o script; o tique só o chama. `rodou: false` não loga.
+  const poDasTasksMs = op.poDasTasksMs ?? 120_000
+  if (poDasTasksMs > 0) {
+    let rodando = false
+    const ultimaFalha = { msg: null as string | null }
+    const t = setInterval(() => {
+      if (rodando) return
+      rodando = true
+      void tiqueDaPo(cfg.raiz, rodarPo(cfg.raiz), ultimaFalha)
+        .then((linha) => linha && console.log(linha))
+        .catch((err: unknown) => console.error('[mikoshi-web] PO das tasks falhou', err))
+        .finally(() => (rodando = false))
+    }, poDasTasksMs)
     t.unref()
     servidor.on('close', () => clearInterval(t))
   }

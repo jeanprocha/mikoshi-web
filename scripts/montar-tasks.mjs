@@ -44,7 +44,8 @@ function gravar(apelido, t, { spec, azureMd, eventos } = {}) {
     mudouEm: t.mudouEm ?? t.criadaEm,
     ...(t.pedido ? { pedido: t.pedido } : {}),
     ...(t.motivo ? { motivo: t.motivo } : {}),
-    ...(t.perguntas ? { perguntas: t.perguntas } : {})
+    ...(t.perguntas ? { perguntas: t.perguntas } : {}),
+    ...(t.po ? { po: t.po } : {})
   }
   writeFileSync(join(dir, 'task.json'), JSON.stringify(reg, null, 2) + '\n')
   if (spec) writeFileSync(join(dir, 'SPEC.md'), spec)
@@ -215,6 +216,20 @@ gravar('laboratorio', {
   origem: { tipo: 'azure', ref: '22276' },
   criadaEm: iso('04', '11:51'),
   pedido: 'Buscar um serviço pelo código na api/v1.'
+})
+
+// A PO das tasks tem dúvida: a task espera o dono (sem atividade) e traz as perguntas dela e o rastro da primeira tentativa.
+gravar('laboratorio', {
+  id: '22276.6',
+  pai: '22276',
+  titulo: 'Serviços: criar e editar pela api/v1',
+  status: 'espera-voce',
+  origem: { tipo: 'azure', ref: '22276' },
+  perguntas: ['A edição de um serviço também muda o preço, ou só a descrição?', 'O serviço apagado some da listagem ou fica marcado como inativo?'],
+  po: { tentativas: 1, ultimaEm: iso('04', '11:58'), resultado: 'perguntas' },
+  criadaEm: iso('04', '11:52'),
+  mudouEm: iso('04', '11:58'),
+  pedido: 'Criar e editar um serviço pela api/v1.'
 })
 
 // Um card do Azure sem filhas, nova.

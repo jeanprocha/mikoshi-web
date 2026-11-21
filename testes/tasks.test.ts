@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 import type { Resumo } from '../compartilhado/tipos.ts'
 import { listar } from '../servidor/atividades.ts'
 import { criarServidor } from '../servidor/http.ts'
-import { comentarNaTask, criarTask, detalheDaTask, entregarTask, lerTasksDoProjeto, mudarStatusDaTask } from '../servidor/tasks.ts'
+import { comentarNaTask, criarTask, detalheDaTask, entregarTask, lerTasksDoProjeto, mudarStatusDaTask, responderAPo } from '../servidor/tasks.ts'
 import { LIMITE_PEDIDO, type ResultadoAbrir } from '../servidor/projetos.ts'
 import type { RodarTasks } from '../servidor/tasks-do-azure.ts'
 import { lerProjetos } from '../servidor/projetos.ts'
@@ -691,4 +691,124 @@ test('rota entregar: a Arquiteta ocupada devolve a recusa do abrir e nada é lig
   const s = await sem.post('/api/projetos/rein/tasks/T1/entregar', {})
   assert.equal(s.status, 409)
   assert.equal(((await s.json()) as { erro: string }).erro, 'sem-modulo')
+})
+
+// ------------------------------------------------------------------ a PO das tasks (21/11)
+
+test('po: o rastro é lido e validado; campo torto vira null sem derrubar a task', () => {
+  const raiz = mundo()
+  gravarTask(raiz, 'rein', 'T1', { po: { tentativas: 1, ultimaEm: '2026-11-21T10:00:00.000Z', resultado: 'perguntas' } })
+  gravarTask(raiz, 'rein', 'T2', { po: { tentativas: 2, resultado: 'divisao-proposta', proposta: [{ titulo: 'Parte A', pedido: 'faça A' }, { titulo: 'Parte B', pedido: 'faça B' }] } })
+  gravarTask(raiz, 'rein', 'T3')
+  for (const [id, po] of [
+    ['T4', 'texto'],
+    ['T5', []],
+    ['T6', { tentativas: 'um', resultado: 'perguntas' }],
+    ['T7', { tentativas: 1.5, resultado: 'perguntas' }],
+    ['T8', { tentativas: -1, resultado: 'perguntas' }],
+    ['T9', { tentativas: 1 }],
+    ['T10', { tentativas: 1, resultado: 'x', proposta: 'não é lista' }],
+    ['T11', { tentativas: 1, resultado: 'x', proposta: [{ pedido: 'sem título' }] }]
+  ] as const) gravarTask(raiz, 'rein', id, { po })
+  const t = Object.fromEntries(lerTasksDoProjeto(raiz, 'rein', listar(raiz)).tasks.map((x) => [x.id, x]))
+  assert.deepEqual(t.T1!.po, { tentativas: 1, resultado: 'perguntas', proposta: [] })
+  assert.deepEqual(t.T2!.po, { tentativas: 2, resultado: 'divisao-proposta', proposta: [{ titulo: 'Parte A' }, { titulo: 'Parte B' }] }, 'só os títulos vão para a tela')
+  assert.equal(t.T3!.po, null)
+  for (const id of ['T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11']) assert.equal(t[id]!.po, null, id)
+  assert.equal(Object.keys(t).length, 11, 'nenhuma task caiu por causa do campo')
+})
+
+test('po do projeto: ligada pelo arquivo; rodando só quando a trava é deste projeto e o arquivo é são', () => {
+  const raiz = mundo()
+  const ler = (ap = 'rein') => lerTasksDoProjeto(raiz, ap, listar(raiz)).po
+  assert.deepEqual(ler(), { ligada: false, rodando: null })
+  mkdirSync(join(raiz, 'mikoshi-ponte'), { recursive: true })
+  writeFileSync(join(raiz, 'mikoshi-ponte', 'po-das-tasks.ligada'), '')
+  assert.deepEqual(ler(), { ligada: true, rodando: null })
+  const trava = join(raiz, 'tasks', '.po-trava')
+  mkdirSync(trava, { recursive: true })
+  writeFileSync(join(trava, 'dono.json'), JSON.stringify({ apelido: 'rein', id: '22276.6', desde: '2026-11-21T10:00:00.000Z' }))
+  assert.deepEqual(ler('rein'), { ligada: true, rodando: '22276.6' })
+  assert.deepEqual(ler('laboratorio'), { ligada: true, rodando: null }, 'a rodada é de outro projeto')
+  for (const torto of ['{ json ruim', '[]', 'null', JSON.stringify({ apelido: 'rein' }), JSON.stringify({ apelido: 'rein', id: '../x' }), JSON.stringify({ apelido: 'rein', id: 5 })]) {
+    writeFileSync(join(trava, 'dono.json'), torto)
+    assert.equal(ler('rein').rodando, null, torto)
+  }
+  rmSync(join(raiz, 'mikoshi-ponte', 'po-das-tasks.ligada'))
+  assert.equal(ler().ligada, false)
+})
+
+function pergunta(raiz: string, id = 'T1', extra: Record<string, unknown> = {}) {
+  gravarTask(raiz, 'rein', id, { status: 'espera-voce', perguntas: ['Vale também para o celular?'], po: { tentativas: 1, ultimaEm: '2026-11-21T10:00:00.000Z', resultado: 'perguntas' }, ...extra })
+}
+
+test('responderAPo: cada recusa, e nada roda quando recusa', async () => {
+  const raiz = mundo()
+  pergunta(raiz, 'T1')
+  gravarTask(raiz, 'rein', 'T2') // nova
+  gravarTask(raiz, 'rein', 'T3', { status: 'espera-voce', atividades: [COM_PERGUNTA] }) // atividade de outro projeto: não é viva do rein
+  gravarTask(raiz, 'laboratorio', 'T4', { status: 'espera-voce', atividades: [COM_PERGUNTA], perguntas: ['q?'] }) // atividade viva pedindo ok
+  gravarTask(raiz, 'laboratorio', 'T5', { status: 'aberta', atividades: [COM_PERGUNTA] }) // exibida espera-voce, gravada aberta
+  const f = comandoFalso(raiz)
+  const r = (id: string, corpo: unknown, apelido = 'rein') => responderAPo(raiz, apelido, id, corpo, deps(raiz, f.rodar))
+  for (const texto of ['', '   ', 'a'.repeat(2001), 3, undefined]) assert.equal(codigo(await r('T1', { texto })), '400 texto-invalido', String(texto))
+  assert.equal(codigo(await r('T9', { texto: 'sim' })), '404 task-inexistente')
+  assert.equal(codigo(await r('T1', { texto: 'sim' }, 'nao-existe')), '404 projeto-inexistente')
+  assert.equal(codigo(await responderAPo(raiz, 'rein', 'T1', { texto: 'sim' }, deps(raiz, null))), '409 sem-modulo')
+  const nova = await r('T2', { texto: 'sim' })
+  assert.equal(codigo(nova), '409 task-nao-espera')
+  assert.equal(!nova.ok && nova.mensagem, 'Esta task não está esperando uma resposta sua à PO.')
+  assert.equal(codigo(await r('T4', { texto: 'sim' }, 'laboratorio')), '409 task-nao-espera', 'espera-voce com atividade viva é ok da Arquiteta, não pergunta da PO')
+  assert.equal(codigo(await r('T5', { texto: 'sim' }, 'laboratorio')), '409 task-nao-espera', 'exibida espera-voce, gravada aberta')
+  assert.equal(f.chamadas.length, 0)
+})
+
+test('responderAPo: comentar e depois status nova, com os argumentos exatos, texto por arquivo; devolve a task relida em nova', async () => {
+  const raiz = mundo()
+  pergunta(raiz)
+  const f = comandoFalso(raiz)
+  const r = await responderAPo(raiz, 'rein', 'T1', { texto: '  Sim, vale para o celular.  ' }, deps(raiz, f.rodar))
+  assert.ok(r.ok)
+  const nomes = f.chamadas.filter((c) => c.args[0] !== 'reindexar')
+  assert.equal(nomes.length, 2)
+  const [com, st] = nomes as [Chamada, Chamada]
+  assert.deepEqual(com.args, ['comentar', '--projeto', 'rein', '--home', raiz, '--id', 'T1', '--de', 'jean', '--texto-arquivo', com.arquivo!])
+  assert.equal(com.conteudo, 'Sim, vale para o celular.')
+  assert.ok(!com.args.some((a) => a.includes('celular')), 'o texto nunca vai na linha de comando')
+  assert.equal(existsSync(com.arquivo!), false, 'temporário removido')
+  assert.deepEqual(st.args, ['status', '--projeto', 'rein', '--home', raiz, '--id', 'T1', '--para', 'nova'])
+  assert.ok(f.chamadas.indexOf(com) < f.chamadas.indexOf(st), 'o comentário primeiro')
+  assert.equal(r.task.status, 'nova')
+  assert.equal(r.task.gravado, 'nova')
+})
+
+test('responderAPo: o status falha depois do comentário gravado: 500 resposta-pela-metade, dizendo o que ficou', async () => {
+  const raiz = mundo()
+  pergunta(raiz)
+  const f = comandoFalso(raiz)
+  const rodar: RodarTasks = async (args) => (args[0] === 'status' ? { ok: false, erro: 'transição recusada' } : f.rodar(args))
+  const r = await responderAPo(raiz, 'rein', 'T1', { texto: 'sim' }, deps(raiz, rodar))
+  assert.equal(codigo(r), '500 resposta-pela-metade')
+  assert.match(!r.ok ? r.mensagem : '', /ficou registrada como comentário.*não voltou a nova.*transição recusada/)
+  assert.ok(f.chamadas.some((c) => c.args[0] === 'comentar'), 'o comentário foi')
+  // o comentário recusado antes de gravar não é "pela metade": é a recusa do comando
+  const g = comandoFalso(raiz, { recusar: 'limite' })
+  assert.equal(codigo(await responderAPo(raiz, 'rein', 'T1', { texto: 'sim' }, deps(raiz, g.rodar))), '409 tasks-recusaram')
+  assert.ok(!g.chamadas.some((c) => c.args[0] === 'status'), 'sem comentário, sem status')
+})
+
+test('rota responder: exige a chave; 200 com a task em nova; 409 quando a task não espera', async () => {
+  const raiz = mundo()
+  pergunta(raiz, 'T1')
+  gravarTask(raiz, 'rein', 'T2')
+  const f = comandoFalso(raiz)
+  const { post } = await subir(raiz, f.rodar)
+  assert.equal((await post('/api/projetos/rein/tasks/T1/responder', { texto: 'sim' }, false)).status, 401)
+  assert.equal(f.chamadas.length, 0)
+  assert.equal((await post('/api/projetos/rein/tasks/T1/responder', { texto: '' })).status, 400)
+  assert.equal((await post('/api/projetos/rein/tasks/T2/responder', { texto: 'sim' })).status, 409)
+  const ok = await post('/api/projetos/rein/tasks/T1/responder', { texto: 'sim' })
+  assert.equal(ok.status, 200)
+  const c = (await ok.json()) as { ok: boolean; task: { status: string } }
+  assert.deepEqual([c.ok, c.task.status], [true, 'nova'])
 })

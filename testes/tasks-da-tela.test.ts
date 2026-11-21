@@ -4,6 +4,7 @@ import {
   agruparPorItemDoAzure,
   arvoreDeTasks,
   contarPorStatus,
+  esperaAPo,
   frasesDaSincronizacao,
   lerItensDigitados,
   linhaDaUltimaLeitura,
@@ -34,6 +35,7 @@ function task(id: string, status: StatusDaTask = 'aberta', extra: Partial<TaskDa
     azure: null,
     spec: null,
     perguntas: [],
+    po: null,
     motivo: null,
     criadaEm: '2026-11-01T10:00:00.000Z',
     mudouEm: '2026-11-01T10:00:00.000Z',
@@ -215,7 +217,7 @@ test('linha do Azure: um ou vários itens, última leitura boa, falha e "ainda n
 
 // ------------------------------------------------------------------ a Principal
 
-const doProjeto = (apelido: string, tasks: TaskDaTela[]): TasksDoProjeto => ({ apelido, moduloDasTasks: true, tasks: tasks.map((t) => ({ ...t, apelido })), semTask: [], azure: null })
+const doProjeto = (apelido: string, tasks: TaskDaTela[]): TasksDoProjeto => ({ apelido, moduloDasTasks: true, tasks: tasks.map((t) => ({ ...t, apelido })), semTask: [], po: { ligada: false, rodando: null }, azure: null })
 const AGORA = Date.parse('2026-11-21T12:00:00.000Z')
 const hAtras = (h: number) => new Date(AGORA - h * 3_600_000).toISOString()
 const chavesDe = (xs: { tipo: string; task?: TaskDaTela; atividade?: Resumo }[]) => xs.map((x) => (x.tipo === 'task' ? `t:${x.task!.apelido}:${x.task!.id}` : `a:${x.atividade!.slug}`))
@@ -319,11 +321,47 @@ test('a task pai não conta como aberta nem nova, e não entra nas prontas nem n
   // Em OUTRO projeto, um `T6` sem filhas continua contando: o número só é único dentro do projeto.
   const outro = { ...task('T6', 'nova'), apelido: 'outro' }
   const projetos: TasksDoProjeto[] = [
-    { apelido: 'lab', moduloDasTasks: true, tasks, semTask: [], azure: null },
-    { apelido: 'outro', moduloDasTasks: true, tasks: [outro], semTask: [], azure: null }
+    { apelido: 'lab', moduloDasTasks: true, tasks, semTask: [], po: { ligada: false, rodando: null }, azure: null },
+    { apelido: 'outro', moduloDasTasks: true, tasks: [outro], semTask: [], po: { ligada: false, rodando: null }, azure: null }
   ]
   const s = secoesDaPrincipal(projetos, { emCurso: [] }, Date.parse('2026-11-21T12:00:00Z'))
   assert.deepEqual(s.prontas.map((t) => t.id).sort(), ['22276.1', 'T6.1'])
   assert.deepEqual(s.novas.map((t) => `${t.apelido}:${t.id}`).sort(), ['lab:22276.2', 'lab:T5', 'outro:T6'])
   assert.deepEqual([s.totais.abertas, s.totais.novas], [2, 3])
+})
+
+test('linha da task nova: depende da PO do projeto (rodando, na fila, tentou 2 vezes, desligada)', () => {
+  const rel = (iso: string) => iso
+  const dat = () => ''
+  const nova = (po: TaskDaTela['po'] = null) => task('22276.6', 'nova', { po })
+  assert.equal(linhaDoStatus(nova(), rel, dat, { ligada: true, rodando: '22276.6' }), 'nova · a PO está escrevendo a SPEC')
+  assert.equal(linhaDoStatus(nova({ tentativas: 2, resultado: 'perguntas', proposta: [] }), rel, dat, { ligada: true, rodando: '22276.6' }), 'nova · a PO está escrevendo a SPEC', 'rodando manda sobre as tentativas')
+  assert.equal(linhaDoStatus(nova(), rel, dat, { ligada: true, rodando: null }), 'nova · na fila da PO')
+  assert.equal(linhaDoStatus(nova(), rel, dat, { ligada: true, rodando: '22276.7' }), 'nova · na fila da PO', 'a rodada é de outra task')
+  assert.equal(linhaDoStatus(nova({ tentativas: 1, resultado: 'perguntas', proposta: [] }), rel, dat, { ligada: true, rodando: null }), 'nova · na fila da PO')
+  assert.equal(linhaDoStatus(nova({ tentativas: 2, resultado: 'spec-invalida', proposta: [] }), rel, dat, { ligada: true, rodando: null }), 'nova · a PO tentou 2 vezes e não fechou a SPEC')
+  assert.equal(linhaDoStatus(nova({ tentativas: 3, resultado: 'erro', proposta: [] }), rel, dat, { ligada: true, rodando: null }), 'nova · a PO tentou 2 vezes e não fechou a SPEC')
+  assert.equal(linhaDoStatus(nova(), rel, dat, { ligada: false, rodando: null }), 'nova · sem SPEC')
+  assert.equal(linhaDoStatus(nova({ tentativas: 5, resultado: 'erro', proposta: [] }), rel, dat, { ligada: false, rodando: null }), 'nova · sem SPEC', 'desligada: as tentativas antigas não aparecem')
+  // Desligada com uma rodada ainda em curso (o dono apagou o arquivo no meio): a trava é um fato, a linha o diz.
+  assert.equal(linhaDoStatus(nova(), rel, dat, { ligada: false, rodando: '22276.6' }), 'nova · a PO está escrevendo a SPEC')
+  assert.equal(linhaDoStatus(nova(), rel, dat), 'nova · sem SPEC', 'sem a PO do projeto (tela sem os dados): a frase de sempre')
+})
+
+test('linha da task que espera a PO: as perguntas, ou a divisão proposta', () => {
+  const rel = (iso: string) => iso
+  const dat = () => ''
+  const po = (proposta: { titulo: string }[] = []) => ({ tentativas: 1, resultado: 'perguntas', proposta })
+  assert.equal(linhaDoStatus(task('1', 'espera-voce', { perguntas: ['a?'], po: po() }), rel, dat), 'espera você · a PO tem 1 pergunta')
+  assert.equal(linhaDoStatus(task('1', 'espera-voce', { perguntas: ['a?', 'b?', 'c?'], po: po() }), rel, dat), 'espera você · a PO tem 3 perguntas')
+  assert.equal(linhaDoStatus(task('1', 'espera-voce', { perguntas: ['a?'], po: po([{ titulo: 'A' }, { titulo: 'B' }]) }), rel, dat), 'espera você · a PO propõe dividir em 2 tasks', 'a proposta manda sobre as perguntas')
+  assert.equal(linhaDoStatus(task('1', 'espera-voce'), rel, dat), 'espera você')
+  // o ok da Arquiteta continua mandando quando há atividade viva
+  const viva = task('2', 'espera-voce', { perguntas: ['a?'], atividade: atividade({ estado: 'aguardando-ok', perguntaAberta: { id: 'p', tipo: 'gate-spec' } }) })
+  assert.equal(linhaDoStatus(viva, rel, dat), 'espera você · o seu ok na SPEC')
+  // quem é pergunta da PO (e a tela deixa responder)
+  assert.equal(esperaAPo(task('1', 'espera-voce')), true)
+  assert.equal(esperaAPo(viva), false)
+  assert.equal(esperaAPo(task('3', 'nova')), false)
+  assert.equal(esperaAPo(task('4', 'executando', { gravado: 'espera-voce' })), false, 'exibida executando: a atividade corre')
 })

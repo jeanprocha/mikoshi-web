@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "id": "22276.6",
+  "apelido": "laboratorio",
+  "titulo": "Serviços: criar e editar pela api/v1",
+  "status": "espera-voce",
+  "origem": {
+    "tipo": "azure",
+    "ref": "22276"
+  },
+  "pai": "22276",
+  "azure": null,
+  "spec": null,
+  "atividades": [],
+  "criadaEm": "2026-11-04T11:52:00.000Z",
+  "mudouEm": "2026-11-04T11:58:00.000Z",
+  "pedido": "Criar e editar um serviço pela api/v1.",
+  "perguntas": [
+    "A edição de um serviço também muda o preço, ou só a descrição?",
+    "O serviço apagado some da listagem ou fica marcado como inativo?"
+  ],
+  "po": {
+    "tentativas": 1,
+    "ultimaEm": "2026-11-04T11:58:00.000Z",
+    "resultado": "perguntas"
+  }
+}

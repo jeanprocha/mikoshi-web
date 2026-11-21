@@ -14,6 +14,7 @@ import {
   arvoreDeTasks,
   contarPorStatus,
   type ContagemDeTasks,
+  esperaAPo,
   estaFechada,
   linhaDoAzure,
   linhaDoStatus,
@@ -25,7 +26,7 @@ import {
   rotuloDoIndicador
 } from '../../compartilhado/tasks.ts'
 import { ESTADOS_ATIVOS, type DetalheDaTask, type ResumoProjeto, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
-import { comentarNaTask, criarTask, detalheDaTask, entregarTask, mudarStatusDaTask } from './dados.ts'
+import { comentarNaTask, criarTask, detalheDaTask, entregarTask, mudarStatusDaTask, responderAPo } from './dados.ts'
 import { projeto as nomeDoProjeto, relativo, usd } from './formatos.ts'
 import { ARQUITETA } from './NovaAtividade.tsx'
 
@@ -128,6 +129,8 @@ type PropsDeBloco = {
   sigla?: string
   /** Na Principal: o que vai na coluna da direita no lugar de "há quanto tempo" e custo (ex.: "chegou 09:12"). */
   numero?: string
+  /** A PO das tasks do projeto: a linha da task `nova` diz se ela está na fila, sendo escrita ou sem solução. Sem isto, a frase de sempre. */
+  po?: TasksDoProjeto['po']
 }
 
 /** A ficha de uma task: indicador (número e rótulo), nome (título e linha de status) e números (tempo e custo). O clique abre o detalhe no lugar. */
@@ -135,7 +138,8 @@ export function BlocoDeTask(p: PropsDeBloco) {
   const t = p.task
   const fechada = estaFechada(t)
   const custo = t.atividade && !fechada ? `${aoVivo(t)}${usd(t.atividade.custo.totalUsd)}` : null
-  const linha = linhaDoStatus(t, (iso) => relativo(iso, p.agora), data)
+  const linha = linhaDoStatus(t, (iso) => relativo(iso, p.agora), data, p.po)
+  const poEscrevendo = t.status === 'nova' && p.po?.rodando === t.id
   return (
     <section className="task-bloco" data-task={t.id} data-status={t.status} data-fechada={fechada || undefined} data-aberta={p.aberta || undefined} aria-label={`Task ${t.id}, ${ROTULO_DO_STATUS[t.status]}${p.sigla ? `, ${nomeDoProjeto(t.apelido)}` : ''}`}>
       <button type="button" className="task-ficha" aria-expanded={p.sigla ? undefined : p.aberta} onClick={() => p.aoAlternar(t.id)}>
@@ -158,6 +162,8 @@ export function BlocoDeTask(p: PropsDeBloco) {
           {!fechada && (
             <span className="task-linha">
               {t.status === 'erro' && <span className="task-ponto" aria-hidden="true" />}
+              {/* O ponto verde de "trabalhando" vem junto da palavra ("a PO está escrevendo"): a cor sozinha não diz nada. */}
+              {poEscrevendo && <span className="task-ponto task-ponto-vivo" aria-hidden="true" />}
               {linha}
             </span>
           )}
@@ -254,8 +260,11 @@ function DetalheDaTaskTela(p: PropsDoDetalhe) {
   const [recusa, setRecusa] = useState<string | null>(null)
   const [confirmando, setConfirmando] = useState<AcaoDeStatus | null>(null)
   const [entregando, setEntregando] = useState(false)
+  const [resposta, setResposta] = useState('')
+  const [respondendo, setRespondendo] = useState(false)
   const [motivo, setMotivo] = useState('')
   const idComentario = useId()
+  const idResposta = useId()
   const idMotivo = useId()
 
   // Relê quando a task muda no disco (`mudouEm`/status vêm da lista, que já se atualiza sozinha) e depois de cada gravação (`versao`).
@@ -293,6 +302,14 @@ function DetalheDaTaskTela(p: PropsDoDetalhe) {
     }
   }
 
+  // A resposta à PO: grava o comentário e devolve a task a `nova`; a lista recarrega e a ficha já aparece como "na fila da PO".
+  const responder = async () => {
+    setRespondendo(true)
+    const feito = await gravar(() => responderAPo(apelido, task.id, resposta.trim()))
+    setRespondendo(false)
+    if (feito) setResposta('')
+  }
+
   // Entregar abre uma atividade e começa a gastar: por isso a confirmação no próprio bloco, e o envio não repete enquanto espera.
   const entregar = async () => {
     setOcupado(true)
@@ -307,6 +324,7 @@ function DetalheDaTaskTela(p: PropsDoDetalhe) {
 
   const comentarios = useMemo(() => (d?.eventos ?? []).filter((e) => e.tipo === 'comentario' && e.texto).sort((a, b) => Date.parse(a.em) - Date.parse(b.em)), [d])
   const acoes = acoesDeStatus(task)
+  const daPo = esperaAPo(task)
   // Só a task `aberta` DE VERDADE (gravada e exibida): com atividade viva o exibido é outro e a entrega já aconteceu.
   const podeEntregar = p.escrita && task.gravado === 'aberta' && task.status === 'aberta' && !!d?.specMd?.trim()
   const ultima = task.atividade ? task.atividades[task.atividades.length - 1] : undefined
@@ -322,14 +340,38 @@ function DetalheDaTaskTela(p: PropsDoDetalhe) {
       {!d && <p className="task-quieto">{erro ? 'Não consegui ler o detalhe desta task. Tento de novo quando ela mudar.' : 'Carregando o detalhe…'}</p>}
       {d && (
         <>
-          {d.perguntas.length > 0 && (
+          {(d.perguntas.length > 0 || (daPo && (d.po?.proposta.length ?? 0) > 0)) && (
             <div className="task-secao">
-              <h3>Perguntas em aberto</h3>
-              <ul className="task-perguntas">
-                {d.perguntas.map((q, i) => (
-                  <li key={i}>{q}</li>
-                ))}
-              </ul>
+              <h3>{daPo ? 'A PO pergunta' : 'Perguntas em aberto'}</h3>
+              {d.perguntas.length > 0 && (
+                <ul className="task-perguntas">
+                  {d.perguntas.map((q, i) => (
+                    <li key={i}>{q}</li>
+                  ))}
+                </ul>
+              )}
+              {daPo && d.po && d.po.proposta.length > 0 && (
+                <>
+                  <p className="task-quieto">A PO propõe dividir esta task em {d.po.proposta.length === 1 ? 'uma task' : `${d.po.proposta.length} tasks`}:</p>
+                  <ol className="task-perguntas">
+                    {d.po.proposta.map((x, i) => (
+                      <li key={i}>{x.titulo}</li>
+                    ))}
+                  </ol>
+                </>
+              )}
+            </div>
+          )}
+          {daPo && p.escrita && (
+            <div className="task-secao">
+              <label htmlFor={idResposta}>Sua resposta</label>
+              <textarea id={idResposta} className="task-campo" rows={3} maxLength={2000} value={resposta} disabled={ocupado} onChange={(e) => setResposta(e.target.value)} placeholder="Responda às perguntas da PO." />
+              <p className="task-quieto">A PO lê a sua resposta e tenta de novo. Para aceitar a divisão, responda sim.</p>
+              <div className="task-acoes">
+                <button type="button" className="botao principal" disabled={ocupado || !resposta.trim()} onClick={() => void responder()}>
+                  {respondendo ? 'Enviando…' : 'Responder à PO'}
+                </button>
+              </div>
             </div>
           )}
           {d.pedido && (
@@ -613,7 +655,7 @@ export function AreaDasTasks(p: {
     p.recarregar()
   }
   const detalheDe = (t: TaskDaTela) => <DetalheDaTaskTela key={t.id} apelido={p.apelido} task={t} escrita={escrita} versao={versao} aoAbrirAtividade={p.aoAbrir} aoGravou={aoGravou} />
-  const bloco = (t: TaskDaTela) => <BlocoDeTask task={t} agora={p.agora} aberta={aberta === t.id} aoAlternar={alternar} detalhe={detalheDe(t)} />
+  const bloco = (t: TaskDaTela) => <BlocoDeTask task={t} agora={p.agora} aberta={aberta === t.id} aoAlternar={alternar} detalhe={detalheDe(t)} po={dados?.po} />
 
   // O filtro de status recorta a árvore: a task que bate, e o pai de quem bate (só o cabeçalho, para não perder o contexto).
   const nosVisiveis = (no: NoDaArvore): NoDaArvore | null => {

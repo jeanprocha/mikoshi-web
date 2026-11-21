@@ -2662,3 +2662,6 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .task-cartao-slug { font-family: var(--mono); overflow-wrap: anywhere; }
 /* O cartão recebe foco por código (tabIndex -1) quando não há botão para onde ir; sem anel, que não é um controle. */
 .task-cartao:focus { outline: none; }
+
+/* 21/11: o ponto verde da linha "a PO está escrevendo a SPEC" (o vermelho do `.task-ponto` é do erro). A palavra vem junto na linha. */
+.task-ponto-vivo { background: var(--sinal-verde); }

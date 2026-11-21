@@ -647,6 +647,8 @@ export type TaskDaTela = {
   azure: { id: number; estado?: string; titulo?: string; pai?: number } | null
   spec: { em: string; por: string; tipo: string; porte: string; criterios: number } | null
   perguntas: string[]
+  /** 21/11: o que a PO das tasks (segundo plano) já fez nesta task; `null` sem rastro dela (ou rastro torto). `proposta` só quando ela propôs dividir. */
+  po: { tentativas: number; resultado: string; proposta: { titulo: string }[] } | null
   motivo: string | null
   criadaEm: string
   mudouEm: string
@@ -665,6 +667,8 @@ export type TasksDoProjeto = {
   tasks: TaskDaTela[]
   /** As atividades do projeto que nenhuma task cita (antes da adoção, são todas): a tela continua mostrando-as. */
   semTask: string[]
+  /** A PO das tasks: `ligada` = o arquivo da ponte existe; `rodando` = o id da task que ela escreve agora, só quando é deste projeto. */
+  po: { ligada: boolean; rodando: string | null }
   /** Os itens do Azure acompanhados e a última leitura; `null` sem configuração. Sem a organização (a rota de leitura não pede chave). */
   azure: { itens: number[]; ultima: { em: string; ok: boolean; mensagem?: string } | null } | null
 }

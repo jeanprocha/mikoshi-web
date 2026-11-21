@@ -194,17 +194,29 @@ export function oQuePede(tipo: string | undefined): string {
   return 'uma resposta sua'
 }
 
+/** `true` quando a task espera o dono por causa da PO (status gravado `espera-voce`, sem atividade viva pedindo ok): é a pergunta DELA, a que a tela deixa responder. */
+export const esperaAPo = (t: Pick<TaskDaTela, 'gravado' | 'status' | 'atividade'>) => t.gravado === 'espera-voce' && t.status === 'espera-voce' && !viva(t.atividade)
+
+/** "a PO tem 2 perguntas", "a PO propõe dividir em 3 tasks"; `null` quando a task não guarda nada da PO. */
+function daPo(t: TaskDaTela): string | null {
+  const proposta = t.po?.proposta.length ?? 0
+  if (proposta > 0) return `a PO propõe dividir em ${proposta} ${proposta === 1 ? 'task' : 'tasks'}`
+  if (t.perguntas.length > 0) return `a PO tem ${t.perguntas.length} ${t.perguntas.length === 1 ? 'pergunta' : 'perguntas'}`
+  return null
+}
+
 /**
  * A linha em mono sob o título: o status em palavras e o detalhe. `relativo` vem de fora (a tela tem o relógio), e `data` escreve
  * a data curta das fechadas.
  */
-export function linhaDoStatus(t: TaskDaTela, relativo: (iso: string) => string, data: (iso: string) => string): string {
+export function linhaDoStatus(t: TaskDaTela, relativo: (iso: string) => string, data: (iso: string) => string, po?: TasksDoProjeto['po'] | null): string {
   const rot = ROTULO_DO_STATUS[t.status]
   const a = t.atividade
   const com = (detalhe: string | null | undefined) => (detalhe ? `${rot} · ${detalhe}` : rot)
   switch (t.status) {
     case 'espera-voce':
-      return com(a?.perguntaAberta ? oQuePede(a.perguntaAberta.tipo) : t.perguntas.length ? 'a PO tem perguntas para você' : null)
+      if (a?.perguntaAberta) return com(oQuePede(a.perguntaAberta.tipo))
+      return com(daPo(t))
     case 'executando': {
       const passo = passoDaAtividade(a)
       const fases = a && a.fases.total > 0 ? `${a.fases.ok} de ${a.fases.total} ${a.fases.total === 1 ? 'fase' : 'fases'}` : null
@@ -214,6 +226,9 @@ export function linhaDoStatus(t: TaskDaTela, relativo: (iso: string) => string, 
       // O porte vem como a ponte o grava (`pequeno`, `medio`, `grande`): na frase leva a palavra "porte" e o acento.
       return com(['SPEC pronta' + (t.spec?.em ? ` ${relativo(t.spec.em)}` : ''), t.spec?.porte ? `porte ${PORTE_POR_EXTENSO[t.spec.porte] ?? t.spec.porte}` : null].filter(Boolean).join(' · '))
     case 'nova':
+      // A PO ligada e o rastro dela dizem em que pé está a SPEC; sem ela (ou sem saber dela), a frase de sempre.
+      if (po?.rodando === t.id) return com('a PO está escrevendo a SPEC')
+      if (po?.ligada) return com((t.po?.tentativas ?? 0) >= 2 ? 'a PO tentou 2 vezes e não fechou a SPEC' : 'na fila da PO')
       return com('sem SPEC')
     case 'pendencia':
       return com(t.origem.nota ?? 'achado sem decisão')
