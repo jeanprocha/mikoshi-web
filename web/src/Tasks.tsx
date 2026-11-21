@@ -496,7 +496,7 @@ function DetalheDaTaskTela(p: PropsDoDetalhe) {
 
 // ------------------------------------------------------------------ a Nova task
 
-function NovaTask(p: { apelido: string; aoCriou: (id: string) => void; aoCancelar: () => void }) {
+function NovaTask(p: { apelido: string; /** A PO em segundo plano está ligada nesta máquina: muda o que acontece com a task depois de nascer. */ poLigada: boolean; aoCriou: (id: string) => void; aoCancelar: () => void }) {
   const [titulo, setTitulo] = useState('')
   const [pedido, setPedido] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -528,7 +528,11 @@ function NovaTask(p: { apelido: string; aoCriou: (id: string) => void; aoCancela
         <label htmlFor={idP}>Pedido (opcional)</label>
         <textarea id={idP} className="task-campo" rows={4} maxLength={6000} value={pedido} disabled={ocupado} onChange={(e) => setPedido(e.target.value)} />
       </div>
-      <p className="task-quieto">A task nasce nova. Com o módulo da PO ligado, a SPEC é escrita sozinha; por ora ela fica nova até alguém escrever a SPEC.</p>
+      <p className="task-quieto">
+        {p.poLigada
+          ? 'A task nasce nova e entra na fila da PO, que escreve a SPEC sozinha. Se ela tiver dúvida, a task aparece em "espera você" com as perguntas.'
+          : 'A task nasce nova e fica assim até alguém escrever a SPEC: a PO em segundo plano está desligada nesta máquina.'}
+      </p>
       {recusa && (
         <p className="task-recusa" role="alert">
           <span className="task-ponto" aria-hidden="true" />
@@ -730,6 +734,7 @@ export function AreaDasTasks(p: {
       {formAberto && escrita && (
         <NovaTask
           apelido={p.apelido}
+          poLigada={dados?.po?.ligada === true}
           aoCancelar={() => setFormAberto(false)}
           aoCriou={(id) => {
             setFormAberto(false)

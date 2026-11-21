@@ -50,8 +50,11 @@ export function Inicio(p: {
   const frase = `O que espera você, o que está rodando e o que está pronto para entregar, ${nProjetos === 1 ? 'no projeto' : nProjetos === null ? 'nos projetos' : `nos ${nProjetos} projetos`}.`
   const vazias = carregada && secoes.esperam.length === 0 && secoes.executando.length === 0 && secoes.prontas.length === 0 && secoes.azureHoje.length === 0
   const prontasVisiveis = verTodasAsProntas || filtro === 'abertas' ? secoes.prontas : secoes.prontas.slice(0, PRONTAS_ANTES_DO_VER_MAIS)
+  // A linha da task nova depende da PO do projeto DELA ("na fila da PO", "a PO está escrevendo a SPEC"): sem isso a Principal dizia
+  // "sem SPEC" de uma task que a PO já tinha pegado.
+  const poDe = (apelido: string) => porProjeto?.find((x) => x.apelido === apelido)?.po
   const task = (t: TaskDaTela, extra: { numero?: string } = {}) => (
-    <BlocoDeTask task={t} agora={agora} aberta={false} detalhe={null} aoAlternar={() => p.aoTask(t.apelido, t.id)} sigla={sigla(t.apelido)} {...extra} />
+    <BlocoDeTask task={t} agora={agora} aberta={false} detalhe={null} aoAlternar={() => p.aoTask(t.apelido, t.id)} sigla={sigla(t.apelido)} po={poDe(t.apelido)} {...extra} />
   )
   const item = (x: ItemDaPrincipal) => (
     <div key={x.tipo === 'task' ? `t:${x.task.apelido}:${x.task.id}` : `a:${x.atividade.slug}`}>{x.tipo === 'task' ? task(x.task) : <Ficha a={x.atividade} agora={agora} aoAbrir={p.aoAbrir} />}</div>
