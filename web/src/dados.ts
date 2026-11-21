@@ -575,6 +575,8 @@ export const criarTask = (apelido: string, corpo: { titulo: string; pedido?: str
 export const comentarNaTask = (apelido: string, id: string, texto: string) => escrever<TaskGravada>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}/comentar`, { texto })
 export const mudarStatusDaTask = (apelido: string, id: string, para: 'nova' | 'pendencia' | 'bloqueada' | 'cancelada' | 'finalizada', motivo?: string) =>
   escrever<TaskGravada>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}/status`, { para, ...(motivo ? { motivo } : {}) })
+/** Entrega a task aberta à Arquiteta: o servidor abre a atividade pela SPEC e a liga à task. `slug` é a atividade aberta. */
+export const entregarTask = (apelido: string, id: string) => escrever<TaskGravada & { slug: string }>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}/entregar`, {})
 
 /**
  * As tasks de TODOS os projetos (a Principal), relidas na cadência da lista. Sem chave, como `/api/atividades`. `recarregar` refaz já

@@ -4,7 +4,7 @@
 // `compartilhado/tasks.ts`, com teste.
 //
 // Regra de ouro desta tela: nenhum botão finge uma ação. Só existe botão para o que uma rota faz de verdade (criar, comentar,
-// mudar o status) ou para navegar ("Abrir a atividade"). Entregar a task à Arquiteta é a etapa seguinte e não aparece aqui.
+// mudar o status, entregar a task aberta à Arquiteta) ou para navegar ("Abrir a atividade").
 
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
@@ -25,7 +25,7 @@ import {
   rotuloDoIndicador
 } from '../../compartilhado/tasks.ts'
 import { ESTADOS_ATIVOS, type DetalheDaTask, type ResumoProjeto, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
-import { comentarNaTask, criarTask, detalheDaTask, mudarStatusDaTask } from './dados.ts'
+import { comentarNaTask, criarTask, detalheDaTask, entregarTask, mudarStatusDaTask } from './dados.ts'
 import { projeto as nomeDoProjeto, relativo, usd } from './formatos.ts'
 import { ARQUITETA } from './NovaAtividade.tsx'
 
@@ -253,6 +253,7 @@ function DetalheDaTaskTela(p: PropsDoDetalhe) {
   const [ocupado, setOcupado] = useState(false)
   const [recusa, setRecusa] = useState<string | null>(null)
   const [confirmando, setConfirmando] = useState<AcaoDeStatus | null>(null)
+  const [entregando, setEntregando] = useState(false)
   const [motivo, setMotivo] = useState('')
   const idComentario = useId()
   const idMotivo = useId()
@@ -292,8 +293,22 @@ function DetalheDaTaskTela(p: PropsDoDetalhe) {
     }
   }
 
+  // Entregar abre uma atividade e começa a gastar: por isso a confirmação no próprio bloco, e o envio não repete enquanto espera.
+  const entregar = async () => {
+    setOcupado(true)
+    setRecusa(null)
+    const r = await entregarTask(apelido, task.id)
+    setOcupado(false)
+    setEntregando(false)
+    if (!r.ok) return setRecusa(r.mensagem)
+    p.aoGravou()
+    p.aoAbrirAtividade(r.slug)
+  }
+
   const comentarios = useMemo(() => (d?.eventos ?? []).filter((e) => e.tipo === 'comentario' && e.texto).sort((a, b) => Date.parse(a.em) - Date.parse(b.em)), [d])
   const acoes = acoesDeStatus(task)
+  // Só a task `aberta` DE VERDADE (gravada e exibida): com atividade viva o exibido é outro e a entrega já aconteceu.
+  const podeEntregar = p.escrita && task.gravado === 'aberta' && task.status === 'aberta' && !!d?.specMd?.trim()
   const ultima = task.atividade ? task.atividades[task.atividades.length - 1] : undefined
   const linhasDaSpec = d?.specMd ? d.specMd.split('\n').length : 0
   const spec = d?.specMd ? (
@@ -376,6 +391,11 @@ function DetalheDaTaskTela(p: PropsDoDetalhe) {
             <textarea id={idComentario} className="task-campo" rows={2} maxLength={2000} value={texto} disabled={ocupado} onChange={(e) => setTexto(e.target.value)} placeholder="Escreva um comentário para registrar nesta task." />
           </div>
           <div className="task-acoes">
+            {podeEntregar && !entregando && (
+              <button type="button" className="botao principal" disabled={ocupado} onClick={() => (setEntregando(true), setConfirmando(null), setRecusa(null))}>
+                Entregar à Arquiteta
+              </button>
+            )}
             <button type="button" className="task-botao" disabled={ocupado || !texto.trim()} onClick={comentar}>
               Enviar comentário
             </button>
@@ -392,6 +412,19 @@ function DetalheDaTaskTela(p: PropsDoDetalhe) {
                 </button>
               ))}
           </div>
+          {podeEntregar && entregando && (
+            <div className="task-confirma" role="group" aria-label="Confirmar a entrega à Arquiteta">
+              <p>Entregar a {task.id} à Arquiteta? Ela lê a SPEC, monta o plano e pede o seu ok. Isto abre uma atividade e começa a gastar.</p>
+              <div className="task-acoes">
+                <button type="button" className="botao principal" disabled={ocupado} onClick={() => void entregar()}>
+                  {ocupado ? 'Entregando…' : 'Entregar agora'}
+                </button>
+                <button type="button" className="task-botao" disabled={ocupado} onClick={() => setEntregando(false)}>
+                  Voltar
+                </button>
+              </div>
+            </div>
+          )}
           {confirmando && (
             <div className="task-confirma" role="group" aria-label={`Confirmar: ${confirmando.rotulo}`}>
               <p>{confirmando.rotulo === 'Descartar' ? 'Descartar esta pendência?' : 'Cancelar esta task?'} Ela sai da lista de abertas e pode ser reaberta depois.</p>

@@ -17,8 +17,9 @@ import {
   type TaskDaTela,
   type TasksDoProjeto
 } from '../compartilhado/tipos.ts'
+import { ROTULO_DO_STATUS } from '../compartilhado/tasks.ts'
 import type { Recusa } from './gitprojeto.ts'
-import { lerProjetos } from './projetos.ts'
+import { LIMITE_PEDIDO, lerProjetos, type ResultadoAbrir } from './projetos.ts'
 import { estadoDeTasksDoAzure, lerConfigDeTasksDoAzure, type RodarTasks } from './tasks-do-azure.ts'
 
 const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Recusa => ({ ok: false, status, codigo, mensagem })
@@ -343,4 +344,72 @@ export async function mudarStatusDaTask(raiz: string, apelido: string, id: strin
   return emFila(`${raiz}|${apelido}`, () =>
     gravar(raiz, apelido, rodar, ['status', '--projeto', apelido, '--home', raiz, '--id', id, '--para', c.para as string, ...(motivo ? ['--motivo', motivo] : [])], () => id, deps.lista)
   )
+}
+
+// ------------------------------------------------------------------ entregar a task à Arquiteta
+
+export type DependenciasDaEntrega = {
+  rodarTasks: RodarTasks | null
+  /** A lista de atividades, lida NA HORA em que é chamada: a entrega cria uma atividade, e a lista de antes não a tem. */
+  lista: () => ListaDeAtividades
+  /** Abre a atividade com o pedido (é o `abrirAtividade` do projeto, já com `checar` e `lancar`). */
+  abrir: (pedido: string) => Promise<ResultadoAbrir>
+  /** O projeto ainda não tem a documentação (.IA): o pedido iria para a fila do onboarding e não haveria atividade para ligar. */
+  faltaOnboarding: boolean
+}
+
+export type ResultadoDaEntrega = { ok: true; task: TaskDaTela; slug: string; pedido: string } | Recusa
+
+/**
+ * Entregar é o que o dono já faz à mão pela "Nova atividade": o pedido `/exec-spec <apelido>` com a SPEC embaixo, que a ponte
+ * reconhece e abre com a SPEC como está. Depois de aberta, a atividade é LIGADA à task pelo comando da ponte (a web nunca grava
+ * `task.json`). Os passos que decidem e escrevem rodam na fila do projeto: dois cliques seguidos não abrem duas atividades, porque
+ * a segunda só começa quando a primeira terminou de ligar e então vê a task já com atividade viva.
+ */
+export async function entregarTask(raiz: string, apelido: string, id: string, deps: DependenciasDaEntrega): Promise<ResultadoDaEntrega> {
+  const nao = taskExistente(raiz, apelido, id)
+  if (nao) return nao
+  if (!deps.rodarTasks) return recusa(409, 'sem-modulo', SEM_MODULO)
+  const rodar = deps.rodarTasks
+  return emFila(`${raiz}|${apelido}`, async () => {
+    // Relida AQUI, dentro da fila, com a lista de agora: o que valia quando o clique saiu pode ter mudado.
+    const lista = deps.lista()
+    const r = lerRegistro(raiz, apelido, id)
+    const task = r ? paraATela(raiz, r, apelido, lista) : null
+    if (!task) return recusa(404, 'task-inexistente', 'Task não encontrada.')
+    // Os DOIS têm de ser `aberta`: gravado `aberta` com atividade viva aparece como `executando` e já foi entregue.
+    if (task.gravado !== 'aberta' || task.status !== 'aberta') {
+      return recusa(409, 'task-nao-aberta', `Só a task aberta, com a SPEC pronta, vai para a Arquiteta; esta está ${ROTULO_DO_STATUS[task.status]}.`)
+    }
+    const spec = (lerTexto(join(pastaDasTasks(raiz, apelido), id, 'SPEC.md'), LIMITE_PEDIDO * 2) ?? '').trim()
+    if (!spec) return recusa(409, 'sem-spec', 'Esta task não tem a SPEC pronta (o SPEC.md está ausente ou vazio).')
+    if (deps.faltaOnboarding) return recusa(409, 'falta-onboarding', 'Este projeto ainda não tem a documentação (.IA). O onboarding vem antes: abra-o pela Nova atividade.')
+    const pedido = `/exec-spec ${apelido}\n\n${spec}\n`
+    if (pedido.length > LIMITE_PEDIDO) return recusa(409, 'spec-grande', `A SPEC com o comando tem ${pedido.length} caracteres e o pedido vai até ${LIMITE_PEDIDO}. Reduza a SPEC antes de entregar.`)
+
+    const a = await deps.abrir(pedido)
+    // A recusa da abertura chega como está: é assim que "a Arquiteta já está trabalhando" aparece na tela.
+    if (!a.ok) return a
+    if (!a.slug) return recusa(500, 'sem-atividade', 'A Arquiteta recebeu o pedido, mas a atividade não foi criada; nada foi ligado à task.')
+    const slug = a.slug
+
+    const ligar = () => rodar(['ligar', '--projeto', apelido, '--home', raiz, '--id', id, '--atividade', slug])
+    let l = await ligar().catch((err: unknown) => ({ ok: false as const, erro: err instanceof Error ? err.message : String(err) }))
+    // Uma segunda tentativa: a atividade já abriu e gasta; falha de passagem (timeout do comando) não deve deixá-la solta à toa.
+    if (!l.ok) l = await ligar().catch((err: unknown) => ({ ok: false as const, erro: err instanceof Error ? err.message : String(err) }))
+    if (!l.ok) {
+      const motivo = typeof l.erro === 'string' && l.erro ? l.erro : 'sem mensagem'
+      return recusa(500, 'ligacao-falhou', `A atividade abriu (${slug}), mas não consegui ligá-la à task ${id}: ${motivo}. Ela segue rodando.`)
+    }
+    try {
+      const i = await rodar(['reindexar', '--projeto', apelido, '--home', raiz])
+      if (!i.ok) console.error(`[mikoshi-web] tasks: o reindexar falhou: ${i.erro ?? 'sem mensagem'}`)
+    } catch (err) {
+      console.error(`[mikoshi-web] tasks: o reindexar falhou: ${err instanceof Error ? err.message : String(err)}`)
+    }
+    // Relida com a lista de AGORA: a atividade recém-aberta já está nela e o status exibido é o dela.
+    const depois = lerTask(raiz, apelido, id, deps.lista())
+    if (!depois) return recusa(500, 'task-nao-gravada', 'A atividade abriu e foi ligada, mas não achei a task no disco.')
+    return { ok: true, task: depois, slug, pedido } satisfies ResultadoDaEntrega
+  })
 }

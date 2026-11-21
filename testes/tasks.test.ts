@@ -6,7 +6,8 @@ import { after, test } from 'node:test'
 import type { Resumo } from '../compartilhado/tipos.ts'
 import { listar } from '../servidor/atividades.ts'
 import { criarServidor } from '../servidor/http.ts'
-import { comentarNaTask, criarTask, detalheDaTask, lerTasksDoProjeto, mudarStatusDaTask } from '../servidor/tasks.ts'
+import { comentarNaTask, criarTask, detalheDaTask, entregarTask, lerTasksDoProjeto, mudarStatusDaTask } from '../servidor/tasks.ts'
+import { LIMITE_PEDIDO, type ResultadoAbrir } from '../servidor/projetos.ts'
 import type { RodarTasks } from '../servidor/tasks-do-azure.ts'
 import { lerProjetos } from '../servidor/projetos.ts'
 import { raizTemporaria, esperar } from './apoio.ts'
@@ -432,4 +433,262 @@ test('ROTA_TASKS não engole tasks-azure: as rotas do Azure continuam respondend
   assert.ok('conectado' in ((await g.json()) as object), 'é o estado do Azure, não a lista de tasks')
   assert.equal((await post('/api/projetos/rein/tasks-azure', { projeto: 'P', itens: [] })).status, 409, 'o POST do Azure chega ao salvarConfig (sem Azure conectado), não ao criarTask')
   assert.equal(f.chamadas.length, 0)
+})
+
+// ------------------------------------------------------------------ entregar a task à Arquiteta
+
+/** A SPEC pronta de uma task aberta, em `tasks/<apelido>/<id>/SPEC.md`. */
+function taskAberta(raiz: string, apelido: string, id: string, spec: string | null = '# SPEC\n\nFaça a coisa.\n', extra: Record<string, unknown> = {}) {
+  gravarTask(raiz, apelido, id, { status: 'aberta', ...extra })
+  if (spec !== null) writeFileSync(join(pasta(raiz, apelido, id), 'SPEC.md'), spec)
+}
+
+/**
+ * O `abrir` falso cria a pasta da atividade como o de verdade (`criarRecebida`): `estado: 'recebida'`. `recusar` simula a
+ * recusa do `abrirAtividade` (a Arquiteta ocupada) e `semSlug` o ramo do onboarding.
+ */
+function abrirFalso(raiz: string, opcoes: { recusar?: ResultadoAbrir; semSlug?: boolean; demora?: number } = {}) {
+  const pedidos: string[] = []
+  const abrir = async (pedido: string): Promise<ResultadoAbrir> => {
+    pedidos.push(pedido)
+    if (opcoes.demora) await esperar(opcoes.demora)
+    if (opcoes.recusar) return opcoes.recusar
+    if (opcoes.semSlug) return { ok: true, chave: 'k', em: 'agora', onboarding: true }
+    const slug = `rein-2026-11-21-entrega-${pedidos.length}`
+    mkdirSync(join(raiz, 'atividades', slug), { recursive: true })
+    writeFileSync(join(raiz, 'atividades', slug, 'atividade.json'), JSON.stringify({ apelido: 'rein', slug, titulo: 'entrega', objetivo: pedido, estado: 'recebida', fases: [], criadaEm: new Date().toISOString(), custoFasesUsd: 0, pasta: join(raiz, 'atividades', slug) }))
+    return { ok: true, chave: 'k', em: 'agora', slug }
+  }
+  return { abrir, pedidos }
+}
+
+/** O comando da ponte falso para a entrega: `ligar` grava a atividade no `task.json` (como o de verdade) e pode falhar as primeiras vezes. */
+function comandoDeEntrega(raiz: string, opcoes: { falhasDoLigar?: number; reindexarFalha?: boolean } = {}) {
+  const chamadas: string[][] = []
+  let falhas = opcoes.falhasDoLigar ?? 0
+  const rodar: RodarTasks = async (args) => {
+    chamadas.push(args)
+    if (args[0] === 'ligar') {
+      if (falhas > 0) {
+        falhas--
+        return { ok: false, erro: 'a ponte demorou demais' }
+      }
+      const val = (n: string) => args[args.indexOf(n) + 1]!
+      const arq = join(pasta(raiz, val('--projeto'), val('--id')), 'task.json')
+      const reg = JSON.parse(readFileSync(arq, 'utf8')) as { atividades: string[] }
+      writeFileSync(arq, JSON.stringify({ ...reg, atividades: [...reg.atividades, val('--atividade')] }))
+      return { ok: true, task: reg }
+    }
+    if (args[0] === 'reindexar' && opcoes.reindexarFalha) return { ok: false, erro: 'índice travado' }
+    return { ok: true }
+  }
+  return { rodar, chamadas }
+}
+
+const depsDeEntrega = (raiz: string, rodar: RodarTasks | null, abrir: (p: string) => Promise<ResultadoAbrir>, faltaOnboarding = false) => ({ rodarTasks: rodar, lista: () => listar(raiz), abrir, faltaOnboarding })
+const entrega = (r: Awaited<ReturnType<typeof entregarTask>>) => (r.ok ? 'ok' : `${r.status} ${r.codigo}`)
+
+test('entregar: cada recusa, e nem abre atividade nem roda comando', async () => {
+  const raiz = mundo()
+  taskAberta(raiz, 'rein', 'T1')
+  taskAberta(raiz, 'rein', 'T2', null) // sem SPEC.md
+  taskAberta(raiz, 'rein', 'T3', '  \n\n ') // SPEC vazia
+  taskAberta(raiz, 'rein', 'T4', 'x'.repeat(LIMITE_PEDIDO)) // com o comando, passa do limite
+  gravarTask(raiz, 'rein', 'T5', { status: 'nova' })
+  gravarTask(raiz, 'rein', 'T6', { status: 'finalizada' })
+  taskAberta(raiz, 'rein', 'T7', undefined, { atividades: [EXECUTANDO] }) // gravada `aberta`, mas já tem atividade viva
+  gravarTask(raiz, 'rein', 'T8', { __cru: '{ json ruim' })
+  const f = comandoDeEntrega(raiz)
+  const a = abrirFalso(raiz)
+  const e = (id: string, o: { apelido?: string; rodar?: RodarTasks | null; falta?: boolean } = {}) =>
+    entregarTask(raiz, o.apelido ?? 'rein', id, depsDeEntrega(raiz, o.rodar === undefined ? f.rodar : o.rodar, a.abrir, o.falta))
+  assert.equal(entrega(await e('T1', { apelido: 'nao-existe' })), '404 projeto-inexistente')
+  assert.equal(entrega(await e('T9')), '404 task-inexistente')
+  assert.equal(entrega(await e('T8')), '404 task-inexistente')
+  assert.equal(entrega(await e('..')), '404 task-inexistente')
+  assert.equal(entrega(await e('T1', { rodar: null })), '409 sem-modulo')
+  const nova = await e('T5')
+  assert.equal(entrega(nova), '409 task-nao-aberta')
+  assert.equal(!nova.ok && nova.mensagem, 'Só a task aberta, com a SPEC pronta, vai para a Arquiteta; esta está nova.')
+  assert.equal(entrega(await e('T6')), '409 task-nao-aberta')
+  const viva = await e('T7')
+  assert.equal(entrega(viva), '409 task-nao-aberta', 'gravado aberta, exibido executando')
+  assert.equal(!viva.ok && viva.mensagem, 'Só a task aberta, com a SPEC pronta, vai para a Arquiteta; esta está executando.')
+  assert.equal(entrega(await e('T2')), '409 sem-spec')
+  assert.equal(entrega(await e('T3')), '409 sem-spec')
+  assert.equal(entrega(await e('T1', { falta: true })), '409 falta-onboarding')
+  const falta = await e('T1', { falta: true })
+  assert.equal(!falta.ok && falta.mensagem, 'Este projeto ainda não tem a documentação (.IA). O onboarding vem antes: abra-o pela Nova atividade.')
+  const grande = await e('T4')
+  assert.equal(entrega(grande), '409 spec-grande')
+  assert.ok(!grande.ok && grande.mensagem.includes(`${'/exec-spec rein\n\n'.length + LIMITE_PEDIDO + 1} caracteres`) && grande.mensagem.includes(`${LIMITE_PEDIDO}`), 'diz os dois números')
+  assert.equal(a.pedidos.length, 0, 'nada abriu')
+  assert.equal(f.chamadas.length, 0, 'nada rodou')
+})
+
+test('entregar: o pedido exato, abrir uma vez, ligar com os argumentos exatos, reindexar depois, task devolvida executando', async () => {
+  const raiz = mundo()
+  taskAberta(raiz, 'rein', 'T1', '\n  # SPEC\n\nFaça a coisa.  \n\n')
+  const f = comandoDeEntrega(raiz)
+  const a = abrirFalso(raiz)
+  const r = await entregarTask(raiz, 'rein', 'T1', depsDeEntrega(raiz, f.rodar, a.abrir))
+  assert.ok(r.ok)
+  const esperado = '/exec-spec rein\n\n# SPEC\n\nFaça a coisa.\n'
+  assert.deepEqual(a.pedidos, [esperado])
+  assert.equal(r.pedido, esperado)
+  assert.equal(r.slug, 'rein-2026-11-21-entrega-1')
+  assert.deepEqual(f.chamadas, [
+    ['ligar', '--projeto', 'rein', '--home', raiz, '--id', 'T1', '--atividade', r.slug],
+    ['reindexar', '--projeto', 'rein', '--home', raiz]
+  ])
+  assert.equal(r.task.status, 'executando', 'o exibido já é o da atividade recém-aberta')
+  assert.equal(r.task.gravado, 'aberta')
+  assert.deepEqual(r.task.atividades, [r.slug])
+  assert.equal(r.task.atividade?.slug, r.slug)
+})
+
+test('entregar: a recusa do abrir chega como está e nada é ligado', async () => {
+  const raiz = mundo()
+  taskAberta(raiz, 'rein', 'T1')
+  const f = comandoDeEntrega(raiz)
+  const recusa: ResultadoAbrir = { ok: false, status: 409, codigo: 'arquiteta-ocupada', mensagem: 'A Arquiteta já está trabalhando no rein. Espere ela terminar ou responda o que ela perguntou.' }
+  const a = abrirFalso(raiz, { recusar: recusa })
+  const r = await entregarTask(raiz, 'rein', 'T1', depsDeEntrega(raiz, f.rodar, a.abrir))
+  assert.deepEqual(r, recusa)
+  assert.equal(f.chamadas.length, 0)
+  // sem slug (o ramo do onboarding): 500 sem-atividade, também sem ligar
+  const b = abrirFalso(raiz, { semSlug: true })
+  assert.equal(entrega(await entregarTask(raiz, 'rein', 'T1', depsDeEntrega(raiz, f.rodar, b.abrir))), '500 sem-atividade')
+  assert.equal(f.chamadas.length, 0)
+})
+
+test('entregar: o ligar falha uma vez e passa na segunda; falha duas vezes e vira 500 com o slug', async () => {
+  const raiz = mundo()
+  taskAberta(raiz, 'rein', 'T1')
+  taskAberta(raiz, 'rein', 'T2')
+  const uma = comandoDeEntrega(raiz, { falhasDoLigar: 1 })
+  const a = abrirFalso(raiz)
+  const r = await entregarTask(raiz, 'rein', 'T1', depsDeEntrega(raiz, uma.rodar, a.abrir))
+  assert.ok(r.ok, 'a segunda tentativa deu certo')
+  assert.deepEqual(uma.chamadas.map((c) => c[0]), ['ligar', 'ligar', 'reindexar'])
+  assert.equal(a.pedidos.length, 1, 'a atividade não abre de novo na repetição')
+
+  const duas = comandoDeEntrega(raiz, { falhasDoLigar: 2 })
+  const b = abrirFalso(raiz)
+  const f = await entregarTask(raiz, 'rein', 'T2', depsDeEntrega(raiz, duas.rodar, b.abrir))
+  assert.equal(entrega(f), '500 ligacao-falhou')
+  assert.equal(!f.ok && f.mensagem, 'A atividade abriu (rein-2026-11-21-entrega-1), mas não consegui ligá-la à task T2: a ponte demorou demais. Ela segue rodando.')
+  assert.deepEqual(duas.chamadas.map((c) => c[0]), ['ligar', 'ligar'], 'sem reindexar quando não ligou')
+})
+
+test('entregar: o reindexar falhando não derruba a entrega (o erro vai ao log)', async () => {
+  const raiz = mundo()
+  taskAberta(raiz, 'rein', 'T1')
+  const f = comandoDeEntrega(raiz, { reindexarFalha: true })
+  const a = abrirFalso(raiz)
+  const original = console.error
+  const logs: string[] = []
+  console.error = (...x: unknown[]) => void logs.push(x.join(' '))
+  try {
+    assert.ok((await entregarTask(raiz, 'rein', 'T1', depsDeEntrega(raiz, f.rodar, a.abrir))).ok)
+  } finally {
+    console.error = original
+  }
+  assert.ok(logs.some((l) => l.includes('o reindexar falhou: índice travado')))
+})
+
+test('entregar: dois cliques ao mesmo tempo abrem UMA atividade; o segundo recebe task-nao-aberta', async () => {
+  const raiz = mundo()
+  taskAberta(raiz, 'rein', 'T1')
+  const f = comandoDeEntrega(raiz)
+  const a = abrirFalso(raiz, { demora: 40 })
+  const [x, y] = await Promise.all([entregarTask(raiz, 'rein', 'T1', depsDeEntrega(raiz, f.rodar, a.abrir)), entregarTask(raiz, 'rein', 'T1', depsDeEntrega(raiz, f.rodar, a.abrir))])
+  assert.deepEqual([entrega(x), entrega(y)], ['ok', '409 task-nao-aberta'])
+  assert.equal(a.pedidos.length, 1, 'só uma atividade abriu')
+  assert.equal(f.chamadas.filter((c) => c[0] === 'ligar').length, 1)
+})
+
+// A rota, com o abrirAtividade DE VERDADE (só o tmux e a checagem de sessão são falsos), como o servidor de produção a monta.
+async function subirParaEntregar(raiz: string, rodar: RodarTasks | null, ocupada = false) {
+  const lancadas: string[] = []
+  const s = criarServidor(
+    { raiz, porta: 0, host: '127.0.0.1', pastaWeb: null },
+    {
+      intervaloMs: 100,
+      pingMs: 60000,
+      despachoMs: 0,
+      varreduraMs: 0,
+      vpnConferenciaMs: 0,
+      tasksAzureMs: 0,
+      systemd: null,
+      terminal: null,
+      checarSessao: async () => ocupada,
+      lancar: async (chave) => void lancadas.push(chave),
+      autorizar: (req) => req.headers['x-mikoshi-chave'] === 'chave-de-teste',
+      rodarTasks: () => rodar
+    }
+  )
+  await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))
+  after(() => {
+    s.closeAllConnections()
+    s.close()
+  })
+  const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`
+  const post = (u: string, corpo: unknown, chave = true) => fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json', ...(chave ? { 'x-mikoshi-chave': 'chave-de-teste' } : {}) }, body: JSON.stringify(corpo) })
+  return { base, post, lancadas }
+}
+
+test('rota entregar: exige a chave; com checar/lancar falsos responde 202 com o slug e a pasta da atividade existe; a rota de abrir comum segue igual', async () => {
+  const raiz = mundo()
+  taskAberta(raiz, 'rein', 'T1')
+  const f = comandoDeEntrega(raiz)
+  const { base, post, lancadas } = await subirParaEntregar(raiz, f.rodar)
+
+  assert.equal((await post('/api/projetos/rein/tasks/T1/entregar', {}, false)).status, 401)
+  assert.equal(f.chamadas.length, 0)
+  assert.equal(lancadas.length, 0)
+
+  const r = await post('/api/projetos/rein/tasks/T1/entregar', {})
+  assert.equal(r.status, 202)
+  const j = (await r.json()) as { ok: boolean; slug: string; task: { status: string; atividades: string[] }; pedido?: unknown }
+  assert.equal(j.ok, true)
+  assert.match(j.slug, /^rein-\d{4}-\d{2}-\d{2}-/)
+  assert.equal(existsSync(join(raiz, 'atividades', j.slug, 'atividade.json')), true)
+  assert.equal(JSON.parse(readFileSync(join(raiz, 'atividades', j.slug, 'atividade.json'), 'utf8')).estado, 'recebida')
+  assert.equal(j.task.status, 'executando')
+  assert.deepEqual(j.task.atividades, [j.slug])
+  assert.equal('pedido' in j, false, 'o pedido é interno')
+  assert.equal(lancadas.length, 1, 'a Arquiteta subiu uma vez')
+  assert.equal(JSON.parse(readFileSync(join(raiz, 'atividades', j.slug, 'atividade.json'), 'utf8')).objetivo.startsWith('/exec-spec rein'), true)
+
+  // a mesma task de novo: já não está aberta
+  const de_novo = await post('/api/projetos/rein/tasks/T1/entregar', {})
+  assert.equal(de_novo.status, 409)
+  assert.equal(((await de_novo.json()) as { erro: string }).erro, 'task-nao-aberta')
+  assert.equal((await post('/api/projetos/rein/tasks/T9/entregar', {})).status, 404)
+  assert.equal((await post('/api/projetos/nao-existe/tasks/T1/entregar', {})).status, 404)
+
+  // a rota comum de abrir atividade responde como sempre: 202 com `ok`, `em`, `onboarding: false` e o slug
+  const comum = await post('/api/projetos/rein/atividades', { pedido: 'fazer outra coisa' })
+  assert.equal(comum.status, 202)
+  const c = (await comum.json()) as Record<string, unknown>
+  assert.deepEqual(Object.keys(c).sort(), ['em', 'ok', 'onboarding', 'slug'])
+  assert.equal(c.onboarding, false)
+  void base
+})
+
+test('rota entregar: a Arquiteta ocupada devolve a recusa do abrir e nada é ligado; sem o módulo, 409 sem-modulo', async () => {
+  const raiz = mundo()
+  taskAberta(raiz, 'rein', 'T1')
+  const f = comandoDeEntrega(raiz)
+  const ocupada = await subirParaEntregar(raiz, f.rodar, true)
+  const r = await ocupada.post('/api/projetos/rein/tasks/T1/entregar', {})
+  assert.equal(r.status, 409)
+  assert.equal(((await r.json()) as { erro: string }).erro, 'arquiteta-ocupada')
+  assert.equal(f.chamadas.length, 0)
+  assert.equal(ocupada.lancadas.length, 0)
+  const sem = await subirParaEntregar(raiz, null)
+  const s = await sem.post('/api/projetos/rein/tasks/T1/entregar', {})
+  assert.equal(s.status, 409)
+  assert.equal(((await s.json()) as { erro: string }).erro, 'sem-modulo')
 })

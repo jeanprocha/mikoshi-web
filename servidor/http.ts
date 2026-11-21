@@ -23,7 +23,7 @@ import { lerDecisoes, salvarDecisao } from './decisoes.ts'
 import { lerQa, salvarQa } from './qa.ts'
 import { azureDeVerdade, type ClienteAzure, type ClienteDeItensDoAzure, itensDoAzureDeVerdade } from './azure.ts'
 import { estadoDeTasksDoAzure, lerConfigDeTasksDoAzure, type RodarTasks, salvarConfigDeTasksDoAzure, sincronizarTasksDoAzure, tasksDaPonte } from './tasks-do-azure.ts'
-import { comentarNaTask, criarTask, detalheDaTask, lerTasksDoProjeto, mudarStatusDaTask } from './tasks.ts'
+import { comentarNaTask, criarTask, detalheDaTask, entregarTask, lerTasksDoProjeto, mudarStatusDaTask } from './tasks.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
 import { ambientesDoConsole, CONFERENCIA_VPN_MS, VPN_OCIOSA_MS, conferirVpns, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn, usoDaTela } from './console-banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
@@ -292,7 +292,7 @@ const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios
 const ROTA_REDE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(rede|banco)$/
 const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
 // As tasks do projeto. `tasks` seguido de `/` ou fim: `tasks-azure` (outra rota) nunca casa, porque o hífen não é nenhum dos dois.
-const ROTA_TASKS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks(?:\/([A-Za-z0-9.]{1,20})(?:\/(comentar|status))?)?$/
+const ROTA_TASKS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks(?:\/([A-Za-z0-9.]{1,20})(?:\/(comentar|status|entregar))?)?$/
 /** 21/11: as tasks do Azure de um projeto: GET o estado, POST a configuração, POST `/sincronizar` lê o Azure agora. */
 const ROTA_TASKS_AZURE = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks-azure(\/sincronizar)?$/
 const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
@@ -410,6 +410,19 @@ async function corpoCruDeEscrita(req: IncomingMessage, res: ServerResponse, auto
   }
 }
 
+/**
+ * Depois de abrir uma atividade (pelo botão da Nova atividade ou pela entrega de uma task): a conversa dela nasce junto e o
+ * acompanhamento se liga. Um lugar só, para as duas portas fazerem exatamente a mesma coisa.
+ */
+async function nascerConversaEAcompanhar(raiz: string, apelido: string, slug: string, pedido: string, systemd: ExecutorSystemd | null): Promise<{ chave: string; subiu: boolean } | null> {
+  const n = await nascerConversaDaAtividade(raiz, slug, pedido, systemd)
+  if (!n.ok) return null
+  // 02/11: a conversa acompanha a atividade dela a partir do nascimento (servidor/acompanhamento.ts).
+  ligarAcompanhamento(raiz, slug)
+  console.log(`[mikoshi-web] ${apelido}: a conversa da atividade ${slug} nasceu (sobe com o primeiro aviso)`)
+  return { chave: n.chave, subiu: n.subiu }
+}
+
 async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse, apelido: string, checar: ChecarSessao, lancar: Lancar, autorizar: Autorizar, systemd: ExecutorSystemd | null) {
   const c = await corpoDeEscrita(req, res, autorizar, LIMITE_CORPO_PEDIDO)
   if (!c) return
@@ -419,16 +432,7 @@ async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse,
   const teste = corpo.teste ? ' (rodada de teste)' : ''
   console.log(`[mikoshi-web] ${apelido}: ${r.onboarding ? "pedido na fila; onboarding entregue à Arquiteta" : `atividade nova entregue à Arquiteta${teste}`}`)
   // §11 R4: a conversa da atividade nasce com ela — não numa rodada de teste (a medida não leva uma sessão a mais).
-  let conversa: { chave: string; subiu: boolean } | null = null
-  if (r.slug && !corpo.teste && typeof corpo.pedido === 'string') {
-    const n = await nascerConversaDaAtividade(cfg.raiz, r.slug, corpo.pedido, systemd)
-    if (n.ok) {
-      // 02/11: a conversa acompanha a atividade dela a partir do nascimento (servidor/acompanhamento.ts).
-      ligarAcompanhamento(cfg.raiz, r.slug)
-      conversa = { chave: n.chave, subiu: n.subiu }
-      console.log(`[mikoshi-web] ${apelido}: a conversa da atividade ${r.slug} nasceu (sobe com o primeiro aviso)`)
-    }
-  }
+  const conversa = r.slug && !corpo.teste && typeof corpo.pedido === 'string' ? await nascerConversaEAcompanhar(cfg.raiz, apelido, r.slug, corpo.pedido, systemd) : null
   return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true, ...(r.slug ? { slug: r.slug } : {}), ...(conversa ? { conversa } : {}) })
 }
 
@@ -684,6 +688,27 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           if (!tk[2]) return void rotaConfig(req, res, autorizar, (corpo) => criarTask(cfg.raiz, apelido, corpo, deps()), 201).catch(falhou)
           if (tk[3] === 'comentar') return void rotaConfig(req, res, autorizar, (corpo) => comentarNaTask(cfg.raiz, apelido, tk[2] as string, corpo, deps())).catch(falhou)
           if (tk[3] === 'status') return void rotaConfig(req, res, autorizar, (corpo) => mudarStatusDaTask(cfg.raiz, apelido, tk[2] as string, corpo, deps())).catch(falhou)
+          if (tk[3] === 'entregar') {
+            const id = tk[2] as string
+            return void rotaConfig(
+              req,
+              res,
+              autorizar,
+              async () => {
+                const e = await entregarTask(cfg.raiz, apelido, id, {
+                  rodarTasks: rodarTasks(cfg.raiz),
+                  lista: () => listar(cfg.raiz, reter),
+                  abrir: (pedido) => abrirAtividade(cfg.raiz, apelido, { pedido }, checar, lancar, { referencias: pastaDasReferencias(cfg) }),
+                  faltaOnboarding: estadoOnboarding(cfg.raiz, apelido).falta
+                })
+                if (!e.ok) return e
+                console.log(`[mikoshi-web] ${apelido}: task ${id} entregue à Arquiteta (atividade ${e.slug})`)
+                const conversa = await nascerConversaEAcompanhar(cfg.raiz, apelido, e.slug, e.pedido, systemd)
+                return { ok: true, slug: e.slug, task: e.task, ...(conversa ? { conversa } : {}) }
+              },
+              202
+            ).catch(falhou)
+          }
         }
         const ta = ROTA_TASKS_AZURE.exec(p)
         if (ta) {
