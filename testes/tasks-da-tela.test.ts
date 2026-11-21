@@ -307,3 +307,21 @@ test('linha da última leitura e frase da sincronização', () => {
   assert.equal(frasesDaSincronizacao({ cards: 1, criadas: ['a'], atualizadas: [], finaisIgnorados: 0, deOutros: 0 }), 'Leu 1 card: 1 nova, 0 atualizadas.')
   assert.equal(frasesDaSincronizacao({ cards: 2, criadas: [], atualizadas: [], finaisIgnorados: 1, deOutros: 0 }), 'Leu 2 cards: 0 novas, 0 atualizadas; 1 já fechado ficou de fora.')
 })
+
+// 21/11: a task com filhas é só o contêiner delas (o card grande que foi dividido). Na Principal das fixtures o card 22276
+// aparecia em "Prontas para entregar" junto das próprias filhas.
+test('a task pai não conta como aberta nem nova, e não entra nas prontas nem nas novas da Principal', () => {
+  const tasks = [task('22276', 'aberta'), task('22276.1', 'aberta', { pai: '22276' }), task('22276.2', 'nova', { pai: '22276' }), task('T5', 'nova'), task('T6', 'nova', {}), task('T6.1', 'aberta', { pai: 'T6' })]
+  const c = contarPorStatus(tasks)
+  assert.deepEqual([c.abertas, c.novas], [2, 2], 'abertas: 22276.1 e T6.1; novas: 22276.2 e T5')
+  // Em OUTRO projeto, um `T6` sem filhas continua contando: o número só é único dentro do projeto.
+  const outro = { ...task('T6', 'nova'), apelido: 'outro' }
+  const projetos: TasksDoProjeto[] = [
+    { apelido: 'lab', moduloDasTasks: true, tasks, semTask: [], azure: null },
+    { apelido: 'outro', moduloDasTasks: true, tasks: [outro], semTask: [], azure: null }
+  ]
+  const s = secoesDaPrincipal(projetos, { emCurso: [] }, Date.parse('2026-11-21T12:00:00Z'))
+  assert.deepEqual(s.prontas.map((t) => t.id).sort(), ['22276.1', 'T6.1'])
+  assert.deepEqual(s.novas.map((t) => `${t.apelido}:${t.id}`).sort(), ['lab:22276.2', 'lab:T5', 'outro:T6'])
+  assert.deepEqual([s.totais.abertas, s.totais.novas], [2, 3])
+})

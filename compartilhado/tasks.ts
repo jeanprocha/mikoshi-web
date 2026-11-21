@@ -107,10 +107,20 @@ export function agruparPorItemDoAzure(topo: NoDaArvore[]): GrupoDeTopo[] {
 
 export type ContagemDeTasks = { esperam: number; executando: number; abertas: number; novas: number; pendencias: number; finalizadas: number }
 
+/**
+ * A task que tem filhas é só o CONTÊINER delas (o card grande do Azure que foi dividido): o trabalho a entregar são as filhas. Por isso ela
+ * não conta como "aberta" nem "nova", nem entra na lista do que está pronto para entregar; senão o card dividido aparecia duas vezes.
+ */
+export function idsDosPais(tasks: Pick<TaskDaTela, 'pai'>[]): Set<string> {
+  return new Set(tasks.flatMap((t) => (t.pai ? [t.pai] : [])))
+}
+
 /** Os seis números da régua. `finalizadas` não conta as canceladas; erro e bloqueada não têm número (aparecem na lista). */
 export function contarPorStatus(tasks: TaskDaTela[]): ContagemDeTasks {
+  const pais = idsDosPais(tasks)
   const n = (s: StatusDaTask) => tasks.filter((t) => t.status === s).length
-  return { esperam: n('espera-voce'), executando: n('executando'), abertas: n('aberta'), novas: n('nova'), pendencias: n('pendencia'), finalizadas: n('finalizada') }
+  const semPais = (s: StatusDaTask) => tasks.filter((t) => t.status === s && !pais.has(t.id)).length
+  return { esperam: n('espera-voce'), executando: n('executando'), abertas: semPais('aberta'), novas: semPais('nova'), pendencias: n('pendencia'), finalizadas: n('finalizada') }
 }
 
 /** "2 de 6": as canceladas saem da conta (a task que não vai mais acontecer não atrasa o pai). */
@@ -292,7 +302,10 @@ export function secoesDaPrincipal(projetos: TasksDoProjeto[], lista: { emCurso: 
 
   // A SPEC mais recente primeiro: é a que acabou de ficar pronta para entregar. Sem data da SPEC, vale a última mudança.
   const dataDaSpec = (t: TaskDaTela) => ms(t.spec?.em) || ms(t.mudouEm) || 0
-  const prontas = tasks.filter((t) => t.status === 'aberta').sort((a, b) => dataDaSpec(b) - dataDaSpec(a) || ordemNatural(a, b))
+  // Por projeto: o número da task só é único dentro do projeto dela.
+  const pais = new Set(projetos.flatMap((p) => [...idsDosPais(p.tasks)].map((id) => `${p.apelido}|${id}`)))
+  const ehPai = (t: TaskDaTela) => pais.has(`${t.apelido}|${t.id}`)
+  const prontas = tasks.filter((t) => t.status === 'aberta' && !ehPai(t)).sort((a, b) => dataDaSpec(b) - dataDaSpec(a) || ordemNatural(a, b))
 
   const azureHoje = tasks
     .filter((t) => {
@@ -301,9 +314,11 @@ export function secoesDaPrincipal(projetos: TasksDoProjeto[], lista: { emCurso: 
     })
     .sort((a, b) => ms(b.criadaEm) - ms(a.criadaEm) || ordemNatural(a, b))
 
-  const novas = tasks.filter((t) => t.status === 'nova').sort((a, b) => ms(b.criadaEm) - ms(a.criadaEm) || ordemNatural(a, b))
+  const novas = tasks.filter((t) => t.status === 'nova' && !ehPai(t)).sort((a, b) => ms(b.criadaEm) - ms(a.criadaEm) || ordemNatural(a, b))
 
-  return { esperam, executando, prontas, azureHoje, novas, totais: { ...contarPorStatus(tasks), esperam: esperam.length, executando: executando.length } }
+  // Os totais somam projeto a projeto, pelo mesmo motivo: juntar tudo antes confundiria o `T3` de um projeto com o pai `T3` de outro.
+  const soma = projetos.map((p) => contarPorStatus(p.tasks)).reduce<ContagemDeTasks>((a, c) => ({ esperam: a.esperam + c.esperam, executando: a.executando + c.executando, abertas: a.abertas + c.abertas, novas: a.novas + c.novas, pendencias: a.pendencias + c.pendencias, finalizadas: a.finalizadas + c.finalizadas }), { esperam: 0, executando: 0, abertas: 0, novas: 0, pendencias: 0, finalizadas: 0 })
+  return { esperam, executando, prontas, azureHoje, novas, totais: { ...soma, esperam: esperam.length, executando: executando.length } }
 }
 
 // ------------------------------------------------------------------ as tasks do Azure na Configuração
