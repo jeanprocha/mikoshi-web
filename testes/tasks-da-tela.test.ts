@@ -196,7 +196,7 @@ test('linha de status: o status em palavras e o detalhe', () => {
   // O porte vem como a ponte grava (`medio`, sem acento): a frase o escreve por extenso.
   assert.equal(linhaDoStatus(task('3', 'aberta', { spec: { em: '2026-11-04T10:05', por: 'po', tipo: 'desenvolvimento', porte: 'medio', criterios: 3 } }), rel, dat), 'aberta · SPEC pronta há 05 · porte médio')
   assert.equal(linhaDoStatus(task('4', 'nova'), rel, dat), 'nova · sem SPEC')
-  assert.equal(linhaDoStatus(task('5', 'bloqueada', { motivo: 'espera a Jeni' }), rel, dat), 'bloqueada · espera a Jeni')
+  assert.equal(linhaDoStatus(task('5', 'bloqueada', { motivo: 'espera a outra equipe' }), rel, dat), 'bloqueada · espera a outra equipe')
   assert.equal(linhaDoStatus(task('6', 'erro', { motivo: 'a SPEC não passou no gate' }), rel, dat), 'erro · a SPEC não passou no gate')
   assert.equal(linhaDoStatus(task('7', 'bloqueada'), rel, dat), 'bloqueada')
   assert.equal(linhaDoStatus(task('8', 'cancelada'), rel, dat), 'cancelada 05/11')
