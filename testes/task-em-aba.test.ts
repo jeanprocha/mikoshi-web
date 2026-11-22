@@ -3,15 +3,17 @@ import { test } from 'node:test'
 import { escolhasIniciais } from '../compartilhado/spec.ts'
 import {
   acoesDeStatus,
+  agoraEDepois,
   destinoDaTask,
   passosDaTask,
   respostaDasPerguntasDaPo,
+  semAsPerguntasAbertas,
   sinalDaTask,
   temRespostaDaPo
 } from '../compartilhado/tasks.ts'
 import type { PerguntaDaSpec, Resumo, StatusDaTask, TaskDaTela } from '../compartilhado/tipos.ts'
 import { listar } from '../servidor/atividades.ts'
-import { lerPerguntasDaPo, lerTasksDoProjeto } from '../servidor/tasks.ts'
+import { detalheDaTask, lerPerguntasDaPo, lerTasksDoProjeto } from '../servidor/tasks.ts'
 import { caminho, doCaminho, type Rota } from '../web/src/rotas.ts'
 import { raizTemporaria } from './apoio.ts'
 
@@ -199,14 +201,18 @@ test('perguntasDaPo: a task de exemplo do laboratório chega pela leitura de ver
 // ------------------------------------------------------------------ os passos, o status e a bolinha
 
 const rel = (iso: string) => `há ${iso.slice(11, 16)}`
-const estadosDe = (t: TaskDaTela) => passosDaTask(t, rel, null).map((p) => `${p.rotulo}:${p.estado}`).join(' ')
+const estadosDe = (t: TaskDaTela) => passosDaTask(t, rel, null).map((p) => `${p.rotulo}:${p.palavra}`).join(' | ')
 
-test('passos da task: o atual em destaque, os anteriores feitos', () => {
-  assert.equal(estadosDe(task('nova')), 'PEDIDO:feito SPEC:atual ENTREGA:pendente ATIVIDADE:pendente FECHADA:pendente')
-  assert.equal(estadosDe(task('aberta', { spec: { em: '2026-11-04T10:05:00.000Z', por: 'po', tipo: 'desenvolvimento', porte: 'pequeno', criterios: 3 } })), 'PEDIDO:feito SPEC:feito ENTREGA:atual ATIVIDADE:pendente FECHADA:pendente')
-  assert.equal(estadosDe(task('executando', { atividades: ['lab-x'], atividade: atividade({}) })), 'PEDIDO:feito SPEC:feito ENTREGA:feito ATIVIDADE:atual FECHADA:pendente')
-  assert.equal(estadosDe(task('finalizada', { atividades: ['lab-x'] })), 'PEDIDO:feito SPEC:feito ENTREGA:feito ATIVIDADE:feito FECHADA:atual')
-  assert.equal(estadosDe(task('pendencia')), 'PEDIDO:atual SPEC:pendente ENTREGA:pendente ATIVIDADE:pendente FECHADA:pendente')
+test('passos da task: nomes que se explicam, o atual em "agora", os anteriores "feito" e os seguintes "depois"', () => {
+  const NOMES = ['Pedido', 'SPEC da PO', 'Entrega à Arquiteta', 'Atividade', 'Concluída']
+  assert.deepEqual(passosDaTask(task('nova'), rel, null).map((p) => p.rotulo), NOMES)
+  assert.ok(passosDaTask(task('nova'), rel, null).every((p) => p.dica.length > 10), 'cada passo diz o que acontece nele')
+  assert.equal(passosDaTask(task('nova'), rel, null)[1]!.dica, 'A PO escreve o que será feito e como saber que ficou certo.')
+  assert.equal(estadosDe(task('nova')), 'Pedido:feito | SPEC da PO:agora | Entrega à Arquiteta:depois | Atividade:depois | Concluída:depois')
+  assert.equal(estadosDe(task('aberta', { spec: { em: '2026-11-04T10:05:00.000Z', por: 'po', tipo: 'desenvolvimento', porte: 'pequeno', criterios: 3 } })), 'Pedido:feito | SPEC da PO:feito | Entrega à Arquiteta:agora | Atividade:depois | Concluída:depois')
+  assert.equal(estadosDe(task('executando', { atividades: ['lab-x'], atividade: atividade({}) })), 'Pedido:feito | SPEC da PO:feito | Entrega à Arquiteta:feito | Atividade:agora | Concluída:depois')
+  assert.equal(estadosDe(task('finalizada', { atividades: ['lab-x'] })), 'Pedido:feito | SPEC da PO:feito | Entrega à Arquiteta:feito | Atividade:feito | Concluída:agora')
+  assert.equal(estadosDe(task('pendencia')), 'Pedido:agora | SPEC da PO:depois | Entrega à Arquiteta:depois | Atividade:depois | Concluída:depois')
 })
 
 test('passos da task: as frases da SPEC e da atividade', () => {
@@ -236,4 +242,84 @@ test('ações de status: as mesmas transições de antes, cada uma com o efeito 
   assert.equal(acoesDeStatus(task('pendencia'))[0]!.efeito, 'vira task nova e entra na fila da PO')
   assert.ok(acoesDeStatus(task('erro')).every((a) => a.efeito.length > 0))
   assert.deepEqual(acoesDeStatus(task('executando', { atividade: atividade({}) })), [], 'com atividade viva quem manda é ela')
+})
+
+// ------------------------------------------------------------------ "Agora: ... Depois: ..."
+
+const PO_LIGADA = { ligada: true, rodando: null }
+const SPEC_PRONTA = { em: '2026-11-04T10:05:00.000Z', por: 'po', tipo: 'desenvolvimento', porte: 'pequeno', criterios: 3 }
+
+test('agora e depois: uma frase em duas partes para cada status, e em nova e espera-voce para cada causa', () => {
+  const casos: [string, TaskDaTela, Parameters<typeof agoraEDepois>[1], string][] = [
+    ['nova na fila', task('nova'), PO_LIGADA, 'Agora: a task está na fila da PO. Depois: a PO escreve a SPEC e, se tiver dúvida, pergunta a você.'],
+    ['nova com a PO escrevendo', task('nova'), { ligada: true, rodando: 'T1' }, 'Agora: a PO está escrevendo a SPEC. Depois: a SPEC fica pronta e você decide entregar a task à Arquiteta.'],
+    ['nova com a PO parada', task('nova'), { ligada: true, rodando: null, pausa: { ate: '2026-11-05T00:00:00.000Z', motivo: 'login caído' } }, 'Agora: a fila da PO está parada (login caído). Depois: ela volta sozinha e a PO escreve a SPEC.'],
+    ['nova com a PO desligada', task('nova'), { ligada: false, rodando: null }, 'Agora: a task espera uma SPEC, e a PO em segundo plano está desligada nesta máquina. Depois: com a SPEC pronta, você entrega a task à Arquiteta.'],
+    ['nova que a PO desistiu', task('nova', { po: { tentativas: 2, resultado: 'erro', proposta: [] } }), PO_LIGADA, 'Agora: a PO tentou 2 vezes e não fechou a SPEC. Depois: você escolhe entre tentar de novo e cancelar a task.'],
+    ['espera por pergunta da PO', task('espera-voce', { perguntasDaPo: [pergunta('q1', 'a?')], perguntas: ['a?'] }), PO_LIGADA, 'Agora: a PO espera as suas respostas para escrever a SPEC. Depois: você entrega a task à Arquiteta, que monta o plano e pede o seu ok.'],
+    ['espera por divisão', task('espera-voce', { po: { tentativas: 1, resultado: 'divisao', proposta: [{ titulo: 'A' }, { titulo: 'B' }] } }), PO_LIGADA, 'Agora: a PO propõe dividir a task em 2 tasks e espera você aceitar ou responder. Depois: as tasks novas entram na fila da PO, cada uma com a sua SPEC.'],
+    ['espera por pergunta da atividade', task('espera-voce', { atividade: atividade({ estado: 'aguardando-ok', perguntaAberta: { id: 'p', tipo: 'gate-plano' } as Resumo['perguntaAberta'] }) }), PO_LIGADA, 'Agora: a atividade espera o seu ok no plano. Depois: com o seu ok, a Arquiteta segue o trabalho.'],
+    ['aberta', task('aberta', { spec: SPEC_PRONTA }), PO_LIGADA, 'Agora: a SPEC está pronta e a task espera você. Depois: você entrega a task à Arquiteta, que monta o plano e pede o seu ok.'],
+    ['executando', task('executando', { atividade: atividade({}) }), PO_LIGADA, 'Agora: a Arquiteta trabalha na atividade (etapa DEV). Depois: quando a atividade terminar, a task fecha como finalizada.'],
+    ['pendência', task('pendencia'), PO_LIGADA, 'Agora: é um achado que ninguém decidiu ainda. Depois: priorizada, vira task nova e entra na fila da PO; descartada, sai da lista.'],
+    ['bloqueada', task('bloqueada', { motivo: 'espera o cliente' }), PO_LIGADA, 'Agora: a task está parada: espera o cliente. Depois: por aqui só dá para cancelá-la.'],
+    ['erro', task('erro', { motivo: 'a PO caiu' }), PO_LIGADA, 'Agora: algo falhou: a PO caiu. Depois: você escolhe entre tentar de novo (a PO a pega outra vez) e cancelar.'],
+    ['finalizada', task('finalizada'), PO_LIGADA, 'Agora: a task está concluída. Depois: nada; se faltou alguma coisa, reabra.'],
+    ['cancelada', task('cancelada'), PO_LIGADA, 'Agora: a task foi cancelada. Depois: nada; reabrir a leva de volta à fila da PO.']
+  ]
+  for (const [nome, t, po, esperado] of casos) assert.equal(agoraEDepois(t, po).texto, esperado, nome)
+  const todos: StatusDaTask[] = ['nova', 'aberta', 'executando', 'espera-voce', 'pendencia', 'bloqueada', 'erro', 'cancelada', 'finalizada']
+  for (const s of todos) {
+    const r = agoraEDepois(task(s), null)
+    assert.ok(r.agora && r.depois && r.texto.startsWith('Agora: ') && r.texto.includes('. Depois: ') && r.texto.endsWith('.'), s)
+  }
+})
+
+// ------------------------------------------------------------------ as perguntas não aparecem duas vezes
+
+const com = (por: string, texto: string, em: string) => ({ tipo: 'comentario', por, texto, em })
+
+test('comentários: o último comentário de perguntas da PO sai só enquanto a task espera a PO', () => {
+  const velho = com('po', 'Perguntas para o dono:\n1. Preço fixo?', '1')
+  const resposta = com('jean', '1. Preço fixo? — Resposta: Sim.', '2')
+  const aberto = com('po', 'Perguntas para o dono:\n1. Muda o preço?', '3')
+  const outro = com('po', 'Anotei a decisão.', '4')
+  assert.deepEqual(semAsPerguntasAbertas([velho, resposta, aberto], true), [velho, resposta], 'o das perguntas antigas continua')
+  assert.deepEqual(semAsPerguntasAbertas([velho, resposta, aberto, outro], true), [velho, resposta, outro], 'sai o último de perguntas, não o último comentário')
+  assert.deepEqual(semAsPerguntasAbertas([velho, resposta, aberto], false), [velho, resposta, aberto], 'sem espera da PO nada sai')
+  assert.deepEqual(semAsPerguntasAbertas([resposta, outro], true), [resposta, outro], 'sem comentário de perguntas, nada sai')
+  assert.deepEqual(semAsPerguntasAbertas([com('jean', 'Perguntas para o dono: copiei', '5')], true).length, 1, 'só vale o da PO')
+})
+
+test('comentários: a fixture do laboratório tem o comentário das perguntas abertas e o de uma rodada antiga', () => {
+  const raiz = raizTemporaria()
+  const lista = listar(raiz)
+  const d = detalheDaTask(raiz, 'laboratorio', '22276.6', lista)!
+  const comentarios = d.eventos.filter((e) => e.tipo === 'comentario')
+  assert.equal(comentarios.length, 3)
+  const visiveis = semAsPerguntasAbertas(comentarios, true)
+  assert.equal(visiveis.length, 2)
+  assert.ok(visiveis.every((c) => !c.texto?.includes('Quem pode criar')), 'sai o das perguntas abertas')
+  assert.ok(visiveis.some((c) => c.texto?.includes('preço fixo')), 'fica o da rodada antiga')
+})
+
+// ------------------------------------------------------------------ recomendação sem opções
+
+test('perguntasDaPo: sem opções, a recomendação vale como texto livre (não vazio, até 200); com opções, só se for um rótulo', () => {
+  const l = (perguntasComOpcoes: unknown[]) => lerPerguntasDaPo({ perguntas: perguntasComOpcoes.map(() => 'x?'), perguntasComOpcoes })
+  assert.equal(l([{ texto: 'x?', opcoes: [], recomendacao: 'Só o gestor.' }])[0]!.recomendacao, 'Só o gestor.')
+  assert.equal(l([{ texto: 'x?', opcoes: [], recomendacao: '   ' }])[0]!.recomendacao, undefined, 'só espaço não vale')
+  assert.equal(l([{ texto: 'x?', opcoes: [], recomendacao: 'r'.repeat(200) }])[0]!.recomendacao, 'r'.repeat(200))
+  assert.equal(l([{ texto: 'x?', opcoes: [], recomendacao: 'r'.repeat(201) }])[0]!.recomendacao, undefined, 'passou de 200')
+  assert.equal(l([{ texto: 'x?', opcoes: [], recomendacao: 7 }])[0]!.recomendacao, undefined, 'não é texto')
+  assert.equal(l([{ texto: 'x?', recomendacao: 'sem o campo opcoes' }])[0]!.recomendacao, 'sem o campo opcoes', 'opcoes ausente vale como vazio')
+  assert.equal(l([{ texto: 'x?', opcoes: [{ rotulo: 'A' }], recomendacao: 'texto livre' }])[0]!.recomendacao, undefined, 'com opções, texto livre não vale')
+  assert.equal(l([{ texto: 'x?', opcoes: [{ rotulo: 'A' }], recomendacao: 'A' }])[0]!.recomendacao, 'A')
+})
+
+test('resposta à PO: a recomendação em texto aceita (já marcada) sai como Resposta', () => {
+  const qs: PerguntaDaSpec[] = [{ id: 'q1', texto: 'Quem cria?', opcoes: [], recomendacao: 'Só o gestor.' }]
+  assert.equal(respostaDasPerguntasDaPo(qs, escolhasIniciais(qs)), '1. Quem cria? — Resposta: Só o gestor.')
+  assert.equal(temRespostaDaPo(qs, escolhasIniciais(qs)), true)
+  assert.equal(respostaDasPerguntasDaPo(qs, { q1: { opcao: 'Só o gestor.', outra: 'Qualquer técnico.' } }), '1. Quem cria? — Resposta: Qualquer técnico.', 'o texto livre vale mais')
 })

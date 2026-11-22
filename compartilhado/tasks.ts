@@ -369,9 +369,82 @@ export function acoesDeStatus(t: Pick<TaskDaTela, 'gravado' | 'status' | 'ativid
   }
 }
 
+// ------------------------------------------------------------------ "Agora: ... Depois: ..."
+
+export type AgoraEDepois = { agora: string; depois: string; texto: string }
+
+/**
+ * A frase sob a trilha de passos, em duas partes: o que está acontecendo e DE QUEM é a vez, e o que vem depois. Uma por status
+ * (e, em `nova` e `espera-voce`, por causa: PO escrevendo, parada, desligada; pergunta, divisão ou ok da atividade). Só lê o que a
+ * tela já tem; quem decide é a ponte. As partes não levam ponto final: `texto` as junta.
+ */
+export function agoraEDepois(t: TaskDaTela, po?: TasksDoProjeto['po'] | null): AgoraEDepois {
+  const par = (agora: string, depois: string): AgoraEDepois => ({ agora, depois, texto: `Agora: ${agora}. Depois: ${depois}.` })
+  const a = t.atividade
+  const entregar = 'você entrega a task à Arquiteta, que monta o plano e pede o seu ok'
+  switch (t.status) {
+    case 'nova':
+      if (po?.rodando === t.id) return par('a PO está escrevendo a SPEC', 'a SPEC fica pronta e você decide entregar a task à Arquiteta')
+      if (po?.ligada && (t.po?.tentativas ?? 0) >= 2) return par('a PO tentou 2 vezes e não fechou a SPEC', 'você escolhe entre tentar de novo e cancelar a task')
+      if (po?.ligada && po.pausa) return par(`a fila da PO está parada (${po.pausa.motivo})`, 'ela volta sozinha e a PO escreve a SPEC')
+      if (po?.ligada) return par('a task está na fila da PO', 'a PO escreve a SPEC e, se tiver dúvida, pergunta a você')
+      return par('a task espera uma SPEC, e a PO em segundo plano está desligada nesta máquina', 'com a SPEC pronta, você entrega a task à Arquiteta')
+    case 'espera-voce':
+      if (viva(a) && a.perguntaAberta) return par(`a atividade espera ${oQuePede(a.perguntaAberta.tipo)}`, 'com o seu ok, a Arquiteta segue o trabalho')
+      if ((t.po?.proposta.length ?? 0) > 0) return par(`a PO propõe dividir a task em ${t.po!.proposta.length === 1 ? 'uma task' : `${t.po!.proposta.length} tasks`} e espera você aceitar ou responder`, 'as tasks novas entram na fila da PO, cada uma com a sua SPEC')
+      if (t.perguntasDaPo.length > 0 || t.perguntas.length > 0) return par('a PO espera as suas respostas para escrever a SPEC', entregar)
+      return par('a PO espera uma resposta sua', entregar)
+    case 'aberta':
+      return par('a SPEC está pronta e a task espera você', entregar)
+    case 'executando': {
+      const passo = passoDaAtividade(a)
+      return par(`a Arquiteta trabalha na atividade${passo ? ` (etapa ${passo})` : ''}`, 'quando a atividade terminar, a task fecha como finalizada')
+    }
+    case 'pendencia':
+      return par('é um achado que ninguém decidiu ainda', 'priorizada, vira task nova e entra na fila da PO; descartada, sai da lista')
+    case 'bloqueada':
+      return par(`a task está parada${t.motivo ? `: ${t.motivo}` : ''}`, 'por aqui só dá para cancelá-la')
+    case 'erro':
+      return par(`algo falhou${t.motivo ? `: ${t.motivo}` : ''}`, 'você escolhe entre tentar de novo (a PO a pega outra vez) e cancelar')
+    case 'finalizada':
+      return par('a task está concluída', 'nada; se faltou alguma coisa, reabra')
+    case 'cancelada':
+      return par('a task foi cancelada', 'nada; reabrir a leva de volta à fila da PO')
+  }
+}
+
+// ------------------------------------------------------------------ as perguntas da PO nos comentários
+
+const COMECO_DAS_PERGUNTAS = 'Perguntas para o dono:'
+
+/**
+ * A PO guarda as perguntas também como um comentário ("Perguntas para o dono: …"). Com a task esperando o dono pela PO, elas já estão
+ * no cartão "A PO pergunta": repetir o comentário mostraria tudo duas vezes. Sai SÓ o último comentário da PO que começa assim (o das
+ * perguntas abertas) e só nessa espera; o de perguntas antigas, já respondidas, continua à vista como histórico.
+ */
+export function semAsPerguntasAbertas<T extends { tipo?: string; por?: string; texto?: string }>(comentarios: T[], esperaAPoAgora: boolean): T[] {
+  if (!esperaAPoAgora) return comentarios
+  let ultimo = -1
+  comentarios.forEach((c, i) => {
+    if (c.por === 'po' && c.texto?.trimStart().startsWith(COMECO_DAS_PERGUNTAS)) ultimo = i
+  })
+  return ultimo < 0 ? comentarios : comentarios.filter((_, i) => i !== ultimo)
+}
+
 // ------------------------------------------------------------------ a linha de passos da task
 
-export type PassoDaTask = { chave: 'pedido' | 'spec' | 'entrega' | 'atividade' | 'fechada'; rotulo: string; frase: string; estado: 'feito' | 'atual' | 'pendente' }
+export type PassoDaTask = {
+  chave: 'pedido' | 'spec' | 'entrega' | 'atividade' | 'fechada'
+  /** O nome que se explica sozinho ("SPEC da PO", "Entrega à Arquiteta"). */
+  rotulo: string
+  /** Uma frase do que acontece NESTE passo, para o `title` (o dono não sabia o que era cada sigla). */
+  dica: string
+  frase: string
+  estado: 'feito' | 'atual' | 'pendente'
+  /** O estado em palavra, para a tela nunca depender só da cor: "feito", "agora" ou "depois". */
+  palavra: 'feito' | 'agora' | 'depois'
+}
+const PALAVRA_DO_ESTADO = { feito: 'feito', atual: 'agora', pendente: 'depois' } as const
 
 /**
  * Os cinco passos da vida de uma task, com o atual em destaque e uma frase por passo. É uma leitura do status EXIBIDO e do rastro
@@ -416,13 +489,14 @@ export function passosDaTask(t: TaskDaTela, relativo: (iso: string) => string, p
     return 'registrada, sem começar'
   })()
   const fim = fechada ? ROTULO_DO_STATUS[t.status] : t.status === 'bloqueada' ? 'bloqueada' : t.status === 'erro' ? 'em erro' : 'ainda aberta'
-  return [
-    { chave: 'pedido', rotulo: 'PEDIDO', frase: t.criadaEm ? `registrado ${relativo(t.criadaEm)}` : 'registrado', estado: estadoDe('pedido') },
-    { chave: 'spec', rotulo: 'SPEC', frase: spec, estado: estadoDe('spec') },
-    { chave: 'entrega', rotulo: 'ENTREGA', frase: atual === 'entrega' ? 'espera você entregar à Arquiteta' : atual === 'spec' || atual === 'pedido' ? 'depois da SPEC' : 'entregue', estado: estadoDe('entrega') },
-    { chave: 'atividade', rotulo: 'ATIVIDADE', frase: atividade, estado: estadoDe('atividade') },
-    { chave: 'fechada', rotulo: 'FECHADA', frase: fim, estado: estadoDe('fechada') }
+  const base: Omit<PassoDaTask, 'estado' | 'palavra'>[] = [
+    { chave: 'pedido', rotulo: 'Pedido', dica: 'Você registrou o que quer.', frase: t.criadaEm ? `registrado ${relativo(t.criadaEm)}` : 'registrado' },
+    { chave: 'spec', rotulo: 'SPEC da PO', dica: 'A PO escreve o que será feito e como saber que ficou certo.', frase: spec },
+    { chave: 'entrega', rotulo: 'Entrega à Arquiteta', dica: 'Você manda a task para a Arquiteta.', frase: atual === 'entrega' ? 'espera você entregar à Arquiteta' : atual === 'spec' || atual === 'pedido' ? 'depois da SPEC' : 'entregue' },
+    { chave: 'atividade', rotulo: 'Atividade', dica: 'A Arquiteta planeja, faz e pede os seus oks.', frase: atividade },
+    { chave: 'fechada', rotulo: 'Concluída', dica: 'Entregue e fechada.', frase: fim }
   ]
+  return base.map((x) => ({ ...x, estado: estadoDe(x.chave), palavra: PALAVRA_DO_ESTADO[estadoDe(x.chave)] }))
 }
 
 // ------------------------------------------------------------------ o cabeçalho do projeto

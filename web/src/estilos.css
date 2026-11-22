@@ -2676,39 +2676,83 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
    as portas) e o corpo é uma coluna de seções com título visível. Cor só pelos tokens; o branco é só do que espera o dono.
    ========================================================================================================================== */
 .pagina-task .inicio-corpo { max-width: none; }
-/* O cabeçalho mora dentro do corpo (como na página do projeto): a margem é a do corpo, e as portas descem para uma fileira sob a ficha,
-   porque a coluna da direita é estreita para a ficha e três botões lado a lado. */
-.pagina-task .cab { padding: 22px 0 0; grid-template-columns: minmax(0, 1fr); }
-.tela.dividido .pagina-task .cab { padding-left: 0; padding-right: 0; }
-.pagina-task .cab-acoes { flex-wrap: wrap; }
-.pagina-task .cab-acoes .chamar-pasta { min-height: 50px; }
+/* 22/11: UM cabeçalho fixo no topo da coluna (o contêiner que rola é o `main.trabalho` da tela dividida). Fundo opaco e z-index abaixo das
+   gavetas (5): nada passa por trás dele. O padding de cima é o respiro que a página tinha; ele fica DENTRO do fundo opaco. */
+.pagina-task { scroll-padding-top: var(--cab-alto, 0px); scroll-padding-bottom: 96px; }
+.pagina-task .cab-task { position: sticky; top: 0; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 14px 0 0; background: var(--fundo); container: cab-task / inline-size; }
+.tela.dividido .pagina-task .cab-task { padding-left: 0; padding-right: 0; }
+.cab-task-ficha { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 10px; }
+.cab-task-ficha .ficha-grande { flex: 1 1 280px; min-width: 0; }
+.pagina-task .cab-acoes { flex: none; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+/* As portas ficam mais baixas, para a fileira não crescer: só o nome (a legenda "na VPS" e "SQL" vai no `title`). */
+.pagina-task .cab-acoes .chamar-pasta { min-width: 0; padding: 0 12px; min-height: 0; }
+.pagina-task .cab-acoes .chamar-pasta span { display: none; }
+.pagina-task .cab-acoes .chamar-vpn { padding: 0 12px; }
+/* As faixas Status e Caminho: um rótulo visível à esquerda e o conteúdo ao lado, sob uma régua. */
+.cab-task-faixa { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; margin-top: 8px; padding: 8px 0 10px; border-top: 1px solid var(--linha-media); }
+.cab-task-faixa:last-child { border-bottom: 1px solid var(--linha-media); }
+/* O Caminho mora fora do cabeçalho fixo (rola com a página). O contêiner leva o mesmo nome do cabeçalho para as regras da trilha em
+   coluna estreita valerem aqui também; sem régua em cima, porque a do Status logo acima já separa. */
+.cab-task-fora { container: cab-task / inline-size; }
+.cab-task-fora .cab-task-faixa { margin-top: 0; border-top: 0; border-bottom: 1px solid var(--linha-media); }
+.cab-rotulo { padding-top: 3px; font: 700 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--texto-3); }
+.cab-task-conteudo { display: grid; gap: 6px; min-width: 0; }
+/* Cada ação leva o efeito em letra pequena logo embaixo do botão: assim vários botões cabem lado a lado e o cabeçalho não cresce. */
+.cab-task .task-acao-linha { flex-direction: column; align-items: flex-start; gap: 3px; flex: 0 1 200px; max-width: 260px; }
+.cab-task .task-acao-linha .task-quieto { flex: none; font-size: calc(11px * var(--tipo)); }
+.cab-task .task-acao-linha :is(.task-botao, .botao) { padding: 7px 10px; }
+.cab-task .task-status-linha { gap: 2px 12px; }
+/* O título da task quebra em linhas (a regra da ficha recolhida da atividade o cortaria com reticências). */
+.cab .ficha-task:not([data-aberta]) h1 { white-space: normal; overflow: visible; text-overflow: clip; }
+.task-acoes-status { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+@container cab-task (max-width: 460px) {
+  .cab-task-faixa { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
 .cab .ficha-task { grid-template-columns: auto minmax(0, 1fr); }
 .cab .ficha-task .ind { flex-direction: column; gap: 6px; }
 .cab .ficha-task .ind small { margin: 0; font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; opacity: 0.8; }
 .ficha-task h1 { font-size: calc(22px * var(--tipo)); line-height: 1.15; }
+.ficha-task > * { padding-top: 10px; padding-bottom: 10px; }
 .ficha-task .sub { margin-top: 6px; overflow-wrap: anywhere; }
 /* O link para a task, na tela da atividade: discreto, na voz do `.sub` (mono pequeno), sublinhado para dizer que é link. */
 .link-da-task { flex: none; padding: 3px 6px; border: 1px solid var(--r); font: 500 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--mono); color: var(--t2); text-decoration: underline; text-underline-offset: 3px; }
 .link-da-task:hover { background: var(--t); color: var(--b); }
 
-/* Os cinco passos da task: uma linha por passo (rótulo, frase, marca). O atual leva a régua à esquerda E a palavra "agora": a posição não vai só pela cor. */
-.task-passos { margin: 14px 0 0; border: 1px solid var(--linha-media); border-radius: var(--raio-cartao); background: var(--superficie); }
-.task-passos ol { list-style: none; margin: 0; padding: 0; }
-.task-passos li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 9px 16px 9px 14px; border-left: 3px solid transparent; }
-.task-passos li + li { border-top: 1px solid var(--linha); }
-.task-passos li[data-estado="atual"] { border-left-color: var(--texto); background: var(--marca-mais); }
-.task-passo-rotulo { font: 700 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.14em; color: var(--texto-3); }
-.task-passo-frase { min-width: 0; font: 400 calc(13px * var(--tipo))/1.4 var(--sans); color: var(--texto-3); overflow-wrap: anywhere; }
-.task-passo-marca { font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-3); }
-.task-passos li[data-estado="feito"] :is(.task-passo-rotulo, .task-passo-frase) { color: var(--texto-2); }
-.task-passos li[data-estado="atual"] :is(.task-passo-rotulo, .task-passo-frase, .task-passo-marca) { color: var(--texto); }
-.task-passos li[data-estado="atual"] .task-passo-frase { font-weight: 600; }
-
 /* O cartão "A PO pergunta": o branco do cartão de pedido da atividade, sem as margens de 32px que ele tem na tela dela. */
 .pagina-task .pedido, .tela.dividido .pagina-task .pedido { margin: 14px 0 0; }
 .pedido-po .pedido-lista { color: var(--pede-tinta); }
 .pedido-nota { margin: 0; font: 400 calc(12.5px * var(--tipo))/1.4 var(--sans); color: var(--pede-tinta-2); }
+/* O cartão da PO rola com a página (não por dentro, como o da dock): o pé com o botão fica preso embaixo da coluna enquanto o cartão está à vista. */
+.pagina-task .pedido { max-height: none; }
+.pagina-task .pedido .corpo { overflow: visible; }
 .pedido-po .acoes { align-items: center; }
+.po-perguntas { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.po-pergunta { display: grid; gap: 8px; }
+.po-pergunta + .po-pergunta { padding-top: 16px; border-top: 1px solid var(--pede-regua); }
+.po-pergunta-n { font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo)))/1 var(--mono); letter-spacing: 0.04em; color: var(--pede-tinta-2); }
+.po-pergunta-texto { margin: 0; font: 600 calc(16px * var(--tipo))/1.3 var(--sans); color: var(--pede-tinta); }
+.pedido-po .opcoes { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.pedido-po .opcao { cursor: pointer; }
+.pedido-po .opcao.escolhida { background: var(--pede-acao); color: var(--pede-acao-tinta); border-color: var(--pede-acao); }
+.pedido-po .opcao.escolhida .porque { color: inherit; opacity: 0.78; }
+.pedido-po .opcao.esmaecida { opacity: 0.55; }
+.pedido-po .opcao .marca { font: 400 max(var(--tipo-min), calc(10px * var(--tipo))) var(--mono); letter-spacing: 0; margin-left: 8px; text-transform: none; border: 1px solid currentColor; padding: 1px 4px; }
+
+/* A trilha de cinco passos: horizontal, cada passo com o nome que se explica e o estado em PALAVRA (feito, agora, depois); o passo atual
+   leva a régua de cima. Estreita, ela quebra em linhas sem estourar a largura. */
+.task-trilha { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--linha-media); }
+.task-trilha li { display: grid; gap: 3px; align-content: start; padding: 6px 8px; border-top: 3px solid transparent; cursor: help; }
+.task-trilha li + li { border-left: 1px solid var(--linha); }
+.task-trilha li[data-estado="atual"] { border-top-color: var(--texto); background: var(--marca-mais); }
+.task-trilha-nome { font: 600 calc(13px * var(--tipo))/1.2 var(--cond); letter-spacing: 0.04em; color: var(--texto-3); overflow-wrap: anywhere; }
+.task-trilha-estado { font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-3); }
+.task-trilha li[data-estado="feito"] :is(.task-trilha-nome, .task-trilha-estado) { color: var(--texto-2); }
+.task-trilha li[data-estado="atual"] :is(.task-trilha-nome, .task-trilha-estado) { color: var(--texto); }
+.task-agora-depois { margin: 0; max-width: 78ch; font: 400 calc(13.5px * var(--tipo))/1.45 var(--sans); color: var(--texto); }
+@container cab-task (max-width: 400px) {
+  .task-trilha { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  .task-trilha li:nth-child(n + 2) { border-top-color: transparent; }
+}
 
 /* As seções: título visível (a mesma voz dos rótulos da mesa), uma régua em cima, o conteúdo embaixo. */
 .task-pagina-secao { display: grid; gap: 10px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--linha-media); }
@@ -2727,7 +2771,5 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .task-atividades li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .task-atividades .task-botao { text-align: left; text-transform: none; letter-spacing: 0.02em; font-size: calc(14px * var(--tipo)); }
 @media (max-width: 640px) {
-  .task-passos li { grid-template-columns: 78px minmax(0, 1fr); }
-  .task-passo-marca { display: none; }
   .task-historico li { grid-template-columns: 1fr; }
 }

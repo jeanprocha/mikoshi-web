@@ -1,35 +1,37 @@
 // 21/11/2026: a tela de UMA task, aberta na própria aba (/p/<apelido>/t/<id>). O dono pediu que toda task desse para abrir "na tela
-// de atividade": task e atividade são a mesma coisa para ele. Por isso a moldura é a da atividade (cabeçalho com a ficha grande e as
-// portas Terminal, Banco e VPN) e, abaixo, o que a task tem: a linha de passos, as perguntas da PO, o STATUS (com as ações que o
-// bloco aberto da lista já oferecia, agora com o efeito de cada uma escrito), o pedido, a SPEC, os comentários, o histórico, o
-// retrato do Azure e as atividades ligadas.
+// de atividade": task e atividade são a mesma coisa para ele. Por isso a moldura é a da atividade (a ficha grande e as portas
+// Terminal, Banco e VPN).
+//
+// 22/11 (segunda rodada, depois de o dono ver no ar): UM cabeçalho fixo no topo da coluna, que não rola com a página e leva tudo o que
+// diz "em que pé está a task e o que faço com ela": a ficha, o STATUS com os botões de ação (o status mora só ali) e o CAMINHO, uma trilha
+// horizontal de cinco passos com nomes que se explicam. O corpo rola por baixo: o cartão "A PO pergunta" (opções marcáveis no formato do
+// cartão da dock, recomendada já marcada), o pedido, a SPEC, os comentários, o histórico, o retrato do Azure e as atividades ligadas.
 //
 // Regra de ouro (a mesma da lista): nenhum botão finge uma ação. Só há botão para o que uma rota faz de verdade (responder à PO,
 // comentar, mudar o status, entregar à Arquiteta) ou para navegar (abrir a atividade).
 
-import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { escolhasIniciais, type EscolhaDaSpec } from '../../compartilhado/spec.ts'
+import { escolhasIniciais, type EscolhaDaSpec, LIMITE_RESPOSTA_DA_SPEC } from '../../compartilhado/spec.ts'
 import {
   type AcaoDeStatus,
   acoesDeStatus,
+  agoraEDepois,
   esperaAPo,
-  linhaDoStatus,
   mandaAAtividade,
   passosDaTask,
   respostaDasPerguntasDaPo,
   ROTULO_DO_STATUS,
-  rotuloDoIndicador,
+  semAsPerguntasAbertas,
   significadoDoStatus,
   temRespostaDaPo
 } from '../../compartilhado/tasks.ts'
-import type { DetalheDaTask, EventoDaTask, TaskDaTela, TasksDoProjeto } from '../../compartilhado/tipos.ts'
+import type { DetalheDaTask, EventoDaTask, PerguntaDaSpec, TaskDaTela, TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import { BotaoVpn } from './BotaoVpn.tsx'
 import { comentarNaTask, detalheDaTask, entregarTask, mudarStatusDaTask, responderAPo, type Lista } from './dados.ts'
 import { ESTADO, relativo } from './formatos.ts'
-import { PerguntasDaSpec } from './Pedido.tsx'
-import { data, dataHora, linhaDaOrigem, quem } from './Tasks.tsx'
+import { dataHora, linhaDaOrigem, quem } from './Tasks.tsx'
 
 /** Os títulos do markdown (SPEC, pedido) descem de nível: a página já tem o seu h1 e os h2 das seções, e um `# Título` da SPEC não pode ser outro h1. */
 const TITULOS_DO_MARKDOWN = { h1: 'h3', h2: 'h3', h3: 'h4', h4: 'h5', h5: 'h6' } as const
@@ -49,15 +51,67 @@ function descreverEvento(e: EventoDaTask): string {
   return resto ? `${e.tipo}: ${resto}` : e.tipo
 }
 
-/** A palavra curta do indicador da ficha: o passo ou o estado ("PO", "VOCÊ", "SPEC"); fechada, o próprio status em caixa alta. */
-const palavraCurta = (t: TaskDaTela) => rotuloDoIndicador(t) || ROTULO_DO_STATUS[t.status].toUpperCase()
-
 // ------------------------------------------------------------------ o cartão "A PO pergunta"
 
+/** As opções que a pergunta mostra: as dela, ou, sem opções mas com recomendação, a recomendação como UMA opção (o dono a aceita deixando marcada). */
+const opcoesDaPergunta = (q: PerguntaDaSpec) => (q.opcoes.length > 0 ? q.opcoes : q.recomendacao ? [{ rotulo: q.recomendacao, porque: undefined }] : [])
+
 /**
- * O cartão branco das perguntas da PO, com a cara do cartão de pedido da atividade. Com perguntas, cada uma tem as opções em rádio
- * (a recomendada já marcada) e o campo "Outra resposta", e a resposta vai montada em texto por `respostaDasPerguntasDaPo`. Com
- * uma proposta de divisão (ou sem pergunta nenhuma) a resposta é texto livre, como já era: a divisão se aceita respondendo "sim".
+ * Uma pergunta no formato do cartão da dock: "Pergunta N de M", o texto em destaque, as opções (`button.opcao`, a recomendada já
+ * marcada e com o selo) e o campo "Outra resposta". Diferente da dock, aqui há várias perguntas num envio só: clicar numa opção
+ * MARCA, não envia. O texto livre vale mais que a opção: com texto escrito a opção marcada aparece esmaecida (e `aria-checked`
+ * falso), para o dono ver o que vai valer.
+ */
+function PerguntaDaPo(p: { q: PerguntaDaSpec; n: number; total: number; e: EscolhaDaSpec; ocupado: boolean; aoEscolher: (e: Partial<EscolhaDaSpec>) => void }) {
+  const idTexto = useId()
+  const opcoes = opcoesDaPergunta(p.q)
+  const vale = p.e.outra.trim() === ''
+  return (
+    <li className="po-pergunta">
+      <span className="po-pergunta-n" id={`${idTexto}-n`}>
+        Pergunta {p.n} de {p.total}
+      </span>
+      <p className="po-pergunta-texto" id={`${idTexto}-t`}>
+        {p.q.texto}
+      </p>
+      {opcoes.length > 0 && (
+        <div className="opcoes" role="radiogroup" aria-labelledby={`${idTexto}-n ${idTexto}-t`}>
+          {opcoes.map((o) => {
+            const marcada = vale && p.e.opcao === o.rotulo
+            return (
+              <button
+                key={o.rotulo}
+                type="button"
+                role="radio"
+                aria-checked={marcada}
+                className={`opcao${marcada ? ' escolhida' : ''}${!vale && p.e.opcao === o.rotulo ? ' esmaecida' : ''}`}
+                disabled={p.ocupado}
+                // Escolher uma opção é escolher por ela: o texto livre, se havia, sai (senão ele continuaria valendo mais).
+                onClick={() => p.aoEscolher({ opcao: o.rotulo, outra: '' })}
+              >
+                <strong>
+                  {o.rotulo}
+                  {o.rotulo === p.q.recomendacao && <span className="rec">recomendada</span>}
+                  {marcada && <span className="marca">marcada</span>}
+                </strong>
+                {o.porque && <span className="porque">{o.porque}</span>}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <label className="campo-texto">
+        <span>Outra resposta{opcoes.length > 0 ? ' (vale mais que a opção marcada)' : ''}</span>
+        <textarea className="comentario curta" value={p.e.outra} disabled={p.ocupado} maxLength={LIMITE_RESPOSTA_DA_SPEC} placeholder="Opcional." onChange={(ev) => p.aoEscolher({ outra: ev.target.value })} />
+      </label>
+    </li>
+  )
+}
+
+/**
+ * O cartão branco das perguntas da PO, com a cara do cartão de pedido da atividade. Com perguntas, cada uma tem as opções para marcar
+ * (a recomendada já vem marcada) e o campo "Outra resposta"; a resposta vai montada em texto por `respostaDasPerguntasDaPo`. Com uma
+ * proposta de divisão (ou sem pergunta nenhuma) a resposta é texto livre, como já era: a divisão se aceita respondendo "sim".
  * Fica em componente próprio com `key` da task e da última mudança dela: se a PO perguntar de novo, as escolhas recomeçam.
  */
 function CartaoDaPo(p: { task: TaskDaTela; d: DetalheDaTask | null; escrita: boolean; ocupado: boolean; enviar: (texto: string) => Promise<boolean> }) {
@@ -84,7 +138,11 @@ function CartaoDaPo(p: { task: TaskDaTela; d: DetalheDaTask | null; escrita: boo
         <div className="pedido-conteudo">
           <h2 className="pedido-titulo">A PO pergunta</h2>
           {porOpcoes ? (
-            <PerguntasDaSpec perguntas={perguntas} escolhas={escolhas} aoEscolher={escolher} ocupado={p.ocupado} cabecalho={null} />
+            <ol className="po-perguntas">
+              {perguntas.map((q, i) => (
+                <PerguntaDaPo key={q.id} q={q} n={i + 1} total={perguntas.length} e={escolhas[q.id] ?? { opcao: null, outra: '' }} ocupado={p.ocupado} aoEscolher={(e) => escolher(q.id, e)} />
+              ))}
+            </ol>
           ) : (
             <>
               {perguntas.length > 0 && (
@@ -199,6 +257,20 @@ export function TelaDaTask(p: {
     }
   }, [apelido, id, existe, mudouEm, status, versao])
 
+  // O cabeçalho é fixo e cobre o topo da coluna: o foco de teclado (Tab até um campo, âncora) não pode ficar por baixo dele. A altura dele
+  // vira `scroll-padding-top` da coluna, que o navegador respeita ao rolar até o foco.
+  const cab = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = cab.current
+    const coluna = el?.closest<HTMLElement>('main')
+    if (!el || !coluna) return
+    const medir = () => coluna.style.setProperty('--cab-alto', `${el.offsetHeight}px`)
+    medir()
+    const o = new ResizeObserver(medir)
+    o.observe(el)
+    return () => o.disconnect()
+  }, [existe])
+
   const aoGravou = () => {
     setVersao((n) => n + 1)
     recarregar()
@@ -237,7 +309,9 @@ export function TelaDaTask(p: {
     p.aoAbrirAtividade(r.slug)
   }
 
-  const comentarios = useMemo(() => (d?.eventos ?? []).filter((e) => e.tipo === 'comentario' && e.texto).sort((a, b) => Date.parse(a.em) - Date.parse(b.em)), [d])
+  const daPo = task ? esperaAPo(task) : false
+  // As perguntas abertas já estão no cartão "A PO pergunta": o comentário que as repete não aparece de novo em Comentários.
+  const comentarios = useMemo(() => semAsPerguntasAbertas((d?.eventos ?? []).filter((e) => e.tipo === 'comentario' && e.texto).sort((a, b) => Date.parse(a.em) - Date.parse(b.em)), daPo), [d, daPo])
   const historico = useMemo(() => (d?.eventos ?? []).filter((e) => e.tipo !== 'comentario').sort((a, b) => Date.parse(b.em) - Date.parse(a.em)), [d])
 
   if (!task)
@@ -255,140 +329,156 @@ export function TelaDaTask(p: {
       </main>
     )
 
-  const daPo = esperaAPo(task)
   const espera = task.status === 'espera-voce'
-  const linha = linhaDoStatus(task, (iso) => relativo(iso, agora), data, dados?.po)
   const acoes = acoesDeStatus(task)
   const comAtividade = mandaAAtividade(task)
   // Só a task `aberta` DE VERDADE (gravada e exibida): com atividade viva o exibido é outro e a entrega já aconteceu.
   const podeEntregar = task.gravado === 'aberta' && task.status === 'aberta' && !!d?.specMd?.trim()
   const passos = passosDaTask(task, (iso) => relativo(iso, agora), dados?.po)
+  const caminho = agoraEDepois(task, dados?.po)
   const ultima = task.atividades[task.atividades.length - 1]
   const tituloDe = (slug: string) => [...(p.lista?.emCurso ?? []), ...(p.lista?.backlog ?? [])].find((a) => a.slug === slug)
 
   return (
     <main className="trabalho inicio pagina-task" data-task={task.id} data-status={task.status}>
       <div className="inicio-corpo">
-        <header className="cab">
-          {/* A mesma ficha grande da atividade: o indicador é o número da task e a palavra do estado; quando espera o dono, o branco de espera. */}
-          <div className={`ficha-grande ficha-task${espera ? ' espera' : ''}`} data-estado={task.status}>
-            <div className="ind">
-              <span>{task.id}</span>
-              <small>{palavraCurta(task)}</small>
-            </div>
-            <div className="titulo">
-              <div className="titulo-linha">
-                <h1>{task.titulo}</h1>
+        {/* Um cabeçalho só, fixo no topo da coluna: ficha e portas, e o STATUS (com as ações). Fundo opaco: nada passa por trás dele. */}
+        <header className="cab cab-task" ref={cab}>
+          <div className="cab-task-ficha">
+            <div className={`ficha-grande ficha-task${espera ? ' espera' : ''}`} data-estado={task.status}>
+              {/* Sob o id vai o status por extenso ("espera você"), não a palavra curta das listas ("você"): o dono pediu o status
+                  dentro do componente que tem o nome da task. */}
+              <div className="ind">
+                <span>{task.id}</span>
+                <small>{ROTULO_DO_STATUS[task.status]}</small>
               </div>
-              <div className="sub">{[linha, d ? linhaDaOrigem(d) : ''].filter(Boolean).join(' · ')}</div>
+              <div className="titulo">
+                <div className="titulo-linha">
+                  <h1>{task.titulo}</h1>
+                </div>
+                <div className="sub">{linhaDaOrigem(task)}</div>
+              </div>
+            </div>
+            <div className="cab-acoes">
+              <button className="chamar-pasta chamar-terminal" onClick={p.aoAbrirTerminal} aria-expanded={p.terminalAberto} aria-controls="terminal-gaveta" title="Um terminal na VPS, na pasta projetos, com várias abas">
+                <strong>Terminal</strong>
+                <span>na VPS</span>
+              </button>
+              <button className="chamar-pasta chamar-banco" onClick={p.aoAbrirBanco} aria-expanded={p.bancoAberto} aria-controls="banco-gaveta" title="Consultar o banco do projeto (escrita só em DEV e HML, com prévia)">
+                <strong>Banco</strong>
+                <span>SQL</span>
+              </button>
+              <BotaoVpn apelido={apelido} />
             </div>
           </div>
-          <div className="cab-acoes">
-            <button className="chamar-pasta chamar-terminal" onClick={p.aoAbrirTerminal} aria-expanded={p.terminalAberto} aria-controls="terminal-gaveta" title="Um terminal na VPS, na pasta projetos, com várias abas">
-              <strong>Terminal</strong>
-              <span>na VPS</span>
-            </button>
-            <button className="chamar-pasta chamar-banco" onClick={p.aoAbrirBanco} aria-expanded={p.bancoAberto} aria-controls="banco-gaveta" title="Consultar o banco do projeto (escrita só em DEV e HML, com prévia)">
-              <strong>Banco</strong>
-              <span>SQL</span>
-            </button>
-            <BotaoVpn apelido={apelido} />
-          </div>
+
+          <section className="cab-task-faixa cab-task-status" aria-label="Status" data-secao="status">
+            <span className="cab-rotulo">Status</span>
+            <div className="cab-task-conteudo">
+              <p className="task-status-linha">
+                <strong>{ROTULO_DO_STATUS[task.status]}</strong>
+                <span>{significadoDoStatus(task)}</span>
+                {/* Sem o módulo das tasks na ponte, os botões aparecem desligados: o dono vê ONDE se muda o status e por que não dá agora. */}
+                {!escrita && dados && <span className="task-quieto">Só leitura: a ponte desta máquina ainda não tem o módulo das tasks.</span>}
+              </p>
+              <div className="task-acoes-status">
+                {comAtividade && ultima && (
+                  <div className="task-acao-linha">
+                    <button type="button" className="task-botao" onClick={() => p.aoAbrirAtividade(ultima)}>
+                      Abrir a atividade
+                    </button>
+                    <span className="task-quieto">quem manda agora é ela</span>
+                  </div>
+                )}
+                {podeEntregar && !entregando && (
+                  <div className="task-acao-linha">
+                    <button type="button" className="botao principal" disabled={ocupado || !escrita} onClick={() => (setEntregando(true), setConfirmando(null), setRecusa(null))}>
+                      Entregar à Arquiteta
+                    </button>
+                    <span className="task-quieto">abre uma atividade e começa a gastar</span>
+                  </div>
+                )}
+                {!confirmando &&
+                  acoes.map((a) => (
+                    <div key={a.rotulo} className="task-acao-linha">
+                      <button type="button" className="task-botao" disabled={ocupado || !escrita} onClick={() => (a.confirma ? (setConfirmando(a), setEntregando(false), setRecusa(null)) : void mudar(a))}>
+                        {a.rotulo}
+                      </button>
+                      <span className="task-quieto">{a.efeito}</span>
+                    </div>
+                  ))}
+              </div>
+              {escrita && podeEntregar && entregando && (
+                <div className="task-confirma" role="group" aria-label="Confirmar a entrega à Arquiteta">
+                  <p>Entregar a {task.id} à Arquiteta? Ela lê a SPEC, monta o plano e pede o seu ok. Isto abre uma atividade e começa a gastar.</p>
+                  <div className="task-acoes">
+                    <button type="button" className="botao principal" disabled={ocupado} onClick={() => void entregar()}>
+                      {ocupado ? 'Entregando…' : 'Entregar agora'}
+                    </button>
+                    <button type="button" className="task-botao" disabled={ocupado} onClick={() => setEntregando(false)}>
+                      Voltar
+                    </button>
+                  </div>
+                </div>
+              )}
+              {escrita && confirmando && (
+                <div className="task-confirma" role="group" aria-label={`Confirmar: ${confirmando.rotulo}`}>
+                  <p>{confirmando.rotulo === 'Descartar' ? 'Descartar esta pendência?' : 'Cancelar esta task?'} Ela sai da lista de abertas e pode ser reaberta depois.</p>
+                  <label htmlFor={idMotivo}>Motivo (opcional)</label>
+                  <input id={idMotivo} className="task-campo" maxLength={300} value={motivo} disabled={ocupado} onChange={(e) => setMotivo(e.target.value)} />
+                  <div className="task-acoes">
+                    <button type="button" className="task-botao cheio" disabled={ocupado} onClick={() => void mudar(confirmando)}>
+                      {confirmando.rotulo === 'Descartar' ? 'Confirmar o descarte' : 'Confirmar o cancelamento'}
+                    </button>
+                    <button type="button" className="task-botao" disabled={ocupado} onClick={() => setConfirmando(null)}>
+                      Voltar
+                    </button>
+                  </div>
+                </div>
+              )}
+              {recusa && (
+                <p className="task-recusa" role="alert">
+                  <span className="task-ponto" aria-hidden="true" />
+                  <strong>Não gravou.</strong> {recusa}
+                </p>
+              )}
+            </div>
+          </section>
         </header>
 
-        <nav className="task-passos" aria-label={`Passos da task ${task.id}`}>
-          <ol>
-            {passos.map((x) => (
-              <li key={x.chave} data-passo={x.chave} data-estado={x.estado} aria-current={x.estado === 'atual' ? 'step' : undefined}>
-                <span className="task-passo-rotulo">{x.rotulo}</span>
-                <span className="task-passo-frase">
-                  {x.frase}
-                  {x.chave === 'atividade' && ultima && (
-                    <>
-                      {' · '}
-                      <button type="button" className="task-link" onClick={() => p.aoAbrirAtividade(ultima)}>
-                        abrir a aba da atividade
-                      </button>
-                    </>
-                  )}
-                </span>
-                <span className="task-passo-marca">{x.estado === 'atual' ? 'agora' : x.estado === 'feito' ? 'feito' : ''}</span>
-              </li>
-            ))}
-          </ol>
-        </nav>
+        {/* O Caminho fica logo abaixo do cabeçalho, mas ROLA com a página: preso junto, o cabeçalho passava de 40% de uma tela de 900 px
+            e sobrava pouco para o cartão das perguntas. O que o dono pediu fixo é o nome com o status. */}
+        <div className="cab-task-fora">
+          <section className="cab-task-faixa cab-task-caminho" aria-label="Caminho" data-secao="caminho">
+            <span className="cab-rotulo">Caminho</span>
+            <div className="cab-task-conteudo">
+              {/* Cinco passos com nome que se explica; o estado vai em palavra ("feito", "agora", "depois") e o `title` diz o que acontece no passo. */}
+              <ol className="task-trilha">
+                {passos.map((x) => (
+                  <li key={x.chave} data-passo={x.chave} data-estado={x.estado} aria-current={x.estado === 'atual' ? 'step' : undefined} title={`${x.dica} (${x.frase})`}>
+                    <span className="task-trilha-nome">{x.rotulo}</span>
+                    <span className="task-trilha-estado">{x.palavra}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="task-agora-depois">
+                {caminho.texto}
+                {ultima && task.atividade && (
+                  <>
+                    {' '}
+                    <button type="button" className="task-link" onClick={() => p.aoAbrirAtividade(ultima)}>
+                      Abrir a atividade
+                    </button>
+                  </>
+                )}
+              </p>
+            </div>
+          </section>
+        </div>
 
         {daPo && <CartaoDaPo key={`${task.id}:${task.mudouEm}`} task={task} d={d} escrita={escrita} ocupado={ocupado} enviar={responder} />}
 
-        <Secao titulo="Status" id="status">
-          <p className="task-status-linha">
-            <strong>{ROTULO_DO_STATUS[task.status]}</strong>
-            <span>{significadoDoStatus(task)}</span>
-          </p>
-          {comAtividade && ultima && (
-            <div className="task-acao-linha">
-              <button type="button" className="task-botao" onClick={() => p.aoAbrirAtividade(ultima)}>
-                Abrir a atividade
-              </button>
-              <span className="task-quieto">quem manda agora é ela: responde o ok e mostra a linha de passos</span>
-            </div>
-          )}
-          {podeEntregar && !entregando && (
-            <div className="task-acao-linha">
-              <button type="button" className="botao principal" disabled={ocupado || !escrita} onClick={() => (setEntregando(true), setConfirmando(null), setRecusa(null))}>
-                Entregar à Arquiteta
-              </button>
-              <span className="task-quieto">abre uma atividade: ela monta o plano e pede o seu ok</span>
-            </div>
-          )}
-          {!confirmando &&
-            acoes.map((a) => (
-              <div key={a.rotulo} className="task-acao-linha">
-                <button type="button" className="task-botao" disabled={ocupado || !escrita} onClick={() => (a.confirma ? (setConfirmando(a), setEntregando(false), setRecusa(null)) : void mudar(a))}>
-                  {a.rotulo}
-                </button>
-                <span className="task-quieto">{a.efeito}</span>
-              </div>
-            ))}
-          {/* Sem o módulo das tasks na ponte, os botões aparecem desligados: o dono vê ONDE se muda o status e por que não dá agora. */}
-          {!escrita && dados && <p className="task-quieto">Só leitura: a ponte desta máquina ainda não tem o módulo das tasks.</p>}
-          {escrita && podeEntregar && entregando && (
-            <div className="task-confirma" role="group" aria-label="Confirmar a entrega à Arquiteta">
-              <p>Entregar a {task.id} à Arquiteta? Ela lê a SPEC, monta o plano e pede o seu ok. Isto abre uma atividade e começa a gastar.</p>
-              <div className="task-acoes">
-                <button type="button" className="botao principal" disabled={ocupado} onClick={() => void entregar()}>
-                  {ocupado ? 'Entregando…' : 'Entregar agora'}
-                </button>
-                <button type="button" className="task-botao" disabled={ocupado} onClick={() => setEntregando(false)}>
-                  Voltar
-                </button>
-              </div>
-            </div>
-          )}
-          {escrita && confirmando && (
-            <div className="task-confirma" role="group" aria-label={`Confirmar: ${confirmando.rotulo}`}>
-              <p>{confirmando.rotulo === 'Descartar' ? 'Descartar esta pendência?' : 'Cancelar esta task?'} Ela sai da lista de abertas e pode ser reaberta depois.</p>
-              <label htmlFor={idMotivo}>Motivo (opcional)</label>
-              <input id={idMotivo} className="task-campo" maxLength={300} value={motivo} disabled={ocupado} onChange={(e) => setMotivo(e.target.value)} />
-              <div className="task-acoes">
-                <button type="button" className="task-botao cheio" disabled={ocupado} onClick={() => void mudar(confirmando)}>
-                  {confirmando.rotulo === 'Descartar' ? 'Confirmar o descarte' : 'Confirmar o cancelamento'}
-                </button>
-                <button type="button" className="task-botao" disabled={ocupado} onClick={() => setConfirmando(null)}>
-                  Voltar
-                </button>
-              </div>
-            </div>
-          )}
-          {recusa && (
-            <p className="task-recusa" role="alert">
-              <span className="task-ponto" aria-hidden="true" />
-              <strong>Não gravou.</strong> {recusa}
-            </p>
-          )}
-        </Secao>
-
-        {!d && <p className="task-quieto">{erroDoDetalhe ? 'Não consegui ler o detalhe desta task. Tento de novo quando ela mudar.' : 'Carregando o detalhe…'}</p>}
+        {!d && <p className="task-quieto task-carregando">{erroDoDetalhe ? 'Não consegui ler o detalhe desta task. Tento de novo quando ela mudar.' : 'Carregando o detalhe…'}</p>}
 
         {d && !daPo && d.perguntas.length > 0 && (
           <Secao titulo="Perguntas em aberto" id="perguntas">
@@ -408,7 +498,8 @@ export function TelaDaTask(p: {
           </Secao>
         )}
 
-        {d && (
+        {/* Sem SPEC (a task ainda espera a PO) a seção nem aparece: "Esta task não tem SPEC" só ocuparia espaço. */}
+        {d?.specMd && (
           <Secao titulo="SPEC" id="spec">
             {task.spec ? (
               <p className="task-quieto">
@@ -423,13 +514,9 @@ export function TelaDaTask(p: {
                   .join(' · ')}
               </p>
             ) : null}
-            {d.specMd ? (
-              <div className="task-doc doc">
-                <Md>{d.specMd}</Md>
-              </div>
-            ) : (
-              <p className="task-quieto">{task.status === 'nova' ? 'Ainda sem SPEC: a PO a escreve quando pegar a task.' : 'Esta task não tem SPEC.'}</p>
-            )}
+            <div className="task-doc doc">
+              <Md>{d.specMd}</Md>
+            </div>
           </Secao>
         )}
 

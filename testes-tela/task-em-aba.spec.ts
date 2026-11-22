@@ -30,11 +30,29 @@ test('clicar numa task sem atividade abre a aba dela, e o botão do meio a fecha
   await expect(aba).toContainText('22276.3 · Produtos: buscar por código')
   await expect(aba.locator('[role="img"]')).toHaveAttribute('aria-label', 'aberta')
   await expect(page.locator('.pagina-task header h1')).toHaveText('Produtos: buscar por código')
-  await expect(page.locator('.pagina-task .task-pagina-secao > h2', { hasText: 'Status' })).toBeVisible()
-  await expect(page.locator('.task-passos li[aria-current="step"]')).toContainText('ENTREGA')
+  // O STATUS e o CAMINHO moram no cabeçalho fixo, com o rótulo visível; a seção "Status" do corpo não existe mais.
+  const cab = page.locator('.cab-task')
+  await expect(cab.locator('.cab-rotulo', { hasText: 'Status' })).toBeVisible()
+  // O Caminho fica logo abaixo do cabeçalho fixo e rola com a página (preso junto, o cabeçalho passava de 40% de uma tela de 900 px).
+  const caminho = page.locator('.cab-task-fora')
+  await expect(caminho.locator('.cab-rotulo', { hasText: 'Caminho' })).toBeVisible()
+  await expect(cab.locator('.cab-rotulo', { hasText: 'Caminho' })).toHaveCount(0)
+  // O status por extenso vai junto do número, dentro da ficha com o nome da task.
+  await expect(cab.locator('.ficha-task .ind')).toContainText('aberta')
+  await expect(page.locator('.task-pagina-secao[data-secao="status"]')).toHaveCount(0)
+  await expect(cab.getByRole('button', { name: 'Entregar à Arquiteta' })).toBeVisible()
+  await expect(cab.getByRole('button', { name: 'Cancelar task' })).toBeVisible()
+  // A trilha tem cinco passos com nome que se explica, o estado em palavra e a frase "Agora: … Depois: …".
+  await expect(caminho.locator('.task-trilha li')).toHaveCount(5)
+  await expect(caminho.locator('.task-trilha li[aria-current="step"]')).toContainText('Entrega à Arquiteta')
+  await expect(caminho.locator('.task-trilha li[aria-current="step"] .task-trilha-estado')).toHaveText('agora')
+  await expect(caminho.locator('.task-trilha li').first()).toHaveAttribute('title', /Você registrou o que quer/)
+  await expect(caminho.locator('.task-agora-depois')).toContainText('Agora: a SPEC está pronta')
+  // Sem SPEC a seção some; com SPEC ela aparece (esta task tem).
+  await expect(page.locator('.task-pagina-secao[data-secao="spec"]')).toBeVisible()
   if (PASTA) {
     mkdirSync(PASTA, { recursive: true })
-    await page.screenshot({ path: `${PASTA}/task-aberta.png` })
+    await page.screenshot({ path: `${PASTA}/v2-task-aberta.png` })
   }
   await aba.locator('.aba-abrir').click({ button: 'middle' })
   await expect(aba).toHaveCount(0)
@@ -42,24 +60,80 @@ test('clicar numa task sem atividade abre a aba dela, e o botão do meio a fecha
   await expect(page).toHaveURL(/\/p\/laboratorio(\?|$)/)
 })
 
-test('a task que espera a PO mostra as perguntas com as opções em rádio, a recomendada e o botão Responder à PO', async ({ page }) => {
+test('a task que espera a PO: perguntas no formato da dock (opções marcáveis, recomendada já marcada), cabeçalho fixo e sem o comentário repetido', async ({ page }) => {
   await aoVivo(page, '/p/laboratorio')
   await page.locator('.task-bloco[data-task="22276.6"] .task-ficha').click()
   await expect(page).toHaveURL(/\/t\/22276\.6(\?|$)/)
   const cartao = page.locator('.pedido-po')
   await expect(cartao.getByRole('heading', { name: 'A PO pergunta' })).toBeVisible()
-  const opcoes = cartao.locator('.spec-opcao input[type="radio"]')
-  await expect(opcoes).toHaveCount(3)
-  await expect(cartao.locator('.spec-opcao .rec')).toHaveText('recomendada')
-  // A recomendada já vem marcada; a segunda pergunta não tem opções e só o campo de resposta livre.
-  await expect(cartao.getByRole('radio', { name: /Só a descrição/ })).toBeChecked()
-  await expect(cartao.locator('.campo-texto textarea')).toHaveCount(2)
+  await expect(cartao.locator('.po-pergunta-n')).toHaveText(['Pergunta 1 de 3', 'Pergunta 2 de 3', 'Pergunta 3 de 3'])
+  const coluna0 = page.locator('main.pagina-task')
+  // Pergunta 1: três opções; a recomendada já vem marcada, com o selo, e o porquê embaixo do rótulo.
+  const q1 = cartao.locator('.po-pergunta').nth(0)
+  await expect(q1.getByRole('radio')).toHaveCount(3)
+  const rec = q1.getByRole('radio', { name: /Só a descrição/ })
+  await expect(rec).toHaveAttribute('aria-checked', 'true')
+  await expect(rec.locator('.rec')).toHaveText('recomendada')
+  await expect(rec.locator('.marca')).toHaveText('marcada')
+  await expect(rec.locator('.porque')).toContainText('O preço tem tabela própria')
+  // Pergunta 2: nada além do campo de resposta livre.
+  await expect(cartao.locator('.po-pergunta').nth(1).getByRole('radio')).toHaveCount(0)
+  // Pergunta 3: sem opções, mas com a recomendação como UMA opção já marcada e com o selo.
+  const q3 = cartao.locator('.po-pergunta').nth(2).getByRole('radio')
+  await expect(q3).toHaveCount(1)
+  await expect(q3).toHaveAttribute('aria-checked', 'true')
+  await expect(q3).toContainText('Só o gestor, como já é no cadastro de produtos.')
+  await expect(q3.locator('.rec')).toHaveText('recomendada')
+  await expect(cartao.locator('.campo-texto textarea')).toHaveCount(3)
   await expect(cartao.getByRole('button', { name: 'Responder à PO' })).toBeVisible()
-  // A ficha da atividade usa o branco de espera, e a task também.
+  // Clicar em outra opção MARCA (não envia) e desmarca a anterior; escrever outra resposta esmaece a marcada.
+  await q1.getByRole('radio', { name: /Só o preço/ }).click()
+  await expect(q1.getByRole('radio', { name: /Só o preço/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(rec).toHaveAttribute('aria-checked', 'false')
+  await q1.locator('textarea').fill('Muda os dois.')
+  await expect(q1.getByRole('radio', { name: /Só o preço/ })).toHaveAttribute('aria-checked', 'false')
+  await expect(q1.locator('.opcao.esmaecida')).toHaveCount(1)
+  // A ficha usa o branco de espera, como a da atividade.
   await expect(page.locator('.ficha-task')).toHaveClass(/espera/)
+  await expect(page.locator('.cab-task').getByText('espera você').first()).toBeVisible()
+  await expect(page.locator('.cab-task-fora .task-agora-depois')).toContainText('Agora: a PO espera as suas respostas')
+  // Desmarca a escolha e volta ao estado inicial para a captura.
+  await q1.locator('textarea').fill('')
+  await q1.getByRole('radio', { name: /Só a descrição/ }).click()
+  await coluna0.evaluate((el) => el.scrollTo(0, 0))
+  await page.mouse.move(5, 5)
+  await page.waitForTimeout(400)
   if (PASTA) {
     mkdirSync(PASTA, { recursive: true })
-    await page.screenshot({ path: `${PASTA}/task-espera.png` })
+    await page.screenshot({ path: `${PASTA}/v2-task-espera.png` })
+  }
+  // O cabeçalho é fixo: rolando a coluna até o fim ele segue no topo dela, e o comentário das perguntas abertas não se repete.
+  const coluna = page.locator('main.pagina-task')
+  await coluna.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  const topoDaColuna = (await coluna.boundingBox())!.y
+  const topoDoCab = (await page.locator('.cab-task').boundingBox())!.y
+  expect(Math.abs(topoDoCab - topoDaColuna)).toBeLessThan(1.5)
+  const comentarios = page.locator('.task-pagina-secao[data-secao="comentarios"]')
+  await expect(comentarios).toContainText('O serviço tem preço fixo ou por hora?')
+  await expect(comentarios).not.toContainText('Quem pode criar um serviço novo')
+  if (PASTA) await page.screenshot({ path: `${PASTA}/v2-task-espera-rolada.png` })
+  // O foco de teclado não fica por baixo do cabeçalho: o último campo, focado de cima, aparece abaixo dele.
+  await coluna.evaluate((el) => el.scrollTo(0, 0))
+  await cartao.locator('.campo-texto textarea').last().evaluate((el) => (el as unknown as { focus(): void }).focus())
+  const caixa = (await cartao.locator('.campo-texto textarea').last().boundingBox())!
+  const fundoDoCab = (await page.locator('.cab-task').boundingBox())!
+  expect(caixa.y).toBeGreaterThanOrEqual(fundoDoCab.y + fundoDoCab.height - 1)
+})
+
+test('a pendência tem Priorizar e Descartar no cabeçalho', async ({ page }) => {
+  await aoVivo(page, '/p/laboratorio/t/P1')
+  const cab = page.locator('.cab-task')
+  await expect(cab.getByRole('button', { name: 'Priorizar' })).toBeVisible()
+  await expect(cab.getByRole('button', { name: 'Descartar' })).toBeVisible()
+  await expect(cab.locator('.task-acao-linha', { hasText: 'Priorizar' })).toContainText('vira task nova e entra na fila da PO')
+  if (PASTA) {
+    mkdirSync(PASTA, { recursive: true })
+    await page.screenshot({ path: `${PASTA}/v2-task-pendencia.png` })
   }
 })
 
@@ -111,7 +185,7 @@ test('a atividade ligada a uma task mostra o link "task <id>" que abre a aba da 
 for (const [nome, id] of [['espera a PO', '22276.6'], ['tem a SPEC pronta', '22276.3']] as const) {
   test(`axe: a tela da task que ${nome}`, async ({ page }) => {
     await aoVivo(page, `/p/laboratorio/t/${id}`)
-    await page.locator('.task-passos').waitFor()
+    await page.locator('.task-trilha').waitFor()
     // Só a tela da task e a barra de abas: o chat da esquerda tem a cobertura dele nas telas de sempre.
     const { violations } = await new AxeBuilder({ page }).include('.pagina-task').include('.abas').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
     expect(violations.map((v) => `${v.id} [${v.impact}] ${v.nodes.length}x: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])

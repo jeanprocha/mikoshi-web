@@ -17,7 +17,8 @@
   "pedido": "Criar e editar um serviço pela api/v1.",
   "perguntas": [
     "A edição de um serviço também muda o preço, ou só a descrição?",
-    "O serviço apagado some da listagem ou fica marcado como inativo?"
+    "O serviço apagado some da listagem ou fica marcado como inativo?",
+    "Quem pode criar um serviço novo: qualquer técnico ou só o gestor?"
   ],
   "perguntasComOpcoes": [
     {
@@ -40,6 +41,11 @@
     {
       "texto": "O serviço apagado some da listagem ou fica marcado como inativo?",
       "opcoes": []
+    },
+    {
+      "texto": "Quem pode criar um serviço novo: qualquer técnico ou só o gestor?",
+      "opcoes": [],
+      "recomendacao": "Só o gestor, como já é no cadastro de produtos."
     }
   ],
   "po": {

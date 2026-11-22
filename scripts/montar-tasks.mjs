@@ -226,9 +226,9 @@ gravar('laboratorio', {
   titulo: 'Serviços: criar e editar pela api/v1',
   status: 'espera-voce',
   origem: { tipo: 'azure', ref: '22276' },
-  perguntas: ['A edição de um serviço também muda o preço, ou só a descrição?', 'O serviço apagado some da listagem ou fica marcado como inativo?'],
+  perguntas: ['A edição de um serviço também muda o preço, ou só a descrição?', 'O serviço apagado some da listagem ou fica marcado como inativo?', 'Quem pode criar um serviço novo: qualquer técnico ou só o gestor?'],
   // O que a ponte grava a partir de 21/11, junto de `perguntas` (mesma ordem, mesmo tamanho): a primeira pergunta com três opções e a
-  // recomendada, a segunda sem opções (resposta livre).
+  // recomendada, a segunda sem nada (resposta livre) e a terceira só com a recomendação em texto (a resposta que a PO daria).
   perguntasComOpcoes: [
     {
       texto: 'A edição de um serviço também muda o preço, ou só a descrição?',
@@ -239,12 +239,21 @@ gravar('laboratorio', {
       ],
       recomendacao: 'Só a descrição'
     },
-    { texto: 'O serviço apagado some da listagem ou fica marcado como inativo?', opcoes: [] }
+    { texto: 'O serviço apagado some da listagem ou fica marcado como inativo?', opcoes: [] },
+    { texto: 'Quem pode criar um serviço novo: qualquer técnico ou só o gestor?', opcoes: [], recomendacao: 'Só o gestor, como já é no cadastro de produtos.' }
   ],
   po: { tentativas: 1, ultimaEm: iso('04', '11:58'), resultado: 'perguntas' },
   criadaEm: iso('04', '11:52'),
   mudouEm: iso('04', '11:58'),
   pedido: 'Criar e editar um serviço pela api/v1.'
+}, {
+  // A PO guarda as perguntas abertas também como comentário (o cartão as mostra: o comentário da última rodada não se repete em
+  // Comentários); o de uma rodada antiga, já respondida, segue como histórico.
+  eventos: [
+    { em: iso('04', '10:30'), tipo: 'comentario', por: 'po', texto: 'Perguntas para o dono:\n1. O serviço tem preço fixo ou por hora?' },
+    { em: iso('04', '10:40'), tipo: 'comentario', por: 'jean', texto: '1. O serviço tem preço fixo ou por hora? — Resposta: Preço fixo.' },
+    { em: iso('04', '11:58'), tipo: 'comentario', por: 'po', texto: 'Perguntas para o dono:\n1. A edição de um serviço também muda o preço, ou só a descrição?\n2. O serviço apagado some da listagem ou fica marcado como inativo?\n3. Quem pode criar um serviço novo: qualquer técnico ou só o gestor?' }
+  ]
 })
 
 // Um card do Azure sem filhas, nova.

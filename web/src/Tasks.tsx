@@ -21,7 +21,7 @@ import {
   ROTULO_DO_STATUS,
   rotuloDoIndicador
 } from '../../compartilhado/tasks.ts'
-import { type DetalheDaTask, type ResumoProjeto, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
+import { type ResumoProjeto, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import { BotaoVpn } from './BotaoVpn.tsx'
 import { criarTask } from './dados.ts'
 import { projeto as nomeDoProjeto, relativo, usd } from './formatos.ts'
@@ -90,7 +90,7 @@ const QUEM: Record<string, string> = { jean: 'Você', po: 'PO', arquiteta: 'Arqu
 export const quem = (por: string | undefined) => (por ? (QUEM[por] ?? por) : 'Mikoshi')
 
 /** "origem: card 22276 do Azure · nasceu 21/11 14:02 · SPEC da PO 14:06". */
-export function linhaDaOrigem(t: DetalheDaTask): string {
+export function linhaDaOrigem(t: TaskDaTela): string {
   const o = t.origem
   const de =
     o.tipo === 'azure'

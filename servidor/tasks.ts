@@ -91,12 +91,13 @@ function lerPo(v: unknown): TaskDaTela['po'] {
 const MAX_OPCOES_DA_PERGUNTA = 4
 const MAX_ROTULO = 80
 const MAX_PORQUE = 200
+const MAX_RECOMENDACAO_LIVRE = 200
 
 /**
  * As perguntas da PO com opções (campo opcional `perguntasComOpcoes` do `task.json`, na mesma ordem e do mesmo tamanho de
  * `perguntas`). O campo inteiro vale ou cai: se não for um array do tamanho certo, ou se um item tiver `texto` que não é texto, a
  * tela volta às perguntas simples (`opcoes: []`), que sempre existem. Dentro de uma pergunta válida, opção torta é pulada e a
- * recomendação só vale se for o rótulo de uma opção que ficou. Campo torto nunca derruba a task.
+ * recomendação só vale se for o rótulo de uma opção que ficou (ou, numa pergunta sem opções, um texto livre de até 200 caracteres). Campo torto nunca derruba a task.
  */
 export function lerPerguntasDaPo(r: Record<string, unknown>): PerguntaDaSpec[] {
   const simples = Array.isArray(r.perguntas) ? r.perguntas.filter(texto) : []
@@ -120,7 +121,9 @@ export function lerPerguntasDaPo(r: Record<string, unknown>): PerguntaDaSpec[] {
       }
     }
     const rec = x.recomendacao
-    saida.push({ id: `q${i + 1}`, texto: x.texto as string, opcoes, ...(texto(rec) && opcoes.some((o) => o.rotulo === rec) ? { recomendacao: rec } : {}) })
+    // Com opções, a recomendação é o rótulo de uma delas. Sem opções, é a resposta que a PO daria, em texto livre (até 200 caracteres).
+    const vale = texto(rec) && (opcoes.length > 0 ? opcoes.some((o) => o.rotulo === rec) : rec.trim() !== '' && rec.length <= MAX_RECOMENDACAO_LIVRE)
+    saida.push({ id: `q${i + 1}`, texto: x.texto as string, opcoes, ...(vale ? { recomendacao: rec } : {}) })
   }
   return saida
 }
