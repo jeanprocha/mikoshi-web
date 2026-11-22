@@ -529,7 +529,7 @@ Papel branco e tinta preta, com matiz só onde ele quer dizer alguma coisa: a li
 - **Terminal** (term-fundo, term-desabilitado): o Terminal é escuro com letra clara nos dois temas e tem valores próprios; o desabilitado dentro dele é um cinza contornado, sem o painel claro.
 
 #### A ponte
-Dentro da casca, os tokens da mesa são redefinidos com valores da Linha: `--fundo` e `--gaveta` viram papel; `--baia`, `--superficie` e `--ficha` viram painel; `--texto` vira tinta; `--texto-2` e `--texto-3` viram tinta-2; `--linha` vira fio e `--linha-forte` vira trilho; `--vivo` e `--pede` viram o cheio; `--sinal-amarelo` vira sinal, `--sinal-vermelho` vira erro-texto e `--sinal-verde` vira l-verde; os quatro raios ficam em 4, 6, 6 e 6 px (`--raio-p` e `--raio`); `--gaveta-sombra` é `none`. `--tipo` desce para 0.92 e `--tipo-min` para 11px. Assim um componente antigo sai na cara nova, legível nos dois temas, sem CSS próprio.
+Dentro da casca, os tokens da mesa são redefinidos com valores da Linha: `--fundo` e `--gaveta` viram papel; `--baia`, `--superficie` e `--ficha` viram painel; `--texto` vira tinta; `--texto-2` e `--texto-3` viram tinta-2; `--linha` vira fio e `--linha-forte` vira trilho; `--vivo` e `--pede` viram o cheio; `--sinal-amarelo` vira sinal, `--sinal-vermelho` vira erro-texto e `--sinal-verde` vira l-verde; os quatro raios ficam em 4, 6, 6 e 6 px (`--raio-p` e `--raio`); `--gaveta-sombra` é `none`. `--tipo` desce para 0.92 e `--tipo-min` para 11px; `--tipo-mais`, a soma de 1px da mesa, é zerada. Assim um componente antigo sai na cara nova, legível nos dois temas, sem CSS próprio.
 
 #### Named Rules
 **A Regra do Sinal Reservado.** Amarelo e vermelho são sinais e nunca viram cor de linha, enfeite nem estado de sistema. O amarelo é a vez do Jean e o lugar onde ele está; o vermelho é erro. O aviso do uso do plano, por exemplo, fica em tinta, e só o crítico usa o vermelho. O amarelo nunca é cor de texto sobre o papel: ali o destaque se faz pelo peso.
@@ -600,7 +600,7 @@ Uma rampa de cinzas neutros sem nenhum matiz, do grafite quase preto ao branco p
 
 **Character:** Uma família só, a da sinalização de estrada, em três pesos: 800 para o que se lê de longe, 600 para o apoio, 400 para a prosa. A mono entra só onde o texto é dado.
 
-As fontes vêm do Google Fonts (Overpass 400, 600 e 800; Overpass Mono 500). Hospedá-las no próprio servidor é uma decisão em aberto, do Jean. Os tamanhos são em `rem`, e a base do `rem` na casca é 75% (12 px com a fonte padrão do navegador, em porcentagem para respeitar quem aumentou a fonte). A escala tem seis degraus, em tokens do bloco "Densidade" de `casca.css` (nenhuma folha da casca escreve tamanho de letra solto): `--f-1` 11 px, `--f-2` 12 px (o corpo), `--f-3` 13 px, `--f-4` 14 px, `--f-5` 16 px e `--f-6` 20 px; o que a pessoa digita usa `--f-campo`, 14 px. O conteúdo reaproveitado da mesa segue por `--tipo: 0.92`. Esse bloco e o `--tipo` são os únicos números a mexer para aumentar ou diminuir a letra do celular. Pisos: nenhum texto abaixo de 11 px calculados e campo de texto com 14 px; o iOS dá zoom ao focar um campo abaixo de 16 px, e o Jean aceitou isso em troca de densidade.
+As fontes vêm do Google Fonts (Overpass 400, 600 e 800; Overpass Mono 500). Hospedá-las no próprio servidor é uma decisão em aberto, do Jean. Os tamanhos são em `rem`, e a base do `rem` na casca é 75% (12 px com a fonte padrão do navegador, em porcentagem para respeitar quem aumentou a fonte). A escala tem seis degraus, em tokens do bloco "Densidade" de `casca.css` (nenhuma folha da casca escreve tamanho de letra solto): `--f-1` 11 px, `--f-2` 12 px (o corpo), `--f-3` 13 px, `--f-4` 14 px, `--f-5` 16 px e `--f-6` 20 px; o que a pessoa digita usa `--f-campo`, 14 px. O conteúdo reaproveitado da mesa segue por `--tipo: 0.92`, sem o 1px a mais da mesa (`--tipo-mais: 0px` na casca). Esse bloco e o `--tipo` são os únicos números a mexer para aumentar ou diminuir a letra do celular. Pisos: nenhum texto abaixo de 11 px calculados e campo de texto com 14 px; o iOS dá zoom ao focar um campo abaixo de 16 px, e o Jean aceitou isso em troca de densidade.
 
 #### Hierarchy
 - **Display** (800, f-6, 1.05): a frase da faixa do Início ("3 esperam você"), com `text-wrap: balance`.
@@ -635,7 +635,7 @@ As fontes vêm do Google Fonts (Overpass 400, 600 e 800; Overpass Mono 500). Hos
 
 **Character:** A condensada é a voz da ficha: títulos curtos, rótulos em caixa alta espaçada, a sigla do projeto, como o impresso de uma ficha de voo. A Barlow carrega a prosa da Arquiteta e dos documentos; a mono carrega tudo que é medido ou endereçado.
 
-**A escala passa por `--tipo`.** Todo tamanho é `calc(<base>px * var(--tipo))`, com `--tipo` em 0.89 (pedido do Jean em 24/10): os valores abaixo são bases, e mudar esse número muda a tela toda. Os de 11px ou menos usam `max(var(--tipo-min), …)`, com piso de 9px.
+**A escala passa por `--tipo` e `--tipo-mais`.** Todo tamanho é `calc(<base>px * var(--tipo) + var(--tipo-mais))`, com `--tipo` em 0.89 (pedido do Jean em 24/10) e `--tipo-mais` em 1px (pedido dele em 22/11: os textos menores estavam pequenos demais). Os valores abaixo são bases: a de 11px sai com 10,8px na tela, a de 15px com 14,35px e a de 28px com 25,9px. O 1px é uma soma, e não um fator maior, de propósito: um fator cresceria mais o título grande do que a letra miúda, que era a queixa. Mudar esses dois números muda a tela toda. Os de 11px ou menos usam `max(var(--tipo-min), …)`, com piso de 10px.
 
 #### Hierarchy
 - **Display** (600, 28px, 1.05): o título da atividade na ficha grande, com `text-wrap: balance`. Cai para 24px abaixo de 1100px e 22px abaixo de 860px.
@@ -906,7 +906,7 @@ Três durações (150ms para cor e borda, 240ms para deslocamentos e view transi
 - **Do** escrever cor nova como `oklch(L 0 0)`, escolhendo a luminosidade pela posição na Escala de Urgência; matiz, só os três sinais.
 - **Do** reservar o branco puro (0.99) para o que espera o Jean.
 - **Do** dizer estado com tom, contorno, tracejado, inversão e deslocamento, e sempre também em texto.
-- **Do** escrever todo tamanho de fonte por `--tipo`.
+- **Do** escrever todo tamanho de fonte da mesa como `calc(<base>px * var(--tipo) + var(--tipo-mais))`.
 - **Do** usar Barlow Condensed para rótulos, títulos e fichas, Barlow para prosa e JetBrains Mono para tempo, dinheiro, slugs, código e diff.
 - **Do** escrever duração com unidade.
 - **Do** rodar `npm run test:tela` depois de mexer na folha: ela é uma só, e uma regra pode vazar para outra tela. Mudança de propósito se aprova gerando a referência de novo e olhando a imagem.

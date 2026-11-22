@@ -1865,7 +1865,7 @@
       "**Do** escrever cor nova como `oklch(L 0 0)`, escolhendo a luminosidade pela posição na Escala de Urgência; matiz, só os três sinais.",
       "**Do** reservar o branco puro (0.99) para o que espera o Jean.",
       "**Do** dizer estado com tom, contorno, tracejado, inversão e deslocamento, e sempre também em texto.",
-      "**Do** escrever todo tamanho de fonte por `--tipo`.",
+      "**Do** escrever todo tamanho de fonte da mesa como `calc(<base>px * var(--tipo) + var(--tipo-mais))`.",
       "**Do** usar Barlow Condensed para rótulos, títulos e fichas, Barlow para prosa e JetBrains Mono para tempo, dinheiro, slugs, código e diff.",
       "**Do** escrever duração com unidade.",
       "**Do** rodar `npm run test:tela` depois de mexer na folha: ela é uma só, e uma regra pode vazar para outra tela. Mudança de propósito se aprova gerando a referência de novo e olhando a imagem.",
