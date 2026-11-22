@@ -549,7 +549,7 @@ function ConfigTasksDoAzure({ apelido }: { apelido: string }) {
         <div className="tasks-cfg-campo">
           <label htmlFor={idProjeto}>Projeto no Azure</label>
           <input id={idProjeto} className="campo-nome" value={projeto} maxLength={64} disabled={ocupado !== null} onChange={(e) => setProjeto(e.target.value)} spellCheck={false} />
-          <span className="cfg-nota">o nome que aparece depois da organização, no endereço do board</span>
+          <span className="cfg-nota">o nome do projeto no endereço do board: dev.azure.com/organização/PROJETO/… ou organização.visualstudio.com/PROJETO/… (não é o título do item)</span>
         </div>
         <div className="tasks-cfg-campo">
           <label htmlFor={idItens}>Itens acompanhados</label>
