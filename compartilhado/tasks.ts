@@ -36,6 +36,21 @@ export const URGENCIA: Record<StatusDaTask, number> = {
   cancelada: 7
 }
 
+/**
+ * O código que a lista mostra à esquerda. 22/11 (pedido do Jean): a task que tem card no Azure leva o número do card de lá. A que
+ * nasceu do card já tem esse número como id (e as filhas, `<card>.<n>`); a que foi ligada a um card depois (um `T` ou `P` com
+ * `azure`) mostra o número do card.
+ */
+export function codigoDaTask(t: Pick<TaskDaTela, 'id' | 'azure'>): string {
+  const card = t.azure?.id
+  if (!card) return t.id
+  const c = String(card)
+  return t.id === c || t.id.startsWith(`${c}.`) ? t.id : c
+}
+
+/** Os status em que a linha mostra as etiquetas de repositório no lugar do tempo e do custo (22/11): o que ainda vai ser feito ou está sendo. */
+export const STATUS_COM_ETIQUETAS: readonly StatusDaTask[] = ['nova', 'aberta', 'pendencia', 'executando']
+
 const FECHADA: readonly StatusDaTask[] = ['finalizada', 'cancelada']
 export const estaFechada = (t: Pick<TaskDaTela, 'status'>) => FECHADA.includes(t.status)
 

@@ -2687,6 +2687,21 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 /* A task concluída no cartão pequeno: o número dela é mais largo que o "5/5" da atividade. */
 .ficha-linha.ficha-de-task { grid-template-columns: auto minmax(0, 1fr) auto; }
 .ficha-linha.ficha-de-task .ind { min-width: 40px; }
+/* A atividade concluída sem task não tem código: o cartão começa pelo título. */
+.ficha-linha.ficha-sem-codigo { grid-template-columns: minmax(0, 1fr) auto; }
+.ficha-linha.ficha-sem-codigo .nome { padding-left: 12px; }
+
+/* ---- As etiquetas de repositório (22/11, pedido do Jean) ----
+   Web, Api e Mobile, cada uma com a sua cor: é a exceção combinada à regra de que a mesa só tem os três sinais de status. Os matizes
+   (azul, magenta, ciano) ficam longe do verde, do amarelo e do vermelho, para não se confundirem com eles, e a palavra vai sempre
+   escrita. O desenho é contorno e um véu do matiz, com a tinta clara sobre as linhas escuras; na ficha acesa (executando), que é
+   clara, a tinta e o contorno escurecem. */
+.task-etiquetas { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.task-etiqueta { --h: 245; padding: 4px 7px 3px; border: 1px solid oklch(0.72 0.12 var(--h) / 0.6); border-radius: var(--raio-etiqueta); background: oklch(0.72 0.12 var(--h) / 0.14); color: oklch(0.86 0.08 var(--h)); font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo) + var(--tipo-mais)))/1 var(--cond); letter-spacing: 0.14em; white-space: nowrap; }
+.task-etiqueta[data-tipo="web"] { --h: 250; }
+.task-etiqueta[data-tipo="api"] { --h: 325; }
+.task-etiqueta[data-tipo="mobile"] { --h: 195; }
+.task-bloco[data-status="executando"] .task-etiqueta { border-color: oklch(0.42 0.14 var(--h) / 0.75); background: oklch(0.55 0.14 var(--h) / 0.14); color: oklch(0.34 0.14 var(--h)); }
 
 /* ==========================================================================================================================
    A Principal (a home em volta das tasks) e o bloco "Tasks do Azure" da Configuração. Só classes `task-` e `tasks-`.

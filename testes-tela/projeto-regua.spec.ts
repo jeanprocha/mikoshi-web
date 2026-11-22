@@ -60,6 +60,14 @@ test('a lista do projeto é por categoria, a régua filtra por elas e some com o
   await expect(concluidas.locator('ul.fichas-linhas .ficha-linha').first()).toBeVisible()
   await expect(concluidas.locator('.ficha-de-task').first()).toBeVisible()
   await expect(concluidas.locator('.task-bloco')).toHaveCount(0)
+  // Na lista das concluídas o custo não importa: fica só a data. O começo do cartão é o código da task; a atividade que não tem
+  // task não tem código, e o cartão dela começa pelo título (antes mostrava as fases, "7/7").
+  await expect(concluidas).not.toContainText('US$')
+  await expect(concluidas.locator('.ficha-de-task .ind').first()).toHaveText(/^(T\d+|\d+(\.\d+)?)$/)
+  await expect(concluidas.locator('.ficha-sem-codigo').first()).toBeVisible()
+  await expect(concluidas.locator('.ficha-sem-codigo .ind')).toHaveCount(0)
+  // A registrada que é task mostra o código dela no começo da linha.
+  await expect(registradas.locator('.task-bloco .task-id').first()).toHaveText(/^P\d+$/)
 
   // Com o filtro ligado só fica a categoria dele; clicar de novo devolve todas.
   const botao = cab.locator('.tasks-regua button', { hasText: 'Concluídas' })

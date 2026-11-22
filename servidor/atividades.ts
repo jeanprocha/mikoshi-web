@@ -13,6 +13,7 @@ import { lerPreview } from './preview.ts'
 import { diarioParaATela, resumoDoPlano, topicosDoPlano } from './diarioArquivo.ts'
 import { contagemDeFases, encerradaSemCodigoDe } from '../compartilhado/dispensa.ts'
 import { testeDe } from '../compartilhado/teste.ts'
+import { type EtiquetaDeRepositorio, etiquetasDoTexto, etiquetasDosRepositorios } from '../compartilhado/etiquetas.ts'
 import { ESTADOS_ATIVOS, type Atividade, type Detalhe, type Local, type Pergunta, type Resumo } from '../compartilhado/tipos.ts'
 
 export type { Atividade, Detalhe, EstadoAtividade, EstadoFase, Fase, Local, Pergunta, Resumo } from '../compartilhado/tipos.ts'
@@ -159,6 +160,18 @@ function donasDasPerguntas(raiz: string, vivas: Atividade[], reter?: ReterCartao
   return dona
 }
 
+/**
+ * Em quais repositórios a atividade mexe, pelo tipo (22/11). Da fonte mais certa para a mais vaga: os repositórios das fases do
+ * plano, os do merge e, sem nenhum dos dois (a atividade só registrada, ou ainda na SPEC), o que o título sugere.
+ */
+export function etiquetasDaAtividade(a: Atividade): EtiquetaDeRepositorio[] {
+  const dasFases = etiquetasDosRepositorios(a.fases.map((f) => f.repositorio))
+  if (dasFases.length) return dasFases
+  const merges = (a as unknown as { merges?: unknown }).merges
+  const doMerge = merges && typeof merges === 'object' && !Array.isArray(merges) ? etiquetasDosRepositorios(Object.keys(merges)) : []
+  return doMerge.length ? doMerge : etiquetasDoTexto(a.titulo)
+}
+
 export function resumir(a: Atividade, local: Local, pergunta: Pergunta | null): Resumo {
   // G30: a marca de teste vai no resumo (e não só no detalhe) porque a baia, a lista do projeto e a ficha a mostram.
   const teste = testeDe(a.teste, a.merge)
@@ -185,7 +198,8 @@ export function resumir(a: Atividade, local: Local, pergunta: Pergunta | null): 
     custo: custo(a),
     perguntaAberta: pergunta ? { id: pergunta.id, tipo: pergunta.tipo } : null,
     agente: papelDe(a.agente),
-    ...(teste ? { teste } : {})
+    ...(teste ? { teste } : {}),
+    etiquetas: etiquetasDaAtividade(a)
   }
 }
 

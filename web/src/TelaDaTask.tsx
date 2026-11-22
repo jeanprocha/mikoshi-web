@@ -17,6 +17,7 @@ import { escolhasIniciais, type EscolhaDaSpec, LIMITE_RESPOSTA_DA_SPEC } from '.
 import {
   type AcaoDeStatus,
   acoesDeStatus,
+  codigoDaTask,
   esperaAPo,
   mandaAAtividade,
   respostaDasPerguntasDaPo,
@@ -362,7 +363,7 @@ export function TelaDaTask(p: {
           <div className="cab-task-ficha">
             <div className={`ficha-grande ficha-task${espera ? ' espera' : ''}`} data-estado={task.status} data-aberta={aberta || undefined}>
               <div className="ind">
-                <span>{task.id}</span>
+                <span>{codigoDaTask(task)}</span>
                 {/* O que o status quer dizer vai no `title`: a frase saiu da tela junto com a faixa "Status". */}
                 <small title={significadoDoStatus(task)}>{ROTULO_DO_STATUS[task.status]}</small>
               </div>

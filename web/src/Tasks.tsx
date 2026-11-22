@@ -13,6 +13,7 @@ import { type ReactNode, useId, useMemo, useState } from 'react'
 import {
   CATEGORIAS_DO_PROJETO,
   type CategoriaDoProjeto,
+  codigoDaTask,
   EM_EXECUCAO,
   estaFechada,
   linhaDoAzure,
@@ -23,12 +24,15 @@ import {
   progressoDoPai,
   ROTULO_DO_STATUS,
   rotuloDoIndicador,
+  STATUS_COM_ETIQUETAS,
   tasksDaCategoria
 } from '../../compartilhado/tasks.ts'
 import { type Resumo, type ResumoProjeto, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import { BotaoVpn } from './BotaoVpn.tsx'
 import { criarTask } from './dados.ts'
-import { FichaCompacta, pede } from './Ficha.tsx'
+import { DICA_DA_ETIQUETA, type EtiquetaDeRepositorio, ROTULO_DA_ETIQUETA } from '../../compartilhado/etiquetas.ts'
+import { SeloEncerrada } from './Encerrada.tsx'
+import { pede } from './Ficha.tsx'
 import { data as dataPorExtenso, projeto as nomeDoProjeto, relativo, usd } from './formatos.ts'
 import { SeloTeste } from './Teste.tsx'
 
@@ -119,6 +123,23 @@ export function linhaDaOrigem(t: TaskDaTela): string {
 
 const aoVivo = (t: TaskDaTela) => (t.atividade?.custo.aoVivo ? '≈ ' : '')
 
+/**
+ * As etiquetas de repositório (22/11, pedido do Jean): em quais repositórios a task mexe, pelo tipo, cada um com a sua cor. Ficam à
+ * direita da linha, no lugar do tempo e do custo, enquanto a task é nova, aberta, registrada ou está em execução. A palavra vai
+ * sempre escrita: a cor só ajuda a achar de longe.
+ */
+function Etiquetas({ de }: { de: EtiquetaDeRepositorio[] }) {
+  return (
+    <span className="task-etiquetas" aria-label={`Repositórios: ${de.map((e) => ROTULO_DA_ETIQUETA[e]).join(', ')}`}>
+      {de.map((e) => (
+        <span key={e} className="task-etiqueta" data-tipo={e} title={DICA_DA_ETIQUETA[e]}>
+          {ROTULO_DA_ETIQUETA[e]}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 // ------------------------------------------------------------------ a ficha
 
 type PropsDeBloco = {
@@ -141,17 +162,19 @@ export function BlocoDeTask(p: PropsDeBloco) {
   const custo = t.atividade && !fechada ? `${aoVivo(t)}${usd(t.atividade.custo.totalUsd)}` : null
   const linha = linhaDoStatus(t, (iso) => relativo(iso, p.agora), data, p.po)
   const poEscrevendo = t.status === 'nova' && p.po?.rodando === t.id
+  const codigo = codigoDaTask(t)
+  const etiquetas = !p.numero && STATUS_COM_ETIQUETAS.includes(t.status) ? (t.etiquetas ?? []) : []
   return (
-    <section className="task-bloco" data-task={t.id} data-status={t.status} data-fechada={fechada || undefined} aria-label={`Task ${t.id}, ${ROTULO_DO_STATUS[t.status]}${p.sigla ? `, ${nomeDoProjeto(t.apelido)}` : ''}`}>
+    <section className="task-bloco" data-task={t.id} data-status={t.status} data-fechada={fechada || undefined} aria-label={`Task ${codigo}, ${ROTULO_DO_STATUS[t.status]}${p.sigla ? `, ${nomeDoProjeto(t.apelido)}` : ''}`}>
       <button type="button" className="task-ficha" onClick={() => p.aoAbrir(t)}>
         {p.sigla ? (
           <span className="task-ind task-ind-sigla">
             <span className="task-sigla">{p.sigla}</span>
-            <small>{t.id}</small>
+            <small>{codigo}</small>
           </span>
         ) : (
           <span className="task-ind">
-            <span className="task-id">{t.id}</span>
+            <span className="task-id">{codigo}</span>
             {!fechada && <small>{rotuloDoIndicador(t)}</small>}
           </span>
         )}
@@ -174,6 +197,8 @@ export function BlocoDeTask(p: PropsDeBloco) {
             <span>{p.numero}</span>
           ) : fechada ? (
             <span>{linha}</span>
+          ) : etiquetas.length > 0 ? (
+            <Etiquetas de={etiquetas} />
           ) : (
             <>
               <b>{relativo(t.mudouEm || t.criadaEm, p.agora)}</b>
@@ -195,7 +220,7 @@ function CabecalhoDoPai(p: PropsDeBloco & { filhas: TaskDaTela[] }) {
   return (
     <section className="task-pai" data-task={t.id} aria-label={`Task ${t.id}, com ${total} filhas`}>
       <button type="button" className="task-pai-cab" onClick={() => p.aoAbrir(t)}>
-        <span className="task-id">{t.id}</span>
+        <span className="task-id">{codigoDaTask(t)}</span>
         <strong>{t.titulo}</strong>
         {t.azure?.estado && <span className="task-tag">Azure · {t.azure.estado}</span>}
         <span className="task-progresso">
@@ -223,13 +248,18 @@ export function BlocoDeAtividade(p: { a: Resumo; agora: number; aoAbrir: (slug: 
   const passo = passoDaAtividade(a)
   const fases = a.fases.total > 0 ? `${a.fases.ok} de ${a.fases.total} ${a.fases.total === 1 ? 'fase' : 'fases'}` : null
   const linha = espera ? `espera você · ${oQuePede(a.perguntaAberta?.tipo)}` : anda ? ['executando', [passo, fases].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : 'registrada · ainda sem rodar'
+  const etiquetas = espera ? [] : (a.etiquetas ?? [])
   return (
     <section className="task-bloco" data-atividade={a.slug} data-status={status} aria-label={`${a.titulo}, ${ROTULO_DO_STATUS[status]}`}>
       <button type="button" className="task-ficha" onClick={() => p.aoAbrir(a.slug)}>
-        <span className="task-ind" title={`${a.fases.ok} de ${a.fases.total} fases prontas`}>
-          <span className="task-id">
-            {a.fases.ok}/{a.fases.total}
-          </span>
+        {/* A atividade que nenhuma task cita não tem código. Enquanto anda, o começo da linha mostra o progresso das fases; a que só foi
+            registrada não tem fase nenhuma ("0/0" não dizia nada), e fica só a palavra. */}
+        <span className="task-ind" title={anda || espera ? `${a.fases.ok} de ${a.fases.total} fases prontas` : undefined}>
+          {(anda || espera) && (
+            <span className="task-id">
+              {a.fases.ok}/{a.fases.total}
+            </span>
+          )}
           <small>{espera ? (passo ?? 'VOCÊ') : anda ? (passo ?? 'DEV') : 'REGISTRADA'}</small>
         </span>
         <span className="task-nome">
@@ -240,9 +270,15 @@ export function BlocoDeAtividade(p: { a: Resumo; agora: number; aoAbrir: (slug: 
           <span className="task-linha">{linha}</span>
         </span>
         <span className="task-nums">
-          <b>{relativo(a.criadaEm, p.agora)}</b>
-          {a.custo.aoVivo ? '≈ ' : ''}
-          {usd(a.custo.totalUsd)}
+          {etiquetas.length > 0 ? (
+            <Etiquetas de={etiquetas} />
+          ) : (
+            <>
+              <b>{relativo(a.criadaEm, p.agora)}</b>
+              {/* A registrada ainda não gastou nada: "US$ 0,00" em cada linha era ruído. */}
+              {(anda || espera) && `${a.custo.aoVivo ? '≈ ' : ''}${usd(a.custo.totalUsd)}`}
+            </>
+          )}
         </span>
       </button>
     </section>
@@ -254,13 +290,34 @@ function CartaoDeTaskFechada(p: { task: TaskDaTela; aoAbrir: (t: TaskDaTela) => 
   const t = p.task
   return (
     <button type="button" className="ficha ficha-linha ficha-de-task" data-estado={t.status === 'cancelada' ? 'cancelada' : 'concluida'} data-task={t.id} onClick={() => p.aoAbrir(t)}>
-      <span className="ind">{t.id}</span>
+      <span className="ind">{codigoDaTask(t)}</span>
       <span className="nome">
         <strong>{t.titulo}</strong>
         {t.status === 'cancelada' && <span className="task-tag">cancelada</span>}
       </span>
       <span className="num">
         <b>{dataPorExtenso(t.mudouEm)}</b>
+      </span>
+    </button>
+  )
+}
+
+/**
+ * A atividade concluída que nenhuma task cita, no mesmo cartão pequeno. 22/11 (pedido do Jean): na lista das concluídas o custo não
+ * importa, fica só a data; e o começo do cartão é do código da task, não das fases. Esta atividade não tem task, logo não tem código:
+ * o cartão começa pelo título.
+ */
+function CartaoDeAtividadeFechada(p: { a: Resumo; aoAbrir: (slug: string) => void }) {
+  const a = p.a
+  return (
+    <button type="button" className="ficha ficha-linha ficha-sem-codigo" data-estado={a.estado} data-atividade={a.slug} onClick={() => p.aoAbrir(a.slug)} style={{ viewTransitionName: `f-${a.slug}` }}>
+      <span className="nome">
+        <strong>{a.titulo}</strong>
+        {a.teste && <SeloTeste teste={a.teste} />}
+        {a.encerradaSemCodigo && <SeloEncerrada />}
+      </span>
+      <span className="num">
+        <b>{dataPorExtenso(a.concluidaEm)}</b>
       </span>
     </button>
   )
@@ -445,7 +502,7 @@ export function AreaDasTasks(p: {
         </div>
       </div>
     )
-  const cartao = (x: Item) => (x.tipo === 'atividade' ? <FichaCompacta a={x.a} agora={p.agora} aoAbrir={p.aoAtividade} /> : <CartaoDeTaskFechada task={x.no.task} aoAbrir={p.aoTask} />)
+  const cartao = (x: Item) => (x.tipo === 'atividade' ? <CartaoDeAtividadeFechada a={x.a} aoAbrir={p.aoAtividade} /> : <CartaoDeTaskFechada task={x.no.task} aoAbrir={p.aoTask} />)
 
   const itensDa = (c: CategoriaDoProjeto): Item[] => {
     const itens: Item[] = [...porCategoria[c].nos.map((no) => ({ tipo: 'task' as const, no })), ...p.atividades[c].map((a) => ({ tipo: 'atividade' as const, a }))]

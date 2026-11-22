@@ -1,6 +1,7 @@
 // Os tipos que o servidor entrega e o front lê. Só tipos, sem código: o
 // navegador importa daqui sem puxar nada de Node.
 
+import type { EtiquetaDeRepositorio } from './etiquetas.ts'
 import type { EntradaDoDiario } from './diario.ts'
 import type { Opcao } from './opcoes.ts'
 import type { TesteDaAtividade } from './teste.ts'
@@ -282,6 +283,8 @@ export type Resumo = {
   agente: Papel
   /** G30: a atividade é uma rodada de teste (a marca `teste` do atividade.json, lida com `testeDe`). Ausente nas atividades comuns. */
   teste?: TesteDaAtividade
+  /** 22/11: em quais repositórios a atividade mexe, pelo tipo (Web, Api, Mobile): das fases do plano, do merge ou, sem eles, do título. Ausente em servidor antigo. */
+  etiquetas?: EtiquetaDeRepositorio[]
 }
 
 // ---- Os arquivos de passagem do G.29 (docs/PLANO-G29.md §3), já lidos e validados por compartilhado/agentes.ts.
@@ -646,6 +649,8 @@ export type TaskDaTela = {
   origem: { tipo: string; ref?: string; nota?: string }
   azure: { id: number; estado?: string; titulo?: string; pai?: number } | null
   spec: { em: string; por: string; tipo: string; porte: string; criterios: number } | null
+  /** 22/11: em quais repositórios a task mexe, pelo tipo: os da atividade ligada, o "Dentro" da SPEC ou, sem eles, o título. Ausente em servidor antigo. */
+  etiquetas?: EtiquetaDeRepositorio[]
   perguntas: string[]
   /**
    * 21/11: as mesmas perguntas da PO, com ids `q1..qn` e, quando a ponte gravou `perguntasComOpcoes`, as opções e a recomendada de cada

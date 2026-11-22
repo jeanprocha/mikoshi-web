@@ -19,6 +19,8 @@ import {
   type TasksDoProjeto
 } from '../compartilhado/tipos.ts'
 import { opcoesDoTexto } from '../compartilhado/opcoes-no-texto.ts'
+import { type EtiquetaDeRepositorio, etiquetasDoTexto } from '../compartilhado/etiquetas.ts'
+import { lerSpecDaTask } from '../compartilhado/spec-da-task.ts'
 import { ROTULO_DO_STATUS } from '../compartilhado/tasks.ts'
 import type { Recusa } from './gitprojeto.ts'
 import { LIMITE_PEDIDO, lerProjetos, type ResultadoAbrir } from './projetos.ts'
@@ -200,6 +202,18 @@ function lerRegistro(raiz: string, apelido: string, id: string): Record<string, 
   return r
 }
 
+/**
+ * Em quais repositórios a task mexe, pelo tipo (22/11). A atividade ligada sabe melhor (as fases do plano dizem o repositório); sem
+ * ela, o "Dentro" da SPEC que a PO escreveu; sem SPEC, o que o título sugere. É só uma noção, e a tela a mostra como etiqueta.
+ */
+function etiquetasDaTask(raiz: string, apelido: string, id: string, titulo: string, atividade: { etiquetas?: EtiquetaDeRepositorio[] } | null): EtiquetaDeRepositorio[] {
+  if (atividade?.etiquetas?.length) return atividade.etiquetas
+  const md = lerTexto(join(pastaDasTasks(raiz, apelido), id, 'SPEC.md'))
+  const dentro = md ? (lerSpecDaTask(md)?.dentro ?? []) : []
+  const daSpec = etiquetasDoTexto(dentro.join('\n'))
+  return daSpec.length ? daSpec : etiquetasDoTexto(titulo)
+}
+
 function paraATela(raiz: string, r: Record<string, unknown>, apelido: string, lista: ListaDeAtividades): TaskDaTela {
   const atividades = (r.atividades as unknown[]).filter(texto)
   const ultimo = atividades[atividades.length - 1]
@@ -226,6 +240,7 @@ function paraATela(raiz: string, r: Record<string, unknown>, apelido: string, li
       sp && texto(sp.em)
         ? { em: sp.em, por: texto(sp.por) ? sp.por : '', tipo: texto(sp.tipo) ? sp.tipo : '', porte: texto(sp.porte) ? sp.porte : '', criterios: typeof sp.criterios === 'number' ? sp.criterios : 0 }
         : null,
+    etiquetas: etiquetasDaTask(raiz, apelido, id, r.titulo as string, atividade),
     perguntas: Array.isArray(r.perguntas) ? r.perguntas.filter(texto) : [],
     perguntasDaPo: lerPerguntasDaPo(r),
     po: lerPo(r.po),

@@ -442,7 +442,7 @@ function ConfigAzure({ apelido, azure, aoMudar }: { apelido: string; azure: Esta
             </>
           ) : (
             <>
-              <b>Não conectado.</b> Para repositórios no Azure DevOps: crie um token pessoal (PAT) na organização, com o escopo <b>Code: Read & write</b>, e informe o nome da organização (o que vem depois de dev.azure.com/).
+              <b>Não conectado.</b> Para repositórios no Azure DevOps: crie um token pessoal (PAT) na organização, com o escopo <b>Code: Read & write</b> (e <b>Work Items: Read</b>, para as tasks do Azure aparecerem aqui), e informe o nome da organização (o que vem depois de dev.azure.com/).
             </>
           )}
         </p>
