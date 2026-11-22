@@ -181,7 +181,9 @@ export function Pedido({ slug, pergunta, caminho, aoResponder, anterior, qa, mod
           </p>
         )}
         {/* O texto do cartão numa caixa só: na gaveta é ela que rola, e o pé (campo e botões) fica fixo embaixo, à vista. */}
-        <div className="pedido-conteudo" ref={conteudo}>
+        {/* O miolo do cartão rola por dentro quando o texto é longo. Para rolar pelo teclado ele precisa receber foco e ter nome
+            (axe `scrollable-region-focusable`): com 1 px a mais nas fontes (22/11) o cartão do plano passou a rolar e a regra pegou. */}
+        <div className="pedido-conteudo" ref={conteudo} tabIndex={0} role="group" aria-label="Conteúdo do cartão">
         {refino.titulo && <h3 className="pedido-titulo">{refino.titulo}</h3>}
         {/* 14/11 (ponto 3 da avaliação da semana, mudança 1): o chat conferiu este ok antes do Jean e o emissor respondeu. */}
         {pergunta.conferenciaDoChat && (

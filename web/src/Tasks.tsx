@@ -25,7 +25,6 @@ import { type ResumoProjeto, type StatusDaTask, type TaskDaTela, type TasksDoPro
 import { BotaoVpn } from './BotaoVpn.tsx'
 import { criarTask } from './dados.ts'
 import { projeto as nomeDoProjeto, relativo, usd } from './formatos.ts'
-import { ARQUITETA } from './NovaAtividade.tsx'
 
 const MOSTRAR_POR_PADRAO = 12
 
@@ -340,6 +339,12 @@ export function AreaDasTasks(p: {
   avisos: ReactNode
   /** As atividades que nenhuma task cita, com os mesmos grupos de sempre; `null` quando não há nenhuma. */
   atividadesSemTask: ReactNode
+  /**
+   * As atividades sem task que estão na mesma situação de um número da régua (esperam você, executando, finalizadas = concluídas):
+   * quantas são e o grupo já montado. Somam no número e aparecem quando o filtro está ligado. Sem isso "Finalizadas" dizia 0 num
+   * projeto com 22 concluídas, e o filtro não as mostrava (22/11, pedido do Jean).
+   */
+  semTaskPorFiltro?: Partial<Record<Filtro, { n: number; no: ReactNode }>>
 }) {
   const { dados } = p
   const [filtro, setFiltro] = useState<Filtro | null>(null)
@@ -348,7 +353,10 @@ export function AreaDasTasks(p: {
   const [fechadasAbertas, setFechadasAbertas] = useState(false)
 
   const arvore = useMemo(() => arvoreDeTasks(dados?.tasks ?? []), [dados])
-  const contagem = useMemo(() => contarPorStatus(dados?.tasks ?? []), [dados])
+  const dasTasks = useMemo(() => contarPorStatus(dados?.tasks ?? []), [dados])
+  const contagem = { ...dasTasks }
+  for (const r of REGUA) contagem[r.filtro] += p.semTaskPorFiltro?.[r.filtro]?.n ?? 0
+  const semTaskDoFiltro = filtro ? (p.semTaskPorFiltro?.[filtro]?.no ?? null) : null
   const escrita = dados?.moduloDasTasks === true
   const temTasks = (dados?.tasks.length ?? 0) > 0
   const statusFiltrado = filtro ? STATUS_DO_FILTRO[filtro] : undefined
@@ -384,14 +392,18 @@ export function AreaDasTasks(p: {
   const canceladas = listaDeFechadas.length - finalizadasDaLista.length
 
   const linhaAzure = linhaDoAzure(dados?.azure ?? null, (iso) => relativo(iso, p.agora))
-  const arq = p.registrado ? ARQUITETA[p.registrado.arquiteta] : null
 
   return (
     <>
       <header className="tasks-cab">
         <div className="tasks-cab-topo">
           <h1>{p.nome}</h1>
-          <p className="tasks-cab-linha">{[arq ? `Arquiteta: ${arq}` : '', linhaAzure].filter(Boolean).join(' · ')}</p>
+          {/* 22/11 (pedido do Jean): a descrição do projeto mora aqui, no lugar de "Arquiteta: …" (o status dela virou a bolinha da linha
+              das abas). A linha do Azure, quando há, vem logo depois, em letra de máquina. */}
+          <div className="tasks-cab-linha">
+            {p.registrado?.notas && <p className="tasks-cab-notas">{p.registrado.notas}</p>}
+            {linhaAzure && <p className="tasks-cab-azure">{linhaAzure}</p>}
+          </div>
           <div className="tasks-cab-acoes">
             {/* 21/11 (pedido do Jean): Terminal, Banco e VPN também aqui, para usar o projeto sem abrir uma atividade. As classes
                 `chamar-*` são as da tela da atividade: é por elas que o foco volta ao botão quando a gaveta fecha (App.tsx). */}
@@ -475,7 +487,7 @@ export function AreaDasTasks(p: {
             </p>
           )}
 
-          {mostrarArvore && temTasks && topo.length === 0 && filtro && <p className="vazio-baia proj-vazio">Nenhuma task com esse status.</p>}
+          {mostrarArvore && temTasks && topo.length === 0 && filtro && !semTaskDoFiltro && <p className="vazio-baia proj-vazio">Nenhuma task com esse status.</p>}
           {mostrarArvore &&
             grupos.map((g) => (
               <section key={g.item ?? 'sem-card'} className="task-grupo" aria-label={g.item !== null ? `Item ${g.item} do Azure` : 'Sem card do Azure'}>
@@ -513,13 +525,13 @@ export function AreaDasTasks(p: {
 
           {mostrarPe && (listaDePendencias.length > 0 || listaDeFechadas.length > 0) && (
             <div className="task-pe-grupo">
-              {listaDePendencias.length > 0 && (
+              {listaDePendencias.length > 0 && filtro !== 'finalizadas' && (
                 <>
                   <LinhaDoPe rotulo="Pendências" contagem={listaDePendencias.length} resumo="achados sem decisão; priorizada, a pendência vira task nova" aberta={pendenciasVisiveis} aoAlternar={() => (filtro === 'pendencias' ? setFiltro(null) : setPendenciasAbertas((v) => !v))} tracejada />
                   {pendenciasVisiveis && <ListaDoPe itens={listaDePendencias} renderizar={bloco} rotulo="Pendências" />}
                 </>
               )}
-              {listaDeFechadas.length > 0 && (
+              {listaDeFechadas.length > 0 && filtro !== 'pendencias' && (
                 <>
                   <LinhaDoPe
                     rotulo="Finalizadas"
@@ -533,8 +545,9 @@ export function AreaDasTasks(p: {
               )}
             </div>
           )}
-          {/* Com o filtro dos números ligado, a lista é só das tasks: as atividades sem task voltam quando ele sai. */}
-          {mostrarPe && p.atividadesSemTask}
+          {/* Sem filtro, todas as atividades sem task, nos grupos de sempre. Com um filtro ligado, só as que estão naquela situação. */}
+          {!filtro && p.atividadesSemTask}
+          {semTaskDoFiltro}
           {!temTasks && p.semAtividades === true && !p.atividadesSemTask && (
             <p className="vazio-baia proj-vazio">Nenhuma task neste projeto ainda. A primeira nasce pelo botão Nova task, pelo chat ou de um card do Azure.</p>
           )}

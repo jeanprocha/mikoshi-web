@@ -66,6 +66,8 @@ html[data-casca="celular"] {
   --mono: 'Overpass Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
   --tipo: 0.92;
   --tipo-min: 11px;
+  /* A soma de 1 px da mesa (22/11) não vale aqui: o celular já tem a régua própria, com letra maior. */
+  --tipo-mais: 0px;
   --fundo: var(--papel);
   --baia: var(--painel);
   --superficie: var(--painel);

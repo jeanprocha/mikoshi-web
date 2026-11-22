@@ -65,7 +65,7 @@
    de dentro (`--pede*`) são redefinidas só neste cartão, e o tamanho do texto vem do `--tipo`, de que todos os tamanhos dele
    dependem: 0.96 dá o corpo de 12 a 13 px e o menor de 11 px, a mesma régua do resto da casca. */
 .cel .c-pedido-rolagem .pedido {
-  --tipo: 0.96; --tipo-min: 11px;
+  --tipo: 0.96; --tipo-min: 11px; --tipo-mais: 0px;
   --pede: var(--papel); --pede-tinta: var(--tinta); --pede-tinta-2: var(--tinta-2);
   --pede-regua: var(--fio); --pede-contorno: var(--tinta);
   --pede-acao: var(--cheio); --pede-acao-tinta: var(--cheio-tinta);

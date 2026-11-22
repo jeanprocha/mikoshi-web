@@ -4,7 +4,7 @@
 // agrupadas pelo que pedem do Jean; clicar numa atividade abre a aba dela.
 // Nova atividade (o "+"): o pedido já neste projeto.
 
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import type { Resumo, ResumoProjeto, TaskDaTela, TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import type { Lista } from './dados.ts'
 import { Ficha, FichaCompacta, pede } from './Ficha.tsx'
@@ -12,7 +12,7 @@ import { projeto as nomeDoProjeto } from './formatos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
 import { Pedido } from './Pedido.tsx'
 import { NovaAtividade } from './NovaAtividade.tsx'
-import { AreaDasTasks } from './Tasks.tsx'
+import { AreaDasTasks, type Filtro } from './Tasks.tsx'
 import { EM_EXECUCAO } from '../../compartilhado/tasks.ts'
 
 // 30/10 (pedido do Jean): "Esperam você" e "Em execução" são cartões; "Registradas" e "Concluídas" são linhas compactas,
@@ -23,6 +23,8 @@ export const MOSTRAR_POR_PADRAO = 12
 // G.29: plano, QA, revisão e o merge já dado são trabalho andando, como executando e spec. `aguardando-ok` sem pergunta
 // (a Arquiteta refazendo o plano) e `recebida` seguem em "Registradas", como antes. A lista (`EM_EXECUCAO`) agora é de
 // `compartilhado/tasks.ts`: a Principal usa a mesma, e as duas telas não podem discordar do que é "em execução".
+/** O grupo de atividades que corresponde a cada número da régua das tasks ("Finalizadas" são as concluídas). */
+const GRUPO_DO_FILTRO: Partial<Record<Filtro, string>> = { esperam: 'Esperam você', executando: 'Em execução', finalizadas: 'Concluídas' }
 const GRUPOS: Grupo[] = [
   { titulo: 'Esperam você', filtro: pede },
   { titulo: 'Em execução', filtro: (a) => a.local === 'atividades' && !pede(a) && EM_EXECUCAO.includes(a.estado) },
@@ -113,6 +115,20 @@ export function Projeto(p: {
         return <GrupoDeAtividades key={`${apelido}:${grupo.titulo}`} grupo={grupo} itens={itens} agora={agora} aoAbrir={p.aoAbrir} />
       })
     : null
+  // Os números da régua somam as atividades sem task que estão na mesma situação, e o filtro as mostra: cada filtro tem o seu grupo.
+  const semTaskPorFiltro = Object.fromEntries(
+    (Object.entries(GRUPO_DO_FILTRO) as [Filtro, string][]).flatMap(([f, tituloDoGrupo]) => {
+      const grupo = GRUPOS.find((g) => g.titulo === tituloDoGrupo)
+      const itens = grupo ? semTask.filter(grupo.filtro) : []
+      if (!grupo || !itens.length) return []
+      const no = (
+        <section className="tasks-sem-task" aria-label="Atividades sem task">
+          <GrupoDeAtividades key={`${apelido}:filtro:${grupo.titulo}`} grupo={grupo} itens={itens} agora={agora} aoAbrir={p.aoAbrir} />
+        </section>
+      )
+      return [[f, { n: itens.length, no }]]
+    })
+  ) as Partial<Record<Filtro, { n: number; no: ReactNode }>>
   const atividadesSemTask = grupos ? (
     <section className="tasks-sem-task" aria-label={comTasks ? 'Atividades sem task' : undefined}>
       {comTasks && <h2 className="task-grupo-titulo">Atividades sem task<b>{semTask.length}</b></h2>}
@@ -144,9 +160,9 @@ export function Projeto(p: {
           aoAbrirBanco={p.aoAbrirBanco}
           semAtividades={lista ? todas.length === 0 : null}
           atividadesSemTask={atividadesSemTask}
+          semTaskPorFiltro={semTaskPorFiltro}
           avisos={
             <>
-              {registrado?.notas && <p className="proj-notas">{registrado.notas}</p>}
               <AvisoFalha falhou={registrado?.falhou ?? null} apelido={apelido} />
               {registrado?.perguntaSolta && (
                 <div className="pergunta-solta">

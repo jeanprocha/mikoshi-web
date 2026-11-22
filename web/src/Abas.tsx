@@ -12,6 +12,7 @@ import { decidirSinal } from '../../compartilhado/sinal.ts'
 import { ESTADOS_ATIVOS, type Resumo, type ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { sinalDaTask } from '../../compartilhado/tasks.ts'
 import { type AbaDeTask, type Ativa, ativaDaTask } from './abas.ts'
+import { ARQUITETA } from './NovaAtividade.tsx'
 import { COM_ARTIGO, ESTADO, projeto, sigla } from './formatos.ts'
 
 /**
@@ -134,6 +135,20 @@ export function Abas(p: {
           </button>
         )}
       </div>
+      {/* 22/11 (pedido do Jean): o status da Arquiteta saiu do cabeçalho do projeto e virou só uma bolinha no fim da linha das abas, à
+          direita; o texto curto aparece ao passar o mouse. A palavra segue no `aria-label`, para quem não vê a cor. */}
+      {p.projeto && <BolinhaDaArquiteta projeto={p.projeto} />}
     </nav>
+  )
+}
+
+/** A cor é a do estado dela: verde trabalhando, amarela esperando você, vermelha quando a sessão parou com erro, neutra livre. */
+function BolinhaDaArquiteta({ projeto }: { projeto: Pick<ResumoProjeto, 'arquiteta' | 'falhou'> }) {
+  const cor = projeto.falhou ? 'vermelho' : projeto.arquiteta === 'trabalhando' ? 'verde' : projeto.arquiteta === 'espera-voce' ? 'amarelo' : 'neutro'
+  const texto = projeto.falhou ? 'Arquiteta: parou com erro (o aviso está na Visão geral do projeto)' : `Arquiteta: ${ARQUITETA[projeto.arquiteta].toLowerCase()}`
+  return (
+    <span className="abas-arquiteta" data-cor={cor} role="img" aria-label={texto} title={texto}>
+      <i className="bolinha" aria-hidden="true" />
+    </span>
   )
 }
