@@ -206,7 +206,13 @@ function retratoDoCard(card: ItemDoAzure, pai: { id: number; titulo: string | un
 
 // ------------------------------------------------------------------ sincronizar
 
-const ESTADOS_FINAIS = new Set(['closed', 'done', 'removed', 'completed'])
+// Os estados do Azure em que o card NÃO vira task nova: o trabalho já acabou (Done, Closed…) ou o desenvolvimento já acabou e ele
+// espera o teste de alguém ("Ready to test", "Resolved"). 22/11 (pedido do Jean, ao ligar o board da REIN): só o que está por fazer
+// ou em andamento entra; um card pronto para teste que virasse task `nova` mandaria a PO escrever a SPEC de trabalho já feito.
+// A comparação é pelo nome do estado em minúsculas, como o board o escreve.
+const ESTADOS_FINAIS = new Set(['closed', 'done', 'removed', 'completed', 'ready to test', 'ready for test', 'resolved'])
+/** O card neste estado não vira task nova (a que já existe continua recebendo o estado do Azure). */
+export const estadoQueNaoViraTask = (estado: string): boolean => ESTADOS_FINAIS.has(estado.trim().toLowerCase())
 
 export type ResultadoDaSincronizacao = { ok: true; cards: number; criadas: string[]; atualizadas: string[]; finaisIgnorados: number; deOutros: number }
 type Dependencias = { cliente?: ClienteDeItensDoAzure; rodarTasks?: RodarTasks | null; agora?: () => Date }
@@ -303,7 +309,7 @@ async function sincronizar(
       continue
     }
     // 5. trabalho que já acabou não vira task nova; se já é task, segue para o estado do Azure ser atualizado nela
-    if (ESTADOS_FINAIS.has(c.estado.trim().toLowerCase()) && !existsSync(arquivoDaTask(raiz, apelido, c.id))) {
+    if (estadoQueNaoViraTask(c.estado) && !existsSync(arquivoDaTask(raiz, apelido, c.id))) {
       finaisIgnorados++
       continue
     }

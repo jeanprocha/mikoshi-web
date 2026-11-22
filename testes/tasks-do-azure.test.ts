@@ -8,7 +8,7 @@ import { type ClienteAzure, type ClienteDeItensDoAzure, criarClienteDeItens, typ
 import type { ClienteGitHub } from '../servidor/github.ts'
 import { criarProjeto, salvarGit } from '../servidor/gitprojeto.ts'
 import { criarServidor } from '../servidor/http.ts'
-import { estadoDeTasksDoAzure, lerConfigDeTasksDoAzure, type RodarTasks, salvarConfigDeTasksDoAzure, sincronizarTasksDoAzure, textoDeHtml } from '../servidor/tasks-do-azure.ts'
+import { estadoDeTasksDoAzure, lerConfigDeTasksDoAzure, type RodarTasks, salvarConfigDeTasksDoAzure, sincronizarTasksDoAzure, textoDeHtml, estadoQueNaoViraTask } from '../servidor/tasks-do-azure.ts'
 import { raizTemporaria } from './apoio.ts'
 
 // Um texto inventado: o token de verdade só existe em tempo de execução, nunca aqui.
@@ -578,4 +578,11 @@ test('tique: card novo no board aparece sozinho, sem ninguém clicar', async () 
   while (!existsSync(join(pastaTasks(raiz), '22143', 'task.json')) && Date.now() < limite) await new Promise((ok) => setTimeout(ok, 30))
   assert.ok(existsSync(join(pastaTasks(raiz), '22143', 'task.json')))
   assert.ok(existsSync(join(pastaTasks(raiz), '22143', 'azure.md')))
+})
+
+test('estados do Azure: só o que está por fazer ou em andamento vira task nova; pronto para teste e fechado ficam de fora', () => {
+  // 22/11 (pedido do Jean): o board da REIN tem New, In Progress, Ready to test e Done. Um card pronto para teste que virasse task
+  // nova mandaria a PO escrever a SPEC de trabalho já feito.
+  for (const e of ['New', 'In Progress', 'Active', 'To Do', 'Doing', 'Committed', '']) assert.equal(estadoQueNaoViraTask(e), false, e)
+  for (const e of ['Ready to test', ' ready to TEST ', 'Ready for test', 'Resolved', 'Done', 'Closed', 'Removed', 'Completed']) assert.equal(estadoQueNaoViraTask(e), true, e)
 })
