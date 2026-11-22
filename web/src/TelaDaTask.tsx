@@ -27,8 +27,10 @@ import {
 } from '../../compartilhado/tasks.ts'
 import type { DetalheDaTask, PerguntaDaSpec, TaskDaTela, TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import { BotaoVpn } from './BotaoVpn.tsx'
+import { ComentariosDaTask } from './ComentariosDaTask.tsx'
 import { comentarNaTask, detalheDaTask, entregarTask, mudarStatusDaTask, responderAPo, type Lista } from './dados.ts'
 import { ESTADO, relativo } from './formatos.ts'
+import { SpecDaTask } from './SpecDaTask.tsx'
 import { dataHora, linhaDaOrigem, quem } from './Tasks.tsx'
 
 /** Os títulos do markdown (SPEC, pedido) descem de nível: a página já tem o seu h1 e os h2 das seções, e um `# Título` da SPEC não pode ser outro h1. */
@@ -512,39 +514,29 @@ export function TelaDaTask(p: {
         {/* Sem SPEC (a task ainda espera a PO) a seção nem aparece: "Esta task não tem SPEC" só ocuparia espaço. */}
         {d?.specMd && (
           <Secao titulo="SPEC" id="spec">
-            {task.spec ? (
-              <p className="task-quieto">
-                {[
-                  task.spec.tipo ? `tipo ${task.spec.tipo}` : '',
-                  task.spec.porte ? `porte ${task.spec.porte}` : '',
-                  `${task.spec.criterios} ${task.spec.criterios === 1 ? 'critério' : 'critérios'}`,
-                  task.spec.por ? `escrita ${task.spec.por === 'po' ? 'pela PO' : task.spec.por === 'jean' ? 'por você' : `por ${quem(task.spec.por)}`}` : '',
-                  task.spec.em ? `${dataHora(task.spec.em)} (${relativo(task.spec.em, agora)})` : ''
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            ) : null}
-            <div className="task-doc doc">
-              <Md>{d.specMd}</Md>
-            </div>
+            {/* A folha da SPEC: o título, a linha do registro (tipo, porte, quem escreveu e quando) e cada parte do molde no seu lugar. */}
+            <SpecDaTask
+              md={d.specMd}
+              meta={
+                task.spec
+                  ? [
+                      task.spec.tipo ? `tipo ${task.spec.tipo}` : '',
+                      task.spec.porte ? `porte ${task.spec.porte}` : '',
+                      `${task.spec.criterios} ${task.spec.criterios === 1 ? 'critério' : 'critérios'}`,
+                      task.spec.por ? `escrita ${task.spec.por === 'po' ? 'pela PO' : task.spec.por === 'jean' ? 'por você' : `por ${quem(task.spec.por)}`}` : '',
+                      task.spec.em ? `${dataHora(task.spec.em)} (${relativo(task.spec.em, agora)})` : ''
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : ''
+              }
+            />
           </Secao>
         )}
 
         <Secao titulo="Comentários" id="comentarios">
           {comentarios.length === 0 && <p className="task-quieto">Nenhum comentário ainda.</p>}
-          {comentarios.length > 0 && (
-            <ol className="task-comentarios">
-              {comentarios.map((e, i) => (
-                <li key={`${e.em}-${i}`}>
-                  <span className="task-quem">
-                    {quem(e.por)} · {dataHora(e.em)}
-                  </span>
-                  <p className="task-texto">{e.texto}</p>
-                </li>
-              ))}
-            </ol>
-          )}
+          {comentarios.length > 0 && <ComentariosDaTask comentarios={comentarios} />}
         </Secao>
 
         {d?.retratoDoAzure && (

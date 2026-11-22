@@ -371,7 +371,7 @@ export function acoesDeStatus(t: Pick<TaskDaTela, 'gravado' | 'status' | 'ativid
 
 // ------------------------------------------------------------------ as perguntas da PO nos comentários
 
-const COMECO_DAS_PERGUNTAS = 'Perguntas para o dono:'
+export const COMECO_DAS_PERGUNTAS = 'Perguntas para o dono:'
 
 /**
  * A PO guarda as perguntas também como um comentário ("Perguntas para o dono: …"). Com a task esperando o dono pela PO, elas já estão

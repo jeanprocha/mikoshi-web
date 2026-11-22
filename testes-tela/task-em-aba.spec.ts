@@ -72,6 +72,24 @@ test('clicar numa task sem atividade abre a aba dela, e o botão do meio a fecha
   await expect(page.locator('.task-pagina-secao[data-secao="historico"], .task-pagina-secao[data-secao="atividades"]')).toHaveCount(0)
   // Sem SPEC a seção some; com SPEC ela aparece (esta task tem).
   await expect(page.locator('.task-pagina-secao[data-secao="spec"]')).toBeVisible()
+  // 22/11: a SPEC é uma folha da largura da coluna, com cada parte do molde no seu lugar, e não um documento corrido de 72 caracteres.
+  const folha = page.locator('.folha-spec')
+  await expect(folha.locator('.folha-spec-titulo')).toHaveText('Produtos: buscar por código')
+  await expect(folha.locator('.folha-spec-cab .task-quieto')).toContainText('tipo desenvolvimento')
+  await expect(folha.locator('.folha-spec-bloco.objetivo')).toContainText('Buscar um produto pelo código')
+  const criterios = folha.locator('.folha-spec-criterios > li')
+  await expect(criterios.locator('.folha-spec-id')).toHaveText(['C1', 'C2', 'C3'])
+  await expect(criterios.locator('.folha-spec-prova')).toHaveText(['API', 'API', 'tela'])
+  await expect(criterios.nth(0)).not.toContainText('prova:')
+  await expect(folha.getByRole('heading', { name: 'Dentro 2' })).toBeVisible()
+  await expect(folha.getByRole('heading', { name: 'Fora 2' })).toBeVisible()
+  await expect(folha.getByRole('heading', { name: 'Já estava decidido 2' })).toBeVisible()
+  await expect(folha.locator('.folha-spec-bloco.da-po')).toHaveCount(0)
+  await expect(folha.locator('.folha-spec-passos > li')).toHaveCount(3)
+  // A folha ocupa a coluna inteira e nada escapa dela pelos lados.
+  const larguras = (await page.evaluate(`(() => { const f = document.querySelector('.folha-spec'); const s = f.closest('.task-pagina-secao'); return [f.getBoundingClientRect().width, s.getBoundingClientRect().width, f.scrollWidth - f.clientWidth] })()`)) as number[]
+  expect(Math.abs(larguras[0]! - larguras[1]!)).toBeLessThan(1.5)
+  expect(larguras[2]).toBeLessThanOrEqual(0)
   if (PASTA) {
     mkdirSync(PASTA, { recursive: true })
     await page.screenshot({ path: `${PASTA}/v2-task-aberta.png` })
@@ -137,6 +155,17 @@ test('a task que espera a PO: perguntas no formato da dock (opções marcáveis,
   const comentarios = page.locator('.task-pagina-secao[data-secao="comentarios"]')
   await expect(comentarios).toContainText('O serviço tem preço fixo ou por hora?')
   await expect(comentarios).not.toContainText('Quem pode criar um serviço novo')
+  // 22/11: a rodada antiga (pergunta da PO e resposta do dono) é UM bloco, com a pergunta e a resposta lado a lado; a resposta não
+  // se repete como comentário solto, nem com o texto da pergunta de novo na frente.
+  const rodada = comentarios.locator('.task-rodada')
+  await expect(rodada).toHaveCount(1)
+  await expect(rodada.locator('.task-rodada-cab')).toContainText('PO perguntou')
+  await expect(rodada.locator('.task-rodada-cab')).toContainText('Você respondeu')
+  await expect(rodada.locator('.task-rodada-perguntas > li')).toHaveCount(1)
+  await expect(rodada.locator('.task-rodada-pergunta > p')).toHaveText('O serviço tem preço fixo ou por hora?')
+  await expect(rodada.locator('.task-rodada-resposta > p')).toHaveText('Preço fixo.')
+  await expect(comentarios.locator('.task-comentario')).toHaveCount(0)
+  await expect(comentarios).not.toContainText('— Resposta:')
   if (PASTA) await page.screenshot({ path: `${PASTA}/v2-task-espera-rolada.png` })
   // O foco de teclado não fica por baixo do cabeçalho: o último campo, focado de cima, aparece abaixo dele.
   await coluna.evaluate((el) => el.scrollTo(0, 0))

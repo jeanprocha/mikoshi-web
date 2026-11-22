@@ -2606,8 +2606,42 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .task-recolhido summary { cursor: pointer; width: fit-content; font: 600 max(var(--tipo-min), calc(11px * var(--tipo) + var(--tipo-mais)))/1.2 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-2); }
 .task-recolhido[open] summary { margin-bottom: 10px; }
 .task-azure { margin: 0; padding: 10px 12px; max-height: 320px; overflow: auto; border-radius: var(--raio-bloco); background: var(--fundo); font: 400 calc(12px * var(--tipo) + var(--tipo-mais))/1.5 var(--mono); color: var(--texto-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.task-comentarios { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-.task-comentarios li { display: grid; gap: 4px; }
+/* A lista de comentários mede a própria largura: a rodada de perguntas abre a coluna das respostas quando cabe (container query,
+   porque a largura útil é a do divisor da tela, não a da janela). */
+.task-comentarios { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; container: comentarios / inline-size; }
+.task-comentarios > li { display: grid; gap: 4px; }
+/* Uma rodada de perguntas da PO: um bloco contornado, uma linha por pergunta. A pergunta fica em tom de apoio e a resposta em tom
+   cheio e peso 600: o que se procura ao reler a rodada é o que foi respondido. */
+.task-comentarios > li.task-rodada { gap: 0; border: 1px solid var(--linha-media); border-radius: var(--raio-bloco); overflow: hidden; }
+.task-rodada-cab { display: grid; gap: 6px; padding: 10px 14px; background: var(--baia); border-bottom: 1px solid var(--linha); }
+.task-rodada-perguntas { margin: 0; padding: 0; list-style: none; }
+.task-rodada-perguntas > li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px 10px; padding: 12px 14px; border-top: 1px solid var(--linha); }
+.task-rodada-perguntas > li:first-child { border-top: 0; }
+.task-rodada-n { font: 400 calc(11.5px * var(--tipo) + var(--tipo-mais))/1.75 var(--mono); color: var(--texto-3); }
+.task-rodada-pergunta { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.task-rodada-pergunta > p { margin: 0; max-width: 72ch; font: 400 calc(14px * var(--tipo) + var(--tipo-mais))/1.45 var(--sans); color: var(--texto-2); overflow-wrap: anywhere; }
+.task-rodada-opcoes { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.task-rodada-opcoes > li { padding: 3px 8px; border: 1px solid var(--linha-media); border-radius: var(--raio-etiqueta); font: 400 calc(12.5px * var(--tipo) + var(--tipo-mais))/1.3 var(--sans); color: var(--texto-2); }
+/* A opção que o dono escolheu se inverte, como a escolha marcada no resto da mesa. */
+.task-rodada-opcoes > li[data-escolhida] { background: var(--texto); border-color: var(--texto); color: var(--fundo); }
+.task-rodada-opcoes .rec { margin-left: 6px; font: 400 max(var(--tipo-min), calc(10px * var(--tipo) + var(--tipo-mais)))/1 var(--mono); }
+.task-rodada-pergunta > p.task-rodada-rec { font-size: calc(13px * var(--tipo) + var(--tipo-mais)); color: var(--texto-3); }
+.task-rodada-resposta { grid-column: 2; display: grid; gap: 5px; align-content: start; min-width: 0; }
+.task-rodada-rotulo { font: 600 max(var(--tipo-min), calc(10.5px * var(--tipo) + var(--tipo-mais)))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
+.task-rodada-resposta > p { margin: 0; font: 600 calc(15px * var(--tipo) + var(--tipo-mais))/1.4 var(--sans); color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-rodada-resposta.vazia > p { font-weight: 400; color: var(--texto-3); }
+@container comentarios (min-width: 760px) {
+  /* Duas colunas do mesmo tamanho, e as etiquetas de cima alinhadas com elas: "PO perguntou" sobre as perguntas, "Você respondeu" sobre as respostas. */
+  /* O respiro vertical passa da linha para as células: assim o fio entre pergunta e resposta desce inteiro, do cabeçalho ao fim. */
+  .task-rodada[data-respondida] .task-rodada-cab { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; padding-block: 0; padding-left: 46px; }
+  .task-rodada[data-respondida] .task-rodada-cab > * { padding-block: 10px; }
+  .task-rodada[data-respondida] .task-rodada-cab > :last-child { padding-left: 14px; border-left: 1px solid var(--linha); }
+  .task-rodada[data-respondida] .task-rodada-perguntas > li { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr); padding-block: 0; }
+  .task-rodada[data-respondida] .task-rodada-perguntas > li > * { padding-block: 12px; }
+  .task-rodada[data-respondida] .task-rodada-resposta { grid-column: 3; padding-left: 14px; border-left: 1px solid var(--linha); }
+  /* A etiqueta de cima já diz que a coluna é a das respostas: a de cada linha fica só para o leitor de tela. */
+  .task-rodada[data-respondida] .task-rodada-rotulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .task-quem { font: 400 calc(11.5px * var(--tipo) + var(--tipo-mais))/1 var(--mono); color: var(--texto-3); }
 .task-campo { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--linha-forte); border-radius: var(--raio-controle); background: transparent; color: var(--texto); font: 400 calc(14px * var(--tipo) + var(--tipo-mais))/1.45 var(--sans); resize: vertical; }
 .task-acoes { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -2705,6 +2739,10 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 /* 22/11: UM cabeçalho fixo no topo da coluna (o contêiner que rola é o `main.trabalho` da tela dividida). Fundo opaco e z-index abaixo das
    gavetas (5): nada passa por trás dele. O padding de cima é o respiro que a página tinha; ele fica DENTRO do fundo opaco. */
 .pagina-task { scroll-padding-top: var(--cab-alto, 0px); scroll-padding-bottom: 130px; }
+/* A Barlow junta "--" num travessão (ligadura comum): a SPEC e as perguntas citam comandos na prosa ("erro: uso: --busca <texto>"),
+   e o dono leria uma opção que não existe. Na página da task as ligaduras comuns ficam desligadas. O `!important` é necessário:
+   toda regra que usa o atalho `font:` devolve a propriedade ao padrão, e quase todo texto daqui é escrito com o atalho. */
+.pagina-task, .pagina-task * { font-variant-ligatures: no-common-ligatures !important; }
 .pagina-task .cab-task { position: sticky; top: 0; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 14px 0 0; background: var(--fundo); container: cab-task / inline-size; }
 .tela.dividido .pagina-task .cab-task { padding-left: 0; padding-right: 0; }
 .cab-task-ficha { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 10px; }
@@ -2775,6 +2813,69 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .task-pagina-secao { display: grid; gap: 10px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--linha-media); }
 .task-pagina-secao > h2 { margin: 0; font: 600 max(var(--tipo-min), calc(12px * var(--tipo) + var(--tipo-mais)))/1 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--texto-2); }
 .task-pagina-secao > p { margin: 0; }
+
+/* ---- A folha da SPEC (22/11) ----
+   A SPEC deixou de ser um documento corrido de 72 caracteres: é uma folha da largura da coluna, um tom acima do fundo, em faixas
+   separadas por fio. Cada faixa tem um ou dois blocos; lado a lado quando a folha passa de 820px (container query: a largura útil
+   é a do divisor). O peso vem do tamanho e do tom, não de cor: o título em condensada grande, o objetivo em corpo maior, os critérios
+   com o id em etiqueta, e o bloco do que a PO escolheu sozinha um degrau acima (a ficha baixa), porque é o que o dono confere. */
+.folha-spec { container: folha-spec / inline-size; border: 1px solid var(--linha); border-radius: var(--raio-cartao); background: var(--superficie); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05); overflow: hidden; }
+.folha-spec-cab { display: grid; gap: 8px; padding: 18px 20px 16px; }
+.folha-spec-titulo { margin: 0; font: 600 calc(25px * var(--tipo) + var(--tipo-mais))/1.15 var(--cond); letter-spacing: 0.01em; color: var(--texto); text-wrap: balance; }
+.folha-spec-faixa { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--linha); }
+.folha-spec-bloco { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 16px 20px 18px; }
+.folha-spec-faixa > .folha-spec-bloco + .folha-spec-bloco { border-top: 1px solid var(--linha); }
+.folha-spec-bloco > h4 { margin: 0; display: flex; align-items: baseline; gap: 8px; font: 600 max(var(--tipo-min), calc(11.5px * var(--tipo) + var(--tipo-mais)))/1 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--texto-2); }
+.folha-spec-n { font: 400 calc(11.5px * var(--tipo) + var(--tipo-mais))/1 var(--mono); letter-spacing: 0; color: var(--texto-3); }
+.folha-spec-nota { margin: -4px 0 0; font: 400 calc(13px * var(--tipo) + var(--tipo-mais))/1.4 var(--sans); color: var(--texto-3); }
+.folha-spec code { font: calc(12.5px * var(--tipo) + var(--tipo-mais)) var(--mono); overflow-wrap: anywhere; }
+.folha-spec code .inteira { white-space: nowrap; }
+.folha-spec-prosa { max-width: 76ch; font: 400 calc(14.5px * var(--tipo) + var(--tipo-mais))/1.55 var(--sans); color: var(--texto); overflow-wrap: anywhere; }
+.folha-spec-prosa :is(p, ul, ol) { margin: 0 0 8px; }
+.folha-spec-prosa > :last-child { margin-bottom: 0; }
+.folha-spec-prosa :is(ul, ol) { padding-left: 18px; }
+.folha-spec-bloco.objetivo .folha-spec-prosa { font-size: calc(17px * var(--tipo) + var(--tipo-mais)); line-height: 1.5; }
+.folha-spec-bloco.pedido-original .folha-spec-prosa { color: var(--texto-2); }
+/* Os critérios: uma linha por critério, com o id em etiqueta, o texto e por onde se prova. */
+.folha-spec-criterios { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 40px; }
+.folha-spec-criterios > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--linha); font: 400 calc(14.5px * var(--tipo) + var(--tipo-mais))/1.45 var(--sans); color: var(--texto); }
+.folha-spec-criterios > li:first-child { border-top: 0; padding-top: 2px; }
+.folha-spec-id { min-width: 2.8em; padding: 3px 6px; border: 1px solid var(--linha-media); border-radius: var(--raio-etiqueta); text-align: center; font: 500 calc(11.5px * var(--tipo) + var(--tipo-mais))/1 var(--mono); color: var(--texto); }
+.folha-spec-linha { min-width: 0; overflow-wrap: anywhere; }
+.folha-spec-prova { padding: 3px 6px; border: 1px solid var(--linha); border-radius: var(--raio-etiqueta); font: 400 max(var(--tipo-min), calc(10.5px * var(--tipo) + var(--tipo-mais)))/1 var(--mono); color: var(--texto-2); white-space: nowrap; }
+/* As listas (dentro, fora, decisões, perguntas): marcador quadrado pequeno. "Fora" é oco e em tom de apoio: é o que NÃO entra. */
+.folha-spec-lista { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; font: 400 calc(14px * var(--tipo) + var(--tipo-mais))/1.45 var(--sans); color: var(--texto); }
+.folha-spec-lista > li { display: grid; grid-template-columns: 5px minmax(0, 1fr); column-gap: 11px; align-items: baseline; overflow-wrap: anywhere; }
+.folha-spec-lista > li::before { content: ''; width: 5px; height: 5px; border-radius: 2px; background: var(--texto-3); transform: translateY(-2px); }
+.folha-spec-lista.cheia > li::before { background: var(--texto); }
+.folha-spec-lista.oca > li { color: var(--texto-2); }
+.folha-spec-lista.oca > li::before { background: transparent; box-shadow: inset 0 0 0 1px var(--texto-3); }
+.folha-spec-bloco.da-po { background: var(--ficha); }
+.folha-spec-bloco.da-po > h4 { color: var(--texto); }
+.folha-spec-bloco.da-po :is(.folha-spec-nota, .folha-spec-n) { color: var(--texto-2); }
+/* A Experiência: os quatro rótulos do molde, cada um com a sua forma (passos numerados, o texto que a pessoa lê, lista, cenários). */
+.folha-spec-partes { display: grid; gap: 14px; }
+.folha-spec-partes > div { display: grid; gap: 7px; }
+.folha-spec-partes h5, .folha-spec-prosa :is(h5, h6) { margin: 0; font: 600 calc(13.5px * var(--tipo) + var(--tipo-mais))/1.2 var(--sans); color: var(--texto-2); }
+.folha-spec-passos { margin: 0; padding: 0; list-style: none; counter-reset: passo; display: grid; gap: 6px; font: 400 calc(14px * var(--tipo) + var(--tipo-mais))/1.45 var(--sans); color: var(--texto); }
+.folha-spec-passos > li { counter-increment: passo; display: grid; grid-template-columns: 1.4em minmax(0, 1fr); column-gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.folha-spec-passos > li::before { content: counter(passo); font: 400 calc(11.5px * var(--tipo) + var(--tipo-mais))/1 var(--mono); color: var(--texto-3); }
+.folha-spec-texto { margin: 0; font: 400 calc(14px * var(--tipo) + var(--tipo-mais))/1.45 var(--sans); color: var(--texto); overflow-wrap: anywhere; }
+.folha-spec-cenarios { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; font: 400 calc(14px * var(--tipo) + var(--tipo-mais))/1.45 var(--sans); color: var(--texto); }
+.folha-spec-cenarios > li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: baseline; }
+.folha-spec-cenarios .folha-spec-id { border-color: var(--linha); color: var(--texto-2); }
+@container folha-spec (min-width: 820px) {
+  .folha-spec-cab { padding: 22px 26px 18px; }
+  .folha-spec-bloco { padding: 18px 26px 20px; }
+  .folha-spec-faixa.dupla { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .folha-spec-faixa.dupla.larga { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .folha-spec-faixa.dupla > .folha-spec-bloco + .folha-spec-bloco { border-top: 0; border-left: 1px solid var(--linha); }
+}
+@container folha-spec (min-width: 1120px) {
+  /* Com folga, os critérios vão em duas colunas, lidos em linha (C1 C2 / C3 C4): cada um fica numa medida confortável. */
+  .folha-spec-criterios { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .folha-spec-criterios > li:nth-child(2) { border-top: 0; padding-top: 2px; }
+}
 @media (max-width: 640px) {
 }
 
