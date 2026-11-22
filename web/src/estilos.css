@@ -2499,7 +2499,8 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .tasks-cab-portas .chamar-vpn strong { font: 600 calc(13px * var(--tipo) + var(--tipo-mais))/1 var(--cond); letter-spacing: 0.1em; }
 .tasks-cab-portas .chamar-vpn span { font: 400 max(var(--tipo-min), calc(11px * var(--tipo) + var(--tipo-mais)))/1 var(--mono); opacity: 0.75; }
 .tasks-cab-portas .chamar-vpn:hover, .tasks-cab-portas :is(.task-botao, .chamar-vpn)[aria-expanded="true"] { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
-.tasks-regua { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--linha); }
+/* 22/11: a régua tem os itens que a tela disser (no projeto, de três a cinco; na Principal, seis), sempre em colunas iguais. */
+.tasks-regua { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-top: 1px solid var(--linha); }
 .tasks-regua button { display: grid; gap: 9px; justify-items: start; min-width: 0; padding: 12px 18px; text-align: left; color: var(--texto); transition: background var(--rapido), color var(--rapido); }
 .tasks-regua button + button { border-left: 1px solid var(--linha); }
 .tasks-regua button:first-child { border-radius: 0 0 0 11px; }
@@ -2507,11 +2508,13 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 /* A largura da coluna do projeto depende do divisor, não da janela (DESIGN.md, layout da mesa), por isso é container query. Estreita, a
    régua vira duas fileiras de TRÊS: com `auto-fit` ela quebrava em 4 + 2, e a segunda fileira ficava com um buraco à direita. */
 @container tasks-cab (max-width: 700px) {
-  .tasks-regua { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tasks-regua button:nth-child(3n + 1) { border-left: 0; }
-  .tasks-regua button:nth-child(n + 4) { border-top: 1px solid var(--linha); }
-  .tasks-regua button:first-child { border-radius: 0; }
-  .tasks-regua button:nth-child(4) { border-radius: 0 0 0 11px; }
+  .tasks-regua[data-n="6"] { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tasks-regua[data-n="6"] button:nth-child(3n + 1) { border-left: 0; }
+  .tasks-regua[data-n="6"] button:nth-child(n + 4) { border-top: 1px solid var(--linha); }
+  .tasks-regua[data-n="6"] button:first-child { border-radius: 0; }
+  .tasks-regua[data-n="6"] button:nth-child(4) { border-radius: 0 0 0 11px; }
+  /* Com até cinco itens a régua continua numa fileira só: o respiro lateral encolhe e o rótulo de duas palavras quebra. */
+  .tasks-regua:not([data-n="6"]) :is(button, .tasks-regua-numero) { padding-inline: 10px; }
 }
 .tasks-regua span { font: 600 max(var(--tipo-min), calc(11px * var(--tipo) + var(--tipo-mais)))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
 .tasks-regua b { font: 400 calc(22px * var(--tipo) + var(--tipo-mais))/1 var(--mono); }
@@ -2544,7 +2547,7 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .task-grupo-titulo b { margin-left: auto; font: 400 calc(11.5px * var(--tipo) + var(--tipo-mais))/1 var(--mono); letter-spacing: 0; text-transform: none; }
 .task-arvore { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .task-familia { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 12px; border-top: 1px solid var(--linha); }
-.task-arvore > :first-child.task-familia { padding-top: 0; border-top: 0; }
+.task-arvore > :first-child.task-familia, .task-arvore > :first-child > .task-familia { padding-top: 0; border-top: 0; }
 .task-filhas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-left: 10px; padding-left: 14px; border-left: 1px solid var(--linha); }
 .task-pai-cab { display: flex; align-items: center; gap: 10px; width: 100%; padding: 2px 0; text-align: left; }
 .task-pai-cab .task-id { flex: none; font: 400 calc(11.5px * var(--tipo) + var(--tipo-mais))/1 var(--mono); color: var(--texto-2); }
@@ -2567,7 +2570,13 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
    da atividade), mas aqui a ficha mora numa coluna de largura fixa e a margem negativa passava da borda direita do contêiner. A ficha
    da atividade continua como era; a task espera com o branco, na mesma margem e na mesma largura das outras. */
 .task-bloco[data-status="espera-voce"] { --b: var(--pede); --t: var(--pede-tinta); --t2: var(--pede-tinta-2); --r: var(--pede-regua); --ib: var(--pede-tinta); --it: var(--pede); }
-.task-bloco:is([data-status="nova"], [data-status="pendencia"]) { --b: transparent; --t: var(--texto-2); --t2: var(--texto-3); --r: var(--tracejado); --it: var(--texto-2); --traco: dashed; box-shadow: none; }
+/* 22/11 (pedido do Jean): três desenhos, um por situação. A REGISTRADA (a task que nasceu do chat ou de outra task, e a atividade só
+   registrada) é a única tracejada. Nova e aberta andam juntas na lista e se distinguem pelo corpo: a ABERTA é a ficha cheia (a SPEC
+   está pronta, é só iniciar) e a NOVA é só o contorno, em fio contínuo (a PO ainda escreve a SPEC). */
+.task-bloco[data-status="pendencia"] { --b: transparent; --t: var(--texto-2); --t2: var(--texto-3); --r: var(--tracejado); --it: var(--texto-2); --traco: dashed; box-shadow: none; }
+.task-bloco[data-status="nova"] { --b: transparent; --t: var(--texto-2); --t2: var(--texto-3); --r: var(--linha-media); --it: var(--texto-2); box-shadow: none; }
+/* A aberta tem o indicador um tom acima do corpo: é o que diz "pronta" antes de ler a linha. */
+.task-bloco[data-status="aberta"] { --ib: oklch(1 0 0 / 0.07); }
 .task-bloco[data-fechada] { --t: var(--ficha-tinta-2); --it: var(--ficha-tinta-2); }
 .task-bloco:has(> .task-ficha:hover) { border-color: var(--texto-3); box-shadow: 0 8px 18px -12px oklch(0 0 0 / 0.9), inset 0 1px 0 oklch(1 0 0 / 0.05); }
 .task-bloco:is([data-status="nova"], [data-status="pendencia"]):has(> .task-ficha:hover) { box-shadow: none; }
@@ -2671,7 +2680,13 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .task-pe-lista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 6px; padding-left: 10px; }
 .task-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .task-lista > li { min-width: 0; }
-.tasks-sem-task { margin-top: 8px; }
+/* A categoria da lista do projeto: o título com o número, os itens e o "mostrar as outras". */
+.task-categoria { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.task-categoria > :is(.task-arvore, .fichas) { justify-self: stretch; }
+.task-categoria > .task-grupo-titulo { justify-self: stretch; }
+/* A task concluída no cartão pequeno: o número dela é mais largo que o "5/5" da atividade. */
+.ficha-linha.ficha-de-task { grid-template-columns: auto minmax(0, 1fr) auto; }
+.ficha-linha.ficha-de-task .ind { min-width: 40px; }
 
 /* ==========================================================================================================================
    A Principal (a home em volta das tasks) e o bloco "Tasks do Azure" da Configuração. Só classes `task-` e `tasks-`.
@@ -2681,8 +2696,8 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .tasks-regua > .tasks-regua-numero { border-left: 1px solid var(--linha); }
 .tasks-regua-numero:last-child { border-radius: 0 0 11px 0; }
 @container tasks-cab (max-width: 700px) {
-  .tasks-regua > .tasks-regua-numero:nth-child(3n + 1) { border-left: 0; }
-  .tasks-regua > .tasks-regua-numero:nth-child(n + 4) { border-top: 1px solid var(--linha); }
+  .tasks-regua[data-n="6"] > .tasks-regua-numero:nth-child(3n + 1) { border-left: 0; }
+  .tasks-regua[data-n="6"] > .tasks-regua-numero:nth-child(n + 4) { border-top: 1px solid var(--linha); }
 }
 .tasks-regua-numero span { font: 600 max(var(--tipo-min), calc(11px * var(--tipo) + var(--tipo-mais)))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
 .tasks-regua-numero b { font: 400 calc(22px * var(--tipo) + var(--tipo-mais))/1 var(--mono); }

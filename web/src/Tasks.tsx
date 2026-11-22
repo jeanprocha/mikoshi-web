@@ -1,69 +1,78 @@
-// 21/11/2026: a tela do Projeto em volta da task (a casca da mesa). A task é a unidade de trabalho visível; a atividade é só o
-// que a executa. Aqui moram o cabeçalho com os seis filtros, a árvore (pai, filhas), a ficha, o formulário da Nova task e as listas
-// de pendências e finalizadas. Clicar numa ficha NAVEGA (a aba da task ou a da atividade, `destinoDaTask`): o detalhe, o status e as
-// ações moram na tela da task (TelaDaTask.tsx). As regras puras (ordem, árvore, contagens, rótulos) estão em `compartilhado/tasks.ts`.
+// 21/11/2026: a tela do Projeto em volta da task (a casca da mesa). Aqui moram o cabeçalho com a régua de filtros, a ficha de uma
+// task, o formulário de registrar e a lista do projeto. Clicar numa ficha NAVEGA (a aba da task ou a da atividade, `destinoDaTask`):
+// o detalhe, o status e as ações moram na tela da task (TelaDaTask.tsx). As regras puras estão em `compartilhado/tasks.ts`.
+//
+// 22/11 (pedido do Jean): task, atividade e tarefa são a mesma coisa para ele. A lista é por CATEGORIA (esperam você, executando,
+// novas e abertas, registradas, concluídas), cada uma com o título, os itens e o "mostrar as outras"; a atividade que nenhuma task
+// cita entra na categoria da situação dela, com a mesma cara das tasks. Três desenhos, um por situação: a LINHA cheia para o que
+// anda ou está na fila de trabalho, a linha TRACEJADA para a registrada e o CARTÃO pequeno, três por fileira, para a concluída.
 //
 // Regra de ouro desta tela: nenhum botão finge uma ação. Só existe botão para o que uma rota faz de verdade (criar) ou para navegar.
 
 import { type ReactNode, useId, useMemo, useState } from 'react'
 import {
-  agruparPorItemDoAzure,
-  arvoreDeTasks,
-  contarPorStatus,
-  type ContagemDeTasks,
+  CATEGORIAS_DO_PROJETO,
+  type CategoriaDoProjeto,
+  EM_EXECUCAO,
   estaFechada,
   linhaDoAzure,
   linhaDoStatus,
-  maisRecente,
-  ordemNatural,
   type NoDaArvore,
+  oQuePede,
+  passoDaAtividade,
   progressoDoPai,
   ROTULO_DO_STATUS,
-  rotuloDoIndicador
+  rotuloDoIndicador,
+  tasksDaCategoria
 } from '../../compartilhado/tasks.ts'
-import { type ResumoProjeto, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
+import { type Resumo, type ResumoProjeto, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import { BotaoVpn } from './BotaoVpn.tsx'
 import { criarTask } from './dados.ts'
-import { projeto as nomeDoProjeto, relativo, usd } from './formatos.ts'
+import { FichaCompacta, pede } from './Ficha.tsx'
+import { data as dataPorExtenso, projeto as nomeDoProjeto, relativo, usd } from './formatos.ts'
+import { SeloTeste } from './Teste.tsx'
 
-const MOSTRAR_POR_PADRAO = 12
+/** Quantos itens uma categoria mostra antes do "mostrar as outras": linhas ocupam a largura toda; cartões vão três por fileira. */
+const LINHAS_POR_PADRAO = 8
+export const CARTOES_POR_PADRAO = 12
 
 // ------------------------------------------------------------------ os filtros da régua de números
 
+/** Os filtros da régua da Principal (seis números, somando os projetos). A do projeto filtra pelas categorias dele. */
 export type Filtro = 'esperam' | 'executando' | 'abertas' | 'novas' | 'pendencias' | 'finalizadas'
-const STATUS_DO_FILTRO: Partial<Record<Filtro, StatusDaTask>> = { esperam: 'espera-voce', executando: 'executando', abertas: 'aberta', novas: 'nova' }
 export const REGUA: { filtro: Filtro; rotulo: string }[] = [
   { filtro: 'esperam', rotulo: 'Esperam você' },
   { filtro: 'executando', rotulo: 'Executando' },
   { filtro: 'abertas', rotulo: 'Abertas' },
   { filtro: 'novas', rotulo: 'Novas' },
-  { filtro: 'pendencias', rotulo: 'Pendências' },
-  { filtro: 'finalizadas', rotulo: 'Finalizadas' }
+  { filtro: 'pendencias', rotulo: 'Registradas' },
+  { filtro: 'finalizadas', rotulo: 'Concluídas' }
 ]
 
+export type ItemDaRegua<F extends string> = { filtro: F; rotulo: string; n: number; /** Só o número, sem virar botão: a régua não promete um filtro que a tela não tem. */ soNumero?: boolean }
+
 /**
- * A régua de seis números. É a mesma do projeto e da Principal. `soNumero` lista os filtros que NÃO viram botão (na Principal,
- * pendências e finalizadas só mostram o total): são `<div>` com o mesmo desenho, para a régua não prometer um filtro que a tela não tem.
+ * A régua de números: cada item filtra a lista. É a mesma do projeto e da Principal; quem a usa diz quais itens ela tem (no projeto,
+ * "esperam você" e "executando" só existem quando há alguma task assim).
  */
-export function ReguaDeTasks(p: { contagem: ContagemDeTasks; carregada: boolean; filtro: Filtro | null; aoFiltrar: (f: Filtro) => void; soNumero?: readonly Filtro[] }) {
+export function ReguaDeTasks<F extends string>(p: { itens: ItemDaRegua<F>[]; carregada: boolean; filtro: F | null; aoFiltrar: (f: F) => void }) {
   return (
-    <div className="tasks-regua" role="group" aria-label="Filtrar as tasks por status">
-      {REGUA.map((r) => {
-        const n = p.contagem[r.filtro]
+    <div className="tasks-regua" role="group" aria-label="Filtrar as tasks por status" data-n={p.itens.length}>
+      {p.itens.map((r) => {
         const miolo = (
           <>
             <span>{r.rotulo}</span>
-            <b>{p.carregada ? n : '—'}</b>
+            <b>{p.carregada ? r.n : '—'}</b>
           </>
         )
-        if (p.soNumero?.includes(r.filtro))
+        if (r.soNumero)
           return (
             <div key={r.filtro} className="tasks-regua-numero">
               {miolo}
             </div>
           )
         return (
-          <button key={r.filtro} type="button" aria-pressed={p.filtro === r.filtro} disabled={!p.carregada} data-pede={r.filtro === 'esperam' && n > 0 ? true : undefined} onClick={() => p.aoFiltrar(r.filtro)}>
+          <button key={r.filtro} type="button" aria-pressed={p.filtro === r.filtro} disabled={!p.carregada} data-pede={r.filtro === 'esperam' && r.n > 0 ? true : undefined} onClick={() => p.aoFiltrar(r.filtro)}>
             {miolo}
           </button>
         )
@@ -195,14 +204,69 @@ function CabecalhoDoPai(p: PropsDeBloco & { filhas: TaskDaTela[] }) {
               <i key={i} data-feito={feito || undefined} />
             ))}
           </span>
-          {feitas} de {total} finalizadas
+          {feitas} de {total} concluídas
         </span>
       </button>
     </section>
   )
 }
 
-// ------------------------------------------------------------------ a Nova task
+/**
+ * A atividade que nenhuma task cita, com a mesma linha de uma task (22/11: para o dono é a mesma coisa). No lugar do número vai o
+ * progresso das fases; a que só foi registrada sai tracejada, como a task registrada. O clique abre a aba da atividade.
+ */
+export function BlocoDeAtividade(p: { a: Resumo; agora: number; aoAbrir: (slug: string) => void }) {
+  const { a } = p
+  const espera = pede(a)
+  const anda = a.local === 'atividades' && EM_EXECUCAO.includes(a.estado)
+  const status = espera ? 'espera-voce' : anda ? 'executando' : 'pendencia'
+  const passo = passoDaAtividade(a)
+  const fases = a.fases.total > 0 ? `${a.fases.ok} de ${a.fases.total} ${a.fases.total === 1 ? 'fase' : 'fases'}` : null
+  const linha = espera ? `espera você · ${oQuePede(a.perguntaAberta?.tipo)}` : anda ? ['executando', [passo, fases].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : 'registrada · ainda sem rodar'
+  return (
+    <section className="task-bloco" data-atividade={a.slug} data-status={status} aria-label={`${a.titulo}, ${ROTULO_DO_STATUS[status]}`}>
+      <button type="button" className="task-ficha" onClick={() => p.aoAbrir(a.slug)}>
+        <span className="task-ind" title={`${a.fases.ok} de ${a.fases.total} fases prontas`}>
+          <span className="task-id">
+            {a.fases.ok}/{a.fases.total}
+          </span>
+          <small>{espera ? (passo ?? 'VOCÊ') : anda ? (passo ?? 'DEV') : 'REGISTRADA'}</small>
+        </span>
+        <span className="task-nome">
+          <span className="task-titulo">
+            <strong>{a.titulo}</strong>
+            {a.teste && <SeloTeste teste={a.teste} />}
+          </span>
+          <span className="task-linha">{linha}</span>
+        </span>
+        <span className="task-nums">
+          <b>{relativo(a.criadaEm, p.agora)}</b>
+          {a.custo.aoVivo ? '≈ ' : ''}
+          {usd(a.custo.totalUsd)}
+        </span>
+      </button>
+    </section>
+  )
+}
+
+/** A task concluída (ou cancelada) no cartão pequeno das concluídas, o mesmo da atividade concluída: o número, o título e a data. */
+function CartaoDeTaskFechada(p: { task: TaskDaTela; aoAbrir: (t: TaskDaTela) => void }) {
+  const t = p.task
+  return (
+    <button type="button" className="ficha ficha-linha ficha-de-task" data-estado={t.status === 'cancelada' ? 'cancelada' : 'concluida'} data-task={t.id} onClick={() => p.aoAbrir(t)}>
+      <span className="ind">{t.id}</span>
+      <span className="nome">
+        <strong>{t.titulo}</strong>
+        {t.status === 'cancelada' && <span className="task-tag">cancelada</span>}
+      </span>
+      <span className="num">
+        <b>{dataPorExtenso(t.mudouEm)}</b>
+      </span>
+    </button>
+  )
+}
+
+// ------------------------------------------------------------------ registrar uma task
 
 function NovaTask(p: {
   apelido: string
@@ -230,7 +294,7 @@ function NovaTask(p: {
   return (
     <form
       className="task-nova"
-      aria-label="Nova task"
+      aria-label="Registrar uma task"
       onSubmit={(e) => {
         e.preventDefault()
         if (titulo.trim() && !ocupado) void registrar()
@@ -269,48 +333,54 @@ function NovaTask(p: {
   )
 }
 
-// ------------------------------------------------------------------ a lista de pé (pendências, finalizadas)
+// ------------------------------------------------------------------ uma categoria da lista
 
-function ListaDoPe(p: { itens: TaskDaTela[]; renderizar: (t: TaskDaTela) => ReactNode; rotulo: string }) {
+/** O título, os itens e o "mostrar as outras": a categoria mostra as primeiras e o botão abre o resto (o estado é dela). */
+function Categoria<T>(p: { titulo: string; n: number; itens: T[]; limite: number; cartoes?: boolean; chave: (x: T) => string; renderizar: (x: T) => ReactNode }) {
   const [todas, setTodas] = useState(false)
-  const visiveis = todas || p.itens.length <= MOSTRAR_POR_PADRAO ? p.itens : p.itens.slice(0, MOSTRAR_POR_PADRAO)
+  const visiveis = todas || p.itens.length <= p.limite ? p.itens : p.itens.slice(0, p.limite)
   const escondidas = p.itens.length - visiveis.length
   return (
-    <div className="task-pe-lista">
-      <ul className="task-lista" aria-label={p.rotulo}>
-        {visiveis.map((t) => (
-          <li key={t.id}>{p.renderizar(t)}</li>
-        ))}
-      </ul>
+    <section className="task-categoria" aria-label={p.titulo}>
+      <h2 className="task-grupo-titulo">
+        {p.titulo}
+        <b>{p.n}</b>
+      </h2>
+      {p.cartoes ? (
+        <ul className="fichas fichas-linhas">
+          {visiveis.map((x) => (
+            <li key={p.chave(x)}>{p.renderizar(x)}</li>
+          ))}
+        </ul>
+      ) : (
+        <div className="task-arvore">
+          {visiveis.map((x) => (
+            <div key={p.chave(x)}>{p.renderizar(x)}</div>
+          ))}
+        </div>
+      )}
       {escondidas > 0 && (
         <button type="button" className="mostrar-mais" onClick={() => setTodas(true)}>
           mostrar as outras {escondidas}
         </button>
       )}
-      {todas && p.itens.length > MOSTRAR_POR_PADRAO && (
+      {todas && p.itens.length > p.limite && (
         <button type="button" className="mostrar-mais" onClick={() => setTodas(false)}>
-          mostrar só as {MOSTRAR_POR_PADRAO} primeiras
+          mostrar só as {p.limite} primeiras
         </button>
       )}
-    </div>
+    </section>
   )
 }
 
-function LinhaDoPe(p: { rotulo: string; contagem: number; resumo: string; aberta: boolean; aoAlternar: () => void; tracejada?: boolean }) {
-  return (
-    <button type="button" className="task-pe" data-tracejada={p.tracejada || undefined} aria-expanded={p.aberta} onClick={p.aoAlternar}>
-      <span className="task-pe-rotulo">{p.rotulo}</span>
-      <span className="task-pe-n">{p.contagem}</span>
-      <span className="task-pe-resumo">{p.resumo}</span>
-      <span className="task-pe-ver">
-        {p.aberta ? 'Esconder' : 'Ver'}
-        <svg aria-hidden="true" width="6" height="9" viewBox="0 0 6 9" fill="none" stroke="currentColor" strokeWidth="1.4" style={p.aberta ? { transform: 'rotate(90deg)' } : undefined}>
-          <path d="M1 1l3.5 3.5L1 8" />
-        </svg>
-      </span>
-    </button>
-  )
-}
+/** Um item da lista: o nó de task (sozinha, ou o pai com as filhas da categoria) ou a atividade que nenhuma task cita. */
+type Item = { tipo: 'task'; no: NoDaArvore } | { tipo: 'atividade'; a: Resumo }
+const chaveDoItem = (x: Item) => (x.tipo === 'task' ? `t:${x.no.task.id}` : `a:${x.a.slug}`)
+const quandoFechou = (x: Item) => Date.parse((x.tipo === 'task' ? x.no.task.mudouEm : (x.a.concluidaEm ?? x.a.criadaEm)) || '') || 0
+
+/** As atividades que nenhuma task cita, já separadas pela categoria da situação delas (quem separa é a tela do projeto). */
+export type AtividadesPorCategoria = Record<CategoriaDoProjeto, Resumo[]>
+export const SEM_ATIVIDADES: AtividadesPorCategoria = { esperam: [], executando: [], abertas: [], registradas: [], concluidas: [] }
 
 // ------------------------------------------------------------------ a área inteira
 
@@ -326,6 +396,8 @@ export function AreaDasTasks(p: {
   aoTask: (t: TaskDaTela) => void
   /** A task que acabou de ser criada no formulário: ainda nem chegou à lista, então vai pelo id. */
   aoTaskPorId: (id: string) => void
+  /** Clicar numa atividade que nenhuma task cita: a aba dela. */
+  aoAtividade: (slug: string) => void
   aoNova: () => void
   aoConfig: () => void
   /** As gavetas Terminal e Banco são da mesa toda (App): aqui só os botões que as abrem. */
@@ -337,61 +409,52 @@ export function AreaDasTasks(p: {
   semAtividades: boolean | null
   /** Avisos que moram sob o cabeçalho (notas, falha, pergunta solta, onboarding): continuam como eram. */
   avisos: ReactNode
-  /** As atividades que nenhuma task cita, com os mesmos grupos de sempre; `null` quando não há nenhuma. */
-  atividadesSemTask: ReactNode
-  /**
-   * As atividades sem task que estão na mesma situação de um número da régua (esperam você, executando, finalizadas = concluídas):
-   * quantas são e o grupo já montado. Somam no número e aparecem quando o filtro está ligado. Sem isso "Finalizadas" dizia 0 num
-   * projeto com 22 concluídas, e o filtro não as mostrava (22/11, pedido do Jean).
-   */
-  semTaskPorFiltro?: Partial<Record<Filtro, { n: number; no: ReactNode }>>
+  /** As atividades que nenhuma task cita. Somam no número da categoria e aparecem na lista dela, com a cara das tasks. */
+  atividades: AtividadesPorCategoria
 }) {
   const { dados } = p
-  const [filtro, setFiltro] = useState<Filtro | null>(null)
+  const [filtro, setFiltro] = useState<CategoriaDoProjeto | null>(null)
   const [formAberto, setFormAberto] = useState(false)
-  const [pendenciasAbertas, setPendenciasAbertas] = useState(false)
-  const [fechadasAbertas, setFechadasAbertas] = useState(false)
 
-  const arvore = useMemo(() => arvoreDeTasks(dados?.tasks ?? []), [dados])
-  const dasTasks = useMemo(() => contarPorStatus(dados?.tasks ?? []), [dados])
-  const contagem = { ...dasTasks }
-  for (const r of REGUA) contagem[r.filtro] += p.semTaskPorFiltro?.[r.filtro]?.n ?? 0
-  const semTaskDoFiltro = filtro ? (p.semTaskPorFiltro?.[filtro]?.no ?? null) : null
+  const tasks = dados?.tasks
+  const porCategoria = useMemo(() => Object.fromEntries(CATEGORIAS_DO_PROJETO.map((c) => [c.id, tasksDaCategoria(tasks ?? [], c.id)])) as Record<CategoriaDoProjeto, ReturnType<typeof tasksDaCategoria>>, [tasks])
+  const n = (c: CategoriaDoProjeto) => porCategoria[c].n + p.atividades[c].length
   const escrita = dados?.moduloDasTasks === true
-  const temTasks = (dados?.tasks.length ?? 0) > 0
-  const statusFiltrado = filtro ? STATUS_DO_FILTRO[filtro] : undefined
+  // Sem a resposta das tasks (rota fora do ar) as atividades continuam à vista: o projeto sem tasks funciona como sempre.
+  const carregada = !!dados || !!p.erro
+  const total = CATEGORIAS_DO_PROJETO.reduce((s, c) => s + porCategoria[c.id].nos.length + p.atividades[c.id].length, 0)
+
+  // "Esperam você" e "Executando" só existem na régua quando há alguma task assim (ou enquanto o filtro delas está ligado).
+  const itensDaRegua = CATEGORIAS_DO_PROJETO.filter((c) => (c.id !== 'esperam' && c.id !== 'executando') || n(c.id) > 0 || filtro === c.id).map((c) => ({ filtro: c.id, rotulo: c.titulo, n: n(c.id) }))
 
   const bloco = (t: TaskDaTela) => <BlocoDeTask task={t} agora={p.agora} aoAbrir={p.aoTask} po={dados?.po} />
+  // O progresso do pai conta TODAS as filhas, mesmo as que estão em outra categoria.
+  const filhasDe = (id: string) => (tasks ?? []).filter((f) => f.pai === id)
+  const linha = (x: Item) =>
+    x.tipo === 'atividade' ? (
+      <BlocoDeAtividade a={x.a} agora={p.agora} aoAbrir={p.aoAtividade} />
+    ) : x.no.filhas.length === 0 ? (
+      bloco(x.no.task)
+    ) : (
+      <div className="task-familia">
+        <CabecalhoDoPai task={x.no.task} filhas={filhasDe(x.no.task.id)} agora={p.agora} aoAbrir={p.aoTask} />
+        <div className="task-filhas">
+          {x.no.filhas.map((f) => (
+            <div key={f.id}>{bloco(f)}</div>
+          ))}
+        </div>
+      </div>
+    )
+  const cartao = (x: Item) => (x.tipo === 'atividade' ? <FichaCompacta a={x.a} agora={p.agora} aoAbrir={p.aoAtividade} /> : <CartaoDeTaskFechada task={x.no.task} aoAbrir={p.aoTask} />)
 
-  // O filtro de status recorta a árvore: a task que bate, e o pai de quem bate (só o cabeçalho, para não perder o contexto).
-  const nosVisiveis = (no: NoDaArvore): NoDaArvore | null => {
-    if (!statusFiltrado) return no
-    const filhas = no.filhas.filter((f) => f.status === statusFiltrado)
-    return no.task.status === statusFiltrado || filhas.length ? { task: no.task, filhas } : null
+  const itensDa = (c: CategoriaDoProjeto): Item[] => {
+    const itens: Item[] = [...porCategoria[c].nos.map((no) => ({ tipo: 'task' as const, no })), ...p.atividades[c].map((a) => ({ tipo: 'atividade' as const, a }))]
+    // As concluídas misturam tasks e atividades pela data em que fecharam, a mais recente primeiro.
+    return c === 'concluidas' ? itens.sort((x, y) => quandoFechou(y) - quandoFechou(x)) : itens
   }
-  const topo = arvore.topo.flatMap((n) => nosVisiveis(n) ?? [])
-  const grupos = agruparPorItemDoAzure(topo)
-  // Título de grupo só quando há card do Azure: com um grupo só e sem Azure, um título "Sem card" seria ruído.
-  const comTitulos = grupos.some((g) => g.item !== null)
-
-  const filtrarPor = (f: Filtro) => {
-    setFiltro((atual) => (atual === f ? null : f))
-  }
-  const filtroDoPe = filtro === 'pendencias' || filtro === 'finalizadas'
-  const mostrarArvore = !filtroDoPe
-  const mostrarPe = !statusFiltrado
-  const pendenciasVisiveis = filtro === 'pendencias' || pendenciasAbertas
-  const fechadasVisiveis = filtro === 'finalizadas' || fechadasAbertas
-  // Sem filtro, as listas do pé são as do topo (as filhas fechadas já aparecem sob o pai). Com o filtro ligado, o número do botão é
-  // o de TODAS as tasks daquele status, então a lista também é: senão o botão diria 2 e a lista mostraria nada.
-  const todasAsTasks = dados?.tasks ?? []
-  const listaDePendencias = filtro === 'pendencias' ? todasAsTasks.filter((t) => t.status === 'pendencia').sort(ordemNatural) : arvore.pendencias
-  const listaDeFechadas = filtro === 'finalizadas' ? todasAsTasks.filter((t) => t.status === 'finalizada').sort(maisRecente) : arvore.fechadas
-  const finalizadasDaLista = listaDeFechadas.filter((t) => t.status === 'finalizada')
-  const ultimaFinalizada = finalizadasDaLista[0]
-  const canceladas = listaDeFechadas.length - finalizadasDaLista.length
 
   const linhaAzure = linhaDoAzure(dados?.azure ?? null, (iso) => relativo(iso, p.agora))
+  const categorias = CATEGORIAS_DO_PROJETO.filter((c) => filtro === null || filtro === c.id)
 
   return (
     <>
@@ -416,21 +479,23 @@ export function AreaDasTasks(p: {
               </button>
               <BotaoVpn apelido={p.apelido} />
             </div>
+            {/* 22/11 (pedido do Jean): "Nova task" e "Nova atividade" eram a mesma coisa com dois nomes. Agora são os dois jeitos de uma
+                task nascer por aqui: REGISTRAR (fica na lista como nova até a PO escrever a SPEC) e INICIAR (o pedido vai direto, agora). */}
             {escrita && (
-              <button type="button" className="task-botao" aria-expanded={formAberto} onClick={() => setFormAberto((v) => !v)}>
+              <button type="button" className="task-botao" aria-expanded={formAberto} title="Fica na lista como nova até a PO escrever a SPEC; depois é só iniciar" onClick={() => setFormAberto((v) => !v)}>
                 <svg aria-hidden="true" width="10" height="10" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.4">
                   <path d="M5.5 1v9M1 5.5h9" />
                 </svg>
-                Nova task
+                Registrar uma task
               </button>
             )}
             {p.registrado && (
               <>
-                <button type="button" className="task-botao" onClick={p.aoNova}>
+                <button type="button" className="task-botao" title="Você escreve o pedido e ele vai direto para a PO e a Arquiteta, agora" onClick={p.aoNova}>
                   <svg aria-hidden="true" width="10" height="10" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.4">
                     <path d="M5.5 1v9M1 5.5h9" />
                   </svg>
-                  Nova atividade
+                  Iniciar uma task
                 </button>
                 <button type="button" className="task-icone" aria-label="Configuração do projeto" title="Configuração do projeto" onClick={p.aoConfig}>
                   <svg aria-hidden="true" width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" strokeWidth="1.4">
@@ -443,7 +508,7 @@ export function AreaDasTasks(p: {
             )}
           </div>
         </div>
-        <ReguaDeTasks contagem={contagem} carregada={!!dados} filtro={filtro} aoFiltrar={filtrarPor} />
+        <ReguaDeTasks itens={itensDaRegua} carregada={carregada} filtro={filtro} aoFiltrar={(f) => setFiltro((atual) => (atual === f ? null : f))} />
       </header>
 
       {dados && !escrita && <p className="task-quieto tasks-leitura">Só leitura: a ponte desta máquina ainda não tem o módulo das tasks.</p>}
@@ -476,86 +541,29 @@ export function AreaDasTasks(p: {
       )}
       {!dados && !p.erro && <p className="vazio-baia proj-vazio">Carregando as tasks…</p>}
 
-      {dados && (
+      {carregada && (
         <>
           {filtro && (
             <p className="task-filtro task-quieto">
-              Filtro: {REGUA.find((r) => r.filtro === filtro)?.rotulo.toLowerCase()}.{' '}
+              Filtro: {CATEGORIAS_DO_PROJETO.find((c) => c.id === filtro)?.titulo.toLowerCase()}.{' '}
               <button type="button" className="task-link" onClick={() => setFiltro(null)}>
                 Limpar o filtro
               </button>
             </p>
           )}
-
-          {mostrarArvore && temTasks && topo.length === 0 && filtro && !semTaskDoFiltro && <p className="vazio-baia proj-vazio">Nenhuma task com esse status.</p>}
-          {mostrarArvore &&
-            grupos.map((g) => (
-              <section key={g.item ?? 'sem-card'} className="task-grupo" aria-label={g.item !== null ? `Item ${g.item} do Azure` : 'Sem card do Azure'}>
-                {comTitulos && (
-                  <h2 className="task-grupo-titulo">
-                    {g.item !== null ? (
-                      <>
-                        <span>{g.item}</span> · item do Azure<b>{g.nos.length === 1 ? '1 card' : `${g.nos.length} cards`}</b>
-                      </>
-                    ) : (
-                      <>
-                        Sem card do Azure<b>{g.nos.length === 1 ? '1 task' : `${g.nos.length} tasks`}</b>
-                      </>
-                    )}
-                  </h2>
-                )}
-                <div className="task-arvore">
-                  {g.nos.map((no) =>
-                    no.filhas.length === 0 ? (
-                      <div key={no.task.id}>{bloco(no.task)}</div>
-                    ) : (
-                      <div key={no.task.id} className="task-familia">
-                        <CabecalhoDoPai task={no.task} filhas={arvore.topo.find((n) => n.task.id === no.task.id)?.filhas ?? no.filhas} agora={p.agora} aoAbrir={p.aoTask} />
-                        <div className="task-filhas">
-                          {no.filhas.map((f) => (
-                            <div key={f.id}>{bloco(f)}</div>
-                          ))}
-                        </div>
-                      </div>
-                    )
-                  )}
-                </div>
-              </section>
-            ))}
-
-          {mostrarPe && (listaDePendencias.length > 0 || listaDeFechadas.length > 0) && (
-            <div className="task-pe-grupo">
-              {listaDePendencias.length > 0 && filtro !== 'finalizadas' && (
-                <>
-                  <LinhaDoPe rotulo="Pendências" contagem={listaDePendencias.length} resumo="achados sem decisão; priorizada, a pendência vira task nova" aberta={pendenciasVisiveis} aoAlternar={() => (filtro === 'pendencias' ? setFiltro(null) : setPendenciasAbertas((v) => !v))} tracejada />
-                  {pendenciasVisiveis && <ListaDoPe itens={listaDePendencias} renderizar={bloco} rotulo="Pendências" />}
-                </>
-              )}
-              {listaDeFechadas.length > 0 && filtro !== 'pendencias' && (
-                <>
-                  <LinhaDoPe
-                    rotulo="Finalizadas"
-                    contagem={finalizadasDaLista.length}
-                    resumo={`${ultimaFinalizada ? `a última: ${ultimaFinalizada.titulo}, ${data(ultimaFinalizada.mudouEm)}` : 'nenhuma finalizada ainda'}${canceladas ? ` · mais ${canceladas} ${canceladas === 1 ? 'cancelada' : 'canceladas'} na lista` : ''}`}
-                    aberta={fechadasVisiveis}
-                    aoAlternar={() => (filtro === 'finalizadas' ? setFiltro(null) : setFechadasAbertas((v) => !v))}
-                  />
-                  {fechadasVisiveis && <ListaDoPe itens={listaDeFechadas} renderizar={bloco} rotulo="Finalizadas" />}
-                </>
-              )}
-            </div>
+          {categorias.map((c) => {
+            const itens = itensDa(c.id)
+            if (itens.length === 0) return filtro ? <p key={c.id} className="vazio-baia proj-vazio">Nenhuma task nesta categoria.</p> : null
+            const cartoes = c.id === 'concluidas'
+            // A chave leva o projeto e o filtro: trocar de projeto ou de filtro recomeça o "mostrar as outras" fechado.
+            return <Categoria key={`${p.apelido}:${c.id}:${filtro ?? ''}`} titulo={c.titulo} n={n(c.id)} itens={itens} limite={cartoes ? CARTOES_POR_PADRAO : LINHAS_POR_PADRAO} cartoes={cartoes} chave={chaveDoItem} renderizar={cartoes ? cartao : linha} />
+          })}
+          {total === 0 && p.semAtividades === true && !filtro && (
+            <p className="vazio-baia proj-vazio">Nenhuma task neste projeto ainda. A primeira nasce por Registrar uma task, por Iniciar uma task, pelo chat ou de um card do Azure.</p>
           )}
-          {/* Sem filtro, todas as atividades sem task, nos grupos de sempre. Com um filtro ligado, só as que estão naquela situação. */}
-          {!filtro && p.atividadesSemTask}
-          {semTaskDoFiltro}
-          {!temTasks && p.semAtividades === true && !p.atividadesSemTask && (
-            <p className="vazio-baia proj-vazio">Nenhuma task neste projeto ainda. A primeira nasce pelo botão Nova task, pelo chat ou de um card do Azure.</p>
-          )}
-          {!temTasks && p.semAtividades === null && <p className="vazio-baia proj-vazio">Carregando as atividades…</p>}
+          {total === 0 && p.semAtividades === null && <p className="vazio-baia proj-vazio">Carregando as tasks…</p>}
         </>
       )}
-      {/* Se a rota das tasks falhou, as atividades continuam à vista (o projeto sem tasks funciona como sempre). */}
-      {!dados && p.erro && p.atividadesSemTask}
     </>
   )
 }

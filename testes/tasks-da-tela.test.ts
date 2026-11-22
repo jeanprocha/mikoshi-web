@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  CATEGORIAS_DO_PROJETO,
+  type CategoriaDoProjeto,
+  tasksDaCategoria,
   agruparPorItemDoAzure,
   arvoreDeTasks,
   contarPorStatus,
@@ -76,7 +79,9 @@ test('URGENCIA: a escala do DESIGN.md, do que pede o Jean ao que está parado', 
   const ordem = (['espera-voce', 'erro', 'executando', 'aberta', 'nova', 'bloqueada'] as StatusDaTask[]).map((s) => URGENCIA[s])
   assert.deepEqual(ordem, [0, 1, 2, 3, 4, 5])
   assert.equal(ROTULO_DO_STATUS['espera-voce'], 'espera você')
-  assert.equal(ROTULO_DO_STATUS.pendencia, 'pendência')
+  // 22/11: na tela, a pendência se chama registrada e a finalizada, concluída (os nomes gravados são os da ponte e não mudam).
+  assert.equal(ROTULO_DO_STATUS.pendencia, 'registrada')
+  assert.equal(ROTULO_DO_STATUS.finalizada, 'concluída')
   assert.equal(ROTULO_DO_STATUS.bloqueada, 'bloqueada')
 })
 
@@ -184,7 +189,7 @@ test('rótulo do indicador: o passo da atividade que anda; sem ela, o do status'
   assert.equal(rotuloDoIndicador({ status: 'executando', atividade: com('qa') }), 'QA')
   assert.equal(rotuloDoIndicador({ status: 'aberta', atividade: null }), 'SPEC')
   assert.equal(rotuloDoIndicador({ status: 'nova', atividade: null }), 'PO')
-  assert.equal(rotuloDoIndicador({ status: 'pendencia', atividade: null }), 'FILA')
+  assert.equal(rotuloDoIndicador({ status: 'pendencia', atividade: null }), 'REGISTRADA')
 })
 
 test('linha de status: o status em palavras e o detalhe', () => {
@@ -201,7 +206,7 @@ test('linha de status: o status em palavras e o detalhe', () => {
   assert.equal(linhaDoStatus(task('6', 'erro', { motivo: 'a SPEC não passou no gate' }), rel, dat), 'erro · a SPEC não passou no gate')
   assert.equal(linhaDoStatus(task('7', 'bloqueada'), rel, dat), 'bloqueada')
   assert.equal(linhaDoStatus(task('8', 'cancelada'), rel, dat), 'cancelada 05/11')
-  assert.equal(linhaDoStatus(task('9', 'finalizada'), rel, dat), 'finalizada 05/11')
+  assert.equal(linhaDoStatus(task('9', 'finalizada'), rel, dat), 'concluída 05/11')
   assert.equal(oQuePede('gate-merge'), 'o seu ok no merge')
   assert.equal(oQuePede('pergunta'), 'uma resposta sua')
 })
@@ -370,4 +375,53 @@ test('linha da task que espera a PO: as perguntas, ou a divisão proposta', () =
   assert.equal(esperaAPo(viva), false)
   assert.equal(esperaAPo(task('3', 'nova')), false)
   assert.equal(esperaAPo(task('4', 'executando', { gravado: 'espera-voce' })), false, 'exibida executando: a atividade corre')
+})
+
+// ------------------------------------------------------------------ as categorias da tela do projeto (22/11)
+
+test('categorias do projeto: cada status tem a sua, e novas e abertas andam juntas', () => {
+  const tasks = [
+    task('T1', 'espera-voce'),
+    task('T2', 'erro'),
+    task('T3', 'executando'),
+    task('T4', 'aberta'),
+    task('T5', 'nova'),
+    task('T6', 'bloqueada'),
+    task('P1', 'pendencia'),
+    task('T7', 'finalizada', { mudouEm: '2026-11-04T10:00:00.000Z' }),
+    task('T8', 'cancelada', { mudouEm: '2026-11-05T10:00:00.000Z' })
+  ]
+  const ids = (c: CategoriaDoProjeto) => tasksDaCategoria(tasks, c).nos.map((n) => n.task.id)
+  assert.deepEqual(CATEGORIAS_DO_PROJETO.map((c) => c.titulo), ['Esperam você', 'Executando', 'Novas e abertas', 'Registradas', 'Concluídas'])
+  assert.deepEqual(ids('esperam'), ['T1', 'T2'], 'a task em erro pede uma decisão do dono')
+  assert.deepEqual(ids('executando'), ['T3'])
+  assert.deepEqual(ids('abertas'), ['T4', 'T5', 'T6'], 'a aberta antes da nova; a bloqueada fica com elas')
+  assert.deepEqual(ids('registradas'), ['P1'])
+  assert.deepEqual(ids('concluidas'), ['T8', 'T7'], 'a mais recente primeiro, e a cancelada fica na lista')
+  assert.deepEqual(CATEGORIAS_DO_PROJETO.map((c) => tasksDaCategoria(tasks, c.id).n), [2, 1, 3, 1, 2])
+  // Toda task cai em exatamente uma categoria.
+  assert.equal(CATEGORIAS_DO_PROJETO.flatMap((c) => c.status).length, new Set(CATEGORIAS_DO_PROJETO.flatMap((c) => c.status)).size)
+  assert.equal(new Set(CATEGORIAS_DO_PROJETO.flatMap((c) => c.status)).size, Object.keys(ROTULO_DO_STATUS).length)
+})
+
+test('categorias do projeto: o pai é só o cabeçalho das filhas que estão na categoria, e não conta', () => {
+  const tasks = [
+    task('10', 'aberta'),
+    task('10.1', 'finalizada', { pai: '10' }),
+    task('10.2', 'aberta', { pai: '10' }),
+    task('10.3', 'nova', { pai: '10' }),
+    task('10.4', 'executando', { pai: '10' }),
+    task('20', 'aberta'),
+    // O pai registrado não está no topo da árvore: a filha aberta dele entra solta, para não sumir.
+    task('P2', 'pendencia'),
+    task('30.1', 'aberta', { pai: 'P2' })
+  ]
+  const abertas = tasksDaCategoria(tasks, 'abertas')
+  assert.deepEqual(abertas.nos.map((n) => [n.task.id, n.filhas.map((f) => f.id)]), [['10', ['10.2', '10.3']], ['20', []], ['30.1', []]])
+  assert.equal(abertas.n, 4, '10.2, 10.3, 20 e 30.1: o pai 10 é contêiner')
+  const executando = tasksDaCategoria(tasks, 'executando')
+  assert.deepEqual(executando.nos.map((n) => [n.task.id, n.filhas.map((f) => f.id)]), [['10', ['10.4']]], 'o mesmo pai aparece como cabeçalho da filha que executa')
+  assert.equal(executando.n, 1)
+  assert.deepEqual(tasksDaCategoria(tasks, 'esperam'), { nos: [], n: 0 })
+  assert.deepEqual(tasksDaCategoria(tasks, 'concluidas').nos.map((n) => n.task.id), ['10.1'])
 })

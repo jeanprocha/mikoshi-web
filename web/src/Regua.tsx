@@ -56,7 +56,7 @@ function Lista({ lista, erro, aoReferencia }: { lista: ResumoDaRegua[] | null; e
   if (!lista.length)
     return (
       <p className="vazio-baia proj-vazio">
-        Nenhuma rodada de teste ainda. Abra uma em <b>Nova atividade</b>, no alternador <b>Rodada de teste</b>; a medição de cada rodada entra aqui sozinha. A régua vive em <code>~/regua</code> na VPS (<code>MIKOSHI_REGUA</code>).
+        Nenhuma rodada de teste ainda. Abra uma em <b>Iniciar uma task</b>, no alternador <b>Rodada de teste</b>; a medição de cada rodada entra aqui sozinha. A régua vive em <code>~/regua</code> na VPS (<code>MIKOSHI_REGUA</code>).
       </p>
     )
   return (

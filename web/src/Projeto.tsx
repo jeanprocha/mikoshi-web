@@ -1,67 +1,31 @@
 // As duas abas fixas de uma workstation (um projeto).
 //
-// Visão geral: o cabeçalho do projeto, as tasks (a unidade de trabalho visível) e, embaixo, as atividades que nenhuma task cita,
-// agrupadas pelo que pedem do Jean; clicar numa atividade abre a aba dela.
-// Nova atividade (o "+"): o pedido já neste projeto.
+// Visão geral: o cabeçalho do projeto e a lista por categoria (Tasks.tsx), com as tasks e as atividades que nenhuma task cita.
+// Iniciar uma task (o "+"): o pedido já neste projeto, que vai direto para a PO e a Arquiteta.
 
-import { type ReactNode, useState } from 'react'
 import type { Resumo, ResumoProjeto, TaskDaTela, TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import type { Lista } from './dados.ts'
-import { Ficha, FichaCompacta, pede } from './Ficha.tsx'
+import { pede } from './Ficha.tsx'
 import { projeto as nomeDoProjeto } from './formatos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
 import { Pedido } from './Pedido.tsx'
 import { NovaAtividade } from './NovaAtividade.tsx'
-import { AreaDasTasks, type Filtro } from './Tasks.tsx'
+import { AreaDasTasks, type AtividadesPorCategoria } from './Tasks.tsx'
 import { EM_EXECUCAO } from '../../compartilhado/tasks.ts'
 
-// 30/10 (pedido do Jean): "Esperam você" e "Em execução" são cartões; "Registradas" e "Concluídas" são linhas compactas,
-// e só as primeiras aparecem — na REIN eram 30 e 89 cartões, e a Visão geral virou uma parede. `compacto` é a linha;
-// `mostrar` é quantas saem antes do botão "mostrar as outras N".
-type Grupo = { titulo: string; filtro: (a: Resumo) => boolean; compacto?: boolean; mostrar?: number }
-export const MOSTRAR_POR_PADRAO = 12
-// G.29: plano, QA, revisão e o merge já dado são trabalho andando, como executando e spec. `aguardando-ok` sem pergunta
-// (a Arquiteta refazendo o plano) e `recebida` seguem em "Registradas", como antes. A lista (`EM_EXECUCAO`) agora é de
-// `compartilhado/tasks.ts`: a Principal usa a mesma, e as duas telas não podem discordar do que é "em execução".
-/** O grupo de atividades que corresponde a cada número da régua das tasks ("Finalizadas" são as concluídas). */
-const GRUPO_DO_FILTRO: Partial<Record<Filtro, string>> = { esperam: 'Esperam você', executando: 'Em execução', finalizadas: 'Concluídas' }
-const GRUPOS: Grupo[] = [
-  { titulo: 'Esperam você', filtro: pede },
-  { titulo: 'Em execução', filtro: (a) => a.local === 'atividades' && !pede(a) && EM_EXECUCAO.includes(a.estado) },
-  { titulo: 'Registradas', filtro: (a) => a.local === 'atividades' && !pede(a) && !EM_EXECUCAO.includes(a.estado), compacto: true, mostrar: MOSTRAR_POR_PADRAO },
-  { titulo: 'Concluídas', filtro: (a) => a.local === 'backlog', compacto: true, mostrar: MOSTRAR_POR_PADRAO }
-]
-
-/** Um grupo da Visão geral: cartões ou linhas, com o corte e o botão que abre o resto (o estado é por grupo e por projeto). */
-function GrupoDeAtividades(p: { grupo: Grupo; itens: Resumo[]; agora: number; aoAbrir: (slug: string) => void }) {
-  const { grupo, itens } = p
-  const [todas, setTodas] = useState(false)
-  const limite = grupo.mostrar ?? Infinity
-  const visiveis = todas || itens.length <= limite ? itens : itens.slice(0, limite)
-  const escondidas = itens.length - visiveis.length
-  return (
-    <section className={`grupo-projeto${grupo.compacto ? ' grupo-compacto' : ''}`} aria-label={grupo.titulo}>
-      <h2 className="grupo-titulo">
-        {grupo.titulo}
-        <b>{itens.length}</b>
-      </h2>
-      <ul className={grupo.compacto ? 'fichas fichas-linhas' : 'fichas'}>
-        {visiveis.map((a) => (
-          <li key={a.slug}>{grupo.compacto ? <FichaCompacta a={a} agora={p.agora} aoAbrir={p.aoAbrir} /> : <Ficha a={a} agora={p.agora} aoAbrir={p.aoAbrir} />}</li>
-        ))}
-      </ul>
-      {escondidas > 0 && (
-        <button className="mostrar-mais" onClick={() => setTodas(true)}>
-          mostrar as outras {escondidas}
-        </button>
-      )}
-      {todas && itens.length > limite && (
-        <button className="mostrar-mais" onClick={() => setTodas(false)}>
-          mostrar só as {limite} primeiras
-        </button>
-      )}
-    </section>
-  )
+// 22/11 (pedido do Jean): task, atividade e tarefa são a mesma coisa. A atividade que nenhuma task cita entra na categoria da
+// situação dela, ao lado das tasks (antes era um bloco à parte, "Atividades sem task"). G.29: plano, QA, revisão e o merge já dado são
+// trabalho andando, como executando e spec (`EM_EXECUCAO`, a mesma lista da Principal); `aguardando-ok` sem pergunta (a Arquiteta
+// refazendo o plano) e `recebida` seguem com as registradas, como antes.
+function porCategoria(semTask: Resumo[]): AtividadesPorCategoria {
+  const viva = (a: Resumo) => a.local === 'atividades'
+  return {
+    esperam: semTask.filter(pede),
+    executando: semTask.filter((a) => viva(a) && !pede(a) && EM_EXECUCAO.includes(a.estado)),
+    abertas: [],
+    registradas: semTask.filter((a) => viva(a) && !pede(a) && !EM_EXECUCAO.includes(a.estado)),
+    concluidas: semTask.filter((a) => a.local === 'backlog')
+  }
 }
 
 export function Projeto(p: {
@@ -102,39 +66,10 @@ export function Projeto(p: {
       </main>
     )
 
-  // As atividades que nenhuma task cita seguem aparecendo, com os mesmos quatro grupos e os mesmos componentes de antes. Sem
-  // resposta das tasks (rota fora do ar, ou ainda carregando) todas contam como "sem task": o projeto continua funcionando como sempre.
+  // As atividades que nenhuma task cita. Sem resposta das tasks (rota fora do ar, ou ainda carregando) todas contam como "sem task":
+  // o projeto continua funcionando como sempre.
   const citadas = dados ? new Set(dados.tasks.flatMap((t) => t.atividades)) : new Set<string>()
-  const semTask = todas.filter((a) => !citadas.has(a.slug))
-  const comTasks = (dados?.tasks.length ?? 0) > 0
-  const grupos = semTask.length
-    ? GRUPOS.map((grupo) => {
-        const itens = semTask.filter(grupo.filtro)
-        if (!itens.length) return null
-        // A chave leva o projeto: trocar de projeto recomeça o "mostrar as outras" fechado.
-        return <GrupoDeAtividades key={`${apelido}:${grupo.titulo}`} grupo={grupo} itens={itens} agora={agora} aoAbrir={p.aoAbrir} />
-      })
-    : null
-  // Os números da régua somam as atividades sem task que estão na mesma situação, e o filtro as mostra: cada filtro tem o seu grupo.
-  const semTaskPorFiltro = Object.fromEntries(
-    (Object.entries(GRUPO_DO_FILTRO) as [Filtro, string][]).flatMap(([f, tituloDoGrupo]) => {
-      const grupo = GRUPOS.find((g) => g.titulo === tituloDoGrupo)
-      const itens = grupo ? semTask.filter(grupo.filtro) : []
-      if (!grupo || !itens.length) return []
-      const no = (
-        <section className="tasks-sem-task" aria-label="Atividades sem task">
-          <GrupoDeAtividades key={`${apelido}:filtro:${grupo.titulo}`} grupo={grupo} itens={itens} agora={agora} aoAbrir={p.aoAbrir} />
-        </section>
-      )
-      return [[f, { n: itens.length, no }]]
-    })
-  ) as Partial<Record<Filtro, { n: number; no: ReactNode }>>
-  const atividadesSemTask = grupos ? (
-    <section className="tasks-sem-task" aria-label={comTasks ? 'Atividades sem task' : undefined}>
-      {comTasks && <h2 className="task-grupo-titulo">Atividades sem task<b>{semTask.length}</b></h2>}
-      {grupos}
-    </section>
-  ) : null
+  const atividades = porCategoria(todas.filter((a) => !citadas.has(a.slug)))
 
   return (
     <main className="trabalho inicio pagina-projeto">
@@ -152,6 +87,7 @@ export function Projeto(p: {
           agora={agora}
           aoTask={p.aoTask}
           aoTaskPorId={p.aoTaskPorId}
+          aoAtividade={p.aoAbrir}
           aoNova={p.aoNova}
           aoConfig={p.aoConfig}
           terminalAberto={p.terminalAberto}
@@ -159,8 +95,7 @@ export function Projeto(p: {
           bancoAberto={p.bancoAberto}
           aoAbrirBanco={p.aoAbrirBanco}
           semAtividades={lista ? todas.length === 0 : null}
-          atividadesSemTask={atividadesSemTask}
-          semTaskPorFiltro={semTaskPorFiltro}
+          atividades={atividades}
           avisos={
             <>
               <AvisoFalha falhou={registrado?.falhou ?? null} apelido={apelido} />
@@ -188,7 +123,7 @@ export function Projeto(p: {
   )
 }
 
-/** A aba "+": o pedido de uma atividade nova, já neste projeto. */
+/** A aba "+": o pedido de uma task que começa agora, já neste projeto. */
 export function AbaNova(p: {
   apelido: string
   projetos: ResumoProjeto[] | null
@@ -204,7 +139,7 @@ export function AbaNova(p: {
     <main className="trabalho inicio aba-nova">
       <div className="inicio-corpo">
         <NovaAtividade projetos={p.projetos} erro={p.erroProjetos} lista={p.lista} fixo={p.apelido} pedirNo={p.pedirNo} aoAbrir={p.aoAbrir} aoMudar={p.aoMudar} aoCancelar={p.aoCancelar} />
-        <p className="vazio-baia proj-vazio">Quando a Arquiteta registrar a atividade, a aba dela abre sozinha.</p>
+        <p className="vazio-baia proj-vazio">Quando a Arquiteta registrar a task, a aba dela abre sozinha.</p>
       </div>
     </main>
   )

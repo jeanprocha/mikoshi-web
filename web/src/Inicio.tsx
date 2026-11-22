@@ -75,8 +75,13 @@ export function Inicio(p: {
             <h1>Todas as tasks</h1>
             <p className="tasks-cab-linha">{frase}</p>
           </div>
-          {/* Pendências e finalizadas aqui são só número: a Principal não tem lista delas (ficam no projeto), então não viram botão. */}
-          <ReguaDeTasks contagem={secoes.totais} carregada={carregada} filtro={filtro} aoFiltrar={(f) => setFiltro((x) => (x === f ? null : f))} soNumero={['pendencias', 'finalizadas']} />
+          {/* Registradas e concluídas aqui são só número: a Principal não tem lista delas (ficam no projeto), então não viram botão. */}
+          <ReguaDeTasks<Filtro>
+            itens={REGUA.map((r) => ({ ...r, n: secoes.totais[r.filtro], soNumero: r.filtro === 'pendencias' || r.filtro === 'finalizadas' }))}
+            carregada={carregada}
+            filtro={filtro}
+            aoFiltrar={(f) => setFiltro((x) => (x === f ? null : f))}
+          />
         </header>
 
         {erroDasTasks && porProjeto === null && <p className="task-quieto">Não consegui ler as tasks agora ({erroDasTasks}). As atividades seguem à vista; tento de novo em instantes.</p>}
@@ -198,7 +203,7 @@ export function Inicio(p: {
                       )}
                       <div className="acoes-projeto">
                         <button className="botao" onClick={() => p.aoNovaNo(x.apelido)}>
-                          Nova atividade aqui
+                          Iniciar uma task aqui
                         </button>
                         <button className="link abrir-projeto" onClick={() => p.aoProjeto(x.apelido)}>
                           todas as atividades →

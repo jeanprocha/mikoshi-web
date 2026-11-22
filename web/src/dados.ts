@@ -580,6 +580,10 @@ export const mudarStatusDaTask = (apelido: string, id: string, para: 'nova' | 'p
 /** 21/11: a resposta do dono às perguntas da PO: grava o comentário e devolve a task a `nova` (a PO lê a resposta na próxima rodada). */
 export const responderAPo = (apelido: string, id: string, texto: string) => escrever<TaskGravada>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}/responder`, { texto })
 /** Entrega a task aberta à Arquiteta: o servidor abre a atividade pela SPEC e a liga à task. `slug` é a atividade aberta. */
+/** Iniciar agora uma task REGISTRADA (sem SPEC): o texto dela vai como pedido, pelo fluxo de sempre, e a atividade aberta fica ligada à task. */
+export const iniciarTask = (apelido: string, id: string) => escrever<TaskGravada & { slug: string }>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}/iniciar`, {})
+/** A atividade só registrada vira uma task nova, que entra na fila da PO. */
+export const registrarAtividadeComoTask = (apelido: string, slug: string) => escrever<TaskGravada>(`/api/projetos/${apelido}/tasks`, { atividade: slug })
 export const entregarTask = (apelido: string, id: string) => escrever<TaskGravada & { slug: string }>(`/api/projetos/${apelido}/tasks/${encodeURIComponent(id)}/entregar`, {})
 
 /**

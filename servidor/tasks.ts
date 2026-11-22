@@ -537,7 +537,39 @@ export async function entregarTask(raiz: string, apelido: string, id: string, de
     if (deps.faltaOnboarding) return recusa(409, 'falta-onboarding', 'Este projeto ainda não tem a documentação (.IA). O onboarding vem antes: abra-o pela Nova atividade.')
     const pedido = `/exec-spec ${apelido}\n\n${spec}\n`
     if (pedido.length > LIMITE_PEDIDO) return recusa(409, 'spec-grande', `A SPEC com o comando tem ${pedido.length} caracteres e o pedido vai até ${LIMITE_PEDIDO}. Reduza a SPEC antes de entregar.`)
+    return abrirELigar(raiz, apelido, id, pedido, deps, rodar)
+  })
+}
 
+/**
+ * 22/11 (pedido do Jean): "Iniciar essa task" numa task REGISTRADA (a que nasceu do chat ou de outra task). É o fluxo de sempre da
+ * Nova atividade: o pedido vai direto para a PO e a Arquiteta, agora, sem esperar a SPEC da PO em segundo plano. O pedido é o texto da
+ * própria task (o título e, se houver, o que foi anotado). A atividade aberta é ligada à task; enquanto ela corre a task aparece
+ * executando, e concluída a atividade a ponte fecha a task. Vale só para a registrada: a nova espera a SPEC, e a aberta tem a entrega.
+ */
+export async function iniciarTask(raiz: string, apelido: string, id: string, deps: DependenciasDaEntrega): Promise<ResultadoDaEntrega> {
+  const nao = taskExistente(raiz, apelido, id)
+  if (nao) return nao
+  if (!deps.rodarTasks) return recusa(409, 'sem-modulo', SEM_MODULO)
+  const rodar = deps.rodarTasks
+  return emFila(`${raiz}|${apelido}`, async () => {
+    const r = lerRegistro(raiz, apelido, id)
+    const task = r ? paraATela(raiz, r, apelido, deps.lista()) : null
+    if (!r || !task) return recusa(404, 'task-inexistente', 'Task não encontrada.')
+    if (task.gravado !== 'pendencia' || task.status !== 'pendencia') {
+      return recusa(409, 'task-nao-registrada', `Só a task registrada começa por aqui; esta está ${ROTULO_DO_STATUS[task.status]}. A aberta se entrega à Arquiteta, e a nova espera a SPEC da PO.`)
+    }
+    if (deps.faltaOnboarding) return recusa(409, 'falta-onboarding', 'Este projeto ainda não tem a documentação (.IA). O onboarding vem antes: abra-o por Iniciar uma task.')
+    const anotado = texto(r.pedido) ? r.pedido.trim() : ''
+    const pedido = anotado && anotado !== task.titulo ? `${task.titulo}\n\n${anotado}\n` : `${task.titulo}\n`
+    if (pedido.length > LIMITE_PEDIDO) return recusa(409, 'pedido-grande', `O texto desta task tem ${pedido.length} caracteres e o pedido vai até ${LIMITE_PEDIDO}.`)
+    return abrirELigar(raiz, apelido, id, pedido, deps, rodar)
+  })
+}
+
+/** Abre a atividade com o pedido e a LIGA à task (a web nunca grava `task.json`). Roda dentro da fila do projeto, depois das conferências de quem chama. */
+async function abrirELigar(raiz: string, apelido: string, id: string, pedido: string, deps: DependenciasDaEntrega, rodar: RodarTasks): Promise<ResultadoDaEntrega> {
+  {
     const a = await deps.abrir(pedido)
     // A recusa da abertura chega como está: é assim que "a Arquiteta já está trabalhando" aparece na tela.
     if (!a.ok) return a
@@ -562,5 +594,58 @@ export async function entregarTask(raiz: string, apelido: string, id: string, de
     const depois = lerTask(raiz, apelido, id, deps.lista())
     if (!depois) return recusa(500, 'task-nao-gravada', 'A atividade abriu e foi ligada, mas não achei a task no disco.')
     return { ok: true, task: depois, slug, pedido } satisfies ResultadoDaEntrega
+  }
+}
+
+// ------------------------------------------------------------------ a atividade registrada vira task
+
+const SLUG_DE_ATIVIDADE = /^[a-z0-9][a-z0-9-]{2,119}$/
+
+/**
+ * 22/11 (pedido do Jean): "Registrar como task" numa atividade só REGISTRADA (a Arquiteta anotou para depois; nada rodou). Ela vira
+ * uma task nova, que entra na fila da PO: é o mesmo destino da task registrada que se registra. A task nasce com o título e o que a
+ * atividade trazia (o objetivo e, se houver, a SPEC que ficou na pasta), e a atividade é LIGADA a ela, como a ponte faz ao adotar as
+ * atividades de um projeto: a tela passa a mostrar a task, e a pasta da atividade fica como registro de onde ela veio.
+ */
+export async function registrarAtividadeComoTask(raiz: string, apelido: string, corpo: unknown, deps: DependenciasDeTask): Promise<ResultadoDeTask> {
+  if (!projetoExiste(raiz, apelido)) return naoAchou()
+  const slug = campos(corpo).atividade
+  if (!texto(slug) || !SLUG_DE_ATIVIDADE.test(slug)) return recusa(400, 'atividade-invalida', 'Diga qual atividade registrada vira task.')
+  if (!deps.rodarTasks) return recusa(409, 'sem-modulo', SEM_MODULO)
+  const rodar = deps.rodarTasks
+  return emFila(`${raiz}|${apelido}`, async () => {
+    const a = deps.lista.emCurso.find((x) => x.slug === slug && x.apelido === apelido)
+    if (!a) return recusa(404, 'atividade-inexistente', 'Não achei essa atividade em curso neste projeto.')
+    if (a.perguntaAberta !== null || ESTADOS_ATIVOS.includes(a.estado)) return recusa(409, 'atividade-andando', 'Esta atividade já está rodando: só a que foi apenas registrada vira task.')
+    const dona = lerTasksDoProjeto(raiz, apelido, deps.lista).tasks.find((t) => t.atividades.includes(slug))
+    if (dona) return recusa(409, 'ja-tem-task', `Esta atividade já é a task ${dona.id}.`)
+    const pasta = join(raiz, 'atividades', slug)
+    let objetivo = ''
+    try {
+      const cru: unknown = JSON.parse(lerTexto(join(pasta, 'atividade.json')) ?? 'null')
+      if (cru && typeof cru === 'object' && texto((cru as Record<string, unknown>).objetivo)) objetivo = ((cru as Record<string, unknown>).objetivo as string).trim()
+    } catch {
+      // sem o arquivo, a task nasce só com o título
+    }
+    const spec = (lerTexto(join(pasta, 'SPEC.md')) ?? '').trim()
+    const pedido = [objetivo, spec ? `O que a atividade registrada já trazia escrito:\n\n${spec}` : ''].filter(Boolean).join('\n\n').slice(0, 6000)
+    const titulo = a.titulo.replace(/\s+/g, ' ').trim().slice(0, 160)
+    if (!titulo) return recusa(409, 'sem-titulo', 'A atividade não tem título: não há o que registrar.')
+    const criada = await comTemporario('pedido.md', pedido || null, (arquivo) =>
+      gravar(
+        raiz,
+        apelido,
+        rodar,
+        ['criar', '--projeto', apelido, '--home', raiz, '--titulo', titulo, '--origem', `atividade:${slug}`, ...(arquivo ? ['--pedido-arquivo', arquivo] : [])],
+        (r) => (r.task && typeof r.task === 'object' && texto((r.task as Record<string, unknown>).id) ? ((r.task as Record<string, unknown>).id as string) : null),
+        deps.lista
+      )
+    )
+    if (!criada.ok) return criada
+    // Ligada, a atividade deixa de aparecer como "registrada" na lista: quem aparece é a task. Se a ligação falhar, a task já existe e
+    // o motivo vai na resposta: melhor uma task com a registrada ainda solta do que nenhuma das duas coisas dita.
+    const ligada = await gravar(raiz, apelido, rodar, ['ligar', '--projeto', apelido, '--home', raiz, '--id', criada.task.id, '--atividade', slug], () => criada.task.id, deps.lista)
+    if (!ligada.ok) return recusa(500, 'ligacao-falhou', `A task ${criada.task.id} foi registrada, mas não consegui ligá-la à atividade: ${ligada.mensagem}`)
+    return ligada
   })
 }

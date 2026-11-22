@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 import type { Resumo } from '../compartilhado/tipos.ts'
 import { listar } from '../servidor/atividades.ts'
 import { criarServidor } from '../servidor/http.ts'
-import { comentarNaTask, criarTask, detalheDaTask, entregarTask, lerTasksDoProjeto, mudarStatusDaTask, responderAPo } from '../servidor/tasks.ts'
+import { comentarNaTask, criarTask, detalheDaTask, entregarTask, iniciarTask, lerTasksDoProjeto, mudarStatusDaTask, registrarAtividadeComoTask, responderAPo } from '../servidor/tasks.ts'
 import { LIMITE_PEDIDO, type ResultadoAbrir } from '../servidor/projetos.ts'
 import type { RodarTasks } from '../servidor/tasks-do-azure.ts'
 import { lerProjetos } from '../servidor/projetos.ts'
@@ -829,4 +829,71 @@ test('rota responder: exige a chave; 200 com a task em nova; 409 quando a task n
   assert.equal(ok.status, 200)
   const c = (await ok.json()) as { ok: boolean; task: { status: string } }
   assert.deepEqual([c.ok, c.task.status], [true, 'nova'])
+})
+
+// ------------------------------------------------------------------ iniciar a task registrada e registrar a atividade como task (22/11)
+
+test('iniciar: só a task registrada começa por aqui; o pedido é o texto dela, a atividade abre e é ligada', async () => {
+  const raiz = mundo()
+  gravarTask(raiz, 'rein', 'P1', { status: 'pendencia', titulo: 'README sem exemplo', pedido: 'O README não mostra o listar --vencidas.' })
+  gravarTask(raiz, 'rein', 'P2', { status: 'pendencia', titulo: 'Só o título', pedido: 'Só o título' })
+  gravarTask(raiz, 'rein', 'T5', { status: 'nova' })
+  taskAberta(raiz, 'rein', 'T6')
+  const f = comandoDeEntrega(raiz)
+  const a = abrirFalso(raiz)
+  const i = (id: string, o: { rodar?: RodarTasks | null; falta?: boolean } = {}) => iniciarTask(raiz, 'rein', id, depsDeEntrega(raiz, o.rodar === undefined ? f.rodar : o.rodar, a.abrir, o.falta))
+  assert.equal(entrega(await i('T9')), '404 task-inexistente')
+  assert.equal(entrega(await i('P1', { rodar: null })), '409 sem-modulo')
+  const nova = await i('T5')
+  assert.equal(entrega(nova), '409 task-nao-registrada')
+  assert.equal(!nova.ok && nova.mensagem, 'Só a task registrada começa por aqui; esta está nova. A aberta se entrega à Arquiteta, e a nova espera a SPEC da PO.')
+  assert.equal(entrega(await i('T6')), '409 task-nao-registrada')
+  assert.equal(entrega(await i('P1', { falta: true })), '409 falta-onboarding')
+  assert.equal(a.pedidos.length, 0, 'nada abriu')
+  assert.equal(f.chamadas.length, 0, 'nada rodou')
+
+  const r = await i('P1')
+  assert.ok(r.ok)
+  assert.deepEqual(a.pedidos, ['README sem exemplo\n\nO README não mostra o listar --vencidas.\n'])
+  assert.deepEqual(f.chamadas, [
+    ['ligar', '--projeto', 'rein', '--home', raiz, '--id', 'P1', '--atividade', r.slug],
+    ['reindexar', '--projeto', 'rein', '--home', raiz]
+  ])
+  assert.equal(r.task.status, 'executando', 'enquanto a atividade corre, a task aparece executando')
+  assert.equal(r.task.gravado, 'pendencia')
+  // Iniciada, não começa de novo: o exibido já não é registrada.
+  assert.equal(entrega(await i('P1')), '409 task-nao-registrada')
+  // O pedido igual ao título não se repete.
+  const so = await i('P2')
+  assert.ok(so.ok)
+  assert.equal(a.pedidos.at(-1), 'Só o título\n')
+})
+
+test('registrar a atividade como task: só a que foi apenas registrada, e uma vez; a task nasce com o título e o objetivo, ligada à atividade', async () => {
+  const raiz = mundo()
+  const f = comandoFalso(raiz)
+  const reg = (slug: unknown, rodar: RodarTasks | null = f.rodar, apelido = 'rein') => registrarAtividadeComoTask(raiz, apelido, { atividade: slug }, deps(raiz, rodar))
+  assert.equal(codigo(await reg(REGISTRADA, f.rodar, 'nao-existe')), '404 projeto-inexistente')
+  assert.equal(codigo(await reg('../x')), '400 atividade-invalida')
+  assert.equal(codigo(await reg(7)), '400 atividade-invalida')
+  assert.equal(codigo(await reg(REGISTRADA, null)), '409 sem-modulo')
+  assert.equal(codigo(await reg('rein-2026-01-01-nao-existe')), '404 atividade-inexistente')
+  assert.equal(codigo(await reg(CONCLUIDA)), '404 atividade-inexistente', 'a concluída não está em curso (e é de outro projeto)')
+  assert.equal(codigo(await reg(EXECUTANDO)), '409 atividade-andando')
+  assert.equal(f.chamadas.length, 0, 'nada rodou')
+
+  const r = await reg(REGISTRADA)
+  assert.ok(r.ok)
+  assert.equal(r.task.id, 'T1')
+  const [criar, , ligar] = f.chamadas.map((c) => c.args)
+  assert.deepEqual(criar!.slice(0, 9), ['criar', '--projeto', 'rein', '--home', raiz, '--titulo', 'README: documentar que --vencidas não combina com --todas', '--origem', `atividade:${REGISTRADA}`])
+  assert.match(f.chamadas[0]!.conteudo ?? '', /^Registrada no fechamento de "Tarefas vencidas na listagem", pendência p-1\./, 'o pedido leva o objetivo da atividade')
+  assert.match(f.chamadas[0]!.conteudo ?? '', /O que a atividade registrada já trazia escrito:/, 'e a SPEC que ficou na pasta dela')
+  assert.deepEqual(ligar, ['ligar', '--projeto', 'rein', '--home', raiz, '--id', 'T1', '--atividade', REGISTRADA])
+
+  // Já é de uma task: não vira outra.
+  gravarTask(raiz, 'rein', 'T1', { titulo: 'x', status: 'nova', atividades: [REGISTRADA] })
+  const de = await reg(REGISTRADA)
+  assert.equal(codigo(de), '409 ja-tem-task')
+  assert.equal(!de.ok && de.mensagem, 'Esta atividade já é a task T1.')
 })

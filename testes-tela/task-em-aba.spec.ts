@@ -175,14 +175,19 @@ test('a task que espera a PO: perguntas no formato da dock (opções marcáveis,
   expect(caixa.y).toBeGreaterThanOrEqual(fundoDoCab.y + fundoDoCab.height - 1)
 })
 
-test('a pendência tem Priorizar e Descartar no cabeçalho', async ({ page }) => {
+test('a task registrada tem Iniciar essa task, Registrar como task e Descartar no cabeçalho', async ({ page }) => {
   await aoVivo(page, '/p/laboratorio/t/P1')
   const cab = page.locator('.cab-task')
-  await expect(cab.getByRole('button', { name: 'Priorizar' })).toBeVisible()
+  // 22/11: a pendência se chama registrada, e dentro dela há as duas saídas (iniciar agora ou registrar como task) e o descarte.
+  await expect(cab.locator('.ficha-task .ind')).toContainText('registrada')
+  await expect(cab.getByRole('button', { name: 'Iniciar essa task' })).toBeVisible()
+  await expect(cab.getByRole('button', { name: 'Registrar como task' })).toBeVisible()
   await expect(cab.getByRole('button', { name: 'Descartar' })).toBeVisible()
-  await expect(cab.getByRole('button', { name: /Priorizar/ })).toHaveAttribute('title', /vira task nova e entra na fila da PO/)
+  await expect(cab.getByRole('button', { name: /Priorizar/ })).toHaveCount(0)
+  await expect(cab.getByRole('button', { name: /Registrar como task/ })).toHaveAttribute('title', /vira task nova e entra na fila da PO/)
+  await expect(cab.getByRole('button', { name: /Iniciar essa task/ })).toHaveAttribute('title', /Começa agora/)
   await expect(cab.getByRole('button', { name: /Descartar/ })).toHaveClass(/perigo/)
-  await expect(cab.getByRole('button', { name: /Priorizar/ })).not.toHaveClass(/perigo/)
+  await expect(cab.getByRole('button', { name: /Registrar como task/ })).not.toHaveClass(/perigo/)
   if (PASTA) {
     mkdirSync(PASTA, { recursive: true })
     await page.screenshot({ path: `${PASTA}/v2-task-pendencia.png` })

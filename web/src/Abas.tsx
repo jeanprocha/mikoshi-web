@@ -130,7 +130,7 @@ export function Abas(p: {
           )
         })}
         {p.registrado && (
-          <button className="aba nova-aba" aria-current={p.ativa === 'nova' ? 'page' : undefined} onClick={p.aoNova} aria-label="Nova atividade" title="Nova atividade neste projeto">
+          <button className="aba nova-aba" aria-current={p.ativa === 'nova' ? 'page' : undefined} onClick={p.aoNova} aria-label="Iniciar uma task" title="Iniciar uma task neste projeto">
             +
           </button>
         )}

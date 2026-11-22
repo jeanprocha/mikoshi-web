@@ -267,7 +267,7 @@ function AppMesa() {
     // G.29: o título da aba do navegador diz com quem está a bola ("com o techlead"), para ver de outra janela.
     const r = detalhe?.resumo
     const comQuem = slug && r && r.local === 'atividades' && ESTADOS_ATIVOS.includes(r.estado) ? `com ${COM_ARTIGO[r.agente]}` : null
-    document.title = [slug ? r?.titulo : rota.tipo === 'task' ? `Task ${rota.id}` : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : rota.tipo === 'regua' ? (rota.referencia ? `Régua ${rota.referencia}` : 'Régua') : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
+    document.title = [slug ? r?.titulo : rota.tipo === 'task' ? `Task ${rota.id}` : rota.tipo === 'nova' ? 'Iniciar uma task' : rota.tipo === 'config' ? 'Configuração' : rota.tipo === 'regua' ? (rota.referencia ? `Régua ${rota.referencia}` : 'Régua') : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
   }, [detalhe?.resumo.titulo, detalhe?.resumo.agente, detalhe?.resumo.estado, slug, ws, rota.tipo, rota.tipo === 'task' ? rota.id : null, projetos])
 
   const registrado = !!ws && !!projetos?.some((p) => p.apelido === ws)
@@ -323,7 +323,7 @@ function AppMesa() {
             {rota.tipo === 'projeto' || rota.tipo === 'task' || rota.tipo === 'config' || rota.tipo === 'nova' ? (
               <Dividido
                 className="tela"
-                rotulo={rota.tipo === 'projeto' ? 'Projeto' : rota.tipo === 'task' ? 'Task' : rota.tipo === 'config' ? 'Configuração' : 'Nova atividade'}
+                rotulo={rota.tipo === 'projeto' ? 'Projeto' : rota.tipo === 'task' ? 'Task' : rota.tipo === 'config' ? 'Configuração' : 'Iniciar uma task'}
                 esquerda={chatPrincipal}
                 direita={
                   rota.tipo === 'projeto' ? (

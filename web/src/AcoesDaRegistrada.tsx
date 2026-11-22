@@ -1,4 +1,6 @@
-// A atividade só registrada ("ainda sem rodar") pede uma decisão do Jean: assumir já ou cancelar.
+// A atividade só registrada ("ainda sem rodar") pede uma decisão do Jean. 22/11 (pedido dele): registrada e pendência são a mesma
+// coisa, e dentro dela há duas saídas: INICIAR essa task (assumir já, o que este bloco sempre fez) ou REGISTRAR como task (ela vira
+// uma task nova, e a PO escreve a SPEC antes de alguém iniciar). Cancelar continua aqui.
 //
 // Assumir manda à Arquiteta do projeto o pedido `Assuma a atividade registrada "<título>"` pelo MESMO caminho da caixa
 // de Nova atividade (dados.ts#abrirAtividade): a plataforma grava a casca `recebida`, a Arquiteta lê o pedido, assume a
@@ -8,14 +10,14 @@
 import { useState } from 'react'
 import { pedidoDeAssumir } from '../../compartilhado/sinal.ts'
 import type { ResumoProjeto } from '../../compartilhado/tipos.ts'
-import { abrirAtividade, escrever } from './dados.ts'
+import { abrirAtividade, escrever, registrarAtividadeComoTask } from './dados.ts'
 
-type Situacao = { fase: 'pronto' } | { fase: 'assumindo' } | { fase: 'confirmando' } | { fase: 'cancelando' } | { fase: 'erro'; mensagem: string }
+type Situacao = { fase: 'pronto' } | { fase: 'assumindo' } | { fase: 'registrando' } | { fase: 'virou'; id: string } | { fase: 'confirmando' } | { fase: 'cancelando' } | { fase: 'erro'; mensagem: string }
 
 export function AcoesDaRegistrada(p: { slug: string; apelido: string; titulo: string; arquiteta?: ResumoProjeto['arquiteta']; aoAbrir: (slug: string) => void; aoMudar: () => void }) {
   const [s, setS] = useState<Situacao>({ fase: 'pronto' })
   const ocupada = p.arquiteta !== undefined && p.arquiteta !== 'livre'
-  const ocupado = s.fase === 'assumindo' || s.fase === 'cancelando'
+  const ocupado = s.fase === 'assumindo' || s.fase === 'cancelando' || s.fase === 'registrando' || s.fase === 'virou'
 
   async function assumir() {
     setS({ fase: 'assumindo' })
@@ -27,6 +29,14 @@ export function AcoesDaRegistrada(p: { slug: string; apelido: string; titulo: st
     else setS({ fase: 'pronto' })
   }
 
+  async function registrar() {
+    setS({ fase: 'registrando' })
+    const r = await registrarAtividadeComoTask(p.apelido, p.slug)
+    if (!r.ok) return setS({ fase: 'erro', mensagem: r.mensagem })
+    setS({ fase: 'virou', id: r.task.id })
+    p.aoMudar()
+  }
+
   async function cancelar() {
     setS({ fase: 'cancelando' })
     const r = await escrever(`/api/atividades/${p.slug}/cancelar`, {})
@@ -36,8 +46,11 @@ export function AcoesDaRegistrada(p: { slug: string; apelido: string; titulo: st
 
   return (
     <section className="registrada-acoes" aria-label="O que fazer com esta atividade">
-      <button className="botao principal" disabled={ocupado || s.fase === 'confirmando' || ocupada} onClick={() => void assumir()} title={ocupada ? 'A Arquiteta do projeto está ocupada' : 'Pede à Arquiteta que assuma esta atividade agora'}>
-        {s.fase === 'assumindo' ? 'Entregando…' : 'Assumir agora'}
+      <button className="botao principal" disabled={ocupado || s.fase === 'confirmando' || ocupada} onClick={() => void assumir()} title={ocupada ? 'A Arquiteta do projeto está ocupada' : 'Pede à Arquiteta que assuma esta task agora'}>
+        {s.fase === 'assumindo' ? 'Iniciando…' : 'Iniciar essa task'}
+      </button>
+      <button className="botao" disabled={ocupado || s.fase === 'confirmando'} onClick={() => void registrar()} title="Vira uma task nova: a PO escreve a SPEC e ela fica pronta para iniciar">
+        {s.fase === 'registrando' ? 'Registrando…' : 'Registrar como task'}
       </button>
       {s.fase === 'confirmando' ? (
         <>
@@ -53,7 +66,8 @@ export function AcoesDaRegistrada(p: { slug: string; apelido: string; titulo: st
           {s.fase === 'cancelando' ? 'Cancelando…' : 'Cancelar'}
         </button>
       )}
-      {ocupada && s.fase !== 'confirmando' && <p className="nota">A Arquiteta de {p.apelido} está {p.arquiteta === 'trabalhando' ? 'trabalhando' : 'esperando uma resposta sua'}: uma atividade por vez. Assuma quando ela terminar.</p>}
+      {s.fase === 'virou' && <p className="nota">Virou a task {s.id}: ela está em "Novas e abertas", na página do projeto, e a PO escreve a SPEC.</p>}
+      {ocupada && s.fase !== 'confirmando' && s.fase !== 'virou' && <p className="nota">A Arquiteta de {p.apelido} está {p.arquiteta === 'trabalhando' ? 'trabalhando' : 'esperando uma resposta sua'}: uma task por vez. Inicie quando ela terminar, ou registre como task.</p>}
       {s.fase === 'confirmando' && <p className="nota">Cancelar fecha esta atividade sem rodar e a manda para o backlog. Não dá para desfazer pela tela.</p>}
       {s.fase === 'erro' && (
         <p className="recusa" role="alert">

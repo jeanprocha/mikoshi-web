@@ -28,7 +28,7 @@ import {
 import type { DetalheDaTask, PerguntaDaSpec, TaskDaTela, TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import { BotaoVpn } from './BotaoVpn.tsx'
 import { ComentariosDaTask } from './ComentariosDaTask.tsx'
-import { comentarNaTask, detalheDaTask, entregarTask, mudarStatusDaTask, responderAPo, type Lista } from './dados.ts'
+import { comentarNaTask, detalheDaTask, entregarTask, iniciarTask, mudarStatusDaTask, responderAPo, type Lista } from './dados.ts'
 import { ESTADO, relativo } from './formatos.ts'
 import { SpecDaTask } from './SpecDaTask.tsx'
 import { dataHora, linhaDaOrigem, quem } from './Tasks.tsx'
@@ -232,6 +232,7 @@ export function TelaDaTask(p: {
   const [recusa, setRecusa] = useState<string | null>(null)
   const [confirmando, setConfirmando] = useState<AcaoDeStatus | null>(null)
   const [entregando, setEntregando] = useState(false)
+  const [iniciando, setIniciando] = useState(false)
   const [motivo, setMotivo] = useState('')
   // "Detalhes" da ficha, como na tela da atividade: a escolha é do navegador (aberta numa task, aberta nas próximas).
   const [aberta, setAberta] = useState(() => {
@@ -307,16 +308,20 @@ export function TelaDaTask(p: {
   }
   const responder = (resposta: string) => gravar(() => responderAPo(apelido, id, resposta))
   // Entregar abre uma atividade e começa a gastar: por isso a confirmação aqui mesmo, e o envio não repete enquanto espera.
-  const entregar = async () => {
+  // Iniciar (a task registrada, sem SPEC) segue o mesmo caminho: o texto da task vai como pedido, pelo fluxo de sempre.
+  const abrirPelaTask = async (como: 'entregar' | 'iniciar') => {
     setOcupado(true)
     setRecusa(null)
-    const r = await entregarTask(apelido, id)
+    const r = await (como === 'entregar' ? entregarTask : iniciarTask)(apelido, id)
     setOcupado(false)
     setEntregando(false)
+    setIniciando(false)
     if (!r.ok) return setRecusa(r.mensagem)
     aoGravou()
     p.aoAbrirAtividade(r.slug)
   }
+  const entregar = () => abrirPelaTask('entregar')
+  const iniciar = () => abrirPelaTask('iniciar')
 
   const daPo = task ? esperaAPo(task) : false
   // As perguntas abertas já estão no cartão "A PO pergunta": o comentário que as repete não aparece de novo em Comentários.
@@ -342,6 +347,8 @@ export function TelaDaTask(p: {
   const comAtividade = mandaAAtividade(task)
   // Só a task `aberta` DE VERDADE (gravada e exibida): com atividade viva o exibido é outro e a entrega já aconteceu.
   const podeEntregar = task.gravado === 'aberta' && task.status === 'aberta' && !!d?.specMd?.trim()
+  // 22/11 (pedido do Jean): dentro da task REGISTRADA há duas saídas, registrar como task (a PO escreve a SPEC) e iniciar agora.
+  const podeIniciar = task.gravado === 'pendencia' && task.status === 'pendencia'
   const ultima = task.atividades[task.atividades.length - 1]
   const tituloDe = (slug: string) => [...(p.lista?.emCurso ?? []), ...(p.lista?.backlog ?? [])].find((a) => a.slug === slug)
 
@@ -427,6 +434,19 @@ export function TelaDaTask(p: {
                   <span>abre a atividade</span>
                 </button>
               )}
+              {podeIniciar && (
+                <button
+                  type="button"
+                  className="chamar-pasta chamar-acao principal"
+                  disabled={ocupado || !escrita}
+                  aria-expanded={iniciando}
+                  title="Começa agora: o texto desta task vai como pedido para a PO e a Arquiteta, e uma atividade abre"
+                  onClick={() => (setIniciando((v) => !v), setConfirmando(null), setRecusa(null))}
+                >
+                  <strong>Iniciar essa task</strong>
+                  <span>abre a atividade</span>
+                </button>
+              )}
               {/* As ações de status de sempre (`acoesDeStatus`), uma por botão; o efeito de cada uma fica no `title`. A que tira a task da
                   lista (cancelar, descartar) é a única em vermelho, e ainda pede confirmação logo abaixo. */}
               {acoes.map((a) => (
@@ -437,7 +457,7 @@ export function TelaDaTask(p: {
                   disabled={ocupado || !escrita}
                   aria-expanded={a.confirma ? confirmando?.rotulo === a.rotulo : undefined}
                   title={`${a.rotulo}: ${a.efeito}`}
-                  onClick={() => (a.confirma ? (setConfirmando((c) => (c?.rotulo === a.rotulo ? null : a)), setEntregando(false), setRecusa(null)) : void mudar(a))}
+                  onClick={() => (a.confirma ? (setConfirmando((c) => (c?.rotulo === a.rotulo ? null : a)), setEntregando(false), setIniciando(false), setRecusa(null)) : void mudar(a))}
                 >
                   <strong>{a.rotulo}</strong>
                   <span>{a.para === 'cancelada' ? 'sai da lista' : 'vira task nova'}</span>
@@ -447,7 +467,7 @@ export function TelaDaTask(p: {
           </div>
 
           {/* O que as ações abrem (a confirmação), o que deu errado e o aviso de só leitura: só ocupam lugar quando há o que dizer. */}
-          {((!escrita && dados) || (escrita && podeEntregar && entregando) || (escrita && confirmando) || recusa) && (
+          {((!escrita && dados) || (escrita && podeEntregar && entregando) || (escrita && podeIniciar && iniciando) || (escrita && confirmando) || recusa) && (
             <div className="cab-task-aviso">
               {/* Sem o módulo das tasks na ponte, os botões aparecem desligados: o dono vê ONDE se age e por que não dá agora. */}
               {!escrita && dados && <p className="task-quieto">Só leitura: a ponte desta máquina ainda não tem o módulo das tasks.</p>}
@@ -464,9 +484,22 @@ export function TelaDaTask(p: {
                   </div>
                 </div>
               )}
+              {escrita && podeIniciar && iniciando && (
+                <div className="task-confirma" role="group" aria-label="Confirmar o início da task">
+                  <p>Iniciar a {task.id} agora? O texto dela vai como pedido: a PO escreve a SPEC e pede o seu ok, e a Arquiteta monta o plano. Isto abre uma atividade e começa a gastar.</p>
+                  <div className="task-acoes">
+                    <button type="button" className="botao principal" disabled={ocupado} onClick={() => void iniciar()}>
+                      {ocupado ? 'Iniciando…' : 'Iniciar agora'}
+                    </button>
+                    <button type="button" className="task-botao" disabled={ocupado} onClick={() => setIniciando(false)}>
+                      Voltar
+                    </button>
+                  </div>
+                </div>
+              )}
               {escrita && confirmando && (
                 <div className="task-confirma" role="group" aria-label={`Confirmar: ${confirmando.rotulo}`}>
-                  <p>{confirmando.rotulo === 'Descartar' ? 'Descartar esta pendência?' : 'Cancelar esta task?'} Ela sai da lista de abertas e pode ser reaberta depois.</p>
+                  <p>{confirmando.rotulo === 'Descartar' ? 'Descartar esta task registrada?' : 'Cancelar esta task?'} Ela sai da lista de abertas e pode ser reaberta depois.</p>
                   <label htmlFor={idMotivo}>Motivo (opcional)</label>
                   <input id={idMotivo} className="task-campo" maxLength={300} value={motivo} disabled={ocupado} onChange={(e) => setMotivo(e.target.value)} />
                   <div className="task-acoes">

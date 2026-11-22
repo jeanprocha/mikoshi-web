@@ -170,7 +170,7 @@ export function NovaAtividade(p: {
     <section className="nova" aria-labelledby="nova-titulo">
       <div className="nova-linha">
         <span className="rotulo" id="nova-titulo">
-          Nova atividade
+          Iniciar uma task
         </span>
         {pronto && !p.fixo && (
           <div className="escolha" role="radiogroup" aria-label="Projeto">

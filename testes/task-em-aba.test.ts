@@ -208,12 +208,12 @@ test('bolinha da aba: amarela espera, verde executa, vermelha erra, neutra o res
 
 test('ações de status: as mesmas transições de antes, cada uma com o efeito escrito', () => {
   const rotulos = (s: TaskDaTela['gravado']) => acoesDeStatus(task(s)).map((a) => `${a.rotulo}→${a.para}`)
-  assert.deepEqual(rotulos('pendencia'), ['Priorizar→nova', 'Descartar→cancelada'])
+  assert.deepEqual(rotulos('pendencia'), ['Registrar como task→nova', 'Descartar→cancelada'])
   assert.deepEqual(rotulos('erro'), ['Tentar de novo→nova', 'Cancelar task→cancelada'])
   assert.deepEqual(rotulos('nova'), ['Cancelar task→cancelada'])
   assert.deepEqual(rotulos('bloqueada'), ['Cancelar task→cancelada'])
   assert.deepEqual(rotulos('finalizada'), ['Reabrir→nova'])
-  assert.equal(acoesDeStatus(task('pendencia'))[0]!.efeito, 'vira task nova e entra na fila da PO')
+  assert.equal(acoesDeStatus(task('pendencia'))[0]!.efeito, 'vira task nova e entra na fila da PO, que escreve a SPEC')
   assert.ok(acoesDeStatus(task('erro')).every((a) => a.efeito.length > 0))
   assert.deepEqual(acoesDeStatus(task('executando', { atividade: atividade({}) })), [], 'com atividade viva quem manda é ela')
 })

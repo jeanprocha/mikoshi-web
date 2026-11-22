@@ -158,7 +158,7 @@ export function Baia(props: {
                   {arq === 'trabalhando' && <span className="vivo" title="A Arquiteta está trabalhando" />}
                 </button>
                 {l.registrado && !r && (
-                  <button className="novo" onClick={e(() => props.aoNovaNo(l.apelido))} title={`Nova atividade em ${nome}`} aria-label={`Nova atividade em ${nome}`}>
+                  <button className="novo" onClick={e(() => props.aoNovaNo(l.apelido))} title={`Iniciar uma task em ${nome}`} aria-label={`Iniciar uma task em ${nome}`}>
                     +
                   </button>
                 )}

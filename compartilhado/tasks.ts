@@ -4,16 +4,19 @@
 import { alvoDoGate, ESTADOS_ATIVOS, type PerguntaDaSpec, type Resumo, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from './tipos.ts'
 import type { EscolhaDaSpec } from './spec.ts'
 
+// 22/11 (pedido do Jean): na tela, "pendência" e "registrada" são a mesma coisa (a task que nasceu do chat ou de outra task, sem
+// pedido direto dele) e se chamam REGISTRADA; "finalizada" e "concluída" são o mesmo status e se chamam CONCLUÍDA. Os nomes gravados
+// (`pendencia`, `finalizada`) são os da ponte e não mudam: só o que a tela escreve.
 export const ROTULO_DO_STATUS: Record<StatusDaTask, string> = {
   nova: 'nova',
   aberta: 'aberta',
   executando: 'executando',
   'espera-voce': 'espera você',
-  pendencia: 'pendência',
+  pendencia: 'registrada',
   bloqueada: 'bloqueada',
   erro: 'erro',
   cancelada: 'cancelada',
-  finalizada: 'finalizada'
+  finalizada: 'concluída'
 }
 
 /**
@@ -106,6 +109,58 @@ export function agruparPorItemDoAzure(topo: NoDaArvore[]): GrupoDeTopo[] {
   return [...grupos.filter((g) => g.item !== null), ...grupos.filter((g) => g.item === null)]
 }
 
+// ------------------------------------------------------------------ as categorias da tela do projeto
+
+/**
+ * 22/11 (pedido do Jean): a tela do projeto lista por CATEGORIA, e a régua filtra por elas. Task, atividade e tarefa são a mesma coisa
+ * para ele: a atividade que nenhuma task cita entra na categoria da situação dela, ao lado das tasks. "Novas e abertas" andam juntas
+ * (a nova espera a SPEC, a aberta está pronta para iniciar); a task em erro pede uma decisão dele, então espera por ele; a bloqueada
+ * está parada sem ter começado, e fica com as novas e abertas.
+ */
+export type CategoriaDoProjeto = 'esperam' | 'executando' | 'abertas' | 'registradas' | 'concluidas'
+export const CATEGORIAS_DO_PROJETO: { id: CategoriaDoProjeto; titulo: string; status: readonly StatusDaTask[] }[] = [
+  { id: 'esperam', titulo: 'Esperam você', status: ['espera-voce', 'erro'] },
+  { id: 'executando', titulo: 'Executando', status: ['executando'] },
+  { id: 'abertas', titulo: 'Novas e abertas', status: ['aberta', 'nova', 'bloqueada'] },
+  { id: 'registradas', titulo: 'Registradas', status: ['pendencia'] },
+  { id: 'concluidas', titulo: 'Concluídas', status: ['finalizada', 'cancelada'] }
+]
+
+export type TasksDaCategoria = {
+  /** O que a categoria desenha: nas três de cima, a árvore (o pai é só o cabeçalho das filhas que estão nela); nas duas de baixo, a lista. */
+  nos: NoDaArvore[]
+  /** O número da régua e do título: a task que é só o contêiner das filhas não conta. */
+  n: number
+}
+
+/** As tasks de UMA categoria. A árvore vem inteira de `arvoreDeTasks`, para o progresso do pai não mudar com o recorte. */
+export function tasksDaCategoria(tasks: TaskDaTela[], categoria: CategoriaDoProjeto): TasksDaCategoria {
+  const status = CATEGORIAS_DO_PROJETO.find((c) => c.id === categoria)!.status
+  const dela = (t: Pick<TaskDaTela, 'status'>) => status.includes(t.status)
+  if (categoria === 'registradas') {
+    const lista = tasks.filter(dela).sort(ordemNatural)
+    return { nos: lista.map((task) => ({ task, filhas: [] })), n: lista.length }
+  }
+  if (categoria === 'concluidas') {
+    const lista = tasks.filter(dela).sort(maisRecente)
+    // As canceladas ficam na lista (dá para reabrir) e contam: o número do título é o de cartões que a categoria tem.
+    return { nos: lista.map((task) => ({ task, filhas: [] })), n: lista.length }
+  }
+  const pais = idsDosPais(tasks)
+  const nos: NoDaArvore[] = []
+  const mostradas = new Set<string>()
+  for (const no of arvoreDeTasks(tasks).topo) {
+    const filhas = no.filhas.filter(dela)
+    // O pai aparece quando alguma filha é da categoria (como cabeçalho) ou quando ele mesmo é, e não tem filhas.
+    if (filhas.length === 0 && !(dela(no.task) && no.filhas.length === 0)) continue
+    nos.push({ task: no.task, filhas })
+    for (const t of [no.task, ...filhas]) mostradas.add(t.id)
+  }
+  // A filha de um pai fechado ou registrado não está no topo da árvore: entra solta, para não sumir da categoria dela.
+  for (const t of tasks.filter((x) => dela(x) && !mostradas.has(x.id) && !pais.has(x.id)).sort(ordemNatural)) nos.push({ task: t, filhas: [] })
+  return { nos, n: tasks.filter((t) => dela(t) && !pais.has(t.id)).length }
+}
+
 export type ContagemDeTasks = { esperam: number; executando: number; abertas: number; novas: number; pendencias: number; finalizadas: number }
 
 const PORTE_POR_EXTENSO: Record<string, string> = { pequeno: 'pequeno', medio: 'médio', grande: 'grande' }
@@ -171,7 +226,7 @@ export function rotuloDoIndicador(t: Pick<TaskDaTela, 'status' | 'atividade'>): 
     case 'nova':
       return 'PO'
     case 'pendencia':
-      return 'FILA'
+      return 'REGISTRADA'
     case 'bloqueada':
       return 'PARADA'
     case 'erro':
@@ -235,7 +290,7 @@ export function linhaDoStatus(t: TaskDaTela, relativo: (iso: string) => string, 
       if (po?.ligada) return com('na fila da PO')
       return com('sem SPEC')
     case 'pendencia':
-      return com(t.origem.nota ?? 'achado sem decisão')
+      return com(t.origem.nota ?? 'ainda sem decisão sua')
     case 'bloqueada':
     case 'erro':
       return com(t.motivo)
@@ -316,7 +371,7 @@ export function significadoDoStatus(t: Pick<TaskDaTela, 'status' | 'gravado' | '
     case 'espera-voce':
       return viva(t.atividade) ? 'A atividade ligada está parada esperando o seu ok. Responda na tela da atividade.' : 'A PO fez perguntas e espera a sua resposta para fechar a SPEC.'
     case 'pendencia':
-      return 'Um achado que ninguém decidiu ainda. Priorizada, vira task nova; descartada, sai da lista.'
+      return 'Nasceu do chat ou de outra task, sem pedido direto seu. Você escolhe: registrar como task (a PO escreve a SPEC) ou iniciar agora.'
     case 'bloqueada':
       return 'Parada por um motivo que não é da PO nem da Arquiteta. Só se cancela por aqui.'
     case 'erro':
@@ -347,7 +402,7 @@ export function acoesDeStatus(t: Pick<TaskDaTela, 'gravado' | 'status' | 'ativid
   switch (t.gravado) {
     case 'pendencia':
       return [
-        { rotulo: 'Priorizar', para: 'nova', confirma: false, efeito: 'vira task nova e entra na fila da PO' },
+        { rotulo: 'Registrar como task', para: 'nova', confirma: false, efeito: 'vira task nova e entra na fila da PO, que escreve a SPEC' },
         { rotulo: 'Descartar', para: 'cancelada', confirma: true, efeito: 'sai da lista de abertas; pode ser reaberta depois' }
       ]
     // A task em erro (a PO desistiu depois de duas tentativas, por exemplo) volta a `nova` por decisão do dono: a ponte zera as tentativas
