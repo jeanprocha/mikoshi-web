@@ -4,16 +4,15 @@
 // agrupadas pelo que pedem do Jean; clicar numa atividade abre a aba dela.
 // Nova atividade (o "+"): o pedido já neste projeto.
 
-import { useEffect, useState } from 'react'
-import type { Resumo, ResumoProjeto } from '../../compartilhado/tipos.ts'
-import { type Lista, useTasksDoProjeto } from './dados.ts'
+import { useState } from 'react'
+import type { Resumo, ResumoProjeto, TaskDaTela, TasksDoProjeto } from '../../compartilhado/tipos.ts'
+import type { Lista } from './dados.ts'
 import { Ficha, FichaCompacta, pede } from './Ficha.tsx'
 import { projeto as nomeDoProjeto } from './formatos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
 import { Pedido } from './Pedido.tsx'
 import { NovaAtividade } from './NovaAtividade.tsx'
 import { AreaDasTasks } from './Tasks.tsx'
-import { limparTaskPedida, taskPedida } from './navegacao.ts'
 import { EM_EXECUCAO } from '../../compartilhado/tasks.ts'
 
 // 30/10 (pedido do Jean): "Esperam você" e "Em execução" são cartões; "Registradas" e "Concluídas" são linhas compactas,
@@ -70,6 +69,11 @@ export function Projeto(p: {
   lista: Lista | null
   agora: number
   aoAbrir: (slug: string) => void
+  /** Clicar numa task da lista: a aba da atividade ligada ou a da task (`destinoDaTask`). */
+  aoTask: (t: TaskDaTela) => void
+  aoTaskPorId: (id: string) => void
+  /** As tasks do projeto: o App as lê (a barra de abas também precisa delas) e as entrega por aqui. */
+  tasks: { dados: TasksDoProjeto | null; erro: string | null; recarregar: () => void }
   aoNova: () => void
   aoConfig: () => void
   /** As gavetas Terminal e Banco são da mesa toda (App): aqui só os botões que as abrem, os mesmos da tela da atividade. */
@@ -79,13 +83,8 @@ export function Projeto(p: {
   aoAbrirBanco: () => void
 }) {
   const { apelido, lista, agora } = p
-  // 21/11: a tela é em volta da task. Os hooks vêm antes de qualquer retorno antecipado.
-  const { dados, erro: erroDasTasks, recarregar } = useTasksDoProjeto(apelido)
-  // Vindo da Principal, a task a abrir. O estado inicial lê sem apagar; o efeito apaga, para o recado valer uma vez só.
-  // O apelido vai junto: a tela do projeto fica montada ao trocar de projeto pela baia, e a task de A não pode abrir em B.
-  const [pedido] = useState(() => ({ apelido, id: taskPedida(apelido) }))
-  const abrirTask = pedido.apelido === apelido ? pedido.id : null
-  useEffect(() => limparTaskPedida(), [])
+  // 21/11: a tela é em volta da task. As tasks vêm do App (a barra de abas usa as mesmas).
+  const { dados, erro: erroDasTasks, recarregar } = p.tasks
   const registrado = p.projetos?.find((x) => x.apelido === apelido) ?? null
   const emCurso = (lista?.emCurso ?? []).filter((a) => a.apelido === apelido).sort((x, y) => Date.parse(y.criadaEm) - Date.parse(x.criadaEm))
   const concluidas = (lista?.backlog ?? []).filter((a) => a.apelido === apelido)
@@ -128,7 +127,6 @@ export function Projeto(p: {
             filtro, task aberta e formulário recomeçam ao trocar de projeto. Os avisos abaixo continuam exatamente como eram. */}
         <AreaDasTasks
           key={apelido}
-          abrirTask={abrirTask}
           apelido={apelido}
           nome={nomeDoProjeto(apelido)}
           registrado={registrado}
@@ -136,7 +134,8 @@ export function Projeto(p: {
           erro={erroDasTasks}
           recarregar={recarregar}
           agora={agora}
-          aoAbrir={p.aoAbrir}
+          aoTask={p.aoTask}
+          aoTaskPorId={p.aoTaskPorId}
           aoNova={p.aoNova}
           aoConfig={p.aoConfig}
           terminalAberto={p.terminalAberto}

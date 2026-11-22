@@ -1002,13 +1002,13 @@ function PedidoDeSpecCompleto({ spec, escolhas, aoEscolher, ocupado }: { spec: S
  * campo "outra resposta". A resposta vai no mesmo clique do ok — aprovar ou devolver —, não num cartão a mais depois.
  * Sem marcar nada e sem texto, a pergunta segue sem resposta, e a PO decide sozinha.
  */
-function PerguntasDaSpec({ perguntas, escolhas, aoEscolher, ocupado, compacta = false }: { perguntas: PerguntaDaSpec[]; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean; compacta?: boolean }) {
+export function PerguntasDaSpec({ perguntas, escolhas, aoEscolher, ocupado, compacta = false, cabecalho }: { perguntas: PerguntaDaSpec[]; escolhas: Record<string, EscolhaDaSpec>; aoEscolher: (id: string, e: Partial<EscolhaDaSpec>) => void; ocupado: boolean; compacta?: boolean; /** O texto da etiqueta de cima. Sem ele, o do ok da SPEC ("no mesmo ok"); a tela da task, que não tem ok, passa o dela (ou `null` para não ter etiqueta). */ cabecalho?: string | null }) {
   // 02/11: na SPEC compacta, a pergunta e as opções (a recomendada já marcada); o porquê de cada opção e o campo "outra resposta"
   // só aparecem quando o Jean pede (ou quando já há texto escrito nele).
   const [comDetalhe, setComDetalhe] = useState<Record<string, boolean>>({})
   return (
     <div className="spec-perguntas">
-      <div className="quem">{perguntas.length === 1 ? 'A PO pergunta (responda aqui, no mesmo ok)' : `A PO pergunta (${perguntas.length}; responda aqui, no mesmo ok)`}</div>
+      {cabecalho !== null && <div className="quem">{cabecalho ?? (perguntas.length === 1 ? 'A PO pergunta (responda aqui, no mesmo ok)' : `A PO pergunta (${perguntas.length}; responda aqui, no mesmo ok)`)}</div>}
       <ol>
         {perguntas.map((p) => {
           const e = escolhas[p.id] ?? { opcao: null, outra: '' }

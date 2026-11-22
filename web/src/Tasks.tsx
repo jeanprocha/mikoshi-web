@@ -1,20 +1,16 @@
 // 21/11/2026: a tela do Projeto em volta da task (a casca da mesa). A task é a unidade de trabalho visível; a atividade é só o
-// que a executa. Aqui moram o cabeçalho com os seis filtros, a árvore (pai, filhas), a ficha que abre o detalhe no lugar, o
-// formulário da Nova task e as listas de pendências e finalizadas. As regras puras (ordem, árvore, contagens, rótulos) estão em
-// `compartilhado/tasks.ts`, com teste.
+// que a executa. Aqui moram o cabeçalho com os seis filtros, a árvore (pai, filhas), a ficha, o formulário da Nova task e as listas
+// de pendências e finalizadas. Clicar numa ficha NAVEGA (a aba da task ou a da atividade, `destinoDaTask`): o detalhe, o status e as
+// ações moram na tela da task (TelaDaTask.tsx). As regras puras (ordem, árvore, contagens, rótulos) estão em `compartilhado/tasks.ts`.
 //
-// Regra de ouro desta tela: nenhum botão finge uma ação. Só existe botão para o que uma rota faz de verdade (criar, comentar,
-// mudar o status, entregar a task aberta à Arquiteta) ou para navegar ("Abrir a atividade").
+// Regra de ouro desta tela: nenhum botão finge uma ação. Só existe botão para o que uma rota faz de verdade (criar) ou para navegar.
 
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
-import Markdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { type ReactNode, useId, useMemo, useState } from 'react'
 import {
   agruparPorItemDoAzure,
   arvoreDeTasks,
   contarPorStatus,
   type ContagemDeTasks,
-  esperaAPo,
   estaFechada,
   linhaDoAzure,
   linhaDoStatus,
@@ -25,15 +21,13 @@ import {
   ROTULO_DO_STATUS,
   rotuloDoIndicador
 } from '../../compartilhado/tasks.ts'
-import { ESTADOS_ATIVOS, type DetalheDaTask, type ResumoProjeto, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
+import { type DetalheDaTask, type ResumoProjeto, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import { BotaoVpn } from './BotaoVpn.tsx'
-import { comentarNaTask, criarTask, detalheDaTask, entregarTask, mudarStatusDaTask, responderAPo } from './dados.ts'
+import { criarTask } from './dados.ts'
 import { projeto as nomeDoProjeto, relativo, usd } from './formatos.ts'
 import { ARQUITETA } from './NovaAtividade.tsx'
 
 const MOSTRAR_POR_PADRAO = 12
-/** O corte da SPEC: acima disto ela fica atrás de "Ver a SPEC", para o detalhe não virar uma parede. */
-const LINHAS_DA_SPEC = 30
 
 // ------------------------------------------------------------------ os filtros da régua de números
 
@@ -81,22 +75,22 @@ export function ReguaDeTasks(p: { contagem: ContagemDeTasks; carregada: boolean;
 
 // ------------------------------------------------------------------ pequenos formatos
 
-const dois = (n: number) => String(n).padStart(2, '0')
+export const dois = (n: number) => String(n).padStart(2, '0')
 /** "05/11": a data curta de uma task fechada (cabe na linha compacta e não se confunde com a hora). */
-function data(iso: string): string {
+export function data(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : `${dois(d.getDate())}/${dois(d.getMonth() + 1)}`
 }
 /** "21/11 14:02": a data e a hora curtas de um evento da task. */
-function dataHora(iso: string): string {
+export function dataHora(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : `${dois(d.getDate())}/${dois(d.getMonth() + 1)} ${dois(d.getHours())}:${dois(d.getMinutes())}`
 }
 const QUEM: Record<string, string> = { jean: 'Você', po: 'PO', arquiteta: 'Arquiteta', techlead: 'Techlead', qa: 'QA', mikoshi: 'Mikoshi' }
-const quem = (por: string | undefined) => (por ? (QUEM[por] ?? por) : 'Mikoshi')
+export const quem = (por: string | undefined) => (por ? (QUEM[por] ?? por) : 'Mikoshi')
 
 /** "origem: card 22276 do Azure · nasceu 21/11 14:02 · SPEC da PO 14:06". */
-function linhaDaOrigem(t: DetalheDaTask): string {
+export function linhaDaOrigem(t: DetalheDaTask): string {
   const o = t.origem
   const de =
     o.tipo === 'azure'
@@ -122,11 +116,9 @@ const aoVivo = (t: TaskDaTela) => (t.atividade?.custo.aoVivo ? '≈ ' : '')
 type PropsDeBloco = {
   task: TaskDaTela
   agora: number
-  aberta: boolean
-  aoAlternar: (id: string) => void
-  /** O que abre embaixo da ficha, dentro do mesmo bloco. */
-  detalhe: ReactNode
-  /** Na Principal: a sigla do projeto vai no indicador e o número da task embaixo; o clique leva ao projeto (não expande, então sem `aria-expanded`). */
+  /** O clique navega: a aba da atividade ligada ou a da task (`destinoDaTask`); quem decide é a tela que monta a ficha. */
+  aoAbrir: (t: TaskDaTela) => void
+  /** Na Principal: a sigla do projeto vai no indicador e o número da task embaixo. */
   sigla?: string
   /** Na Principal: o que vai na coluna da direita no lugar de "há quanto tempo" e custo (ex.: "chegou 09:12"). */
   numero?: string
@@ -134,7 +126,7 @@ type PropsDeBloco = {
   po?: TasksDoProjeto['po']
 }
 
-/** A ficha de uma task: indicador (número e rótulo), nome (título e linha de status) e números (tempo e custo). O clique abre o detalhe no lugar. */
+/** A ficha de uma task: indicador (número e rótulo), nome (título e linha de status) e números (tempo e custo). O clique leva à aba dela. */
 export function BlocoDeTask(p: PropsDeBloco) {
   const t = p.task
   const fechada = estaFechada(t)
@@ -142,8 +134,8 @@ export function BlocoDeTask(p: PropsDeBloco) {
   const linha = linhaDoStatus(t, (iso) => relativo(iso, p.agora), data, p.po)
   const poEscrevendo = t.status === 'nova' && p.po?.rodando === t.id
   return (
-    <section className="task-bloco" data-task={t.id} data-status={t.status} data-fechada={fechada || undefined} data-aberta={p.aberta || undefined} aria-label={`Task ${t.id}, ${ROTULO_DO_STATUS[t.status]}${p.sigla ? `, ${nomeDoProjeto(t.apelido)}` : ''}`}>
-      <button type="button" className="task-ficha" aria-expanded={p.sigla ? undefined : p.aberta} onClick={() => p.aoAlternar(t.id)}>
+    <section className="task-bloco" data-task={t.id} data-status={t.status} data-fechada={fechada || undefined} aria-label={`Task ${t.id}, ${ROTULO_DO_STATUS[t.status]}${p.sigla ? `, ${nomeDoProjeto(t.apelido)}` : ''}`}>
+      <button type="button" className="task-ficha" onClick={() => p.aoAbrir(t)}>
         {p.sigla ? (
           <span className="task-ind task-ind-sigla">
             <span className="task-sigla">{p.sigla}</span>
@@ -182,20 +174,19 @@ export function BlocoDeTask(p: PropsDeBloco) {
           )}
         </span>
       </button>
-      {p.aberta && p.detalhe}
     </section>
   )
 }
 
-/** A linha de cabeçalho de uma task que tem filhas: número, título, a etiqueta do Azure e os segmentos de progresso. Também abre o detalhe do pai. */
+/** A linha de cabeçalho de uma task que tem filhas: número, título, a etiqueta do Azure e os segmentos de progresso. Também leva à aba do pai. */
 /** `filhas` são TODAS as filhas, mesmo com um filtro ligado: o progresso do pai não muda porque o Jean filtrou a lista. */
 function CabecalhoDoPai(p: PropsDeBloco & { filhas: TaskDaTela[] }) {
   const t = p.task
   const { feitas, total } = progressoDoPai(p.filhas)
   const segmentos = Array.from({ length: total }, (_, i) => i < feitas)
   return (
-    <section className="task-pai" data-task={t.id} data-aberta={p.aberta || undefined} aria-label={`Task ${t.id}, com ${total} filhas`}>
-      <button type="button" className="task-pai-cab" aria-expanded={p.aberta} onClick={() => p.aoAlternar(t.id)}>
+    <section className="task-pai" data-task={t.id} aria-label={`Task ${t.id}, com ${total} filhas`}>
+      <button type="button" className="task-pai-cab" onClick={() => p.aoAbrir(t)}>
         <span className="task-id">{t.id}</span>
         <strong>{t.titulo}</strong>
         {t.azure?.estado && <span className="task-tag">Azure · {t.azure.estado}</span>}
@@ -208,296 +199,7 @@ function CabecalhoDoPai(p: PropsDeBloco & { filhas: TaskDaTela[] }) {
           {feitas} de {total} finalizadas
         </span>
       </button>
-      {p.aberta && p.detalhe}
     </section>
-  )
-}
-
-// ------------------------------------------------------------------ o detalhe
-
-type PropsDoDetalhe = {
-  apelido: string
-  task: TaskDaTela
-  escrita: boolean
-  versao: number
-  aoAbrirAtividade: (slug: string) => void
-  /** Depois de uma gravação que deu certo: recarrega a lista e o detalhe. */
-  aoGravou: () => void
-}
-
-/** A atividade ligada corre: quem manda na task é ela, então a task não oferece mudar o status. */
-const mandaAAtividade = (t: TaskDaTela) =>
-  (t.status === 'executando' || t.status === 'espera-voce') && !!t.atividade && t.atividade.local === 'atividades' && ESTADOS_ATIVOS.includes(t.atividade.estado)
-
-type AcaoDeStatus = { rotulo: string; para: 'nova' | 'cancelada'; confirma: boolean }
-/** As ações de status que valem para o status GRAVADO (o que a ponte confere); a ponte recusa o resto com a mensagem dela. */
-function acoesDeStatus(t: TaskDaTela): AcaoDeStatus[] {
-  if (mandaAAtividade(t)) return []
-  switch (t.gravado) {
-    case 'pendencia':
-      return [
-        { rotulo: 'Priorizar', para: 'nova', confirma: false },
-        { rotulo: 'Descartar', para: 'cancelada', confirma: true }
-      ]
-    // A task em erro (a PO desistiu depois de duas tentativas, por exemplo) volta a `nova` por decisão do dono: a ponte zera as tentativas
-    // nessa volta e a PO a pega de novo. Sem esta ação a task em erro só tinha como sair cancelada.
-    case 'erro':
-      return [
-        { rotulo: 'Tentar de novo', para: 'nova', confirma: false },
-        { rotulo: 'Cancelar task', para: 'cancelada', confirma: true }
-      ]
-    case 'nova':
-    case 'aberta':
-    case 'espera-voce':
-    // Bloqueada só cancela: voltar "para o status de antes" não é possível pela rota.
-    case 'bloqueada':
-      return [{ rotulo: 'Cancelar task', para: 'cancelada', confirma: true }]
-    case 'finalizada':
-    case 'cancelada':
-      return [{ rotulo: 'Reabrir', para: 'nova', confirma: false }]
-  }
-}
-
-function DetalheDaTaskTela(p: PropsDoDetalhe) {
-  const { apelido, task } = p
-  const [d, setD] = useState<DetalheDaTask | null>(null)
-  const [erro, setErro] = useState(false)
-  const [texto, setTexto] = useState('')
-  const [ocupado, setOcupado] = useState(false)
-  const [recusa, setRecusa] = useState<string | null>(null)
-  const [confirmando, setConfirmando] = useState<AcaoDeStatus | null>(null)
-  const [entregando, setEntregando] = useState(false)
-  const [resposta, setResposta] = useState('')
-  const [respondendo, setRespondendo] = useState(false)
-  const [motivo, setMotivo] = useState('')
-  const idComentario = useId()
-  const idResposta = useId()
-  const idMotivo = useId()
-
-  // Relê quando a task muda no disco (`mudouEm`/status vêm da lista, que já se atualiza sozinha) e depois de cada gravação (`versao`).
-  useEffect(() => {
-    let vivo = true
-    detalheDaTask(apelido, task.id)
-      .then((x) => vivo && (setD(x), setErro(false)))
-      .catch(() => vivo && setErro(true))
-    return () => {
-      vivo = false
-    }
-  }, [apelido, task.id, task.mudouEm, task.status, p.versao])
-
-  async function gravar(fazer: () => Promise<{ ok: true } | { ok: false; mensagem: string }>) {
-    setOcupado(true)
-    setRecusa(null)
-    const r = await fazer()
-    setOcupado(false)
-    if (!r.ok) {
-      setRecusa(r.mensagem)
-      return false
-    }
-    p.aoGravou()
-    return true
-  }
-
-  const comentar = async () => {
-    if (await gravar(() => comentarNaTask(apelido, task.id, texto.trim()))) setTexto('')
-  }
-  const mudar = async (a: AcaoDeStatus) => {
-    const feito = await gravar(() => mudarStatusDaTask(apelido, task.id, a.para, a.confirma ? motivo.trim() || undefined : undefined))
-    if (feito) {
-      setConfirmando(null)
-      setMotivo('')
-    }
-  }
-
-  // A resposta à PO: grava o comentário e devolve a task a `nova`; a lista recarrega e a ficha já aparece como "na fila da PO".
-  const responder = async () => {
-    setRespondendo(true)
-    const feito = await gravar(() => responderAPo(apelido, task.id, resposta.trim()))
-    setRespondendo(false)
-    if (feito) setResposta('')
-  }
-
-  // Entregar abre uma atividade e começa a gastar: por isso a confirmação no próprio bloco, e o envio não repete enquanto espera.
-  const entregar = async () => {
-    setOcupado(true)
-    setRecusa(null)
-    const r = await entregarTask(apelido, task.id)
-    setOcupado(false)
-    setEntregando(false)
-    if (!r.ok) return setRecusa(r.mensagem)
-    p.aoGravou()
-    p.aoAbrirAtividade(r.slug)
-  }
-
-  const comentarios = useMemo(() => (d?.eventos ?? []).filter((e) => e.tipo === 'comentario' && e.texto).sort((a, b) => Date.parse(a.em) - Date.parse(b.em)), [d])
-  const acoes = acoesDeStatus(task)
-  const daPo = esperaAPo(task)
-  // Só a task `aberta` DE VERDADE (gravada e exibida): com atividade viva o exibido é outro e a entrega já aconteceu.
-  const podeEntregar = p.escrita && task.gravado === 'aberta' && task.status === 'aberta' && !!d?.specMd?.trim()
-  const ultima = task.atividade ? task.atividades[task.atividades.length - 1] : undefined
-  const linhasDaSpec = d?.specMd ? d.specMd.split('\n').length : 0
-  const spec = d?.specMd ? (
-    <div className="task-doc doc">
-      <Markdown remarkPlugins={[remarkGfm]}>{d.specMd}</Markdown>
-    </div>
-  ) : null
-
-  return (
-    <div className="task-detalhe">
-      {!d && <p className="task-quieto">{erro ? 'Não consegui ler o detalhe desta task. Tento de novo quando ela mudar.' : 'Carregando o detalhe…'}</p>}
-      {d && (
-        <>
-          {(d.perguntas.length > 0 || (daPo && (d.po?.proposta.length ?? 0) > 0)) && (
-            <div className="task-secao">
-              <h3>{daPo ? 'A PO pergunta' : 'Perguntas em aberto'}</h3>
-              {d.perguntas.length > 0 && (
-                <ul className="task-perguntas">
-                  {d.perguntas.map((q, i) => (
-                    <li key={i}>{q}</li>
-                  ))}
-                </ul>
-              )}
-              {daPo && d.po && d.po.proposta.length > 0 && (
-                <>
-                  <p className="task-quieto">A PO propõe dividir esta task em {d.po.proposta.length === 1 ? 'uma task' : `${d.po.proposta.length} tasks`}:</p>
-                  <ol className="task-perguntas">
-                    {d.po.proposta.map((x, i) => (
-                      <li key={i}>{x.titulo}</li>
-                    ))}
-                  </ol>
-                </>
-              )}
-            </div>
-          )}
-          {daPo && p.escrita && (
-            <div className="task-secao">
-              <label htmlFor={idResposta}>Sua resposta</label>
-              <textarea id={idResposta} className="task-campo" rows={3} maxLength={2000} value={resposta} disabled={ocupado} onChange={(e) => setResposta(e.target.value)} placeholder="Responda às perguntas da PO." />
-              <p className="task-quieto">A PO lê a sua resposta e tenta de novo. Para aceitar a divisão, responda sim.</p>
-              <div className="task-acoes">
-                <button type="button" className="botao principal" disabled={ocupado || !resposta.trim()} onClick={() => void responder()}>
-                  {respondendo ? 'Enviando…' : 'Responder à PO'}
-                </button>
-              </div>
-            </div>
-          )}
-          {d.pedido && (
-            <div className="task-secao">
-              <h3>Pedido</h3>
-              <p className="task-texto">{d.pedido}</p>
-            </div>
-          )}
-          {spec &&
-            (linhasDaSpec > LINHAS_DA_SPEC ? (
-              <details className="task-recolhido">
-                <summary>Ver a SPEC</summary>
-                {spec}
-              </details>
-            ) : (
-              <div className="task-secao">
-                <h3>SPEC</h3>
-                {spec}
-              </div>
-            ))}
-          <p className="task-origem">{linhaDaOrigem(d)}</p>
-          {d.retratoDoAzure && (
-            <details className="task-recolhido">
-              <summary>Ver o card no Azure (descrição e comentários)</summary>
-              {/* Texto de terceiros: cru, sem interpretar HTML nem markdown. */}
-              <pre className="task-azure">{d.retratoDoAzure}</pre>
-            </details>
-          )}
-          {comentarios.length > 0 && (
-            <div className="task-secao">
-              <h3>Comentários</h3>
-              <ol className="task-comentarios">
-                {comentarios.map((e, i) => (
-                  <li key={`${e.em}-${i}`}>
-                    <span className="task-quem">
-                      {quem(e.por)} · {dataHora(e.em)}
-                    </span>
-                    <p className="task-texto">{e.texto}</p>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-        </>
-      )}
-
-      {ultima && (
-        <div className="task-acoes">
-          <button type="button" className="task-botao" onClick={() => p.aoAbrirAtividade(ultima)}>
-            Abrir a atividade
-          </button>
-        </div>
-      )}
-
-      {p.escrita && (
-        <>
-          <div className="task-secao">
-            <label htmlFor={idComentario}>Comentário</label>
-            <textarea id={idComentario} className="task-campo" rows={2} maxLength={2000} value={texto} disabled={ocupado} onChange={(e) => setTexto(e.target.value)} placeholder="Escreva um comentário para registrar nesta task." />
-          </div>
-          <div className="task-acoes">
-            {podeEntregar && !entregando && (
-              <button type="button" className="botao principal" disabled={ocupado} onClick={() => (setEntregando(true), setConfirmando(null), setRecusa(null))}>
-                Entregar à Arquiteta
-              </button>
-            )}
-            <button type="button" className="task-botao" disabled={ocupado || !texto.trim()} onClick={comentar}>
-              Enviar comentário
-            </button>
-            {!confirmando &&
-              acoes.map((a) => (
-                <button
-                  key={a.rotulo}
-                  type="button"
-                  className="task-botao"
-                  disabled={ocupado}
-                  onClick={() => (a.confirma ? (setConfirmando(a), setRecusa(null)) : mudar(a))}
-                >
-                  {a.rotulo}
-                </button>
-              ))}
-          </div>
-          {podeEntregar && entregando && (
-            <div className="task-confirma" role="group" aria-label="Confirmar a entrega à Arquiteta">
-              <p>Entregar a {task.id} à Arquiteta? Ela lê a SPEC, monta o plano e pede o seu ok. Isto abre uma atividade e começa a gastar.</p>
-              <div className="task-acoes">
-                <button type="button" className="botao principal" disabled={ocupado} onClick={() => void entregar()}>
-                  {ocupado ? 'Entregando…' : 'Entregar agora'}
-                </button>
-                <button type="button" className="task-botao" disabled={ocupado} onClick={() => setEntregando(false)}>
-                  Voltar
-                </button>
-              </div>
-            </div>
-          )}
-          {confirmando && (
-            <div className="task-confirma" role="group" aria-label={`Confirmar: ${confirmando.rotulo}`}>
-              <p>{confirmando.rotulo === 'Descartar' ? 'Descartar esta pendência?' : 'Cancelar esta task?'} Ela sai da lista de abertas e pode ser reaberta depois.</p>
-              <label htmlFor={idMotivo}>Motivo (opcional)</label>
-              <input id={idMotivo} className="task-campo" maxLength={300} value={motivo} disabled={ocupado} onChange={(e) => setMotivo(e.target.value)} />
-              <div className="task-acoes">
-                <button type="button" className="task-botao cheio" disabled={ocupado} onClick={() => mudar(confirmando)}>
-                  {confirmando.rotulo === 'Descartar' ? 'Confirmar o descarte' : 'Confirmar o cancelamento'}
-                </button>
-                <button type="button" className="task-botao" disabled={ocupado} onClick={() => setConfirmando(null)}>
-                  Voltar
-                </button>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-      {recusa && (
-        <p className="task-recusa" role="alert">
-          <span className="task-ponto" aria-hidden="true" />
-          <strong>Não gravou.</strong> {recusa}
-        </p>
-      )}
-    </div>
   )
 }
 
@@ -621,7 +323,10 @@ export function AreaDasTasks(p: {
   erro: string | null
   recarregar: () => void
   agora: number
-  aoAbrir: (slug: string) => void
+  /** Clicar numa task: a aba da atividade ligada ou a da task (`destinoDaTask`). */
+  aoTask: (t: TaskDaTela) => void
+  /** A task que acabou de ser criada no formulário: ainda nem chegou à lista, então vai pelo id. */
+  aoTaskPorId: (id: string) => void
   aoNova: () => void
   aoConfig: () => void
   /** As gavetas Terminal e Banco são da mesa toda (App): aqui só os botões que as abrem. */
@@ -635,39 +340,12 @@ export function AreaDasTasks(p: {
   avisos: ReactNode
   /** As atividades que nenhuma task cita, com os mesmos grupos de sempre; `null` quando não há nenhuma. */
   atividadesSemTask: ReactNode
-  /** A task a deixar aberta e à vista quando a lista chegar (vinda da Principal). Lida uma vez; sem ela a tela se comporta como sempre. */
-  abrirTask?: string | null
 }) {
   const { dados } = p
   const [filtro, setFiltro] = useState<Filtro | null>(null)
-  const [aberta, setAberta] = useState<string | null>(null)
-  // A task pedida pode chegar antes da lista (a rota das tasks ainda carrega): guarda-se o pedido e se cumpre uma vez, quando `dados` chega.
-  const pedida = useRef(p.abrirTask ?? null)
-  const rolarAte = useRef<string | null>(null)
   const [formAberto, setFormAberto] = useState(false)
-  const [versao, setVersao] = useState(0)
   const [pendenciasAbertas, setPendenciasAbertas] = useState(false)
   const [fechadasAbertas, setFechadasAbertas] = useState(false)
-
-  // Cumpre o pedido da Principal: abre a task e, se ela mora numa lista recolhida (pendência, finalizada), abre a lista também.
-  useEffect(() => {
-    if (!pedida.current || !dados) return
-    const t = dados.tasks.find((x) => x.id === pedida.current)
-    pedida.current = null
-    if (!t) return
-    if (t.status === 'pendencia') setPendenciasAbertas(true)
-    if (estaFechada(t)) setFechadasAbertas(true)
-    setAberta(t.id)
-    rolarAte.current = t.id
-  }, [dados])
-  // Depois que o detalhe entrou no DOM, rola até a task (o detalhe empurra a ficha, então não dá para rolar antes).
-  useEffect(() => {
-    const id = rolarAte.current
-    if (!id || aberta !== id) return
-    rolarAte.current = null
-    const alvo = [...document.querySelectorAll<HTMLElement>('[data-task]')].find((e) => e.dataset.task === id)
-    alvo?.scrollIntoView({ block: 'start' })
-  }, [aberta, dados])
 
   const arvore = useMemo(() => arvoreDeTasks(dados?.tasks ?? []), [dados])
   const contagem = useMemo(() => contarPorStatus(dados?.tasks ?? []), [dados])
@@ -675,13 +353,7 @@ export function AreaDasTasks(p: {
   const temTasks = (dados?.tasks.length ?? 0) > 0
   const statusFiltrado = filtro ? STATUS_DO_FILTRO[filtro] : undefined
 
-  const alternar = (id: string) => setAberta((x) => (x === id ? null : id))
-  const aoGravou = () => {
-    setVersao((n) => n + 1)
-    p.recarregar()
-  }
-  const detalheDe = (t: TaskDaTela) => <DetalheDaTaskTela key={t.id} apelido={p.apelido} task={t} escrita={escrita} versao={versao} aoAbrirAtividade={p.aoAbrir} aoGravou={aoGravou} />
-  const bloco = (t: TaskDaTela) => <BlocoDeTask task={t} agora={p.agora} aberta={aberta === t.id} aoAlternar={alternar} detalhe={detalheDe(t)} po={dados?.po} />
+  const bloco = (t: TaskDaTela) => <BlocoDeTask task={t} agora={p.agora} aoAbrir={p.aoTask} po={dados?.po} />
 
   // O filtro de status recorta a árvore: a task que bate, e o pai de quem bate (só o cabeçalho, para não perder o contexto).
   const nosVisiveis = (no: NoDaArvore): NoDaArvore | null => {
@@ -696,7 +368,6 @@ export function AreaDasTasks(p: {
 
   const filtrarPor = (f: Filtro) => {
     setFiltro((atual) => (atual === f ? null : f))
-    setAberta(null)
   }
   const filtroDoPe = filtro === 'pendencias' || filtro === 'finalizadas'
   const mostrarArvore = !filtroDoPe
@@ -773,8 +444,8 @@ export function AreaDasTasks(p: {
           aoCriou={(id) => {
             setFormAberto(false)
             setFiltro(null)
-            setAberta(id)
-            aoGravou()
+            p.recarregar()
+            p.aoTaskPorId(id)
           }}
         />
       )}
@@ -827,7 +498,7 @@ export function AreaDasTasks(p: {
                       <div key={no.task.id}>{bloco(no.task)}</div>
                     ) : (
                       <div key={no.task.id} className="task-familia">
-                        <CabecalhoDoPai task={no.task} filhas={arvore.topo.find((n) => n.task.id === no.task.id)?.filhas ?? no.filhas} agora={p.agora} aberta={aberta === no.task.id} aoAlternar={alternar} detalhe={detalheDe(no.task)} />
+                        <CabecalhoDoPai task={no.task} filhas={arvore.topo.find((n) => n.task.id === no.task.id)?.filhas ?? no.filhas} agora={p.agora} aoAbrir={p.aoTask} />
                         <div className="task-filhas">
                           {no.filhas.map((f) => (
                             <div key={f.id}>{bloco(f)}</div>

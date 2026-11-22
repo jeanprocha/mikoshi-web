@@ -8,11 +8,12 @@ import { loginExpirado, ouvirLogin } from './login.ts'
 import { ouvirVersao, versaoNova } from './versao.ts'
 import { ultimaRespostaDoJean } from '../../compartilhado/repeticao.ts'
 import { Abas } from './Abas.tsx'
-import { type Ativa, rotaDaWorkstation, useAbas } from './abas.ts'
+import { type Ativa, ativaDaTask, rotaDaWorkstation, useAbas } from './abas.ts'
 import { Baia } from './Baia.tsx'
-import { useAgora, useAtividade, useConversa, useLista, useProjetos } from './dados.ts'
+import { useAgora, useAtividade, useConversa, useLista, useProjetos, useTasksDoProjeto } from './dados.ts'
 import { COM_ARTIGO, projeto } from './formatos.ts'
-import { type ContextoDaConversa, ESTADOS_ATIVOS } from '../../compartilhado/tipos.ts'
+import { type ContextoDaConversa, ESTADOS_ATIVOS, type TaskDaTela } from '../../compartilhado/tipos.ts'
+import { destinoDaTask } from '../../compartilhado/tasks.ts'
 import { ABA_CARTAO, Gaveta } from './Gaveta.tsx'
 import { cartoesDaAtividade } from '../../compartilhado/avisos.ts'
 import { EVENTO_VER_CARTAO } from './Frequencia.tsx'
@@ -23,11 +24,12 @@ import { Liberar } from './Liberar.tsx'
 import { Regua } from './Regua.tsx'
 import { NovoProjeto } from './NovoProjeto.tsx'
 import { modeloDaQaDe } from '../../compartilhado/agentes.ts'
-import { pedirTask, useRota } from './navegacao.ts'
+import { useRota } from './navegacao.ts'
 import { Configuracao } from './Configuracao.tsx'
 import { ChatsPrincipais } from './ChatsPrincipais.tsx'
 import { Dividido } from './Dividido.tsx'
 import { AbaNova, Projeto } from './Projeto.tsx'
+import { TelaDaTask } from './TelaDaTask.tsx'
 import { Trabalho } from './Trabalho.tsx'
 import { AppCelular } from './celular/AppCelular.tsx'
 import { useCelular, useVisao } from './celular/rota.ts'
@@ -117,12 +119,15 @@ function AppMesa() {
 
   // A workstation aberta: a do endereço, ou a dona da atividade aberta.
   const dona = slug ? ([...(lista?.emCurso ?? []), ...(lista?.backlog ?? [])].find((a) => a.slug === slug)?.apelido ?? detalhe?.resumo.apelido ?? null) : null
-  const ws = rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config' ? rota.apelido : dona
-  const ativa: Ativa = rota.tipo === 'nova' ? 'nova' : rota.tipo === 'config' ? 'config' : slug ?? 'geral'
-  const abas = useAbas(ws, lista)
+  const ws = rota.tipo === 'projeto' || rota.tipo === 'task' || rota.tipo === 'nova' || rota.tipo === 'config' ? rota.apelido : dona
+  const ativa: Ativa = rota.tipo === 'task' ? ativaDaTask(rota.id) : rota.tipo === 'nova' ? 'nova' : rota.tipo === 'config' ? 'config' : slug ?? 'geral'
+  // 21/11: as tasks do projeto na tela são lidas aqui (e não só na página do projeto): a barra de abas, a tela da task e o link
+  // "task <id>" da atividade precisam das mesmas, e uma leitura só evita três relógios de atualização.
+  const tasksDoWs = useTasksDoProjeto(ws)
+  const abas = useAbas(ws, lista, tasksDoWs.dados)
   // §11 (docs/CONVERSA-NA-WEB.md, revisão de 31/10 à tarde): a conversa principal é a METADE ESQUERDA da home e das telas do
   // projeto — a direita é o conteúdo da tela —, com a etiqueta de onde o Jean está; na atividade o chat da esquerda é o dela.
-  const contextoDaPrincipal: ContextoDaConversa | null = rota.tipo === 'inicio' ? { tela: 'home' } : (rota.tipo === 'projeto' || rota.tipo === 'nova' || rota.tipo === 'config') && ws ? { tela: 'projeto', apelido: ws } : null
+  const contextoDaPrincipal: ContextoDaConversa | null = rota.tipo === 'inicio' ? { tela: 'home' } : (rota.tipo === 'projeto' || rota.tipo === 'task' || rota.tipo === 'nova' || rota.tipo === 'config') && ws ? { tela: 'projeto', apelido: ws } : null
   // 31/10: o chat principal tem abas (um chat novo é outra sessão do Claude Code).
   // A seta adia a leitura: `abrirAtividade` é declarada mais abaixo (const), e o JSX desta linha roda antes dela.
   const chatPrincipal = contextoDaPrincipal && <ChatsPrincipais contexto={contextoDaPrincipal} agora={agora} aoAbrirAtividade={(s) => abrirAtividade(s)} />
@@ -133,15 +138,18 @@ function AppMesa() {
     if (!ws) return
     if (slug) abas.abrir(slug)
     if (ativa === 'config') abas.abrirConfig()
+    if (rota.tipo === 'task') abas.abrirTask(rota.id)
     abas.lembrar(ativa)
   }, [ws, ativa])
 
   const abrirAtividade = (s: string) => ir({ tipo: 'atividade', slug: s })
-  // A Principal leva à Visão geral do projeto da task, que abre a task (o pedido vai por `navegacao.ts`, lido uma vez pela tela do projeto).
-  const abrirTask = (apelido: string, id: string) => {
-    pedirTask(apelido, id)
-    ir({ tipo: 'projeto', apelido })
+  // Clicar numa task (nas listas do projeto e da Principal): a aba da atividade quando a situação da task vem de uma atividade viva,
+  // e a aba da própria task em todos os outros casos (a regra é `destinoDaTask`, com teste).
+  const abrirTask = (t: TaskDaTela) => {
+    const d = destinoDaTask(t)
+    ir(d.tipo === 'atividade' ? { tipo: 'atividade', slug: d.slug } : { tipo: 'task', apelido: t.apelido, id: d.id })
   }
+  const abrirTaskPorId = (apelido: string, id: string) => ir({ tipo: 'task', apelido, id })
   const abrirWorkstation = (apelido: string) => ir(rotaDaWorkstation(apelido, lista))
   // Clicar no projeto que já está aberto leva à Visão geral dele (pedido do Jean, 2026-10-24); um projeto de fora
   // abre na última aba que ele tinha, como sempre.
@@ -157,6 +165,12 @@ function AppMesa() {
       ir(vizinha ? { tipo: 'atividade', slug: vizinha.slug } : { tipo: 'projeto', apelido: ws }, true)
     }
     abas.fechar(a)
+  }
+
+  // Fechar a aba da task que está na tela leva à Visão geral do projeto (as tasks não têm "vizinha" como as atividades).
+  const fecharTask = (id: string) => {
+    if (ativa === ativaDaTask(id) && ws) ir({ tipo: 'projeto', apelido: ws }, true)
+    abas.fecharTask(id)
   }
 
   const fecharConfig = () => {
@@ -253,8 +267,8 @@ function AppMesa() {
     // G.29: o título da aba do navegador diz com quem está a bola ("com o techlead"), para ver de outra janela.
     const r = detalhe?.resumo
     const comQuem = slug && r && r.local === 'atividades' && ESTADOS_ATIVOS.includes(r.estado) ? `com ${COM_ARTIGO[r.agente]}` : null
-    document.title = [slug ? r?.titulo : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : rota.tipo === 'regua' ? (rota.referencia ? `Régua ${rota.referencia}` : 'Régua') : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
-  }, [detalhe?.resumo.titulo, detalhe?.resumo.agente, detalhe?.resumo.estado, slug, ws, rota.tipo, projetos])
+    document.title = [slug ? r?.titulo : rota.tipo === 'task' ? `Task ${rota.id}` : rota.tipo === 'nova' ? 'Nova atividade' : rota.tipo === 'config' ? 'Configuração' : rota.tipo === 'regua' ? (rota.referencia ? `Régua ${rota.referencia}` : 'Régua') : null, comQuem, onde ?? (rota.tipo === 'inicio' ? 'Projetos' : null), 'Mikoshi'].filter(Boolean).join(' · ')
+  }, [detalhe?.resumo.titulo, detalhe?.resumo.agente, detalhe?.resumo.estado, slug, ws, rota.tipo, rota.tipo === 'task' ? rota.id : null, projetos])
 
   const registrado = !!ws && !!projetos?.some((p) => p.apelido === ws)
 
@@ -300,17 +314,22 @@ function AppMesa() {
                 aoFecharConfig={fecharConfig}
                 aoAbrir={abrirAtividade}
                 aoFechar={fecharAba}
+                tasks={abas.tasks}
+                aoAbrirTask={(id) => ir({ tipo: 'task', apelido: ws, id })}
+                aoFecharTask={fecharTask}
                 aoNova={() => novaNo(ws)}
               />
             )}
-            {rota.tipo === 'projeto' || rota.tipo === 'config' || rota.tipo === 'nova' ? (
+            {rota.tipo === 'projeto' || rota.tipo === 'task' || rota.tipo === 'config' || rota.tipo === 'nova' ? (
               <Dividido
                 className="tela"
-                rotulo={rota.tipo === 'projeto' ? 'Projeto' : rota.tipo === 'config' ? 'Configuração' : 'Nova atividade'}
+                rotulo={rota.tipo === 'projeto' ? 'Projeto' : rota.tipo === 'task' ? 'Task' : rota.tipo === 'config' ? 'Configuração' : 'Nova atividade'}
                 esquerda={chatPrincipal}
                 direita={
                   rota.tipo === 'projeto' ? (
-                    <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoNova={() => novaNo(rota.apelido)} aoConfig={() => ir({ tipo: 'config', apelido: rota.apelido })} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} bancoAberto={bancoAberto} aoAbrirBanco={abrirBanco} />
+                    <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoTask={abrirTask} aoTaskPorId={(id) => abrirTaskPorId(rota.apelido, id)} tasks={tasksDoWs} aoNova={() => novaNo(rota.apelido)} aoConfig={() => ir({ tipo: 'config', apelido: rota.apelido })} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} bancoAberto={bancoAberto} aoAbrirBanco={abrirBanco} />
+                  ) : rota.tipo === 'task' ? (
+                    <TelaDaTask key={`${rota.apelido}/${rota.id}`} apelido={rota.apelido} id={rota.id} tasks={tasksDoWs} lista={lista} agora={agora} aoAbrirAtividade={abrirAtividade} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} bancoAberto={bancoAberto} aoAbrirBanco={abrirBanco} />
                   ) : rota.tipo === 'config' ? (
                     <Configuracao
                       apelido={rota.apelido}
@@ -325,7 +344,7 @@ function AppMesa() {
                 }
               />
             ) : detalhe ? (
-              <Trabalho detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} bancoAberto={bancoAberto} aoAbrirBanco={abrirBanco} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
+              <Trabalho taskDaAtividade={tasksDoWs.dados?.tasks.find((t) => t.atividades.includes(detalhe.resumo.slug))?.id ?? null} aoAbrirTask={(id) => ir({ tipo: 'task', apelido: detalhe.resumo.apelido, id })} detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} bancoAberto={bancoAberto} aoAbrirBanco={abrirBanco} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (
               <main className="trabalho">
                 <div className="vazio">
@@ -344,7 +363,7 @@ function AppMesa() {
       </div>
       <GavetaTerminal aberta={terminalAberto} aoFechar={fecharTerminal} />
       {/* O banco é o do projeto na tela: o da atividade aberta ou, na Visão geral (21/11), o do próprio projeto. */}
-      <GavetaBanco aberta={bancoAberto} apelido={rota.tipo === 'projeto' ? rota.apelido : (detalhe?.resumo.apelido ?? null)} aoFechar={fecharBanco} />
+      <GavetaBanco aberta={bancoAberto} apelido={rota.tipo === 'projeto' || rota.tipo === 'task' ? rota.apelido : (detalhe?.resumo.apelido ?? null)} aoFechar={fecharBanco} />
       <Liberar />
       <NovoProjeto
         aberto={criandoProjeto}

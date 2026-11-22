@@ -10,7 +10,8 @@ import { type MouseEvent, useEffect, useRef } from 'react'
 import { ROTULO_ENCERRADA } from '../../compartilhado/dispensa.ts'
 import { decidirSinal } from '../../compartilhado/sinal.ts'
 import { ESTADOS_ATIVOS, type Resumo, type ResumoProjeto } from '../../compartilhado/tipos.ts'
-import type { Ativa } from './abas.ts'
+import { sinalDaTask } from '../../compartilhado/tasks.ts'
+import { type AbaDeTask, type Ativa, ativaDaTask } from './abas.ts'
 import { COM_ARTIGO, ESTADO, projeto, sigla } from './formatos.ts'
 
 /**
@@ -52,6 +53,10 @@ export function Abas(p: {
   aoFecharConfig: () => void
   aoAbrir: (slug: string) => void
   aoFechar: (a: Resumo) => void
+  /** 21/11: as abas das tasks abertas, antes das atividades (a task é a unidade de trabalho; a atividade, o que a executa). */
+  tasks: AbaDeTask[]
+  aoAbrirTask: (id: string) => void
+  aoFecharTask: (id: string) => void
   aoNova: () => void
 }) {
   const barra = useRef<HTMLDivElement>(null)
@@ -86,6 +91,22 @@ export function Abas(p: {
             </button>
           </div>
         )}
+        {p.tasks.map(({ id, task }) => {
+          const sinal = task ? sinalDaTask(task.status) : { cor: 'neutro' as const, rotulo: 'carregando' }
+          const titulo = `${id}${task ? ` · ${task.titulo}` : ''}`
+          const atual = p.ativa === ativaDaTask(id)
+          return (
+            <div key={`task:${id}`} className="aba aba-task" data-tipo="task" data-cor={sinal.cor} data-atual={atual || undefined} {...fechaNoMeio(() => p.aoFecharTask(id))}>
+              <button className="aba-abrir" aria-current={atual ? 'page' : undefined} onClick={() => p.aoAbrirTask(id)} title={`Task ${titulo} · ${sinal.rotulo}`}>
+                <span className="bolinha" role="img" aria-label={sinal.rotulo} />
+                <span className="aba-titulo">{titulo}</span>
+              </button>
+              <button className="aba-fechar" onClick={() => p.aoFecharTask(id)} aria-label={`Fechar a aba da task ${titulo}`} title="Fechar a aba">
+                ×
+              </button>
+            </div>
+          )
+        })}
         {p.abas.map((a) => {
           const sinal = sinalDaAba(a, p.projeto)
           return (

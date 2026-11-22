@@ -34,7 +34,8 @@ export function visaoDoEndereco(): Visao {
     const parte: ParteDaAtividade = marca === 'pedido' || marca === 'conversa' || marca === 'docs' ? marca : 'resumo'
     return { tela: 'atividade', slug, parte, doc: null }
   }
-  const p = /^\/p\/([a-z0-9][a-z0-9._-]{0,40})(?:\/(nova|config|conversa)(?:\/([a-z]{1,20}))?)?\/?$/.exec(caminho)
+  // `/p/<apelido>/t/<id>` é a aba de uma task na mesa (21/11); o celular não tem tela de task e a leva à tela do projeto.
+  const p = /^\/p\/([a-z0-9][a-z0-9._-]{0,40})(?:\/(nova|config|conversa)(?:\/([a-z]{1,20}))?|\/t\/[A-Za-z0-9][A-Za-z0-9.]{0,19})?\/?$/.exec(caminho)
   if (p) {
     if (p[2] === 'nova') return { tela: 'pedir', apelido: p[1]! }
     if (p[2] === 'config') return { tela: 'config', apelido: p[1]!, secao: p[3] ?? null }

@@ -35,6 +35,7 @@ function task(id: string, status: StatusDaTask = 'aberta', extra: Partial<TaskDa
     azure: null,
     spec: null,
     perguntas: [],
+    perguntasDaPo: [],
     po: null,
     motivo: null,
     criadaEm: '2026-11-01T10:00:00.000Z',

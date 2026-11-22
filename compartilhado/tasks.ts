@@ -1,7 +1,8 @@
 // 21/11/2026: as regras PURAS da tela das tasks (a árvore, as contagens, o rótulo de cada ficha). Sem Node nem DOM: roda no
 // navegador e nos testes. O status que chega aqui é o EXIBIDO (`TaskDaTela.status`), o mesmo que o servidor calcula.
 
-import { alvoDoGate, ESTADOS_ATIVOS, type Resumo, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from './tipos.ts'
+import { alvoDoGate, ESTADOS_ATIVOS, type PerguntaDaSpec, type Resumo, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from './tipos.ts'
+import type { EscolhaDaSpec } from './spec.ts'
 
 export const ROTULO_DO_STATUS: Record<StatusDaTask, string> = {
   nova: 'nova',
@@ -242,6 +243,186 @@ export function linhaDoStatus(t: TaskDaTela, relativo: (iso: string) => string, 
     case 'cancelada':
       return t.mudouEm ? `${rot} ${data(t.mudouEm)}` : rot
   }
+}
+
+// ------------------------------------------------------------------ para onde o clique numa task leva
+
+export type DestinoDaTask = { tipo: 'atividade'; slug: string } | { tipo: 'task'; id: string }
+
+/**
+ * O clique numa task das listas (projeto e Principal). Task e atividade são a mesma coisa para o dono, e a tela da atividade é a
+ * que sabe responder um ok e mostrar a Linha de passos: por isso, quando a situação da task VEM de uma atividade viva (corre, ou
+ * tem pergunta aberta dela), o clique vai para a aba da atividade. Em todo o resto (SPEC pronta, na fila da PO, a PO com perguntas,
+ * erro, bloqueada, pendência, fechada) a atividade não é a dona da situação, e o clique abre a aba da própria task.
+ */
+export function destinoDaTask(t: Pick<TaskDaTela, 'id' | 'status' | 'atividade'>): DestinoDaTask {
+  const a = t.atividade
+  if (viva(a) && (t.status === 'executando' || (t.status === 'espera-voce' && a.perguntaAberta !== null))) return { tipo: 'atividade', slug: a.slug }
+  return { tipo: 'task', id: t.id }
+}
+
+// ------------------------------------------------------------------ a resposta do dono às perguntas da PO
+
+const TETO_DA_PERGUNTA_NA_RESPOSTA = 120
+
+/** A pergunta numa linha só e curta: quebras viram espaço, e o que passa de 120 caracteres termina em reticências. */
+function perguntaCurta(texto: string): string {
+  const t = texto.replace(/\s+/g, ' ').trim()
+  return t.length > TETO_DA_PERGUNTA_NA_RESPOSTA ? `${t.slice(0, TETO_DA_PERGUNTA_NA_RESPOSTA - 1).trimEnd()}…` : t
+}
+
+/** A resposta a UMA pergunta: o texto livre vale mais que a opção marcada (é o dono corrigindo a lista); sem nenhum dos dois, `null`. */
+export const respostaDaPergunta = (e: EscolhaDaSpec | undefined): string | null => e?.outra.trim() || e?.opcao?.trim() || null
+
+/** O dono pode mandar "Responder à PO" quando respondeu pelo menos uma pergunta. */
+export const temRespostaDaPo = (perguntas: PerguntaDaSpec[], escolhas: Record<string, EscolhaDaSpec>): boolean => perguntas.some((p) => respostaDaPergunta(escolhas[p.id]) !== null)
+
+/**
+ * O texto que vai à PO (o `responderAPo` grava como comentário e devolve a task a `nova`): uma linha por pergunta, na ordem delas,
+ * `N. <pergunta> — Resposta: <resposta>`. Pergunta sem resposta sai como `N. <pergunta> — Sem resposta: decida você.`, para a PO
+ * saber que não foi esquecida. A PO lê o comentário como texto, por isso a pergunta vai junto: o número sozinho não diria nada.
+ */
+export function respostaDasPerguntasDaPo(perguntas: PerguntaDaSpec[], escolhas: Record<string, EscolhaDaSpec>): string {
+  return perguntas
+    .map((p, i) => {
+      const r = respostaDaPergunta(escolhas[p.id])
+      return `${i + 1}. ${perguntaCurta(p.texto)} — ${r === null ? 'Sem resposta: decida você.' : `Resposta: ${r}`}`
+    })
+    .join('\n')
+}
+
+// ------------------------------------------------------------------ a bolinha da aba da task
+
+/** A cor da bolinha de uma aba de task, pela situação. A palavra vai junto sempre (`rotulo`): a cor sozinha não diz nada. */
+export function sinalDaTask(status: StatusDaTask): { cor: 'verde' | 'amarelo' | 'vermelho' | 'neutro'; rotulo: string } {
+  const cor = status === 'espera-voce' ? 'amarelo' : status === 'executando' ? 'verde' : status === 'erro' ? 'vermelho' : 'neutro'
+  return { cor, rotulo: ROTULO_DO_STATUS[status] }
+}
+
+// ------------------------------------------------------------------ o status e o que se pode fazer com ele
+
+/** A atividade ligada corre: quem manda na task é ela, então a task não oferece mudar o status. */
+export const mandaAAtividade = (t: Pick<TaskDaTela, 'status' | 'atividade'>) => (t.status === 'executando' || t.status === 'espera-voce') && viva(t.atividade)
+
+/** O que o status quer dizer, numa frase, para quem não sabe de cor a escala (a tela do status não pode ser só uma palavra). */
+export function significadoDoStatus(t: Pick<TaskDaTela, 'status' | 'gravado' | 'atividade' | 'spec' | 'atividades'>): string {
+  switch (t.status) {
+    case 'nova':
+      return 'Registrada, ainda sem SPEC. A PO escreve a SPEC e, se tiver dúvida, devolve a task como "espera você".'
+    case 'aberta':
+      return 'A SPEC está pronta. Falta você entregar a task à Arquiteta, que monta o plano e pede o seu ok.'
+    case 'executando':
+      return 'Uma atividade da Arquiteta está rodando para esta task. Quem manda agora é a atividade: o status acompanha o que ela faz.'
+    case 'espera-voce':
+      return viva(t.atividade) ? 'A atividade ligada está parada esperando o seu ok. Responda na tela da atividade.' : 'A PO fez perguntas e espera a sua resposta para fechar a SPEC.'
+    case 'pendencia':
+      return 'Um achado que ninguém decidiu ainda. Priorizada, vira task nova; descartada, sai da lista.'
+    case 'bloqueada':
+      return 'Parada por um motivo que não é da PO nem da Arquiteta. Só se cancela por aqui.'
+    case 'erro':
+      return 'A PO ou a atividade não conseguiu seguir. Você escolhe entre tentar de novo e cancelar.'
+    case 'finalizada':
+      return 'Entregue e concluída. Reaberta, volta a ser task nova.'
+    case 'cancelada':
+      return 'Não vai mais acontecer. Reaberta, volta a ser task nova.'
+  }
+}
+
+export type AcaoDeStatus = {
+  /** O que o botão diz: o verbo e o objeto ("Priorizar", "Cancelar task"). */
+  rotulo: string
+  para: 'nova' | 'cancelada'
+  /** Pede confirmação e motivo antes de gravar (o que tira a task da lista). */
+  confirma: boolean
+  /** O que acontece quando se clica, numa frase, ao lado do botão. */
+  efeito: string
+}
+
+/**
+ * As ações de status que valem para o status GRAVADO (o que a ponte confere); a ponte recusa o resto com a mensagem dela. As
+ * transições são as mesmas que o bloco aberto da lista já oferecia: esta função só mudou de casa e ganhou o `efeito` de cada uma.
+ */
+export function acoesDeStatus(t: Pick<TaskDaTela, 'gravado' | 'status' | 'atividade'>): AcaoDeStatus[] {
+  if (mandaAAtividade(t)) return []
+  switch (t.gravado) {
+    case 'pendencia':
+      return [
+        { rotulo: 'Priorizar', para: 'nova', confirma: false, efeito: 'vira task nova e entra na fila da PO' },
+        { rotulo: 'Descartar', para: 'cancelada', confirma: true, efeito: 'sai da lista de abertas; pode ser reaberta depois' }
+      ]
+    // A task em erro (a PO desistiu depois de duas tentativas, por exemplo) volta a `nova` por decisão do dono: a ponte zera as tentativas
+    // nessa volta e a PO a pega de novo. Sem esta ação a task em erro só tinha como sair cancelada.
+    case 'erro':
+      return [
+        { rotulo: 'Tentar de novo', para: 'nova', confirma: false, efeito: 'volta a nova, com as tentativas zeradas, e a PO a pega de novo' },
+        { rotulo: 'Cancelar task', para: 'cancelada', confirma: true, efeito: 'sai da lista de abertas; pode ser reaberta depois' }
+      ]
+    case 'nova':
+    case 'aberta':
+    case 'espera-voce':
+    // Bloqueada só cancela: voltar "para o status de antes" não é possível pela rota.
+    case 'bloqueada':
+      return [{ rotulo: 'Cancelar task', para: 'cancelada', confirma: true, efeito: 'sai da lista de abertas; pode ser reaberta depois' }]
+    case 'finalizada':
+    case 'cancelada':
+      return [{ rotulo: 'Reabrir', para: 'nova', confirma: false, efeito: 'volta a ser task nova e entra na fila da PO' }]
+  }
+}
+
+// ------------------------------------------------------------------ a linha de passos da task
+
+export type PassoDaTask = { chave: 'pedido' | 'spec' | 'entrega' | 'atividade' | 'fechada'; rotulo: string; frase: string; estado: 'feito' | 'atual' | 'pendente' }
+
+/**
+ * Os cinco passos da vida de uma task, com o atual em destaque e uma frase por passo. É uma leitura do status EXIBIDO e do rastro
+ * da PO; não decide nada (quem decide é a ponte). `relativo` escreve "há 12 min". Task `pendencia` ainda não virou pedido:
+ * fica antes de tudo (o PEDIDO é o passo atual, esperando priorizar).
+ */
+export function passosDaTask(t: TaskDaTela, relativo: (iso: string) => string, po?: TasksDoProjeto['po'] | null): PassoDaTask[] {
+  const a = t.atividade
+  const fechada = estaFechada(t)
+  const temSpec = t.spec !== null
+  const comAtividade = t.atividades.length > 0
+  // O passo atual: o primeiro que ainda não terminou.
+  let atual: PassoDaTask['chave']
+  if (fechada) atual = 'fechada'
+  else if (comAtividade && t.status !== 'nova' && t.status !== 'pendencia') atual = 'atividade'
+  else if (t.status === 'aberta') atual = 'entrega'
+  else if (t.status === 'pendencia') atual = 'pedido'
+  else atual = 'spec'
+  const ordem: PassoDaTask['chave'][] = ['pedido', 'spec', 'entrega', 'atividade', 'fechada']
+  const estadoDe = (c: PassoDaTask['chave']): PassoDaTask['estado'] => (c === atual ? 'atual' : ordem.indexOf(c) < ordem.indexOf(atual) ? 'feito' : 'pendente')
+
+  const spec = (() => {
+    if (temSpec) return `pronta ${t.spec!.em ? relativo(t.spec!.em) : ''}${t.spec!.porte ? ` · porte ${PORTE_POR_EXTENSO[t.spec!.porte] ?? t.spec!.porte}` : ''}`.replace(/\s+/g, ' ').trim()
+    if (t.status === 'espera-voce' && t.perguntasDaPo.length > 0) return `a PO tem ${t.perguntasDaPo.length} ${t.perguntasDaPo.length === 1 ? 'pergunta' : 'perguntas'}`
+    if (t.status === 'espera-voce' && (t.po?.proposta.length ?? 0) > 0) return 'a PO propõe dividir a task'
+    if (t.status === 'nova') {
+      if (po?.rodando === t.id) return 'a PO está escrevendo'
+      if (po?.ligada && (t.po?.tentativas ?? 0) >= 2) return 'a PO tentou 2 vezes e não fechou'
+      if (po?.ligada && po.pausa) return `a PO está parada: ${po.pausa.motivo}`
+      return po?.ligada ? 'na fila da PO' : 'sem SPEC (a PO está desligada)'
+    }
+    return t.status === 'pendencia' ? 'ainda não começou' : 'sem SPEC'
+  })()
+  const atividade = (() => {
+    if (!comAtividade) return 'nenhuma atividade ainda'
+    if (!a) return `${t.atividades.length} ${t.atividades.length === 1 ? 'atividade' : 'atividades'} (a pasta não está à vista)`
+    const passo = passoDaAtividade(a)
+    const fases = a.fases.total > 0 ? `${a.fases.ok} de ${a.fases.total} ${a.fases.total === 1 ? 'fase' : 'fases'}` : null
+    if (a.local === 'backlog') return a.estado === 'concluida' ? 'concluída' : 'cancelada'
+    // `viva` é um guarda de tipo: depois dele, o ramo "não viva" estreitaria `a` para nunca. A conferência direta evita isso.
+    if (a.local === 'atividades' && ESTADOS_ATIVOS.includes(a.estado)) return [passo, fases].filter(Boolean).join(' · ') || 'em andamento'
+    return 'registrada, sem começar'
+  })()
+  const fim = fechada ? ROTULO_DO_STATUS[t.status] : t.status === 'bloqueada' ? 'bloqueada' : t.status === 'erro' ? 'em erro' : 'ainda aberta'
+  return [
+    { chave: 'pedido', rotulo: 'PEDIDO', frase: t.criadaEm ? `registrado ${relativo(t.criadaEm)}` : 'registrado', estado: estadoDe('pedido') },
+    { chave: 'spec', rotulo: 'SPEC', frase: spec, estado: estadoDe('spec') },
+    { chave: 'entrega', rotulo: 'ENTREGA', frase: atual === 'entrega' ? 'espera você entregar à Arquiteta' : atual === 'spec' || atual === 'pedido' ? 'depois da SPEC' : 'entregue', estado: estadoDe('entrega') },
+    { chave: 'atividade', rotulo: 'ATIVIDADE', frase: atividade, estado: estadoDe('atividade') },
+    { chave: 'fechada', rotulo: 'FECHADA', frase: fim, estado: estadoDe('fechada') }
+  ]
 }
 
 // ------------------------------------------------------------------ o cabeçalho do projeto

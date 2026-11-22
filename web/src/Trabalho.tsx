@@ -32,6 +32,10 @@ import { encerradaSemCodigoDe, ROTULO_ENCERRADA } from '../../compartilhado/disp
 import { DetalheDaEncerrada, SeloEncerrada } from './Encerrada.tsx'
 
 export type Props = {
+  /** 21/11: o id da task do projeto que cita esta atividade (`tasks[].atividades`), se houver: vira o link discreto "task <id>" junto do título. */
+  taskDaAtividade: string | null
+  /** Abre a aba dessa task. */
+  aoAbrirTask: (id: string) => void
   detalhe: DetalheCompleto
   linhas: readonly Linha[]
   desdeVivo: number
@@ -165,6 +169,11 @@ export function Trabalho(p: Props) {
               {r.teste && <SeloTeste teste={r.teste} />}
               {/* 16/11: encerrada pela triagem sem código: a marca fica à vista, e o motivo no detalhe; não pode parecer uma entrega. */}
               {r.encerradaSemCodigo && <SeloEncerrada />}
+              {p.taskDaAtividade && (
+                <button type="button" className="link-da-task" onClick={() => p.aoAbrirTask(p.taskDaAtividade!)} title={`Abrir a aba da task ${p.taskDaAtividade}, que ligou esta atividade`}>
+                  task {p.taskDaAtividade}
+                </button>
+              )}
             </div>
             {aberta && (
               <>

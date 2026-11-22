@@ -45,6 +45,7 @@ function gravar(apelido, t, { spec, azureMd, eventos } = {}) {
     ...(t.pedido ? { pedido: t.pedido } : {}),
     ...(t.motivo ? { motivo: t.motivo } : {}),
     ...(t.perguntas ? { perguntas: t.perguntas } : {}),
+    ...(t.perguntasComOpcoes ? { perguntasComOpcoes: t.perguntasComOpcoes } : {}),
     ...(t.po ? { po: t.po } : {})
   }
   writeFileSync(join(dir, 'task.json'), JSON.stringify(reg, null, 2) + '\n')
@@ -226,6 +227,20 @@ gravar('laboratorio', {
   status: 'espera-voce',
   origem: { tipo: 'azure', ref: '22276' },
   perguntas: ['A edição de um serviço também muda o preço, ou só a descrição?', 'O serviço apagado some da listagem ou fica marcado como inativo?'],
+  // O que a ponte grava a partir de 21/11, junto de `perguntas` (mesma ordem, mesmo tamanho): a primeira pergunta com três opções e a
+  // recomendada, a segunda sem opções (resposta livre).
+  perguntasComOpcoes: [
+    {
+      texto: 'A edição de um serviço também muda o preço, ou só a descrição?',
+      opcoes: [
+        { rotulo: 'Só a descrição', porque: 'O preço tem tabela própria e uma rota que já o altera; mexer nos dois aqui duplica a regra.' },
+        { rotulo: 'Descrição e preço', porque: 'A OS poderia corrigir o preço no mesmo passo, mas passa a exigir a permissão de preço.' },
+        { rotulo: 'Só o preço' }
+      ],
+      recomendacao: 'Só a descrição'
+    },
+    { texto: 'O serviço apagado some da listagem ou fica marcado como inativo?', opcoes: [] }
+  ],
   po: { tentativas: 1, ultimaEm: iso('04', '11:58'), resultado: 'perguntas' },
   criadaEm: iso('04', '11:52'),
   mudouEm: iso('04', '11:58'),

@@ -2530,7 +2530,6 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .task-familia { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 12px; border-top: 1px solid var(--linha); }
 .task-arvore > :first-child.task-familia { padding-top: 0; border-top: 0; }
 .task-filhas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-left: 10px; padding-left: 14px; border-left: 1px solid var(--linha); }
-.task-pai[data-aberta] { outline: 2px solid var(--texto); outline-offset: 2px; border-radius: var(--raio-bloco); }
 .task-pai-cab { display: flex; align-items: center; gap: 10px; width: 100%; padding: 2px 0; text-align: left; }
 .task-pai-cab .task-id { flex: none; font: 400 calc(11.5px * var(--tipo))/1 var(--mono); color: var(--texto-2); }
 .task-pai-cab strong { min-width: 0; font: 600 calc(15px * var(--tipo))/1.15 var(--cond); letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2539,7 +2538,6 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .task-segmentos { display: flex; gap: 3px; }
 .task-segmentos i { width: 12px; height: 3px; border-radius: 1px; background: var(--linha-media); }
 .task-segmentos i[data-feito] { background: var(--ficha-tinta); }
-.task-pai .task-detalhe { margin-top: 8px; border: 1px solid var(--linha); border-radius: var(--raio-bloco); }
 
 .task-bloco {
   --b: var(--ficha); --t: var(--ficha-tinta); --t2: var(--ficha-tinta-2); --r: var(--ficha-regua);
@@ -2549,18 +2547,17 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
   transition: background var(--rapido), border-color var(--rapido), box-shadow var(--rapido);
 }
 .task-bloco[data-status="executando"] { --b: var(--vivo); --t: var(--vivo-tinta); --t2: var(--vivo-tinta-2); --r: var(--vivo-regua); --ib: var(--vivo-ind); --it: var(--vivo-ind-tinta); }
-/* O branco de chamada sai da fila 14px para a direita; a margem negativa à direita mantém a largura (como a .ficha.espera, sem transform). */
-.task-bloco[data-status="espera-voce"] { --b: var(--pede); --t: var(--pede-tinta); --t2: var(--pede-tinta-2); --r: var(--pede-regua); --ib: var(--pede-tinta); --it: var(--pede); margin: 0 -14px 0 14px; }
+/* 21/11 (o dono viu no ar): o branco de chamada NÃO sai mais da fila. Antes ele levava `margin: 0 -14px 0 14px` (o recuo da `.ficha.espera`
+   da atividade), mas aqui a ficha mora numa coluna de largura fixa e a margem negativa passava da borda direita do contêiner. A ficha
+   da atividade continua como era; a task espera com o branco, na mesma margem e na mesma largura das outras. */
+.task-bloco[data-status="espera-voce"] { --b: var(--pede); --t: var(--pede-tinta); --t2: var(--pede-tinta-2); --r: var(--pede-regua); --ib: var(--pede-tinta); --it: var(--pede); }
 .task-bloco:is([data-status="nova"], [data-status="pendencia"]) { --b: transparent; --t: var(--texto-2); --t2: var(--texto-3); --r: var(--tracejado); --it: var(--texto-2); --traco: dashed; box-shadow: none; }
 .task-bloco[data-fechada] { --t: var(--ficha-tinta-2); --it: var(--ficha-tinta-2); }
-.task-bloco[data-aberta] { outline: 2px solid var(--texto); outline-offset: 2px; }
 .task-bloco:has(> .task-ficha:hover) { border-color: var(--texto-3); box-shadow: 0 8px 18px -12px oklch(0 0 0 / 0.9), inset 0 1px 0 oklch(1 0 0 / 0.05); }
 .task-bloco:is([data-status="nova"], [data-status="pendencia"]):has(> .task-ficha:hover) { box-shadow: none; }
 
 .task-ficha { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; width: 100%; min-height: 56px; text-align: left; border-radius: 7px; color: inherit; }
-.task-bloco[data-aberta] .task-ficha { border-radius: 7px 7px 0 0; }
 .task-ind { display: grid; place-content: center; justify-items: center; gap: 5px; border-right: 1px var(--traco) var(--r); background: var(--ib); color: var(--it); border-radius: 7px 0 0 7px; font: 500 calc(11.5px * var(--tipo))/1 var(--mono); }
-.task-bloco[data-aberta] .task-ind { border-radius: 7px 0 0 0; }
 .task-ind small { font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; opacity: 0.8; }
 .task-nome { min-width: 0; display: grid; align-content: center; gap: 6px; padding: 8px 12px; }
 .task-titulo { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
@@ -2578,8 +2575,7 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .task-bloco[data-fechada] .task-titulo strong { font-size: calc(14px * var(--tipo)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-bloco[data-fechada] .task-nums { border-left: 0; padding: 0 12px; white-space: nowrap; }
 
-/* O detalhe, no mesmo bloco da ficha. Cores explícitas: o painel é sempre grafite, mesmo debaixo do branco de chamada. */
-.task-detalhe { display: grid; gap: 12px; padding: 14px 16px 16px; border-top: 1px solid var(--linha-media); border-radius: 0 0 7px 7px; background: var(--superficie); color: var(--texto-2); }
+/* Peças do detalhe (agora na tela da task, TelaDaTask.tsx). */
 .task-secao { display: grid; gap: 6px; }
 .task-secao h3, .task-secao label, .task-confirma label { margin: 0; font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
 .task-texto { margin: 0; max-width: 72ch; font: 400 calc(14px * var(--tipo))/1.45 var(--sans); color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2587,8 +2583,8 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 .task-origem { margin: 0; font: 400 calc(11.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-3); }
 .task-quieto { margin: 0; font: 400 calc(11.5px * var(--tipo))/1.4 var(--mono); color: var(--texto-3); }
 .task-doc { max-width: 72ch; font-size: calc(14px * var(--tipo)); line-height: 1.5; color: var(--texto); }
-.task-doc :is(h1, h2, h3, h4) { margin: 14px 0 6px; font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
-.task-doc :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+.task-doc :is(h1, h2, h3, h4, h5, h6) { margin: 14px 0 6px; font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
+.task-doc :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
 .task-doc :is(p, ul, ol) { margin: 0 0 8px; }
 .task-doc ul, .task-doc ol { padding-left: 18px; }
 .task-recolhido summary { cursor: pointer; width: fit-content; font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-2); }
@@ -2659,8 +2655,8 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 
 /* Entregar a task à Arquiteta: o MESMO botão cheio do "Entregar à Arquiteta" da Nova atividade (`.nova .botao.principal`), que é
    escopado em `.nova` e por isso não chega aqui. Mesmas cores e o mesmo hover; nenhum token novo. */
-.task-detalhe .botao.principal { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
-.task-detalhe .botao.principal:hover:not([disabled]) { background: var(--texto-2); border-color: var(--texto-2); }
+.pagina-task .botao.principal, .task-confirma .botao.principal { background: var(--texto); color: var(--fundo); border-color: var(--texto); }
+.pagina-task .botao.principal:hover:not([disabled]), .task-confirma .botao.principal:hover:not([disabled]) { background: var(--texto-2); border-color: var(--texto-2); }
 
 /* O cartão do bloco `task` do chat (BlocoDeTask.tsx): usa a faixa da "Ação recomendada" (.acao-recomendada) e só acrescenta o que é dele. */
 .task-cartao-id { font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-2); }
@@ -2673,3 +2669,65 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 
 /* 21/11: o ponto verde da linha "a PO está escrevendo a SPEC" (o vermelho do `.task-ponto` é do erro). A palavra vem junto na linha. */
 .task-ponto-vivo { background: var(--sinal-verde); }
+
+
+/* ==========================================================================================================================
+   21/11: a tela de UMA task (/p/<apelido>/t/<id>, web/src/TelaDaTask.tsx). A moldura é a da atividade (cabeçalho com a ficha grande e
+   as portas) e o corpo é uma coluna de seções com título visível. Cor só pelos tokens; o branco é só do que espera o dono.
+   ========================================================================================================================== */
+.pagina-task .inicio-corpo { max-width: none; }
+/* O cabeçalho mora dentro do corpo (como na página do projeto): a margem é a do corpo, e as portas descem para uma fileira sob a ficha,
+   porque a coluna da direita é estreita para a ficha e três botões lado a lado. */
+.pagina-task .cab { padding: 22px 0 0; grid-template-columns: minmax(0, 1fr); }
+.tela.dividido .pagina-task .cab { padding-left: 0; padding-right: 0; }
+.pagina-task .cab-acoes { flex-wrap: wrap; }
+.pagina-task .cab-acoes .chamar-pasta { min-height: 50px; }
+.cab .ficha-task { grid-template-columns: auto minmax(0, 1fr); }
+.cab .ficha-task .ind { flex-direction: column; gap: 6px; }
+.cab .ficha-task .ind small { margin: 0; font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; opacity: 0.8; }
+.ficha-task h1 { font-size: calc(22px * var(--tipo)); line-height: 1.15; }
+.ficha-task .sub { margin-top: 6px; overflow-wrap: anywhere; }
+/* O link para a task, na tela da atividade: discreto, na voz do `.sub` (mono pequeno), sublinhado para dizer que é link. */
+.link-da-task { flex: none; padding: 3px 6px; border: 1px solid var(--r); font: 500 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--mono); color: var(--t2); text-decoration: underline; text-underline-offset: 3px; }
+.link-da-task:hover { background: var(--t); color: var(--b); }
+
+/* Os cinco passos da task: uma linha por passo (rótulo, frase, marca). O atual leva a régua à esquerda E a palavra "agora": a posição não vai só pela cor. */
+.task-passos { margin: 14px 0 0; border: 1px solid var(--linha-media); border-radius: var(--raio-cartao); background: var(--superficie); }
+.task-passos ol { list-style: none; margin: 0; padding: 0; }
+.task-passos li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 9px 16px 9px 14px; border-left: 3px solid transparent; }
+.task-passos li + li { border-top: 1px solid var(--linha); }
+.task-passos li[data-estado="atual"] { border-left-color: var(--texto); background: var(--marca-mais); }
+.task-passo-rotulo { font: 700 max(var(--tipo-min), calc(11px * var(--tipo)))/1.2 var(--cond); letter-spacing: 0.14em; color: var(--texto-3); }
+.task-passo-frase { min-width: 0; font: 400 calc(13px * var(--tipo))/1.4 var(--sans); color: var(--texto-3); overflow-wrap: anywhere; }
+.task-passo-marca { font: 600 max(var(--tipo-min), calc(10px * var(--tipo)))/1 var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-3); }
+.task-passos li[data-estado="feito"] :is(.task-passo-rotulo, .task-passo-frase) { color: var(--texto-2); }
+.task-passos li[data-estado="atual"] :is(.task-passo-rotulo, .task-passo-frase, .task-passo-marca) { color: var(--texto); }
+.task-passos li[data-estado="atual"] .task-passo-frase { font-weight: 600; }
+
+/* O cartão "A PO pergunta": o branco do cartão de pedido da atividade, sem as margens de 32px que ele tem na tela dela. */
+.pagina-task .pedido, .tela.dividido .pagina-task .pedido { margin: 14px 0 0; }
+.pedido-po .pedido-lista { color: var(--pede-tinta); }
+.pedido-nota { margin: 0; font: 400 calc(12.5px * var(--tipo))/1.4 var(--sans); color: var(--pede-tinta-2); }
+.pedido-po .acoes { align-items: center; }
+
+/* As seções: título visível (a mesma voz dos rótulos da mesa), uma régua em cima, o conteúdo embaixo. */
+.task-pagina-secao { display: grid; gap: 10px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--linha-media); }
+.task-pagina-secao > h2 { margin: 0; font: 600 max(var(--tipo-min), calc(12px * var(--tipo)))/1 var(--cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--texto-2); }
+.task-pagina-secao > p { margin: 0; }
+.task-status-linha { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; color: var(--texto); font: 400 calc(14px * var(--tipo))/1.45 var(--sans); }
+.task-status-linha strong { font: 600 calc(17px * var(--tipo))/1.1 var(--cond); letter-spacing: 0.06em; text-transform: uppercase; }
+.task-status-linha span { min-width: 0; max-width: 72ch; color: var(--texto-2); }
+.task-acao-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.task-acao-linha .task-quieto { flex: 1 1 220px; min-width: 0; }
+.task-comentar { display: grid; gap: 6px; margin-top: 4px; }
+.task-comentar label { margin: 0; font: 600 max(var(--tipo-min), calc(11px * var(--tipo)))/1 var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--texto-3); }
+.task-historico { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.task-historico li { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 12px; font: 400 calc(13px * var(--tipo))/1.4 var(--sans); color: var(--texto-2); overflow-wrap: anywhere; }
+.task-atividades { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.task-atividades li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.task-atividades .task-botao { text-align: left; text-transform: none; letter-spacing: 0.02em; font-size: calc(14px * var(--tipo)); }
+@media (max-width: 640px) {
+  .task-passos li { grid-template-columns: 78px minmax(0, 1fr); }
+  .task-passo-marca { display: none; }
+  .task-historico li { grid-template-columns: 1fr; }
+}

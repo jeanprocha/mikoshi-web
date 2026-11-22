@@ -647,6 +647,11 @@ export type TaskDaTela = {
   azure: { id: number; estado?: string; titulo?: string; pai?: number } | null
   spec: { em: string; por: string; tipo: string; porte: string; criterios: number } | null
   perguntas: string[]
+  /**
+   * 21/11: as mesmas perguntas da PO, com ids `q1..qn` e, quando a ponte gravou `perguntasComOpcoes`, as opções e a recomendada de cada
+   * uma. Sempre do tamanho de `perguntas`; sem opções gravadas (ou com o campo torto) cada uma vem com `opcoes: []`.
+   */
+  perguntasDaPo: PerguntaDaSpec[]
   /** 21/11: o que a PO das tasks (segundo plano) já fez nesta task; `null` sem rastro dela (ou rastro torto). `proposta` só quando ela propôs dividir. */
   po: { tentativas: number; resultado: string; proposta: { titulo: string }[] } | null
   motivo: string | null

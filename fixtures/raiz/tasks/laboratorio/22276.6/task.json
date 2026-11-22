@@ -19,6 +19,29 @@
     "A edição de um serviço também muda o preço, ou só a descrição?",
     "O serviço apagado some da listagem ou fica marcado como inativo?"
   ],
+  "perguntasComOpcoes": [
+    {
+      "texto": "A edição de um serviço também muda o preço, ou só a descrição?",
+      "opcoes": [
+        {
+          "rotulo": "Só a descrição",
+          "porque": "O preço tem tabela própria e uma rota que já o altera; mexer nos dois aqui duplica a regra."
+        },
+        {
+          "rotulo": "Descrição e preço",
+          "porque": "A OS poderia corrigir o preço no mesmo passo, mas passa a exigir a permissão de preço."
+        },
+        {
+          "rotulo": "Só o preço"
+        }
+      ],
+      "recomendacao": "Só a descrição"
+    },
+    {
+      "texto": "O serviço apagado some da listagem ou fica marcado como inativo?",
+      "opcoes": []
+    }
+  ],
   "po": {
     "tentativas": 1,
     "ultimaEm": "2026-11-04T11:58:00.000Z",

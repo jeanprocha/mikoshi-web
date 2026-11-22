@@ -26,8 +26,8 @@ export function Inicio(p: {
   agora: number
   pedirNo: { apelido: string; vez: number } | null
   aoAbrir: (slug: string) => void
-  /** Abre o projeto da task já com ela aberta. */
-  aoTask: (apelido: string, id: string) => void
+  /** Clicar numa task: a aba da atividade ligada ou a da task (`destinoDaTask`), no projeto dela. */
+  aoTask: (t: TaskDaTela) => void
   aoProjeto: (apelido: string) => void
   aoNovaNo: (apelido: string) => void
   aoMudar: () => void
@@ -54,7 +54,7 @@ export function Inicio(p: {
   // "sem SPEC" de uma task que a PO já tinha pegado.
   const poDe = (apelido: string) => porProjeto?.find((x) => x.apelido === apelido)?.po
   const task = (t: TaskDaTela, extra: { numero?: string } = {}) => (
-    <BlocoDeTask task={t} agora={agora} aberta={false} detalhe={null} aoAlternar={() => p.aoTask(t.apelido, t.id)} sigla={sigla(t.apelido)} po={poDe(t.apelido)} {...extra} />
+    <BlocoDeTask task={t} agora={agora} aoAbrir={p.aoTask} sigla={sigla(t.apelido)} po={poDe(t.apelido)} {...extra} />
   )
   const item = (x: ItemDaPrincipal) => (
     <div key={x.tipo === 'task' ? `t:${x.task.apelido}:${x.task.id}` : `a:${x.atividade.slug}`}>{x.tipo === 'task' ? task(x.task) : <Ficha a={x.atividade} agora={agora} aoAbrir={p.aoAbrir} />}</div>
@@ -109,7 +109,7 @@ export function Inicio(p: {
             {titulo('Prontas para entregar', secoes.prontas.length)}
             <div className="tasks-prontas">
               {prontasVisiveis.map((t) => (
-                <button key={`${t.apelido}:${t.id}`} type="button" className="task-pronta" onClick={() => p.aoTask(t.apelido, t.id)}>
+                <button key={`${t.apelido}:${t.id}`} type="button" className="task-pronta" onClick={() => p.aoTask(t)}>
                   <span className="task-pronta-sigla">{sigla(t.apelido)}</span>
                   <span className="task-pronta-id">{t.id}</span>
                   <span className="task-pronta-titulo">{t.titulo}</span>

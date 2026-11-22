@@ -545,12 +545,14 @@ export async function lerDocumentoDaRodada(referencia: string, rodada: number, n
 // entrega ao comando da ponte, que é quem recusa uma transição inválida.
 
 /** As tasks de um projeto, relidas na mesma cadência da lista. */
-export function useTasksDoProjeto(apelido: string) {
+/** `null` quando não há projeto na tela (a home, a Régua): não lê nada. */
+export function useTasksDoProjeto(apelido: string | null) {
   // O apelido vai junto do dado: `recarregar` refaz o efeito e não pode apagar a lista (a tela piscaria "Carregando"), mas a troca de projeto sim.
   const [lido, setLido] = useState<{ apelido: string; dados: TasksDoProjeto } | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [pedido, setPedido] = useState(0)
   useEffect(() => {
+    if (apelido === null) return
     let vivo = true
     setErro(null)
     const ler = () =>

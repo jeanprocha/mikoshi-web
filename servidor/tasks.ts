@@ -12,6 +12,7 @@ import {
   ESTADOS_ATIVOS,
   type DetalheDaTask,
   type EventoDaTask,
+  type PerguntaDaSpec,
   type Resumo,
   type StatusDaTask,
   type TaskDaTela,
@@ -84,6 +85,44 @@ function lerPo(v: unknown): TaskDaTela['po'] {
     }
   }
   return { tentativas: o.tentativas, resultado: o.resultado, proposta }
+}
+
+/** Os limites que a ponte também respeita ao gravar `perguntasComOpcoes`; aqui eles protegem a tela de um arquivo editado à mão. */
+const MAX_OPCOES_DA_PERGUNTA = 4
+const MAX_ROTULO = 80
+const MAX_PORQUE = 200
+
+/**
+ * As perguntas da PO com opções (campo opcional `perguntasComOpcoes` do `task.json`, na mesma ordem e do mesmo tamanho de
+ * `perguntas`). O campo inteiro vale ou cai: se não for um array do tamanho certo, ou se um item tiver `texto` que não é texto, a
+ * tela volta às perguntas simples (`opcoes: []`), que sempre existem. Dentro de uma pergunta válida, opção torta é pulada e a
+ * recomendação só vale se for o rótulo de uma opção que ficou. Campo torto nunca derruba a task.
+ */
+export function lerPerguntasDaPo(r: Record<string, unknown>): PerguntaDaSpec[] {
+  const simples = Array.isArray(r.perguntas) ? r.perguntas.filter(texto) : []
+  const base: PerguntaDaSpec[] = simples.map((t, i) => ({ id: `q${i + 1}`, texto: t, opcoes: [] }))
+  const bruto = r.perguntasComOpcoes
+  // `perguntas` sem os itens tortos pode ter ficado menor que o array original: o tamanho a conferir é o das perguntas válidas.
+  if (!Array.isArray(bruto) || !Array.isArray(r.perguntas) || bruto.length !== r.perguntas.length || simples.length !== r.perguntas.length) return base
+  const saida: PerguntaDaSpec[] = []
+  for (const [i, item] of bruto.entries()) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || !texto((item as Record<string, unknown>).texto)) return base
+    const x = item as Record<string, unknown>
+    const opcoes: PerguntaDaSpec['opcoes'] = []
+    if (Array.isArray(x.opcoes)) {
+      for (const o of x.opcoes) {
+        if (opcoes.length >= MAX_OPCOES_DA_PERGUNTA) break
+        if (!o || typeof o !== 'object' || Array.isArray(o)) continue
+        const rotulo = (o as Record<string, unknown>).rotulo
+        const porque = (o as Record<string, unknown>).porque
+        if (!texto(rotulo) || !rotulo.trim() || rotulo.length > MAX_ROTULO) continue
+        opcoes.push({ rotulo, ...(texto(porque) && porque.trim() && porque.length <= MAX_PORQUE ? { porque } : {}) })
+      }
+    }
+    const rec = x.recomendacao
+    saida.push({ id: `q${i + 1}`, texto: x.texto as string, opcoes, ...(texto(rec) && opcoes.some((o) => o.rotulo === rec) ? { recomendacao: rec } : {}) })
+  }
+  return saida
 }
 
 const arquivoPoLigada = (raiz: string) => join(raiz, 'mikoshi-ponte', 'po-das-tasks.ligada')
@@ -171,6 +210,7 @@ function paraATela(raiz: string, r: Record<string, unknown>, apelido: string, li
         ? { em: sp.em, por: texto(sp.por) ? sp.por : '', tipo: texto(sp.tipo) ? sp.tipo : '', porte: texto(sp.porte) ? sp.porte : '', criterios: typeof sp.criterios === 'number' ? sp.criterios : 0 }
         : null,
     perguntas: Array.isArray(r.perguntas) ? r.perguntas.filter(texto) : [],
+    perguntasDaPo: lerPerguntasDaPo(r),
     po: lerPo(r.po),
     motivo: texto(r.motivo) ? r.motivo : null,
     criadaEm: texto(r.criadaEm) ? r.criadaEm : '',
