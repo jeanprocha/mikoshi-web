@@ -220,7 +220,7 @@ export function useConversa(apelido: string | null): DadosDaConversa {
 
 /** As escritas da Conversa, pela chave: mensagem (com a etiqueta de contexto, §11 R2), parar, nova e modelo (a resposta ao cartão vai por `responder` com o `caminho` da conversa). */
 export const conversaApi = {
-  mensagem: (chave: string, texto: string, contexto: ContextoDaConversa | null = null, anexos: string[] = []) => escrever<{ entrega: string; subiu: boolean }>(`/api/conversas/${chave}/mensagem`, { texto, ...(contexto ? { contexto } : {}), ...(anexos.length ? { anexos } : {}) }),
+  mensagem: (chave: string, texto: string, contexto: ContextoDaConversa | null = null, anexos: string[] = []) => escrever<{ entrega: string; subiu: boolean; /** A hora gravada na fila (compartilhado/mensagens-a-caminho.ts). */ em?: string }>(`/api/conversas/${chave}/mensagem`, { texto, ...(contexto ? { contexto } : {}), ...(anexos.length ? { anexos } : {}) }),
   /** Entrega um arquivo à VPS (corpo cru, o tipo no content-type) e devolve o id que a mensagem leva. */
   anexar: async (chave: string, arquivo: Blob, nome: string, tipo: string): Promise<Escrita<{ id: string; nome: string; tipo: string; tamanho: number }>> => {
     try {

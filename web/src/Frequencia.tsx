@@ -11,7 +11,7 @@
 // rolagem, saiu; o passo da vez e o relógio dele são a última linha do chat
 // enquanto o turno corre (StatusDoTurno).
 
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createContext, memo, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { type AcaoDoChat, APROVAR, botaoPorRotulo, confirmacaoDoChat, corpoDoBotao, DEVOLVER, respostasDoBotao, secaoDaAcao, separarAcoes, separarBlocosDeTask, separarComoConferi, separarPorQue, type TaskDoChat } from '../../compartilhado/cartao.ts'
@@ -19,6 +19,7 @@ import { BlocoDeTask } from './BlocoDeTask.tsx'
 import { type CartaoDaAtividade, cartoesDasFalas, resumoDoAviso } from '../../compartilhado/avisos.ts'
 import { CartaoResolvido, rotuloDoCartao, verCartao } from './ResultadoDoCartao.tsx'
 import { type Ator, ehMecanica, type Linha } from '../../compartilhado/linhas.ts'
+import { type MensagemACaminho, NADA_A_CAMINHO } from '../../compartilhado/mensagens-a-caminho.ts'
 import { ehGate, type Pergunta } from '../../compartilhado/tipos.ts'
 import { copiarTexto, IconeCopiar } from './copiar.tsx'
 import { responder } from './dados.ts'
@@ -114,6 +115,48 @@ const md = (t: string) => (
   </Markdown>
 )
 
+/**
+ * 22/11 (o chat ficou lento para digitar): o relógio das linhas do chat anda de 15 em 15 segundos. A hora de uma mensagem é
+ * "há N minutos", e com o tique de um segundo a lista inteira (milhares de elementos, o markdown de cada fala) era desenhada de novo
+ * a cada segundo, mesmo sem nada mudar. Só o status do turno, que conta segundos, segue com o relógio fino.
+ */
+const GRAO_DO_RELOGIO_DO_CHAT = 15_000
+const SEM_FASES_EM_CURSO: Set<number> = new Set()
+
+/**
+ * As horas (`em`) das mensagens que esta tela já mostrou como "a caminho". Quando a fala de verdade chega, ela entra no lugar da
+ * outra sem a animação de chegada: para quem olha, é a mesma mensagem, que só deixou de estar a caminho. O conjunto é sempre o
+ * mesmo objeto (quem lê olha na hora de desenhar), então mudar o conteúdo não redesenha nada.
+ */
+const JaMostradas = createContext<ReadonlySet<string>>(new Set())
+
+/** As duas listas têm as mesmas linhas, na mesma ordem (cada linha é o mesmo objeto enquanto não muda). */
+const mesmasLinhas = (a: readonly Linha[], b: readonly Linha[]) => a === b || (a.length === b.length && a.every((l, i) => l === b[i]))
+
+/** Os dois mapas ligam as mesmas falas aos mesmos cartões. */
+function mesmoMapa<V>(a: ReadonlyMap<string, V>, b: ReadonlyMap<string, V>): boolean {
+  if (a === b) return true
+  if (a.size !== b.size) return false
+  for (const [k, v] of a) if (b.get(k) !== v) return false
+  return true
+}
+
+const mesmoConjunto = (a: ReadonlySet<number>, b: ReadonlySet<number>) => a === b || (a.size === b.size && [...a].every((x) => b.has(x)))
+
+/**
+ * O valor de antes enquanto o novo é igual a ele. O mapa dos cartões e o conjunto das fases em curso nascem de novo a cada linha
+ * que chega, quase sempre com o mesmo conteúdo; como toda linha da lista os recebe e compara por identidade, um objeto novo
+ * redesenharia todas.
+ */
+function useMesmo<T>(valor: T, igual: (a: T, b: T) => boolean): T {
+  const anterior = useRef(valor)
+  const estavel = igual(anterior.current, valor) ? anterior.current : valor
+  useEffect(() => {
+    anterior.current = estavel
+  }, [estavel])
+  return estavel
+}
+
 export type PropsFrequencia = {
   linhas: readonly Linha[]
   fase: number | null
@@ -136,9 +179,15 @@ export type PropsFrequencia = {
   vazio?: { titulo: string; texto: string }
   /** 31/10: as falas viram mensagens de chat; a chave é a da conversa (os anexos moram nela). */
   chat?: { chave: string }
+  /** 22/11: as mensagens enviadas que ainda não estão no transcrito; aparecem no fim do chat (compartilhado/mensagens-a-caminho.ts). */
+  aCaminho?: readonly MensagemACaminho[]
 }
 
-export function Frequencia(props: PropsFrequencia) {
+/**
+ * 22/11: memorizada. Quem a monta (a Conversa) redesenha a cada tecla da caixa de texto; sem isto, o transcrito inteiro ia junto.
+ * Quem passa as propriedades tem de mantê-las estáveis (o objeto `chat`, a lista `aCaminho`).
+ */
+export const Frequencia = memo(function Frequencia(props: PropsFrequencia) {
   const caixa = useRef<HTMLDivElement>(null)
   const noFim = useRef(true)
   const faixa = useContext(FaixaDaConversa)
@@ -157,15 +206,23 @@ export function Frequencia(props: PropsFrequencia) {
   // Só no celular: cartão aberto sem recomendação (o chat ainda não avaliou, ou não vai) ganha um bloco que leva ao cartão.
   const semAvaliacao = celular && !!props.chat && !!pendente && !presa
   const doChat = useMemo(() => (props.chat && cartoes ? cartoesDasFalas(props.linhas, cartoes) : SEM_CARTOES), [props.chat, props.linhas, cartoes])
+  const cartoesPorFala = useMesmo(doChat.porFala, mesmoMapa)
   const linhas = useMemo(() => props.linhas.filter((l) => !(comFaixa && ehAnotado(l)) && !doChat.recolhidas.has(l.id) && l.id !== presaId), [props.linhas, comFaixa, doChat, presaId])
   const daFaixa = useMemo(() => (comFaixa && faixa ? props.linhas.filter((l): l is Extract<Linha, { tipo: 'fala' }> => ehAnotado(l) && !!l.em && l.em >= faixa.desde) : []), [props.linhas, comFaixa, faixa])
   const todas = useMemo(() => pernasDe(linhas), [linhas])
   const pernas = useMemo(() => filtrarPernas(todas, props.atores, props.fase), [todas, props.atores, props.fase])
-  const emCurso = useMemo(() => (props.ativa ? fasesEmCurso(props.linhas) : new Set<number>()), [props.linhas, props.ativa])
+  const emCurso = useMesmo(
+    useMemo(() => (props.ativa ? fasesEmCurso(props.linhas) : SEM_FASES_EM_CURSO), [props.linhas, props.ativa]),
+    mesmoConjunto
+  )
   // Olhando uma fase, o mecânico dela interessa (é o trabalho daquela fase): vale "tudo".
   const tudo = props.detalhes || props.fase !== null
-  const total = pernas.reduce((s, p) => s + p.linhas.length, 0) + daFaixa.length + (presa ? 1 : 0)
-  const status = props.ativa ? agoraDoChat(props.linhas) : null
+  const aCaminho = props.chat ? (props.aCaminho ?? NADA_A_CAMINHO) : NADA_A_CAMINHO
+  const total = pernas.reduce((s, p) => s + p.linhas.length, 0) + daFaixa.length + (presa ? 1 : 0) + aCaminho.length
+  const status = useMemo(() => (props.ativa ? agoraDoChat(props.linhas) : null), [props.ativa, props.linhas])
+  const relogioDasLinhas = props.chat ? Math.floor(props.agora / GRAO_DO_RELOGIO_DO_CHAT) * GRAO_DO_RELOGIO_DO_CHAT : props.agora
+  const jaMostradas = useRef(new Set<string>()).current
+  for (const m of aCaminho) jaMostradas.add(m.em)
 
   useEffect(() => {
     const c = caixa.current
@@ -177,12 +234,16 @@ export function Frequencia(props: PropsFrequencia) {
   // A recomendação que chega (ou o bloco que a antecede) leva a lista ao fim mesmo com a pessoa mais acima: é a decisão dela.
   const ultimaPresa = useRef<string | null>(null)
   const marcaDoFim = `${presaId ?? ''}|${semAvaliacao}`
+  const quantasACaminho = useRef(0)
   useLayoutEffect(() => {
     const c = caixa.current
     const mudou = ultimaPresa.current !== marcaDoFim
     ultimaPresa.current = marcaDoFim
-    if (c && props.fase === null && (noFim.current || (mudou && (presaId || semAvaliacao)))) c.scrollTop = c.scrollHeight
-  }, [total, props.fase, !!status, marcaDoFim])
+    // A mensagem que a pessoa acabou de enviar leva a lista ao fim, esteja a rolagem onde estiver: é o que ela quer ver.
+    const enviou = aCaminho.length > quantasACaminho.current
+    quantasACaminho.current = aCaminho.length
+    if (c && props.fase === null && (noFim.current || enviou || (mudou && (presaId || semAvaliacao)))) c.scrollTop = c.scrollHeight
+  }, [total, props.fase, !!status, marcaDoFim, aCaminho.length])
   // A conversa do celular fica montada e escondida (altura 0) enquanto a pessoa vê as fases: ao aparecer, o fim tem de estar à vista,
   // e o layout acima já rodou com a lista sem altura.
   useEffect(() => {
@@ -205,7 +266,8 @@ export function Frequencia(props: PropsFrequencia) {
   return (
     <ReferenciaDoTeste.Provider value={props.referenciaDoTeste ?? null}>
       <ModoChat.Provider value={props.chat ?? null}>
-      <CartoesDoChat.Provider value={doChat.porFala}>
+      <CartoesDoChat.Provider value={cartoesPorFala}>
+      <JaMostradas.Provider value={jaMostradas}>
       <div className={`freq${props.chat ? ' chat' : ''}`} ref={caixa}>
         {props.linhas.length === 0 ? (
           <>
@@ -227,22 +289,51 @@ export function Frequencia(props: PropsFrequencia) {
           </div>
         ) : (
           pernas.map((p, i) => (
-            <Secao key={p.abertura?.id ?? 'legado'} perna={p} primeira={i === 0} emCursoDaPerna={i === pernas.length - 1 && p.fim === null && props.ativa} tudo={tudo} fasesEmCurso={emCurso} agora={props.agora} desdeVivo={props.desdeVivo} perguntaAberta={props.perguntaAberta} />
+            <Secao key={p.abertura?.id ?? 'legado'} perna={p} primeira={i === 0} emCursoDaPerna={i === pernas.length - 1 && p.fim === null && props.ativa} tudo={tudo} fasesEmCurso={emCurso} agora={relogioDasLinhas} desdeVivo={props.desdeVivo} perguntaAberta={props.perguntaAberta} />
           ))
         )}
-        {faixa && daFaixa.length > 0 && <FaixaDaFase rotulo={faixa.rotulo} linhas={daFaixa} agora={props.agora} />}
+        {faixa && daFaixa.length > 0 && <FaixaDaFase rotulo={faixa.rotulo} linhas={daFaixa} agora={relogioDasLinhas} />}
         {status && <StatusDoTurno status={status} relogio={props.agora} pedido={props.pedido} />}
+        {/* O que a pessoa enviou e a ponte ainda não escreveu: depois do status do turno (está na fila, atrás do que o Claude faz). */}
+        {aCaminho.length > 0 && (
+          <section className="perna" aria-label="Mensagens a caminho">
+            <ol>
+              {aCaminho.map((m) => (
+                <MensagemEnviada key={m.em} m={m} naFila={props.ativa || props.perguntaAberta !== null} />
+              ))}
+            </ol>
+          </section>
+        )}
         {(presa || semAvaliacao) && props.chat && (
           <section className="perna perna-presa" aria-label="O que espera você">
             <ol>
-              {presa ? <MensagemDeChat l={presa} nova={presa.seq >= props.desdeVivo} chave={props.chat.chave} agora={props.agora} presa /> : <EsperaDoCartao />}
+              {presa ? <MensagemDeChat l={presa} nova={presa.seq >= props.desdeVivo} chave={props.chat.chave} agora={relogioDasLinhas} presa /> : <EsperaDoCartao />}
             </ol>
           </section>
         )}
       </div>
+      </JaMostradas.Provider>
       </CartoesDoChat.Provider>
       </ModoChat.Provider>
     </ReferenciaDoTeste.Provider>
+  )
+})
+
+/**
+ * A mensagem enviada que ainda não está no transcrito: o mesmo balão do Jean, mais apagado, com o que falta embaixo ("enviando" ou
+ * "na fila"). Some quando a fala de verdade chega, que entra no mesmo lugar.
+ */
+function MensagemEnviada({ m, naFila }: { m: MensagemACaminho; naFila: boolean }) {
+  return (
+    <li className="msg-linha do-jean a-caminho">
+      <div className="msg">
+        {m.texto && <div className="fala">{md(m.texto)}</div>}
+        <div className="msg-pe" role="status">
+          {m.anexos > 0 && <span>{plural(m.anexos, 'anexo', 'anexos')}</span>}
+          <span title={naFila ? 'O Claude lê a mensagem quando terminar o que está fazendo.' : undefined}>{naFila ? 'na fila' : 'enviando…'}</span>
+        </div>
+      </div>
+    </li>
   )
 }
 
@@ -297,14 +388,14 @@ function StatusDoTurno({ status, relogio: tique, pedido }: { status: AgoraDoChat
  * os cabeçalhos de todas as pernas colam no topo da rolagem e o seguinte cobre o anterior — sem o empurrão que deixava
  * meia linha à mostra. O respiro entre pernas é o espaçador, não a margem da seção.
  */
-function Secao({ perna: p, primeira, emCursoDaPerna, tudo, fasesEmCurso, agora, desdeVivo, perguntaAberta }: { perna: Perna; primeira: boolean; emCursoDaPerna: boolean; tudo: boolean; fasesEmCurso: Set<number>; agora: number; desdeVivo: number; perguntaAberta: string | null }) {
+const Secao = memo(function Secao({ perna: p, primeira, emCursoDaPerna, tudo, fasesEmCurso, agora, desdeVivo, perguntaAberta }: { perna: Perna; primeira: boolean; emCursoDaPerna: boolean; tudo: boolean; fasesEmCurso: Set<number>; agora: number; desdeVivo: number; perguntaAberta: string | null }) {
   const chegou = p.abertura !== null && p.abertura.seq >= desdeVivo
   // Em curso, o relógio corre até agora; fechada, a duração é fixa (até a próxima perna ou a conclusão).
   const duracao = duracaoDaPerna(p, emCursoDaPerna ? agora : null)
   const motivo = p.abertura?.motivo
   // No chat quem fala é sempre o Claude: o cabeçalho do trecho (papel, hora, duração) não diz nada e sai.
   const chat = useContext(ModoChat)
-  const blocos: (Bloco | BlocoDoChat)[] = chat ? blocosDoChat(p.linhas) : tudo ? p.linhas.map((linha) => ({ tipo: 'marco', linha })) : blocosDe(p.linhas)
+  const blocos = useMemo<(Bloco | BlocoDoChat)[]>(() => (chat ? blocosDoChat(p.linhas) : tudo ? p.linhas.map((linha) => ({ tipo: 'marco', linha })) : blocosDe(p.linhas)), [chat, tudo, p.linhas])
   return (
     <section className={`perna${chegou ? ' chegou' : ''}${emCursoDaPerna ? ' em-curso' : ''}`} data-papel={p.papel} aria-label={`Perna: ${nomeDaPerna(p)}`}>
       {!chat && <div className={`perna-vao${primeira ? ' primeira' : ''}`} aria-hidden="true" />}
@@ -354,13 +445,13 @@ function Secao({ perna: p, primeira, emCursoDaPerna, tudo, fasesEmCurso, agora, 
       )}
     </section>
   )
-}
+})
 
 /**
  * 06/11 (atividade teste, item 4): o caminho de um turno do Claude num grupo só, recolhido — as ferramentas e as falas de
  * passagem, na ordem. A resposta vem solta logo depois.
  */
-function ClaudeConferiu({ linhas, coisas, nova }: { linhas: Linha[]; coisas: number; nova: boolean }) {
+const ClaudeConferiu = memo(function ClaudeConferiu({ linhas, coisas, nova }: { linhas: Linha[]; coisas: number; nova: boolean }) {
   const primeira = linhas[0]!
   return (
     <li className={`linha mecanica-linha${nova ? ' chegou' : ''}`}>
@@ -398,7 +489,7 @@ function ClaudeConferiu({ linhas, coisas, nova }: { linhas: Linha[]; coisas: num
       </div>
     </li>
   )
-}
+}, (a, b) => a.coisas === b.coisas && a.nova === b.nova && mesmasLinhas(a.linhas, b.linhas))
 
 /** Uma corrida de linhas mecânicas recolhida: "N passos mecânicos · ver". Abre em linha, com as mesmas linhas de sempre. */
 export function BlocoMecanico({ linhas, passos, desdeVivo, perguntaAberta, emCurso, agora }: { linhas: Linha[]; passos: number; desdeVivo: number; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
@@ -445,8 +536,21 @@ function BotaoCopiar({ texto: deOnde, rotulo = 'a mensagem' }: { texto: string |
  * copiar logo abaixo. Na conversa principal a fala do Jean diz em que tela ele estava; os anexos (print, texto colado) vêm
  * embaixo do texto, a imagem como miniatura que abre inteira.
  */
-function MensagemDeChat({ l, nova, chave, agora, presa = false }: { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string; agora: number; /** É a recomendação do cartão aberto, presa no fim da lista. */ presa?: boolean }) {
+type PropsDaMensagem = { l: Extract<Linha, { tipo: 'fala' }>; nova: boolean; chave: string; agora: number; /** É a recomendação do cartão aberto, presa no fim da lista. */ presa?: boolean }
+
+/**
+ * 22/11: a mensagem só é desenhada de novo quando ela muda ou quando o "há N minutos" dela passa a dizer outra coisa. O markdown de
+ * cada fala é o que mais pesa na lista, e a hora de quase todas fica igual de um tique para o outro. O aviso do acompanhamento
+ * mostra também a hora da RESPOSTA do cartão, que não sai da linha: esse acompanha o relógio.
+ */
+const mesmaMensagem = (a: PropsDaMensagem, b: PropsDaMensagem) =>
+  a.l === b.l && a.nova === b.nova && a.chave === b.chave && !!a.presa === !!b.presa && (a.agora === b.agora || (!a.l.aviso && haTempo(a.l.em, a.agora) === haTempo(b.l.em, b.agora)))
+
+const MensagemDeChat = memo(function MensagemDeChat({ l, nova: chegouAgora, chave, agora, presa = false }: PropsDaMensagem) {
   const [visto, setVisto] = useState<AnexoVisivel | null>(null)
+  // A fala que já estava na tela como "a caminho" não chega de novo: entra sem a animação.
+  const jaEstava = useContext(JaMostradas).has(l.em ?? '')
+  const nova = chegouAgora && !jaEstava
   const cartao = useContext(CartoesDoChat).get(l.id) ?? null
   const rotuloVer = useContext(CartaoDaConversa)?.rotuloVer
   if (l.aviso && cartao?.resposta) return <CartaoResolvido c={{ ...cartao, resposta: cartao.resposta }} nova={nova} agora={agora} rotuloVer={rotuloVer} />
@@ -457,7 +561,7 @@ function MensagemDeChat({ l, nova, chave, agora, presa = false }: { l: Extract<L
   // O bloco ```task (entregar uma task à Arquiteta) só vale na fala do Claude: na do Jean é o texto que ele escreveu.
   const { texto, tasks } = jean ? { texto: semAcoes, tasks: [] as TaskDoChat[] } : separarBlocosDeTask(semAcoes)
   return (
-    <li className={`msg-linha ${jean ? 'do-jean' : 'do-claude'}${nova ? ' chegou' : ''}`}>
+    <li className={`msg-linha ${jean ? 'do-jean' : 'do-claude'}${nova ? ' chegou' : ''}${jaEstava ? ' ja-estava' : ''}`}>
       <div className="msg">
         {(texto || tasks.length > 0) && (
           <div className={`fala${l.marco ? ' marco' : ''}`}>
@@ -494,7 +598,7 @@ function MensagemDeChat({ l, nova, chave, agora, presa = false }: { l: Extract<L
       {visto && <VisorDeAnexo anexo={visto} aoFechar={() => setVisto(null)} />}
     </li>
   )
-}
+}, mesmaMensagem)
 
 const AVISO_CURTO = 500
 
@@ -777,9 +881,19 @@ function Pista({ ator }: { ator: string }) {
   )
 }
 
-export function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: { l: Linha; nova: boolean; perguntaAberta: string | null; emCurso: Set<number>; agora: number }) {
+type PropsDaLinha = { l: Linha; nova: boolean; perguntaAberta: string | null; emCurso: Set<number>; agora: number }
+
+export function LinhaDaFrequencia(p: PropsDaLinha) {
   const chat = useContext(ModoChat)
-  if (chat && l.tipo === 'fala') return <MensagemDeChat l={l} nova={nova} chave={chat.chave} agora={agora} />
+  if (chat && p.l.tipo === 'fala') return <MensagemDeChat l={p.l} nova={p.nova} chave={chat.chave} agora={p.agora} />
+  return <LinhaComum {...p} />
+}
+
+/**
+ * 22/11: a linha fora do balão de chat. Só o começo de uma fase em curso mostra relógio; as outras não mudam com o tempo e não
+ * são desenhadas de novo a cada tique.
+ */
+const LinhaComum = memo(function LinhaComum({ l, nova, perguntaAberta, emCurso, agora }: PropsDaLinha) {
   const h = <span className="h">{hora(l.em)}</span>
   const cls = `linha${nova ? ' chegou' : ''}${ehMecanica(l) ? ' mecanica-linha' : ''}`
   switch (l.tipo) {
@@ -1026,7 +1140,7 @@ export function LinhaDaFrequencia({ l, nova, perguntaAberta, emCurso, agora }: {
         </li>
       )
   }
-}
+}, (a, b) => a.l === b.l && a.nova === b.nova && a.perguntaAberta === b.perguntaAberta && a.emCurso === b.emCurso && (a.agora === b.agora || a.l.tipo !== 'fase-inicio'))
 
 /**
  * O fim da rodada de teste (G30): a ponte mediu, não pediu o merge e guardou a rodada na régua. O marco diz o placar do gabarito

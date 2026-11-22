@@ -515,7 +515,7 @@ export async function excluirChatPrincipal(raiz: string, chave: string, executor
 
 // ------------------------------------------------------------------ as escritas
 
-export type ResultadoMensagem = { ok: true; entrega: 'gravado'; /** A unidade não estava de pé e foi subida agora. */ subiu: boolean } | Recusa
+export type ResultadoMensagem = { ok: true; entrega: 'gravado'; /** A unidade não estava de pé e foi subida agora. */ subiu: boolean; /** A hora gravada na fila: a ponte escreve a fala no transcrito com este mesmo `em`, e é por ele que a tela troca a mensagem "a caminho" pela de verdade. */ em: string } | Recusa
 
 /** `POST /api/conversas/<chave>/mensagem` `{texto?, contexto?, anexos?}`: a linha na fila (com a etiqueta de contexto, §11 R2, e os anexos) e, se a unidade não está de pé, o `start`. */
 export async function enviarMensagem(raiz: string, chave: string, corpo: unknown, executor: ExecutorSystemd | null, agora = () => new Date()): Promise<ResultadoMensagem> {
@@ -537,13 +537,17 @@ export async function enviarMensagem(raiz: string, chave: string, corpo: unknown
   mkdirSync(arq.base, { recursive: true })
   // O Jean escreveu antes do primeiro aviso: o contexto da atividade entra antes da mensagem dele, numa linha própria.
   const abertura = tirarAbertura(raiz, chave)
-  if (abertura) appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto: abertura.texto, contexto: abertura.contexto }) + '\n', 'utf8')
+  const emDaAbertura = abertura ? agora().getTime() : null
+  if (abertura && emDaAbertura !== null) appendFileSync(arq.entrada, JSON.stringify({ em: new Date(emDaAbertura).toISOString(), texto: abertura.texto, contexto: abertura.contexto }) + '\n', 'utf8')
   // Uma linha por mensagem, num append só: a ponte lê por `\n` e nunca vê a linha pela metade (`lerEntrada`).
-  appendFileSync(arq.entrada, JSON.stringify({ em: agora().toISOString(), texto: cru.trim(), ...(contexto ? { contexto } : {}), ...(anexos.length ? { anexos } : {}) }) + '\n', 'utf8')
+  // A hora da mensagem é sempre maior que a da abertura (as duas costumam cair no mesmo milissegundo): a tela reconhece a fala
+  // pela hora, e com a mesma hora a abertura passaria pela mensagem do Jean (compartilhado/mensagens-a-caminho.ts).
+  const em = new Date(Math.max(agora().getTime(), emDaAbertura === null ? 0 : emDaAbertura + 1)).toISOString()
+  appendFileSync(arq.entrada, JSON.stringify({ em, texto: cru.trim(), ...(contexto ? { contexto } : {}), ...(anexos.length ? { anexos } : {}) }) + '\n', 'utf8')
   const ativa = await executor('is-active', unidade)
-  if (ativa) return { ok: true, entrega: 'gravado', subiu: false }
+  if (ativa) return { ok: true, entrega: 'gravado', subiu: false, em }
   if (!(await executor('start', unidade))) return recusa(503, 'nao-subiu', 'A mensagem ficou na fila, mas a Conversa não subiu (systemctl --user start falhou). Veja o journal da unidade na VPS.')
-  return { ok: true, entrega: 'gravado', subiu: true }
+  return { ok: true, entrega: 'gravado', subiu: true, em }
 }
 
 export type ResultadoResposta = { ok: true; gravado: { id: string; texto: string; aprovado: boolean } } | Recusa

@@ -237,10 +237,13 @@ test('abrir: a conversa da atividade nasce com ela — a primeira mensagem (pedi
   const m = await fetch(`${base}/api/conversas/ca-${j.slug}/mensagem`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: 'oi' }) })
   assert.ok(m.status < 300, String(m.status))
   {
-    const fila = readFileSync(join(base_, 'entrada.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { texto: string })
+    const fila = readFileSync(join(base_, 'entrada.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { texto: string; em: string })
     assert.equal(fila.length, 2)
     assert.match(fila[0]!.texto, /acabou de nascer/)
     assert.equal(fila[1]!.texto, 'oi')
+    // 22/11: a tela reconhece a fala do Jean pela hora da fila; a abertura, gravada no mesmo instante, tem de ficar com a hora MENOR.
+    assert.ok(fila[1]!.em > fila[0]!.em, `a mensagem (${fila[1]!.em}) vem depois da abertura (${fila[0]!.em})`)
+    assert.equal(((await m.json()) as { em: string }).em, fila[1]!.em)
     assert.equal(existsSync(join(base_, 'abertura.json')), false)
   }
 

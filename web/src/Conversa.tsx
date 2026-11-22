@@ -7,6 +7,7 @@
 // o `contexto` é a etiqueta que vai com cada mensagem da principal (em que tela o Jean está).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { type MensagemACaminho, mensagensACaminho, NADA_A_CAMINHO } from '../../compartilhado/mensagens-a-caminho.ts'
 import { quemDoPedido, rotuloCompletoDoPedido } from '../../compartilhado/pedido.ts'
 import { ultimaRespostaDoJean } from '../../compartilhado/repeticao.ts'
 import type { ContextoDaConversa } from '../../compartilhado/tipos.ts'
@@ -81,6 +82,21 @@ export function Conversa(p: {
   const recolher = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pergunta = estado?.perguntaAberta ?? null
   const anterior = useMemo(() => ultimaRespostaDoJean(linhas), [linhas])
+  // 22/11 (o chat ficou lento para digitar): o transcrito tem milhares de elementos e cada tecla desta caixa o desenhava de novo
+  // (o texto mora neste componente). A Frequência agora só redesenha quando o que ELA recebe muda; por isso o que vai para ela
+  // é estável entre uma tecla e outra: o objeto do chat, o nome do pedido e a lista das mensagens a caminho.
+  const chat = useMemo(() => ({ chave }), [chave])
+  const quemPede = useMemo(() => (pergunta ? quemDoPedido(pergunta, linhas) : null), [pergunta, linhas])
+  const nomeDoPedido = useMemo(() => (pergunta && quemPede ? rotuloCompletoDoPedido(pergunta, quemPede, ATOR) : null), [pergunta, quemPede])
+  // As mensagens que o servidor aceitou e a ponte ainda não escreveu no transcrito (compartilhado/mensagens-a-caminho.ts).
+  // O cartão também não muda com a digitação: o elemento é o mesmo de uma tecla para a outra, e o React não o desenha de novo.
+  const aoMudar = p.aoMudar
+  const cartao = useMemo(() => pergunta && <Pedido key={pergunta.id} slug={chave} pergunta={pergunta} caminho={`/api/conversas/${chave}/responder`} {...(quemPede ? { quem: quemPede } : {})} anterior={anterior} aoResponder={() => aoMudar?.()} />, [pergunta, chave, quemPede, anterior, aoMudar])
+  const [enviadas, setEnviadas] = useState<readonly MensagemACaminho[]>(NADA_A_CAMINHO)
+  const aCaminho = useMemo(() => mensagensACaminho(enviadas, linhas), [enviadas, linhas])
+  useEffect(() => {
+    if (aCaminho !== enviadas) setEnviadas(aCaminho)
+  }, [aCaminho, enviadas])
   const subindo = anexos.some((a) => a.estado === 'enviando')
   const prontos = anexos.filter((a) => a.estado === 'pronto')
 
@@ -93,6 +109,7 @@ export function Conversa(p: {
     setErroEnvio(null)
     setFoco(false)
     setUsoAberto(false)
+    setEnviadas(NADA_A_CAMINHO)
     setAnexos((antes) => {
       soltarPrevias(antes)
       return []
@@ -182,6 +199,9 @@ export function Conversa(p: {
     const r = await conversaApi.mensagem(chave, t, contexto, prontos.map((a) => a.id!))
     setEnviando(false)
     if (!r.ok) return setErroEnvio(r.mensagem)
+    // A mensagem aparece no fim do chat já, sem esperar a ponte escrevê-la no transcrito (com um turno em curso, só no fim dele).
+    const em = r.em
+    if (em) setEnviadas((l) => [...l, { em, texto: t, anexos: prontos.length }])
     setTexto('')
     setAnexos((l) => {
       soltarPrevias(l)
@@ -265,14 +285,14 @@ export function Conversa(p: {
               {erro}
             </div>
           ) : (
-            <Frequencia linhas={linhas} fase={null} desdeVivo={desdeVivo} perguntaAberta={pergunta?.id ?? null} pedido={pergunta ? rotuloCompletoDoPedido(pergunta, quemDoPedido(pergunta, linhas), ATOR) : null} estado="conversa" detalhes={true} agora={agora} ativa={!!estado?.turnoEmCurso} atores={null} vazio={p.vazio} chat={{ chave }} />
+            <Frequencia linhas={linhas} fase={null} desdeVivo={desdeVivo} perguntaAberta={pergunta?.id ?? null} pedido={nomeDoPedido} estado="conversa" detalhes={true} agora={agora} ativa={!!estado?.turnoEmCurso} atores={null} vazio={p.vazio} chat={chat} aCaminho={aCaminho} />
           )}
         </div>
 
         {/* O cartão de permissão ou de pergunta do Claude mora aqui, acima da caixa — não na gaveta, que é da atividade. */}
-        {pergunta && (
+        {cartao && (
           <div className="conversa-pedido" aria-label="O Claude pede">
-            <Pedido key={pergunta.id} slug={chave} pergunta={pergunta} caminho={`/api/conversas/${chave}/responder`} quem={quemDoPedido(pergunta, linhas)} anterior={anterior} aoResponder={() => p.aoMudar?.()} />
+            {cartao}
           </div>
         )}
 

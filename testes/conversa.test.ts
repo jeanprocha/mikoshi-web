@@ -182,7 +182,8 @@ test('mensagem: grava a linha na fila e sobe a unidade se ela não está de pé;
   const base = await servidor(raiz, { systemd: sd.exec })
   const r = await postar(base, LAB, 'mensagem', { texto: '  Leia o README e me diga o que o projeto faz.  ' })
   assert.equal(r.status, 202)
-  assert.deepEqual(await r.json(), { ok: true, entrega: 'gravado', subiu: true })
+  const resposta = (await r.json()) as { em: string }
+  assert.deepEqual(resposta, { ok: true, entrega: 'gravado', subiu: true, em: resposta.em })
   assert.deepEqual(sd.chamadas, [['is-active', UNIDADE], ['start', UNIDADE]])
   const fila = readFileSync(arquivosDaConversa(raiz, LAB).entrada, 'utf8')
   assert.ok(fila.endsWith('\n'), 'uma linha por mensagem, como a ponte lê (lerEntrada)')
@@ -191,13 +192,18 @@ test('mensagem: grava a linha na fila e sobe a unidade se ela não está de pé;
   assert.deepEqual(Object.keys(linhas[0]), ['em', 'texto'])
   assert.equal(linhas[0].texto, 'Leia o README e me diga o que o projeto faz.')
   assert.ok(Number.isFinite(Date.parse(linhas[0].em)))
+  // A resposta leva a hora gravada na fila: a ponte escreve a fala com ela, e a tela troca por ela a mensagem "a caminho" pela de verdade.
+  assert.equal(resposta.em, linhas[0].em)
 
   // A unidade já está de pé (o start do dublê a pôs de pé): só a linha. Com cartão aberto, a mensagem é permitida (vai para a fila e espera).
   abrirCartao(raiz, CARTAO_DE_PERGUNTA)
   const r2 = await postar(base, LAB, 'mensagem', { texto: 'segunda' })
-  assert.deepEqual(await r2.json(), { ok: true, entrega: 'gravado', subiu: false })
+  const segunda = (await r2.json()) as { em: string }
+  assert.deepEqual(segunda, { ok: true, entrega: 'gravado', subiu: false, em: segunda.em })
   assert.equal(sd.chamadas.filter(([a]) => a === 'start').length, 1)
-  assert.equal(readFileSync(arquivosDaConversa(raiz, LAB).entrada, 'utf8').trim().split('\n').length, 2)
+  const depois = readFileSync(arquivosDaConversa(raiz, LAB).entrada, 'utf8').trim().split('\n')
+  assert.equal(depois.length, 2)
+  assert.equal(segunda.em, JSON.parse(depois[1]!).em)
 
   // Projeto que nunca conversou: a pasta nasce aqui.
   assert.equal((await postar(base, 'sandbox', 'mensagem', { texto: 'oi' })).status, 202)
@@ -445,7 +451,8 @@ test('§11 mensagem com etiqueta de contexto: vai na linha da fila; torta é 400
   assert.deepEqual([contextoValido('home'), contextoValido({ tela: 'x' }), contextoValido({ tela: 'projeto' }), contextoValido({ tela: 'projeto', apelido: '../x' }), contextoValido({ tela: 'atividade', slug: 'A' })], [undefined, undefined, undefined, undefined, undefined])
   const r = await postar(base, 'principal', 'mensagem', { texto: 'o que está esperando aqui?', contexto: { tela: 'projeto', apelido: 'rein', sobra: 1 } })
   assert.equal(r.status, 202)
-  assert.deepEqual(await r.json(), { ok: true, entrega: 'gravado', subiu: true })
+  const resposta = (await r.json()) as { em: string }
+  assert.deepEqual(resposta, { ok: true, entrega: 'gravado', subiu: true, em: resposta.em })
   assert.deepEqual(sd.chamadas, [['is-active', 'mikoshi-conversa@principal'], ['start', 'mikoshi-conversa@principal']])
   const linhas = readFileSync(arquivosDaConversa(raiz, 'principal').entrada, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
   assert.deepEqual(Object.keys(linhas[0]), ['em', 'texto', 'contexto'])
