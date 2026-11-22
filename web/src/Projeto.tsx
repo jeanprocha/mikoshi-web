@@ -72,6 +72,11 @@ export function Projeto(p: {
   aoAbrir: (slug: string) => void
   aoNova: () => void
   aoConfig: () => void
+  /** As gavetas Terminal e Banco são da mesa toda (App): aqui só os botões que as abrem, os mesmos da tela da atividade. */
+  terminalAberto: boolean
+  aoAbrirTerminal: () => void
+  bancoAberto: boolean
+  aoAbrirBanco: () => void
 }) {
   const { apelido, lista, agora } = p
   // 21/11: a tela é em volta da task. Os hooks vêm antes de qualquer retorno antecipado.
@@ -134,6 +139,10 @@ export function Projeto(p: {
           aoAbrir={p.aoAbrir}
           aoNova={p.aoNova}
           aoConfig={p.aoConfig}
+          terminalAberto={p.terminalAberto}
+          aoAbrirTerminal={p.aoAbrirTerminal}
+          bancoAberto={p.bancoAberto}
+          aoAbrirBanco={p.aoAbrirBanco}
           semAtividades={lista ? todas.length === 0 : null}
           atividadesSemTask={atividadesSemTask}
           avisos={

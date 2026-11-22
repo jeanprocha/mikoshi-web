@@ -310,7 +310,7 @@ function AppMesa() {
                 esquerda={chatPrincipal}
                 direita={
                   rota.tipo === 'projeto' ? (
-                    <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoNova={() => novaNo(rota.apelido)} aoConfig={() => ir({ tipo: 'config', apelido: rota.apelido })} />
+                    <Projeto apelido={rota.apelido} projetos={projetos} erroProjetos={erroProjetos} lista={lista} agora={agora} aoAbrir={abrirAtividade} aoNova={() => novaNo(rota.apelido)} aoConfig={() => ir({ tipo: 'config', apelido: rota.apelido })} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} bancoAberto={bancoAberto} aoAbrirBanco={abrirBanco} />
                   ) : rota.tipo === 'config' ? (
                     <Configuracao
                       apelido={rota.apelido}
@@ -343,7 +343,8 @@ function AppMesa() {
         )}
       </div>
       <GavetaTerminal aberta={terminalAberto} aoFechar={fecharTerminal} />
-      <GavetaBanco aberta={bancoAberto} apelido={detalhe?.resumo.apelido ?? null} aoFechar={fecharBanco} />
+      {/* O banco é o do projeto na tela: o da atividade aberta ou, na Visão geral (21/11), o do próprio projeto. */}
+      <GavetaBanco aberta={bancoAberto} apelido={rota.tipo === 'projeto' ? rota.apelido : (detalhe?.resumo.apelido ?? null)} aoFechar={fecharBanco} />
       <Liberar />
       <NovoProjeto
         aberto={criandoProjeto}

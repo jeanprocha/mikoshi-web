@@ -26,6 +26,7 @@ import {
   rotuloDoIndicador
 } from '../../compartilhado/tasks.ts'
 import { ESTADOS_ATIVOS, type DetalheDaTask, type ResumoProjeto, type StatusDaTask, type TaskDaTela, type TasksDoProjeto } from '../../compartilhado/tipos.ts'
+import { BotaoVpn } from './BotaoVpn.tsx'
 import { comentarNaTask, criarTask, detalheDaTask, entregarTask, mudarStatusDaTask, responderAPo } from './dados.ts'
 import { projeto as nomeDoProjeto, relativo, usd } from './formatos.ts'
 import { ARQUITETA } from './NovaAtividade.tsx'
@@ -623,6 +624,11 @@ export function AreaDasTasks(p: {
   aoAbrir: (slug: string) => void
   aoNova: () => void
   aoConfig: () => void
+  /** As gavetas Terminal e Banco são da mesa toda (App): aqui só os botões que as abrem. */
+  terminalAberto: boolean
+  aoAbrirTerminal: () => void
+  bancoAberto: boolean
+  aoAbrirBanco: () => void
   /** `true` quando o projeto não tem atividade nenhuma (a lista já carregou); `null` enquanto carrega. */
   semAtividades: boolean | null
   /** Avisos que moram sob o cabeçalho (notas, falha, pergunta solta, onboarding): continuam como eram. */
@@ -716,6 +722,17 @@ export function AreaDasTasks(p: {
           <h1>{p.nome}</h1>
           <p className="tasks-cab-linha">{[arq ? `Arquiteta: ${arq}` : '', linhaAzure].filter(Boolean).join(' · ')}</p>
           <div className="tasks-cab-acoes">
+            {/* 21/11 (pedido do Jean): Terminal, Banco e VPN também aqui, para usar o projeto sem abrir uma atividade. As classes
+                `chamar-*` são as da tela da atividade: é por elas que o foco volta ao botão quando a gaveta fecha (App.tsx). */}
+            <div className="tasks-cab-portas">
+              <button type="button" className="task-botao chamar-terminal" onClick={p.aoAbrirTerminal} aria-expanded={p.terminalAberto} aria-controls="terminal-gaveta" title="Um terminal na VPS, na pasta projetos, com várias abas">
+                Terminal
+              </button>
+              <button type="button" className="task-botao chamar-banco" onClick={p.aoAbrirBanco} aria-expanded={p.bancoAberto} aria-controls="banco-gaveta" title="Consultar o banco do projeto (escrita só em DEV e HML, com prévia)">
+                Banco
+              </button>
+              <BotaoVpn apelido={p.apelido} />
+            </div>
             {escrita && (
               <button type="button" className="task-botao" aria-expanded={formAberto} onClick={() => setFormAberto((v) => !v)}>
                 <svg aria-hidden="true" width="10" height="10" viewBox="0 0 11 11" fill="none" stroke="currentColor" strokeWidth="1.4">
