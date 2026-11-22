@@ -34,6 +34,9 @@ test('etiquetas do texto: o nome do repositório e a palavra escrita como nome; 
   assert.deepEqual(etiquetasDoTexto('a página web do cliente e o app mobile'), [], 'em minúsculas é palavra comum, não o nome do repositório')
   assert.deepEqual(etiquetasDoTexto('GET /Api/Common/Cliente/Get responde 200'), [], 'a palavra dentro de um caminho não conta')
   assert.deepEqual(etiquetasDoTexto('Card da OS sem a observação de cliente antigo'), [])
+  // O pedaço de um nome de variável não é o nome do repositório: a P1 da REIN ganhava API por causa de "API_URL".
+  assert.deepEqual(etiquetasDoTexto('Mobile por base: o Ctrle7Mobile precisa montar o API_URL com /ctrle7/<base>/'), ['mobile'])
+  assert.deepEqual(etiquetasDoTexto('a variável WEB_PORTA e a MIKOSHI_WEB'), [])
   assert.deepEqual(etiquetasDoTexto(''), [])
 })
 

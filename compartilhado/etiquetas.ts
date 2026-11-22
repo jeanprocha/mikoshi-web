@@ -37,13 +37,13 @@ export function etiquetasDosRepositorios(nomes: readonly unknown[]): EtiquetaDeR
 /**
  * As etiquetas que um TEXTO sugere (o "Dentro" da SPEC, o título de uma registrada). Conta o nome de um repositório (uma palavra que
  * começa em maiúscula e termina em Web, Api ou Mobile) e a palavra solta escrita como nome ("Web", "Api", "API", "Mobile"). Não conta
- * "api/v1", "/api/", "web" em minúsculas nem a palavra colada num caminho.
+ * "api/v1", "/api/", "web" em minúsculas, a palavra colada num caminho nem o pedaço de um nome de variável (`API_URL`).
  */
 export function etiquetasDoTexto(texto: string): EtiquetaDeRepositorio[] {
   const s = new Set<EtiquetaDeRepositorio>()
-  for (const m of texto.matchAll(/(?<![\p{L}\d/.])[A-Z][A-Za-z0-9]*(Web|Api|Mobile)(?![\p{L}\d])/gu)) s.add(m[1]!.toLowerCase() as EtiquetaDeRepositorio)
-  if (/(?<![\p{L}\d/.])(?:Web|WEB)(?![\p{L}\d/])/u.test(texto)) s.add('web')
-  if (/(?<![\p{L}\d/.])(?:Api|API)(?![\p{L}\d/])/u.test(texto)) s.add('api')
-  if (/(?<![\p{L}\d/.])(?:Mobile|MOBILE)(?![\p{L}\d/])/u.test(texto)) s.add('mobile')
+  for (const m of texto.matchAll(/(?<![\p{L}\d/._])[A-Z][A-Za-z0-9]*(Web|Api|Mobile)(?![\p{L}\d_])/gu)) s.add(m[1]!.toLowerCase() as EtiquetaDeRepositorio)
+  if (/(?<![\p{L}\d/._])(?:Web|WEB)(?![\p{L}\d/_])/u.test(texto)) s.add('web')
+  if (/(?<![\p{L}\d/._])(?:Api|API)(?![\p{L}\d/_])/u.test(texto)) s.add('api')
+  if (/(?<![\p{L}\d/._])(?:Mobile|MOBILE)(?![\p{L}\d/_])/u.test(texto)) s.add('mobile')
   return emOrdem(s)
 }
