@@ -18,6 +18,7 @@ import {
   type TaskDaTela,
   type TasksDoProjeto
 } from '../compartilhado/tipos.ts'
+import { opcoesDoTexto } from '../compartilhado/opcoes-no-texto.ts'
 import { ROTULO_DO_STATUS } from '../compartilhado/tasks.ts'
 import type { Recusa } from './gitprojeto.ts'
 import { LIMITE_PEDIDO, lerProjetos, type ResultadoAbrir } from './projetos.ts'
@@ -92,6 +93,19 @@ const MAX_OPCOES_DA_PERGUNTA = 4
 const MAX_ROTULO = 80
 const MAX_PORQUE = 200
 const MAX_RECOMENDACAO_LIVRE = 200
+/** O rótulo tirado do TEXTO da pergunta pode ser mais longo que o gravado: quem o escreveu não tinha o limite de 80 na frente. */
+const MAX_ROTULO_DO_TEXTO = 120
+
+/**
+ * A pergunta sem opção nem recomendação gravadas, mas com as opções escritas no próprio texto ("Opções: (a) …; (b) …. Recomendo (a)."),
+ * ganha essas opções para marcar. É o caso das tasks de antes de `perguntasComOpcoes` existir e da PO que escreve a lista na frase.
+ * O que foi gravado em separado sempre vale mais: aqui só entra quando não há nada gravado.
+ */
+function comAsOpcoesDoTexto(q: PerguntaDaSpec): PerguntaDaSpec {
+  if (q.opcoes.length > 0 || q.recomendacao !== undefined) return q
+  const lida = opcoesDoTexto(q.texto, { maxOpcoes: MAX_OPCOES_DA_PERGUNTA, maxRotulo: MAX_ROTULO_DO_TEXTO, maxPorque: MAX_PORQUE })
+  return lida ? { id: q.id, ...lida } : q
+}
 
 /**
  * As perguntas da PO com opções (campo opcional `perguntasComOpcoes` do `task.json`, na mesma ordem e do mesmo tamanho de
@@ -101,7 +115,7 @@ const MAX_RECOMENDACAO_LIVRE = 200
  */
 export function lerPerguntasDaPo(r: Record<string, unknown>): PerguntaDaSpec[] {
   const simples = Array.isArray(r.perguntas) ? r.perguntas.filter(texto) : []
-  const base: PerguntaDaSpec[] = simples.map((t, i) => ({ id: `q${i + 1}`, texto: t, opcoes: [] }))
+  const base: PerguntaDaSpec[] = simples.map((t, i) => comAsOpcoesDoTexto({ id: `q${i + 1}`, texto: t, opcoes: [] }))
   const bruto = r.perguntasComOpcoes
   // `perguntas` sem os itens tortos pode ter ficado menor que o array original: o tamanho a conferir é o das perguntas válidas.
   if (!Array.isArray(bruto) || !Array.isArray(r.perguntas) || bruto.length !== r.perguntas.length || simples.length !== r.perguntas.length) return base
@@ -123,7 +137,7 @@ export function lerPerguntasDaPo(r: Record<string, unknown>): PerguntaDaSpec[] {
     const rec = x.recomendacao
     // Com opções, a recomendação é o rótulo de uma delas. Sem opções, é a resposta que a PO daria, em texto livre (até 200 caracteres).
     const vale = texto(rec) && (opcoes.length > 0 ? opcoes.some((o) => o.rotulo === rec) : rec.trim() !== '' && rec.length <= MAX_RECOMENDACAO_LIVRE)
-    saida.push({ id: `q${i + 1}`, texto: x.texto as string, opcoes, ...(vale ? { recomendacao: rec } : {}) })
+    saida.push(comAsOpcoesDoTexto({ id: `q${i + 1}`, texto: x.texto as string, opcoes, ...(vale ? { recomendacao: rec } : {}) }))
   }
   return saida
 }
