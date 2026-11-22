@@ -2518,8 +2518,9 @@ button.fato-alvo:hover .dt { color: var(--texto); text-decoration: underline; te
 /* Esperam você sobe para a tinta principal quando há alguma: é o único rótulo que pede o Jean. */
 .tasks-regua button[data-pede] span { color: var(--texto); }
 .tasks-regua button:hover:not([disabled]) { background: var(--marca-mais); }
-/* Filtro ligado: o botão inverte (tom e aria-pressed; o texto "Filtro: …" também diz). */
-.tasks-regua button[aria-pressed="true"] { background: var(--texto); color: var(--fundo); }
+/* Filtro ligado: o botão inverte (tom e aria-pressed; o texto "Filtro: …" também diz). A regra repete o `:hover` porque quem acabou
+   de ligar o filtro ainda está com o mouse em cima: sem isso o fundo do hover (escuro) ganhava e o número ficava escuro sobre escuro. */
+.tasks-regua button[aria-pressed="true"], .tasks-regua button[aria-pressed="true"]:hover:not([disabled]) { background: var(--texto); color: var(--fundo); }
 .tasks-regua button[aria-pressed="true"] span { color: var(--fundo); }
 .tasks-regua button[disabled] { opacity: 0.4; cursor: not-allowed; }
 .tasks-leitura { margin: 0 0 14px; }

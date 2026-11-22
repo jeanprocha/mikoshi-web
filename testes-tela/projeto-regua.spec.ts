@@ -37,6 +37,15 @@ test('Finalizadas conta e mostra as concluídas sem task; a descrição vai no c
   await expect(page.locator('.tasks-sem-task section[aria-label="Concluídas"]')).toBeVisible()
   await expect(page.locator('.tasks-sem-task section[aria-label="Esperam você"], .tasks-sem-task section[aria-label="Em execução"], .tasks-sem-task section[aria-label="Registradas"]')).toHaveCount(0)
   await expect(page.locator('.task-pe-grupo')).not.toContainText('Pendências')
+  // O mouse ainda está em cima do botão recém-ligado: o fundo tem de ser o do filtro ligado, não o do hover (era escuro sobre escuro).
+  const fundoDoLigado = () => page.evaluate(`(() => getComputedStyle(document.querySelector('.tasks-regua button[aria-pressed="true"]')).backgroundColor)()`) as Promise<string>
+  // As duas leituras esperam a transição de cor do botão (150 ms) assentar; lida no meio dela, a cor é um valor de passagem.
+  await page.mouse.move(0, 0)
+  await page.waitForTimeout(400)
+  const semOMouse = await fundoDoLigado()
+  await botao.hover()
+  await page.waitForTimeout(400)
+  expect(await fundoDoLigado()).toBe(semOMouse)
   // Limpar o filtro devolve todos os grupos.
   await botao.click()
   await expect(botao).toHaveAttribute('aria-pressed', 'false')
