@@ -313,9 +313,9 @@ test('linha da última leitura e frase da sincronização', () => {
   assert.equal(linhaDaUltimaLeitura({ em: 'x', ok: true, cards: 1 }, rel), 'Última leitura: há 3 min, 1 card.')
   assert.equal(linhaDaUltimaLeitura({ em: 'x', ok: true }, rel), 'Última leitura: há 3 min.')
   assert.equal(linhaDaUltimaLeitura({ em: 'x', ok: false, mensagem: 'token recusado.' }, rel), 'A última leitura falhou há 3 min: token recusado.')
-  assert.equal(frasesDaSincronizacao({ cards: 6, criadas: ['a', 'b'], atualizadas: ['c'], finaisIgnorados: 3, deOutros: 1 }), 'Leu 6 cards: 2 novas, 1 atualizada; 3 já fechados e 1 de outra pessoa ficaram de fora.')
+  assert.equal(frasesDaSincronizacao({ cards: 6, criadas: ['a', 'b'], atualizadas: ['c'], finaisIgnorados: 3, deOutros: 1 }), 'Leu 6 cards: 2 novas, 1 atualizada; 3 já fechados e 1 de outra pessoa ficaram só para consulta, sem virar task.')
   assert.equal(frasesDaSincronizacao({ cards: 1, criadas: ['a'], atualizadas: [], finaisIgnorados: 0, deOutros: 0 }), 'Leu 1 card: 1 nova, 0 atualizadas.')
-  assert.equal(frasesDaSincronizacao({ cards: 2, criadas: [], atualizadas: [], finaisIgnorados: 1, deOutros: 0 }), 'Leu 2 cards: 0 novas, 0 atualizadas; 1 já fechado ficou de fora.')
+  assert.equal(frasesDaSincronizacao({ cards: 2, criadas: [], atualizadas: [], finaisIgnorados: 1, deOutros: 0 }), 'Leu 2 cards: 0 novas, 0 atualizadas; 1 já fechado ficou só para consulta, sem virar task.')
 })
 
 // 21/11: a task com filhas é só o contêiner delas (o card grande que foi dividido). Na Principal das fixtures o card 22276

@@ -564,7 +564,7 @@ function ConfigTasksDoAzure({ apelido }: { apelido: string }) {
         <div className="tasks-cfg-campo">
           <label htmlFor={idResp}>Só os cards de</label>
           <input id={idResp} className="campo-nome" value={responsavel} maxLength={120} disabled={ocupado !== null} onChange={(e) => setResponsavel(e.target.value)} spellCheck={false} />
-          <span className="cfg-nota">seu nome ou e-mail como aparece no Azure; vazio traz os de todos</span>
+          <span className="cfg-nota">seu nome ou e-mail como aparece no Azure; vazio traz os de todos. Os cards das outras pessoas ficam só para consulta do chat, sem virar task</span>
         </div>
 
         <div className="cfg-linha-form">
