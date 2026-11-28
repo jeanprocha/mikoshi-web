@@ -37,6 +37,24 @@ writeFileSync(
     opcoes: [{ rotulo: 'Executar' }, { rotulo: 'Não executar' }]
   })
 )
+// 28/11: o arquivo que a ponte grava com as atividades que CITAM cada task (`.citacoes.json`). A 22276.4 tem quatro, de quatro estados;
+// as outras tasks do Laboratório ficam sem, para a tela provar a seção que some. Dados inventados.
+const citacao = (slug: string, titulo: string, estado: string, viva: boolean, criadaEm: string | null, fechadaEm: string | null) => ({ slug, titulo, estado, viva, criadaEm, fechadaEm })
+writeFileSync(
+  join(raiz, 'tasks', 'laboratorio', '.citacoes.json'),
+  JSON.stringify({
+    v: 1,
+    porTask: {
+      '22276.4': [
+        citacao('laboratorio-2026-10-16-tarefas-vencidas-simulada', 'Busca por código na listagem de produtos', 'executando', true, '2026-11-20T15:00:00.000Z', null),
+        citacao('laboratorio-2026-11-18-busca-por-codigo-api', 'Rota de busca por código na api', 'concluida', false, '2026-11-18T13:00:00.000Z', '2026-11-18T16:30:00.000Z'),
+        citacao('laboratorio-2026-11-15-busca-por-codigo-teste', 'Primeira tentativa da busca por código', 'cancelada', false, '2026-11-15T13:00:00.000Z', '2026-11-15T14:00:00.000Z'),
+        citacao('laboratorio-2026-11-12-busca-por-codigo-pedido', 'Pedido da busca por código', 'registrada', false, '2026-11-12T13:00:00.000Z', null)
+      ]
+    },
+    pastas: {}
+  })
+)
 const REIN = join(raiz, 'atividades', 'rein-2026-10-27-tarefas-vencidas-na-listagem', 'atividade.json')
 writeFileSync(REIN, JSON.stringify({ ...JSON.parse(readFileSync(REIN, 'utf8')), estado: 'aguardando-merge' }, null, 2))
 writeFileSync(

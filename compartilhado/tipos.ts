@@ -667,9 +667,23 @@ export type TaskDaTela = {
   /** O resumo da ÚLTIMA atividade ligada (o mesmo que as fichas usam), quando a pasta existe. */
   atividade: Resumo | null
   temRetratoDoAzure: boolean
+  /**
+   * 28/11: quantas atividades CITAM esta task no texto (a ponte as acha e grava em `.citacoes.json`), mesmo sem estarem ligadas a ela em
+   * `atividades`. Só a contagem, para a lista não inflar. Ausente em servidor antigo.
+   */
+  citacoes?: { total: number; concluidas: number }
 }
+/** Uma atividade que cita a task no texto. `estado` é o do `atividade.json`; as datas vêm `null` quando a ponte não as achou. */
+export type CitacaoDeAtividade = { slug: string; titulo: string; estado: string; viva: boolean; criadaEm: string | null; fechadaEm: string | null }
 export type EventoDaTask = { em: string; tipo: string; por?: string; texto?: string; de?: string; para?: string; motivo?: string; slug?: string }
-export type DetalheDaTask = TaskDaTela & { pedido: string | null; specMd: string | null; retratoDoAzure: string | null; eventos: EventoDaTask[] }
+export type DetalheDaTask = TaskDaTela & {
+  pedido: string | null
+  specMd: string | null
+  retratoDoAzure: string | null
+  eventos: EventoDaTask[]
+  /** 28/11: as atividades que citam a task, da mais nova para a mais antiga (no máximo 50). Vazia sem o arquivo da ponte. */
+  citadaPor?: CitacaoDeAtividade[]
+}
 export type TasksDoProjeto = {
   apelido: string
   /** A ponte desta máquina tem o comando das tasks: sem ele a tela só lê. */

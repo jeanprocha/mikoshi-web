@@ -19,6 +19,8 @@ import {
   acoesDeStatus,
   codigoDaTask,
   esperaAPo,
+  estadoDaCitacao,
+  fraseDasCitacoes,
   mandaAAtividade,
   respostaDasPerguntasDaPo,
   ROTULO_DO_STATUS,
@@ -26,13 +28,13 @@ import {
   significadoDoStatus,
   temRespostaDaPo
 } from '../../compartilhado/tasks.ts'
-import type { DetalheDaTask, PerguntaDaSpec, TaskDaTela, TasksDoProjeto } from '../../compartilhado/tipos.ts'
+import type { CitacaoDeAtividade, DetalheDaTask, PerguntaDaSpec, TaskDaTela, TasksDoProjeto } from '../../compartilhado/tipos.ts'
 import { BotaoVpn } from './BotaoVpn.tsx'
 import { ComentariosDaTask } from './ComentariosDaTask.tsx'
 import { comentarNaTask, detalheDaTask, entregarTask, iniciarTask, mudarStatusDaTask, responderAPo, type Lista } from './dados.ts'
 import { ESTADO, relativo } from './formatos.ts'
 import { SpecDaTask } from './SpecDaTask.tsx'
-import { dataHora, linhaDaOrigem, quem } from './Tasks.tsx'
+import { data, dataHora, linhaDaOrigem, quem } from './Tasks.tsx'
 
 /** Os títulos do markdown (SPEC, pedido) descem de nível: a página já tem o seu h1 e os h2 das seções, e um `# Título` da SPEC não pode ser outro h1. */
 const TITULOS_DO_MARKDOWN = { h1: 'h3', h2: 'h3', h3: 'h4', h4: 'h5', h5: 'h6' } as const
@@ -204,6 +206,40 @@ function Secao(p: { titulo: string; children: ReactNode; id?: string }) {
       <h2 id={id}>{p.titulo}</h2>
       {p.children}
     </section>
+  )
+}
+
+/**
+ * 28/11/2026: as atividades que citam a task no texto, ligadas ou não a ela. Uma atividade abre sem se ligar à task do Azure que
+ * implementa; sem esta seção a task seguia "espera você" com oito atividades já mergeadas e nada na tela dizia isso. A data é a do
+ * fechamento, ou a da criação quando a atividade não fechou.
+ */
+function CitadaPor(p: { itens: CitacaoDeAtividade[]; total: number; concluidas: number; aoAbrir: (slug: string) => void }) {
+  return (
+    <Secao titulo="Atividades que citam esta task" id="citadas">
+      <p className="task-quieto">
+        {fraseDasCitacoes(p.total, p.concluidas)}
+        {p.total > p.itens.length ? ` Aqui, as ${p.itens.length} mais novas.` : ''}
+      </p>
+      <div className="ficha-task-ligadas">
+        <ul>
+          {p.itens.map((c) => {
+            const dia = data(c.fechadaEm ?? c.criadaEm ?? '')
+            return (
+              <li key={c.slug} data-estado={c.estado}>
+                <button type="button" className="link-da-ficha" onClick={() => p.aoAbrir(c.slug)} title={`Abrir a aba da atividade ${c.slug}`}>
+                  {c.titulo}
+                </button>
+                <span className="ficha-task-nota">
+                  {estadoDaCitacao(c.estado)}
+                  {dia ? ` · ${dia}` : ''}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </Secao>
   )
 }
 
@@ -535,6 +571,10 @@ export function TelaDaTask(p: {
               ))}
             </ul>
           </Secao>
+        )}
+
+        {d?.citadaPor && d.citadaPor.length > 0 && (
+          <CitadaPor itens={d.citadaPor} total={Math.max(d.citacoes?.total ?? 0, d.citadaPor.length)} concluidas={d.citacoes?.concluidas ?? d.citadaPor.filter((c) => c.estado === 'concluida').length} aoAbrir={p.aoAbrirAtividade} />
         )}
 
         {d?.pedido && (

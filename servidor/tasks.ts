@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   ESTADOS_ATIVOS,
+  type CitacaoDeAtividade,
   type DetalheDaTask,
   type EventoDaTask,
   type PerguntaDaSpec,
@@ -48,6 +49,51 @@ function lerTexto(arquivo: string, limite = LIMITE_DO_ARQUIVO): string | null {
   } catch {
     return null
   }
+}
+
+// ------------------------------------------------------------------ as atividades que citam a task
+
+/** 28/11/2026: o teto de itens por task que vai à tela; a contagem da lista, essa sim, é a verdadeira. */
+export const LIMITE_DE_CITACOES = 50
+const LIMITE_DO_ARQUIVO_DE_CITACOES = 5_000_000
+const SLUG_CITADO = /^[a-z0-9][a-z0-9-]{2,119}$/
+export type CitacoesDoProjeto = Map<string, { itens: CitacaoDeAtividade[]; total: number; concluidas: number }>
+
+const dataOuNula = (v: unknown): string | null | undefined => (v === undefined || v === null ? null : typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? v : undefined)
+
+/**
+ * 28/11/2026: lê `<raiz>/tasks/<apelido>/.citacoes.json`, que a PONTE grava a cada reindexação (quais atividades citam qual task no
+ * texto). A web só lê. Uma atividade abre sem se ligar à task do Azure que implementa; sem isto a task seguia "espera você" com oito
+ * atividades já mergeadas. Arquivo ausente, torto ou de outra versão = nenhuma citação, e a tela segue como era. Item torto é pulado.
+ */
+export function lerCitacoes(raiz: string, apelido: string): CitacoesDoProjeto {
+  const saida: CitacoesDoProjeto = new Map()
+  const bruto = lerTexto(join(pastaDasTasks(raiz, apelido), '.citacoes.json'), LIMITE_DO_ARQUIVO_DE_CITACOES)
+  if (!bruto) return saida
+  let j: unknown
+  try {
+    j = JSON.parse(bruto)
+  } catch {
+    return saida
+  }
+  const raizJson = j && typeof j === 'object' && !Array.isArray(j) ? (j as Record<string, unknown>) : null
+  const por = raizJson?.porTask
+  if (!raizJson || raizJson.v !== 1 || !por || typeof por !== 'object' || Array.isArray(por)) return saida
+  for (const [id, lista] of Object.entries(por as Record<string, unknown>)) {
+    if (!ID_DE_TASK.test(id) || !Array.isArray(lista)) continue
+    const validas: CitacaoDeAtividade[] = []
+    for (const x of lista) {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) continue
+      const c = x as Record<string, unknown>
+      const criadaEm = dataOuNula(c.criadaEm)
+      const fechadaEm = dataOuNula(c.fechadaEm)
+      if (!texto(c.slug) || !SLUG_CITADO.test(c.slug) || !texto(c.titulo) || !c.titulo.trim() || !texto(c.estado) || !c.estado || c.estado.length > 40) continue
+      if (typeof c.viva !== 'boolean' || criadaEm === undefined || fechadaEm === undefined) continue
+      validas.push({ slug: c.slug, titulo: c.titulo.slice(0, 200), estado: c.estado, viva: c.viva, criadaEm, fechadaEm })
+    }
+    if (validas.length) saida.set(id, { itens: validas.slice(0, LIMITE_DE_CITACOES), total: validas.length, concluidas: validas.filter((c) => c.estado === 'concluida').length })
+  }
+  return saida
 }
 
 // ------------------------------------------------------------------ o status que a tela mostra
@@ -214,7 +260,7 @@ function etiquetasDaTask(raiz: string, apelido: string, id: string, titulo: stri
   return daSpec.length ? daSpec : etiquetasDoTexto(titulo)
 }
 
-function paraATela(raiz: string, r: Record<string, unknown>, apelido: string, lista: ListaDeAtividades): TaskDaTela {
+function paraATela(raiz: string, r: Record<string, unknown>, apelido: string, lista: ListaDeAtividades, citacoes: CitacoesDoProjeto = lerCitacoes(raiz, apelido)): TaskDaTela {
   const atividades = (r.atividades as unknown[]).filter(texto)
   const ultimo = atividades[atividades.length - 1]
   // Procura primeiro nas vivas: a pasta migra para `backlog/` ao concluir (ver `localizar`), então a viva é a mais nova.
@@ -249,7 +295,8 @@ function paraATela(raiz: string, r: Record<string, unknown>, apelido: string, li
     mudouEm: texto(r.mudouEm) ? r.mudouEm : '',
     atividades,
     atividade,
-    temRetratoDoAzure: existsSync(join(pastaDasTasks(raiz, apelido), id, 'azure.md'))
+    temRetratoDoAzure: existsSync(join(pastaDasTasks(raiz, apelido), id, 'azure.md')),
+    citacoes: { total: citacoes.get(id)?.total ?? 0, concluidas: citacoes.get(id)?.concluidas ?? 0 }
   }
 }
 
@@ -266,9 +313,9 @@ const porId = (a: string, b: string) => {
   return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]
 }
 
-function lerTask(raiz: string, apelido: string, id: string, lista: ListaDeAtividades): TaskDaTela | null {
+function lerTask(raiz: string, apelido: string, id: string, lista: ListaDeAtividades, citacoes?: CitacoesDoProjeto): TaskDaTela | null {
   const r = lerRegistro(raiz, apelido, id)
-  return r ? paraATela(raiz, r, apelido, lista) : null
+  return r ? paraATela(raiz, r, apelido, lista, citacoes) : null
 }
 
 export function lerTasksDoProjeto(raiz: string, apelido: string, lista: ListaDeAtividades): TasksDoProjeto {
@@ -280,7 +327,9 @@ export function lerTasksDoProjeto(raiz: string, apelido: string, lista: ListaDeA
     // projeto sem pasta de tasks: lista vazia
   }
   // Pasta com nome de id e sem `task.json` é criação interrompida: `lerTask` devolve null e ela some da lista.
-  const tasks = nomes.sort(porId).flatMap((id) => lerTask(raiz, apelido, id, lista) ?? [])
+  // O arquivo de citações é lido UMA vez por leitura da lista, e não por task.
+  const citacoes = lerCitacoes(raiz, apelido)
+  const tasks = nomes.sort(porId).flatMap((id) => lerTask(raiz, apelido, id, lista, citacoes) ?? [])
   const citadas = new Set(tasks.flatMap((t) => t.atividades))
   const semTask = [...lista.emCurso, ...lista.backlog].filter((a) => a.apelido === apelido && !citadas.has(a.slug)).map((a) => a.slug)
   // Sem a organização de propósito: a rota de leitura não pede chave, e a organização só serve a quem configura.
@@ -329,8 +378,10 @@ export function detalheDaTask(raiz: string, apelido: string, id: string, lista: 
   const r = lerRegistro(raiz, apelido, id)
   if (!r) return null
   const pasta = join(pastaDasTasks(raiz, apelido), id)
+  const citacoes = lerCitacoes(raiz, apelido)
   return {
-    ...paraATela(raiz, r, apelido, lista),
+    ...paraATela(raiz, r, apelido, lista, citacoes),
+    citadaPor: citacoes.get(id)?.itens ?? [],
     pedido: texto(r.pedido) ? r.pedido : null,
     specMd: lerTexto(join(pasta, 'SPEC.md')),
     retratoDoAzure: lerTexto(join(pasta, 'azure.md')),

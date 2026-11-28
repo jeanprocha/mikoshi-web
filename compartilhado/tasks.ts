@@ -595,3 +595,15 @@ export function frasesDaSincronizacao(r: { cards: number; criadas: unknown[]; at
   const resto = fora.length ? `; ${fora.join(' e ')} ${fora.length === 1 && (r.finaisIgnorados === 1 || r.deOutros === 1) ? 'ficou' : 'ficaram'} só para consulta, sem virar task` : ''
   return `Leu ${n(r.cards, 'card', 'cards')}: ${n(r.criadas.length, 'nova', 'novas')}, ${n(r.atualizadas.length, 'atualizada', 'atualizadas')}${resto}.`
 }
+
+/** 28/11: o estado de uma atividade que CITA a task, em quatro palavras: o dono quer saber se acabou, não em qual fase está. */
+export function estadoDaCitacao(estado: string): string {
+  return estado === 'concluida' ? 'concluída' : estado === 'cancelada' ? 'cancelada' : estado === 'registrada' ? 'registrada' : 'em andamento'
+}
+
+/** "8 atividades citam esta task, 6 concluídas." */
+export function fraseDasCitacoes(total: number, concluidas: number): string {
+  const citam = total === 1 ? '1 atividade cita' : `${total} atividades citam`
+  const feitas = concluidas === 0 ? 'nenhuma concluída' : concluidas === 1 ? '1 concluída' : `${concluidas} concluídas`
+  return `${citam} esta task, ${feitas}.`
+}

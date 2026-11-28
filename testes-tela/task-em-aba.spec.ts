@@ -260,8 +260,8 @@ test('o campo de comentário fica preso no pé da coluna da task', async ({ page
   await expect(page.locator('.cab-task .cab-acoes').getByRole('button', { name: /Entregar à Arquiteta/ })).toBeEnabled()
 })
 
-// O axe nas duas telas da task (a que espera a PO e a que tem a SPEC pronta): título de seção, rádio, botões desligados e a barra de abas.
-for (const [nome, id] of [['espera a PO', '22276.6'], ['tem a SPEC pronta', '22276.3']] as const) {
+// O axe nas telas da task (a que espera a PO, a que tem a SPEC pronta e a que as atividades citam): título de seção, rádio, botões desligados e a barra de abas.
+for (const [nome, id] of [['espera a PO', '22276.6'], ['tem a SPEC pronta', '22276.3'], ['é citada por atividades', '22276.4']] as const) {
   test(`axe: a tela da task que ${nome}`, async ({ page }) => {
     await aoVivo(page, `/p/laboratorio/t/${id}`)
     await page.locator('.cab-task .expandir').waitFor()
@@ -270,3 +270,34 @@ for (const [nome, id] of [['espera a PO', '22276.6'], ['tem a SPEC pronta', '222
     expect(violations.map((v) => `${v.id} [${v.impact}] ${v.nodes.length}x: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
   })
 }
+
+// 28/11: as atividades que CITAM a task no texto (a ponte grava `.citacoes.json`), ligadas ou não a ela. A 22276.4 tem quatro (ver
+// servidor.ts); a 22276.3 não tem nenhuma, e a seção nem aparece.
+test('a task mostra as atividades que a citam, com o estado em palavras, e o clique abre a atividade', async ({ page }) => {
+  await aoVivo(page, '/p/laboratorio/t/22276.4')
+  const secao = page.locator('.task-pagina-secao[data-secao="citadas"]')
+  await expect(secao.getByRole('heading', { name: 'Atividades que citam esta task' })).toBeVisible()
+  await expect(secao).toContainText('4 atividades citam esta task, 1 concluída.')
+  const linhas = secao.locator('li')
+  await expect(linhas).toHaveCount(4)
+  await expect(linhas.nth(0)).toContainText('Busca por código na listagem de produtos')
+  await expect(linhas.nth(0)).toContainText('em andamento · 20/11')
+  await expect(linhas.nth(1)).toContainText('concluída · 18/11')
+  await expect(linhas.nth(2)).toContainText('cancelada · 15/11')
+  await expect(linhas.nth(3)).toContainText('registrada · 12/11')
+  // 28/11: a lista do projeto NÃO mostra a contagem: a linha de status da task já enche a coluna estreita e uma frase a mais a faria
+  // quebrar e crescer. A contagem vai na resposta da lista (`citacoes`) para quando houver lugar; por ora só a tela da task a mostra.
+  await page.goto('/p/laboratorio?sem-transicao')
+  await expect(page.locator('.task-bloco[data-task="22276.4"]')).toBeVisible()
+  await expect(page.locator('.task-citacoes')).toHaveCount(0)
+  await page.goto('/p/laboratorio/t/22276.4?sem-transicao')
+  await page.locator('.task-pagina-secao[data-secao="citadas"] li').nth(1).getByRole('button').click()
+  await expect(page).toHaveURL(/\/a\/laboratorio-2026-11-18-busca-por-codigo-api/)
+})
+
+test('a task sem citações não mostra a seção nem a contagem', async ({ page }) => {
+  await aoVivo(page, '/p/laboratorio/t/22276.3')
+  await expect(page.locator('.pagina-task header h1')).toHaveText('Produtos: buscar por código')
+  await expect(page.locator('.task-pagina-secao[data-secao="comentarios"]')).toBeVisible()
+  await expect(page.locator('.task-pagina-secao[data-secao="citadas"]')).toHaveCount(0)
+})
