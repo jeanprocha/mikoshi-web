@@ -588,12 +588,11 @@ export function linhaDaUltimaLeitura(ultima: { em: string; ok: boolean; cards?: 
   return `Última leitura: ${relativo(ultima.em)}${cards}.`
 }
 
-/** O resultado de "Sincronizar agora", em uma frase. 23/11: o card que não vira task (já fechado, de outra pessoa) não some mais: fica guardado só para consulta. */
-export function frasesDaSincronizacao(r: { cards: number; criadas: unknown[]; atualizadas: unknown[]; finaisIgnorados: number; deOutros: number }): string {
+/** O resultado de "Sincronizar agora", em uma frase. 02/12: card do Azure não vira mais task; todos ficam guardados só para consulta. */
+export function frasesDaSincronizacao(r: { cards: number; atualizadas: unknown[] }): string {
   const n = (x: number, um: string, varios: string) => `${x} ${x === 1 ? um : varios}`
-  const fora = [r.finaisIgnorados ? `${n(r.finaisIgnorados, 'já fechado', 'já fechados')}` : '', r.deOutros ? `${n(r.deOutros, 'de outra pessoa', 'de outras pessoas')}` : ''].filter(Boolean)
-  const resto = fora.length ? `; ${fora.join(' e ')} ${fora.length === 1 && (r.finaisIgnorados === 1 || r.deOutros === 1) ? 'ficou' : 'ficaram'} só para consulta, sem virar task` : ''
-  return `Leu ${n(r.cards, 'card', 'cards')}: ${n(r.criadas.length, 'nova', 'novas')}, ${n(r.atualizadas.length, 'atualizada', 'atualizadas')}${resto}.`
+  const antigas = r.atualizadas.length ? ` ${n(r.atualizadas.length, 'task de antes recebeu', 'tasks de antes receberam')} o estado novo do card.` : ''
+  return `Leu ${n(r.cards, 'card', 'cards')} do Azure, ${r.cards === 1 ? 'guardado' : 'guardados'} só para consulta: card não vira task.${antigas}`
 }
 
 /** 28/11: o estado de uma atividade que CITA a task, em quatro palavras: o dono quer saber se acabou, não em qual fase está. */

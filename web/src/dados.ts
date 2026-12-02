@@ -613,5 +613,5 @@ export function useTasks() {
 // As tasks do Azure de um projeto (Configuração). A leitura pede a chave (a organização e o estado da leitura são do projeto); as escritas, também.
 export const lerTasksDoAzure = (apelido: string) => lerComChave<EstadoDeTasksDoAzure>(`/api/projetos/${apelido}/tasks-azure`)
 export const salvarTasksDoAzure = (apelido: string, config: ConfigDeTasksDoAzure) => escrever<{ config: ConfigDeTasksDoAzure }>(`/api/projetos/${apelido}/tasks-azure`, config)
-export type LeituraDoAzure = { cards: number; criadas: string[]; atualizadas: string[]; finaisIgnorados: number; deOutros: number }
+export type LeituraDoAzure = { cards: number; atualizadas: string[] }
 export const sincronizarTasksDoAzure = (apelido: string) => escrever<LeituraDoAzure>(`/api/projetos/${apelido}/tasks-azure/sincronizar`, {})

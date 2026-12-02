@@ -1025,7 +1025,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           const r = await sincronizarTasksDoAzure(cfg.raiz, projeto.apelido, { cliente: itensDoAzure, rodarTasks: rodarTasks(cfg.raiz) })
           if (r.ok) {
             ultimaFalha.delete(projeto.apelido)
-            if (r.criadas.length + r.atualizadas.length > 0) console.log(`[mikoshi-web] tasks do Azure (${projeto.apelido}): ${r.criadas.length} criadas, ${r.atualizadas.length} atualizadas`)
+            if (r.atualizadas.length > 0) console.log(`[mikoshi-web] cards do Azure (${projeto.apelido}): ${r.atualizadas.length} task(s) de antes receberam o estado novo`)
           } else if (ultimaFalha.get(projeto.apelido) !== r.mensagem) {
             ultimaFalha.set(projeto.apelido, r.mensagem)
             console.log(`[mikoshi-web] tasks do Azure (${projeto.apelido}): ${r.mensagem}`)
