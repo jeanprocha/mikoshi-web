@@ -4,13 +4,14 @@
 //   ssh -t mikoshi node --no-warnings mikoshi-web/servidor/chave.ts autorizar <hash> "<nome>"
 //   ssh -t mikoshi node --no-warnings mikoshi-web/servidor/chave.ts listar
 //   ssh -t mikoshi node --no-warnings mikoshi-web/servidor/chave.ts revogar "<nome>"
+//   ssh -t mikoshi node --no-warnings mikoshi-web/servidor/chave.ts conversa      (libera o Claude Code a abrir atividade; ver chaves.ts)
 //
 // `autorizar` e `revogar` exigem terminal interativo e um "sim" digitado: é o
 // que separa o Jean de um agente, que roda sem terminal. O hash vem da tela
 // (Liberar escrita); a chave em si nunca sai do navegador.
 
 import { createInterface } from 'node:readline/promises'
-import { type Chave, caminhoChaves, gravarChaves, HASH, lerChaves } from './chaves.ts'
+import { type Chave, caminhoChaves, caminhoDaChaveDaConversa, criarChaveDaConversa, gravarChaves, HASH, lerChaves, NOME_DA_CHAVE_DA_CONVERSA, revogarChaveDaConversa } from './chaves.ts'
 import { lerConfig } from './config.ts'
 
 const raiz = lerConfig().raiz
@@ -54,7 +55,19 @@ if (comando === 'listar') {
   if (!sai.length) sair(`Nenhum navegador com o nome ou hash "${alvo}".`)
   if (!(await confirmar(`Revogar ${sai.map((c) => `"${c.nome}" (${curto(c.hash)})`).join(', ')}?`))) sair('Nada mudou.')
   gravarChaves(raiz, chaves.filter((c) => !sai.includes(c)))
-  console.log(`Revogado. ${chaves.length - sai.length} navegador(es) continuam liberados.`)
+  // A chave da conversa tem também o arquivo no cofre: revogada, ele sai junto (o hash sem a chave não serve a ninguém).
+  if (sai.some((c) => c.nome === NOME_DA_CHAVE_DA_CONVERSA)) revogarChaveDaConversa(raiz)
+  console.log(`Revogado. ${chaves.length - sai.length} chave(s) continuam liberadas.`)
+} else if (comando === 'conversa') {
+  // 05/12: a chave do Claude Code (o servidor MCP da ponte), para ele abrir atividade pela mesma trava das escritas. Gerada e
+  // guardada aqui, nunca impressa; o ok de cada abertura continua sendo o cartão de permissão do Claude Code.
+  const ja = lerChaves(raiz).some((c) => c.nome === NOME_DA_CHAVE_DA_CONVERSA)
+  const pergunta = ja
+    ? 'O Claude Code já está liberado. Trocar a chave dele por uma nova (a antiga deixa de valer)?'
+    : 'Liberar o Claude Code (as sessões que você abre na VPS) para abrir atividades na plataforma? Cada abertura continua pedindo o seu ok no cartão de permissão do Claude.'
+  if (!(await confirmar(pergunta))) sair('Nada mudou.')
+  const r = criarChaveDaConversa(raiz)
+  console.log(`Liberado: ${NOME_DA_CHAVE_DA_CONVERSA} (${curto(r.hash)}). A chave ficou em ${caminhoDaChaveDaConversa(raiz)} e não é mostrada. Para tirar: revogar "${NOME_DA_CHAVE_DA_CONVERSA}".`)
 } else {
-  sair('Comandos: autorizar <hash> "<nome>" · listar · revogar "<nome>"')
+  sair('Comandos: autorizar <hash> "<nome>" · listar · revogar "<nome>" · conversa')
 }

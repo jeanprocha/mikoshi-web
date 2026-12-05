@@ -20,8 +20,8 @@
 // Isto põe a escrita atrás do mesmo piso que protege os tokens do cofre; o
 // isolamento completo pede rodar os agentes com outro usuário.
 
-import { createHash, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 export type Chave = { nome: string; hash: string; criadaEm: string }
@@ -61,4 +61,46 @@ export function chaveValida(raiz: string, token: unknown): Chave | null {
   // Compara com todas, em tempo constante, sem sair na primeira.
   for (const c of lerChaves(raiz)) if (timingSafeEqual(h, Buffer.from(c.hash, 'hex'))) achada = c
   return achada
+}
+
+// ------------------------------------------------------------------ a chave da conversa (05/12/2026)
+//
+// Decisão do Jean (02/12): o Claude Code é a conversa de trabalho, e ao pedir uma atividade ele confirma num botão do Claude e ela
+// é aberta direto na plataforma. Quem abre é o servidor MCP da ponte (`ponte/mcp-escrita.mjs`, ferramenta `iniciar_atividade`), que
+// roda na VPS e NÃO é um navegador: para passar pela mesma trava das escritas, ele tem a sua própria chave.
+//
+// - A chave é gerada AQUI, pelo comando `chave.ts conversa`, que exige terminal interativo e o "sim" do Jean, como liberar um
+//   navegador. Ela nunca é impressa: vai para `~/acessos/_web/chave-do-claude-code` (600), dentro do cofre que o envelope dos
+//   agentes da atividade recusa tocar, e só o hash entra no `chaves.json`. É isso que mantém a regra desta trava: um agente da
+//   atividade não lê a chave, então não abre atividade nem aprova o próprio plano.
+// - O ok de cada abertura não é esta chave: é o cartão de permissão do Claude Code, que a ferramenta obriga a cada chamada. A chave
+//   só diz à plataforma que o pedido veio da conversa que o Jean liberou.
+// - Revogar pelo nome (`chave.ts revogar "claude-code"`) apaga também o arquivo da chave.
+
+export const NOME_DA_CHAVE_DA_CONVERSA = 'claude-code'
+export const caminhoDaChaveDaConversa = (raiz: string) => join(raiz, 'acessos', '_web', 'chave-do-claude-code')
+
+/** Gera a chave da conversa, guarda-a no cofre e libera o hash (trocando a anterior, se havia). Devolve só o hash: a chave não sai daqui. */
+export function criarChaveDaConversa(raiz: string, agora: Date = new Date()): { hash: string; trocou: boolean } {
+  const token = randomBytes(32).toString('hex')
+  const arquivo = caminhoDaChaveDaConversa(raiz)
+  mkdirSync(dirname(arquivo), { recursive: true, mode: 0o700 })
+  const temporario = `${arquivo}.${process.pid}-${Date.now()}`
+  writeFileSync(temporario, `${token}\n`, { mode: 0o600 })
+  renameSync(temporario, arquivo)
+  const outras = lerChaves(raiz).filter((c) => c.nome !== NOME_DA_CHAVE_DA_CONVERSA)
+  const trocou = outras.length !== lerChaves(raiz).length
+  gravarChaves(raiz, [...outras, { nome: NOME_DA_CHAVE_DA_CONVERSA, hash: hashDe(token), criadaEm: agora.toISOString() }])
+  return { hash: hashDe(token), trocou }
+}
+
+/** Tira a chave da conversa: o hash do `chaves.json` e o arquivo do cofre. Devolve se havia alguma coisa para tirar. */
+export function revogarChaveDaConversa(raiz: string): boolean {
+  const chaves = lerChaves(raiz)
+  const outras = chaves.filter((c) => c.nome !== NOME_DA_CHAVE_DA_CONVERSA)
+  const arquivo = caminhoDaChaveDaConversa(raiz)
+  const havia = outras.length !== chaves.length || existsSync(arquivo)
+  if (outras.length !== chaves.length) gravarChaves(raiz, outras)
+  rmSync(arquivo, { force: true })
+  return havia
 }
