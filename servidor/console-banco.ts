@@ -26,10 +26,10 @@
 // Todas as rotas pedem a chave do navegador liberado (o dado do banco é do cliente).
 
 import { execFile } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AmbienteDoConsole, ColunaDoEsquema, ConfigRede, EstadoDaVpn, ResultadoDoConsole, TabelaDoEsquema, TipoBanco } from '../compartilhado/tipos.ts'
+import { type AmbienteDoConsole, type ColunaDoEsquema, type ConfigRede, ESTADOS_ATIVOS, type EstadoAtividade, type EstadoDaVpn, type ResultadoDoConsole, type TabelaDoEsquema, type TipoBanco } from '../compartilhado/tipos.ts'
 import { BASE_RE, conjuntosDoProjeto, type Credenciais, type ExecutorBanco, HOST_RE, NOME_TIPO, opcaoMariadb, PORTA_PADRAO } from './banco.ts'
 import { lerProjetos } from './projetos.ts'
 import { type ExecutorRede, lerConfigRede } from './rede.ts'
@@ -355,6 +355,43 @@ async function garantirRede(raiz: string, apelido: string, o: OpcoesDoConsole): 
 }
 
 /**
+ * A atividade que SEGURA esta VPN, ou `null` (05/12, decisão do Jean: a VPN é compartilhada entre os projetos do mesmo perfil e fica
+ * ativa durante toda a atividade). Segura quando as duas coisas valem:
+ *  - existe a marca "sem limite" do perfil (`~/.cache/vpn-<perfil>-limite.sem-limite`, gravada pelo `vpn-openvpn3.sh subir` com
+ *    VPN_LIMITE=0; o mesmo nome de `marcaSemLimite` em ponte/ambiente.mjs): foi uma atividade que a ligou, ou que a tomou do botão;
+ *  - algum projeto que usa o MESMO perfil tem atividade em curso. REIN e Reforma Tributária dividem um perfil: a VPN é uma só.
+ * Sem isto, a regra dos 10 min derrubava no meio da atividade a VPN que o Jean tinha "adotado" pelo botão em qualquer um dos projetos.
+ */
+export function atividadeQueSeguraAVpn(raiz: string, cfg: ConfigRede): string | null {
+  if (cfg.tipo !== 'openvpn3' || !cfg.perfil) return null
+  const unidade = `vpn-${cfg.perfil.toLowerCase().replace(/[^a-z0-9-]/g, '-')}-limite`
+  if (!existsSync(join(raiz, '.cache', `${unidade}.sem-limite`))) return null
+  const doPerfil = new Set(
+    lerProjetos(raiz)
+      .map((p) => p.apelido)
+      .filter((a) => {
+        const c = lerConfigRede(raiz, a)
+        return c.tipo === 'openvpn3' && c.perfil === cfg.perfil
+      })
+  )
+  let pastas: string[] = []
+  try {
+    pastas = readdirSync(join(raiz, 'atividades'))
+  } catch {
+    return null
+  }
+  for (const slug of pastas.sort()) {
+    try {
+      const a = JSON.parse(readFileSync(join(raiz, 'atividades', slug, 'atividade.json'), 'utf8')) as { apelido?: string; estado?: string }
+      if (a.apelido && doPerfil.has(a.apelido) && ESTADOS_ATIVOS.includes(a.estado as EstadoAtividade)) return slug
+    } catch {
+      // pasta sem atividade.json legível: não é atividade
+    }
+  }
+  return null
+}
+
+/**
  * A conferência periódica (a cada `CONFERENCIA_VPN_MS`, ligada no http.ts): para cada VPN nossa, lê o tráfego do túnel (mudou
  * mais que o piso desde a última conferência? é ação), rearma o desligamento do script quando está na hora e, passado o prazo
  * ocioso sem nenhuma ação, derruba a VPN e guarda o motivo. A VPN ligada por outro (agente, atividade, teste) nunca entra aqui:
@@ -367,6 +404,13 @@ export async function conferirVpns(raiz: string, o: OpcoesDoConsole): Promise<st
       if (!nossas.has(apelido)) return
       const cfg = lerConfigRede(raiz, apelido)
       if (cfg.tipo === 'nenhuma' || !(await o.rede.dePe(cfg).catch(() => false))) return esquecerVpn(apelido)
+      // A VPN que uma atividade segura deixa de ser "nossa": sai da regra dos 10 min SEM cair, e quem a derruba é o fim da atividade
+      // (a ponte). O botão desta tela continua desligando à mão.
+      const dona = atividadeQueSeguraAVpn(raiz, cfg)
+      if (dona) {
+        console.log(`[mikoshi-web] ${apelido}: a VPN ${cfg.perfil ?? ''} fica com a atividade ${dona} (sem queda por inatividade)`)
+        return esquecerVpn(apelido)
+      }
       const total = await o.rede.trafego?.(cfg).catch(() => null)
       if (typeof total === 'number') {
         const antes = trafegoVisto.get(apelido)

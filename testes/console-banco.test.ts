@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ConfigRede } from '../compartilhado/tipos.ts'
 import type { Credenciais, ExecutorBanco } from '../servidor/banco.ts'
-import { agruparEsquema, ambientesDoConsole, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
+import { agruparEsquema, ambientesDoConsole, atividadeQueSeguraAVpn, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
 import { criarProjeto } from '../servidor/gitprojeto.ts'
 import { criarServidor } from '../servidor/http.ts'
 import { type ExecutorRede, lerTrafegoDe, salvarRede } from '../servidor/rede.ts'
@@ -307,6 +307,68 @@ test('VPN (a): ligada à mão e sem ação nenhuma, desliga aos 10 min, avisa e 
   assert.equal(((await estadoDaVpn(raiz, 'rein', o)) as { desligadaPorInatividadeEm: string | null }).desligadaPorInatividadeEm, null)
   await desligarVpn(raiz, 'rein', o)
   assert.equal(((await estadoDaVpn(raiz, 'rein', o)) as { desligadaPorInatividadeEm: string | null }).desligadaPorInatividadeEm, null, 'desligada à mão não é inatividade')
+})
+
+// 05/12 (decisão do Jean: a VPN é compartilhada entre os projetos do mesmo perfil e fica ativa durante toda a atividade). REIN e Reforma
+// Tributária dividem um perfil; a atividade de um projeto roda na VPN que o Jean "adotou" pelo botão do outro, e a regra dos 10 min a
+// derrubava no meio. A marca "sem limite" é o que o script grava quando é uma atividade que liga a VPN.
+test('VPN (05/12): a que uma atividade segura não cai pela regra dos 10 min, nem adotada pelo botão, nem com a atividade em outro projeto do mesmo perfil', async () => {
+  const { raiz, rede, o, andar } = await vpnDeTeste()
+  criarProjeto(raiz, { nome: 'Reforma' })
+  await salvarRede(raiz, 'reforma', CFG, rede.exec)
+  criarProjeto(raiz, { nome: 'Outro' })
+  await salvarRede(raiz, 'outro', { ...CFG, perfil: 'OutraVPN' }, rede.exec)
+  rede.log.length = 0
+  const gravar = (apelido: string, estado: string) => {
+    const pasta = join(raiz, 'atividades', `${apelido}-2026-12-04-x`)
+    mkdirSync(pasta, { recursive: true })
+    writeFileSync(join(pasta, 'atividade.json'), JSON.stringify({ apelido, slug: `${apelido}-2026-12-04-x`, estado }))
+  }
+  const marca = join(raiz, '.cache', 'vpn-reinvpn-limite.sem-limite')
+  mkdirSync(join(raiz, '.cache'), { recursive: true })
+  // A raiz das fixtures já vem com atividades da REIN em curso: aqui todas param, para o teste dizer quem segura a VPN.
+  for (const slug of readdirSync(join(raiz, 'atividades'))) {
+    const arq = join(raiz, 'atividades', slug, 'atividade.json')
+    if (existsSync(arq)) writeFileSync(arq, JSON.stringify({ ...JSON.parse(readFileSync(arq, 'utf8')), estado: 'concluida' }))
+  }
+
+  // Quem segura: a marca E uma atividade em curso em qualquer projeto do mesmo perfil.
+  gravar('reforma', 'executando')
+  assert.equal(atividadeQueSeguraAVpn(raiz, CFG), null, 'sem a marca é a VPN do botão: ninguém a segura')
+  writeFileSync(marca, 'x')
+  assert.equal(atividadeQueSeguraAVpn(raiz, CFG), 'reforma-2026-12-04-x', 'a atividade da Reforma segura a VPN que a REIN também usa')
+  assert.equal(atividadeQueSeguraAVpn(raiz, { ...CFG, perfil: 'OutraVPN' }), null, 'outro perfil é outra VPN')
+  for (const parada of ['registrada', 'concluida', 'cancelada']) {
+    gravar('reforma', parada)
+    assert.equal(atividadeQueSeguraAVpn(raiz, CFG), null, `atividade ${parada} não segura`)
+  }
+  gravar('outro', 'executando')
+  assert.equal(atividadeQueSeguraAVpn(raiz, CFG), null, 'atividade de projeto com outro perfil não segura')
+
+  // O Jean adota a VPN pelo botão da REIN; a atividade da Reforma está rodando nela. Meia hora sem uso da tela e ela segue de pé.
+  gravar('reforma', 'aguardando-ok')
+  const ligou = await ligarVpn(raiz, 'rein', o)
+  assert.ok(!('status' in ligou) && ligou.nossa)
+  await andar(30 * MIN)
+  assert.ok(!rede.log.includes('descer'), 'parada num cartão por 30 min, a VPN da atividade não cai por inatividade')
+  const estado = await estadoDaVpn(raiz, 'rein', o)
+  assert.ok(!('status' in estado))
+  assert.deepEqual([estado.ligada, estado.nossa, estado.caiEm, estado.desligadaPorInatividadeEm], [true, false, null, null], 'segue ligada, mas deixou de ser da web: sem hora para cair')
+
+  // Sem a marca (a VPN é só do botão), a regra dos 10 min continua valendo, com ou sem atividade em curso.
+  rmSync(marca)
+  await ligarVpn(raiz, 'rein', o)
+  await andar(9 * MIN)
+  assert.ok(!rede.log.includes('descer'))
+  await andar(2 * MIN)
+  assert.equal(rede.log.at(-1), 'descer', 'a VPN que só o botão ligou cai aos 10 min, como sempre')
+
+  // E o botão de desligar segue sendo do Jean, mesmo com a atividade segurando.
+  writeFileSync(marca, 'x')
+  await ligarVpn(raiz, 'rein', o)
+  rede.log.length = 0
+  await desligarVpn(raiz, 'rein', o)
+  assert.deepEqual(rede.log, ['descer'], 'desligar à mão derruba')
 })
 
 test('VPN (b): com tráfego acima do piso a cada conferência segue de pé depois de 30 min; só ruído abaixo do piso não segura', async () => {
