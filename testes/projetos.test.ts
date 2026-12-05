@@ -247,6 +247,19 @@ test('abrir: a conversa da atividade nasce com ela — a primeira mensagem (pedi
     assert.equal(existsSync(join(base_, 'abertura.json')), false)
   }
 
+  // 05/12 (decisão do Jean): a atividade aberta pela conversa do Claude Code (`semConversa: true`) nasce SEM o chat da web: quem lê o
+  // cartão e recomenda é a própria sessão. Sem a conversa não há acompanhamento, e nenhuma unidade sobe.
+  const r3 = await abrir(base, 'sandbox', { pedido: 'Pedido vindo da conversa do Claude.', semConversa: true })
+  assert.equal(r3.status, 202)
+  const j3 = (await r3.json()) as { slug: string; conversa?: unknown }
+  assert.equal(typeof j3.slug, 'string', 'a atividade nasce como as outras')
+  assert.equal(j3.conversa, undefined, 'sem a conversa da atividade')
+  assert.equal(existsSync(join(raiz, 'mikoshi-ponte', 'conversas', `ca-${j3.slug}`)), false)
+  assert.ok(!(chamadas as string[]).some((c) => c.includes(j3.slug)), 'e nenhuma unidade de chat foi consultada ou subida para ela')
+  // Só o booleano `true` vale: qualquer outra coisa abre com a conversa, como sempre.
+  const r4 = await abrir(base, 'sandbox', { pedido: 'Pedido comum, com um campo torto.', semConversa: 'sim' })
+  assert.equal(typeof ((await r4.json()) as { conversa?: { chave: string } }).conversa?.chave, 'string')
+
   // Sem systemd (fora da VPS): a atividade nasce igual, sem conversa.
   const semSystemd = await servidor(raiz, new Set(), [])
   const r2 = await abrir(semSystemd, 'sandbox', { pedido: 'Outra.' })

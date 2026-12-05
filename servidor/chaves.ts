@@ -75,6 +75,8 @@ export function chaveValida(raiz: string, token: unknown): Chave | null {
 //   atividade não lê a chave, então não abre atividade nem aprova o próprio plano.
 // - O ok de cada abertura não é esta chave: é o cartão de permissão do Claude Code, que a ferramenta obriga a cada chamada. A chave
 //   só diz à plataforma que o pedido veio da conversa que o Jean liberou.
+// - A mesma chave serve à resposta de cartão pela conversa (`responder_cartao`, também de 05/12): a trava das escritas não distingue
+//   o que cada chave pode, então quem a tem pode tudo o que um navegador liberado pode. O que separa é, de novo, o cartão de permissão.
 // - Revogar pelo nome (`chave.ts revogar "claude-code"`) apaga também o arquivo da chave.
 
 export const NOME_DA_CHAVE_DA_CONVERSA = 'claude-code'

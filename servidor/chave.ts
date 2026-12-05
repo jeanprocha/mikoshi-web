@@ -4,7 +4,7 @@
 //   ssh -t mikoshi node --no-warnings mikoshi-web/servidor/chave.ts autorizar <hash> "<nome>"
 //   ssh -t mikoshi node --no-warnings mikoshi-web/servidor/chave.ts listar
 //   ssh -t mikoshi node --no-warnings mikoshi-web/servidor/chave.ts revogar "<nome>"
-//   ssh -t mikoshi node --no-warnings mikoshi-web/servidor/chave.ts conversa      (libera o Claude Code a abrir atividade; ver chaves.ts)
+//   ssh -t mikoshi node --no-warnings mikoshi-web/servidor/chave.ts conversa      (libera o Claude Code a abrir atividade e responder cartão; ver chaves.ts)
 //
 // `autorizar` e `revogar` exigem terminal interativo e um "sim" digitado: é o
 // que separa o Jean de um agente, que roda sem terminal. O hash vem da tela
@@ -59,12 +59,13 @@ if (comando === 'listar') {
   if (sai.some((c) => c.nome === NOME_DA_CHAVE_DA_CONVERSA)) revogarChaveDaConversa(raiz)
   console.log(`Revogado. ${chaves.length - sai.length} chave(s) continuam liberadas.`)
 } else if (comando === 'conversa') {
-  // 05/12: a chave do Claude Code (o servidor MCP da ponte), para ele abrir atividade pela mesma trava das escritas. Gerada e
-  // guardada aqui, nunca impressa; o ok de cada abertura continua sendo o cartão de permissão do Claude Code.
+  // 05/12: a chave do Claude Code (o servidor MCP da ponte), para ele abrir atividade e responder cartão pela mesma trava das
+  // escritas. Gerada e guardada aqui, nunca impressa; o ok de cada abertura e de cada resposta continua sendo o cartão de permissão
+  // do Claude Code. A trava não distingue o que a chave faz: quem a tem pode tudo o que um navegador liberado pode.
   const ja = lerChaves(raiz).some((c) => c.nome === NOME_DA_CHAVE_DA_CONVERSA)
   const pergunta = ja
     ? 'O Claude Code já está liberado. Trocar a chave dele por uma nova (a antiga deixa de valer)?'
-    : 'Liberar o Claude Code (as sessões que você abre na VPS) para abrir atividades na plataforma? Cada abertura continua pedindo o seu ok no cartão de permissão do Claude.'
+    : 'Liberar o Claude Code (as sessões que você abre na VPS) para abrir atividades e responder os cartões delas (ok de SPEC, plano, merge e conclusão) na plataforma? Cada abertura e cada resposta continuam pedindo o seu ok no cartão de permissão do Claude.'
   if (!(await confirmar(pergunta))) sair('Nada mudou.')
   const r = criarChaveDaConversa(raiz)
   console.log(`Liberado: ${NOME_DA_CHAVE_DA_CONVERSA} (${curto(r.hash)}). A chave ficou em ${caminhoDaChaveDaConversa(raiz)} e não é mostrada. Para tirar: revogar "${NOME_DA_CHAVE_DA_CONVERSA}".`)

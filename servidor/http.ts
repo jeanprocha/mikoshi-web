@@ -437,7 +437,13 @@ async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse,
   const teste = corpo.teste ? ' (rodada de teste)' : ''
   console.log(`[mikoshi-web] ${apelido}: ${r.onboarding ? "pedido na fila; onboarding entregue à Arquiteta" : `atividade nova entregue à Arquiteta${teste}`}`)
   // §11 R4: a conversa da atividade nasce com ela — não numa rodada de teste (a medida não leva uma sessão a mais).
-  const conversa = r.slug && !corpo.teste && typeof corpo.pedido === 'string' ? await nascerConversaEAcompanhar(cfg.raiz, apelido, r.slug, corpo.pedido, systemd) : null
+  // 05/12 (decisão do Jean): nem na atividade aberta pela conversa do Claude Code (`semConversa: true`, que só a ferramenta
+  // `iniciar_atividade` da ponte manda). Lá quem lê o cartão, recomenda e mostra é a própria sessão do Claude: o chat da web seria
+  // a segunda avaliação, com custo por atividade. Sem a conversa não há acompanhamento, e o cartão não fica retido para conferência
+  // (`cartaoRetido` só segura o de quem tem conversa): ele aparece na hora, na web e na sessão.
+  const semConversa = corpo.semConversa === true
+  const conversa = r.slug && !corpo.teste && !semConversa && typeof corpo.pedido === 'string' ? await nascerConversaEAcompanhar(cfg.raiz, apelido, r.slug, corpo.pedido, systemd) : null
+  if (r.slug && semConversa) console.log(`[mikoshi-web] ${apelido}: ${r.slug} veio da conversa do Claude Code: nasce sem o chat da web`)
   return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true, ...(r.slug ? { slug: r.slug } : {}), ...(conversa ? { conversa } : {}) })
 }
 
