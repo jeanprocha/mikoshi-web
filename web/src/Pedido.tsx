@@ -750,7 +750,8 @@ function resumoDoPedido(a: { refino: Refino; texto: string; repos: RepositorioDo
     const decisoes = decisoesCurtas(porque ? [porque.texto] : a.decisoes)
     // 06/11 (pedido do Jean, item 7): o plano por tópicos — descrição breve, objetivo, as fases (o que faz, um exemplo real e
     // como) e os critérios de aceite. Só a apresentação muda: o PLAN.md continua como a Arquiteta escreve.
-    const descricao = descricaoBreve(texto)
+    // 05/12: no ok único o texto abre com a SPEC em prosa, e a "descrição breve" saía com a frase "A SPEC vai junto com o plano (…)".
+    const descricao = descricaoBreve(semSpecJunto(texto))
     const objetivo = a.plano?.objetivo?.trim() || a.spec?.objetivo || ''
     const criterios = a.plano?.criterios ?? []
     const topicos = a.plano?.topicos ?? {}
@@ -762,6 +763,9 @@ function resumoDoPedido(a: { refino: Refino; texto: string; repos: RepositorioDo
             <div className="texto">{md(primeiraFrase(a.spec.objetivo || '', 280))}</div>
           </div>
         )}
+        {/* 05/12: o ok único aprova a SPEC, e o escopo dela não aparecia em lugar nenhum do cartão. Só desenha com algum item: cartão
+            de ponte antiga vem com as duas listas vazias, e "Nada fica de fora" ali seria afirmar o que ninguém disse. */}
+        {a.spec && (a.spec.dentro.length > 0 || a.spec.fora.length > 0) && <EscopoDaSpec spec={a.spec} />}
         {descricao && (
           <div>
             <div className="quem">Descrição breve</div>
@@ -967,16 +971,7 @@ function PedidoDeSpecCompleto({ spec, escolhas, aoEscolher, ocupado }: { spec: S
   return (
     <>
       <ObjetivoECriterios spec={spec} />
-      <div className="spec-escopo">
-        <div>
-          <div className="quem">Dentro</div>
-          <ListaDaSpec itens={spec.dentro} vazio="—" />
-        </div>
-        <div>
-          <div className="quem">Fora</div>
-          <ListaDaSpec itens={spec.fora} vazio="Nada fica de fora." />
-        </div>
-      </div>
+      <EscopoDaSpec spec={spec} />
       {spec.contrato && <ContratoDaSpecNoCartao contrato={spec.contrato} />}
       <div className="spec-decisoes">
         <div className="quem">Decidiu sem você</div>
@@ -1059,7 +1054,25 @@ function SpecJunto({ spec }: { spec: SpecDoGate }) {
         <p>A SPEC é trivial e vem junto com o plano: aprovar marca as duas; devolver volta para a SPEC.</p>
       </div>
       <ObjetivoECriterios spec={spec} />
+      {/* O mesmo escopo do cartão compacto (ver `resumoDoPedido`), aqui no "Ver completo". */}
+      {(spec.dentro.length > 0 || spec.fora.length > 0) && <EscopoDaSpec spec={spec} />}
       {spec.contrato && <ContratoDaSpecNoCartao contrato={spec.contrato} />}
+    </div>
+  )
+}
+
+/** O escopo da SPEC em duas colunas, como no ok da SPEC: o que a atividade entrega e o que fica de fora de propósito. */
+function EscopoDaSpec({ spec }: { spec: SpecDoGate }) {
+  return (
+    <div className="spec-escopo">
+      <div>
+        <div className="quem">Dentro</div>
+        <ListaDaSpec itens={spec.dentro} vazio="—" />
+      </div>
+      <div>
+        <div className="quem">Fora</div>
+        <ListaDaSpec itens={spec.fora} vazio="Nada fica de fora." />
+      </div>
     </div>
   )
 }
