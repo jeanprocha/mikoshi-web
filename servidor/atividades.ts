@@ -69,6 +69,44 @@ export function lerAtividade(pasta: string): Atividade | null {
   return valida(a) ? a : null
 }
 
+/**
+ * A guarda da lista (06/12). Toda aba aberta pede a lista e os projetos a cada 4 s, e cada pedido relia TODOS os `atividade.json`
+ * (379 arquivos, 9,8 MB na VPS): ~130 ms com o servidor, que é um processo só, parado. O terminal da web travava junto, com a tecla
+ * e a saída esperando a vez. Conferir a data de cada arquivo custa ~4 ms: só é relida a pasta nova ou cujo arquivo mudou.
+ *
+ * Só se guarda a leitura feita com o arquivo já QUIETO há `FOLGA_DA_GUARDA_MS`: a data do arquivo anda em passos de milissegundos, e
+ * duas gravações no mesmo passo com o mesmo tamanho passariam por "não mudou". Quem acabou de ser gravado é relido até assentar (são
+ * as poucas atividades andando; o backlog, que é o grosso, não muda).
+ */
+const FOLGA_DA_GUARDA_MS = 2000
+type Guardado = { marca: string; valor: unknown }
+const guardaDaLista = new Map<string, Map<string, Guardado>>()
+
+function lerComGuarda<T>(dir: string, ler: (pasta: string) => T | null): T[] {
+  const antes = guardaDaLista.get(dir)
+  const agora = new Map<string, Guardado>()
+  const lidos: T[] = []
+  for (const slug of pastasEm(dir)) {
+    const pasta = join(dir, slug)
+    let marca: string | null = null
+    let quieto = false
+    try {
+      const st = statSync(join(pasta, 'atividade.json'))
+      marca = `${st.mtimeMs}:${st.size}:${st.ino}`
+      quieto = Date.now() - st.mtimeMs >= FOLGA_DA_GUARDA_MS
+    } catch {
+      // Sem o arquivo (pasta nascendo, ou de outra coisa): `ler` decide, e nada é guardado.
+    }
+    const velho = marca ? antes?.get(slug) : undefined
+    const valor = velho && velho.marca === marca ? (velho.valor as T | null) : ler(pasta)
+    if (marca && quieto) agora.set(slug, { marca, valor })
+    if (valor !== null) lidos.push(valor)
+  }
+  // Pasta que saiu do diretório (a atividade migrou para o backlog, ou foi apagada) sai da guarda junto.
+  guardaDaLista.set(dir, agora)
+  return lidos
+}
+
 /** Quantos elos a cadeia de origens segue no máximo: protege contra ciclo e contra `atividade.json` torto. */
 const LIMITE_DA_CADEIA = 20
 
@@ -217,17 +255,19 @@ function prioridade(r: Resumo): number {
 
 export function listar(raiz: string, reter?: ReterCartao): { emCurso: Resumo[]; backlog: Resumo[] } {
   const c = caminhos(raiz)
-  const vivas = pastasEm(c.atividades)
-    .map((s) => lerAtividade(join(c.atividades, s)))
-    .filter((a): a is Atividade => a !== null)
+  // Em curso guarda-se a atividade lida: o resumo dela depende da pergunta aberta, que muda sem o `atividade.json` mudar.
+  const vivas = lerComGuarda(c.atividades, lerAtividade)
   const perguntas = donasDasPerguntas(raiz, vivas, reter)
   const emCurso = vivas
     .map((a) => resumir(a, 'atividades', perguntas.get(a.slug) ?? null))
     .sort((x, y) => prioridade(x) - prioridade(y) || y.criadaEm.localeCompare(x.criadaEm))
-  const backlog = pastasEm(c.backlog)
-    .map((s) => lerAtividade(join(c.backlog, s)))
-    .filter((a): a is Atividade => a !== null)
-    .map((a) => resumir(a, 'backlog', null))
+  // No backlog não há pergunta e o `atividade.json` de uma concluída passa de 100 KB: guarda-se já o resumo. A cópia é para quem
+  // recebe a lista não mexer, sem querer, no que ficou guardado.
+  const backlog = lerComGuarda(c.backlog, (pasta) => {
+    const a = lerAtividade(pasta)
+    return a ? resumir(a, 'backlog', null) : null
+  })
+    .map((r) => structuredClone(r))
     .sort((x, y) => (y.concluidaEm ?? y.criadaEm).localeCompare(x.concluidaEm ?? x.criadaEm))
   return { emCurso, backlog }
 }

@@ -1914,7 +1914,10 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .terminal-nova:hover { background: var(--texto); color: var(--fundo); }
 .terminal-nova[disabled] { opacity: 0.4; cursor: default; }
 .terminal-corpo { position: relative; flex: 1; min-height: 0; background: #0b0b0b; }
-.terminal-aba { position: absolute; inset: 0; padding: 10px 0 8px 14px; }
+/* 06/12: o respiro é no `inset`, não em `padding`. O FitAddon mede a altura da caixa do PAI (com `box-sizing: border-box` o padding
+   vai junto) e só desconta o padding do próprio `.xterm`: com o respiro em padding ele contava 18 px que não existem e pedia uma
+   linha a mais, que saía cortada no pé da gaveta (e até 14 px de coluna à direita). O celular já fazia assim (ferramentas.css). */
+.terminal-aba { position: absolute; inset: 10px 0 8px 14px; }
 .terminal-aba[hidden] { display: none; }
 .terminal-aba .xterm { height: 100%; }
 .terminal-aba .xterm-viewport { background-color: transparent !important; }

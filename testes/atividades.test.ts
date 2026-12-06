@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -232,4 +232,82 @@ test('a marca dos agentes também muda com o plano.json e o preview-ativo.json',
   await new Promise((ok) => setTimeout(ok, 15))
   writeFileSync(join(pasta, 'preview-ativo.json'), '{}')
   assert.notEqual(b, marcaDosAgentes(pasta))
+})
+
+// ---- 06/12: a guarda da lista. O servidor relia todos os `atividade.json` a cada pedido da tela (a cada 4 s por aba), ficava
+// parado ~130 ms na VPS, e o terminal da web travava junto. Aqui: o que está quieto não é relido, e nada novo fica para trás.
+
+/** Deixa o arquivo "quieto": com a data no passado, a leitura dele entra na guarda. Devolve a data, para repô-la depois. */
+function envelhecer(arquivo: string, segundos = 60): Date {
+  const quando = new Date(Date.now() - segundos * 1000)
+  utimesSync(arquivo, quando, quando)
+  return quando
+}
+const tituloDe = (lista: { slug: string; titulo: string }[], slug: string) => lista.find((a) => a.slug === slug)?.titulo
+
+test('a guarda da lista: arquivo que acabou de ser gravado é relido a cada pedido', () => {
+  const r = raizTemporaria()
+  const slug = 'lab-2026-12-06-guarda-recente'
+  gravar(r, 'backlog', slug, 'primeiro')
+  assert.equal(tituloDe(listar(r).backlog, slug), 'primeiro')
+  // Mesmo tamanho, gravado em seguida: sem a folga, data e tamanho iguais passariam por "não mudou".
+  gravar(r, 'backlog', slug, 'segundo.')
+  assert.equal(tituloDe(listar(r).backlog, slug), 'segundo.')
+})
+
+test('a guarda da lista: arquivo quieto não é relido, e a gravação nova aparece', () => {
+  const r = raizTemporaria()
+  for (const onde of ['atividades', 'backlog'] as const) {
+    const slug = `lab-2026-12-06-guarda-${onde}`
+    const arquivo = join(r, onde, slug, 'atividade.json')
+    const lista = () => (onde === 'atividades' ? listar(r).emCurso : listar(r).backlog)
+    gravar(r, onde, slug, 'primeiro')
+    const quando = envelhecer(arquivo)
+    assert.equal(tituloDe(lista(), slug), 'primeiro')
+    // A prova de que não releu: o conteúdo muda por baixo com a mesma data, o mesmo tamanho e o mesmo inode, e a lista não vê.
+    gravar(r, onde, slug, 'segundo.')
+    utimesSync(arquivo, quando, quando)
+    assert.equal(tituloDe(lista(), slug), 'primeiro', `${onde}: releu um arquivo que não mudou`)
+    // Gravação de verdade (data nova): aparece no pedido seguinte.
+    gravar(r, onde, slug, 'terceiro')
+    assert.equal(tituloDe(lista(), slug), 'terceiro', `${onde}: não viu a gravação nova`)
+  }
+})
+
+test('a guarda da lista: atividade que migra para o backlog troca de lista, e pasta apagada some', () => {
+  const r = raizTemporaria()
+  const slug = 'lab-2026-12-06-guarda-migra'
+  const tem = (l: { slug: string }[]) => l.some((a) => a.slug === slug)
+  gravar(r, 'atividades', slug, 'migra')
+  envelhecer(join(r, 'atividades', slug, 'atividade.json'))
+  assert.ok(tem(listar(r).emCurso))
+  assert.ok(tem(listar(r).emCurso), 'a segunda leitura, já pela guarda')
+  renameSync(join(r, 'atividades', slug), join(r, 'backlog', slug))
+  const depois = listar(r)
+  assert.deepEqual([tem(depois.emCurso), tem(depois.backlog), depois.backlog.find((a) => a.slug === slug)?.local], [false, true, 'backlog'])
+  rmSync(join(r, 'backlog', slug), { recursive: true })
+  const fim = listar(r)
+  assert.deepEqual([tem(fim.emCurso), tem(fim.backlog)], [false, false])
+})
+
+test('a guarda da lista: quem recebe a lista pode mexer nela sem estragar a seguinte', () => {
+  const r = raizTemporaria()
+  const slug = 'lab-2026-12-06-guarda-copia'
+  gravar(r, 'backlog', slug, 'intacto')
+  envelhecer(join(r, 'backlog', slug, 'atividade.json'))
+  const a = listar(r).backlog.find((x) => x.slug === slug)!
+  a.titulo = 'estragado'
+  a.fases.total = 99
+  const b = listar(r).backlog.find((x) => x.slug === slug)!
+  assert.deepEqual([b.titulo, b.fases.total], ['intacto', 0])
+})
+
+test('a guarda da lista: a pergunta aberta muda sem o atividade.json mudar', () => {
+  const r = raizTemporaria()
+  envelhecer(join(r, 'atividades', LAB, 'atividade.json'))
+  const pergunta = () => listar(r).emCurso.find((a) => a.slug === LAB)?.perguntaAberta
+  assert.notEqual(pergunta(), null)
+  assert.notEqual(pergunta(), null, 'a segunda leitura, já pela guarda')
+  rmSync(join(r, 'mikoshi-ponte', 'sessoes', 'arq-laboratorio.pergunta.json'))
+  assert.equal(pergunta(), null)
 })
