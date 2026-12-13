@@ -766,6 +766,7 @@ function resumoDoPedido(a: { refino: Refino; texto: string; repos: RepositorioDo
         {/* 05/12: o ok único aprova a SPEC, e o escopo dela não aparecia em lugar nenhum do cartão. Só desenha com algum item: cartão
             de ponte antiga vem com as duas listas vazias, e "Nada fica de fora" ali seria afirmar o que ninguém disse. */}
         {a.spec && (a.spec.dentro.length > 0 || a.spec.fora.length > 0) && <EscopoDaSpec spec={a.spec} />}
+        {a.spec && a.spec.decisoes.length > 0 && <DecisoesDaSpecJunto spec={a.spec} />}
         {descricao && (
           <div>
             <div className="quem">Descrição breve</div>
@@ -1056,7 +1057,22 @@ function SpecJunto({ spec }: { spec: SpecDoGate }) {
       <ObjetivoECriterios spec={spec} />
       {/* O mesmo escopo do cartão compacto (ver `resumoDoPedido`), aqui no "Ver completo". */}
       {(spec.dentro.length > 0 || spec.fora.length > 0) && <EscopoDaSpec spec={spec} />}
+      {spec.decisoes.length > 0 && <DecisoesDaSpecJunto spec={spec} />}
       {spec.contrato && <ContratoDaSpecNoCartao contrato={spec.contrato} />}
+    </div>
+  )
+}
+
+/**
+ * O que a Arquiteta decidiu sozinha na SPEC que vai junto com o plano (05/12): só existia no texto corrido que o cartão tira
+ * (`semSpecJunto`), então o Jean aprovava a SPEC sem ver essas decisões. O título é outro de propósito: logo abaixo, no mesmo
+ * cartão, "Decidiu sem você" traz as decisões do PLANO.
+ */
+function DecisoesDaSpecJunto({ spec }: { spec: SpecDoGate }) {
+  return (
+    <div className="spec-decisoes">
+      <div className="quem">Decidiu sozinha na SPEC</div>
+      <ListaDaSpec itens={spec.decisoes} vazio="" />
     </div>
   )
 }
