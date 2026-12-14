@@ -4,6 +4,8 @@
 // VPN sozinha). A VPN ligada pela web fica de pé enquanto houver ação (consulta, tráfego no túnel ou o Jean mexendo nesta tela)
 // e cai 10 min depois da última; quem decide é o servidor. Aqui só se manda o sinal de "tela em uso" e se mostra o motivo
 // quando ela caiu por inatividade (o aviso do navegador vem do push do servidor, o mesmo canal dos outros avisos).
+// 13/12: desligar com atividade em curso pede confirmação (o servidor recusa com `atividade-viva` e diz quais); confirmado, a
+// Mikoshi não religa sozinha até o Jean ligar de novo aqui ou a atividade acabar.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { EstadoDaVpn } from '../../compartilhado/tipos.ts'
@@ -21,6 +23,8 @@ export function BotaoVpn(p: { apelido: string }) {
   const [aberto, setAberto] = useState(false)
   const [mudando, setMudando] = useState<'ligar' | 'desligar' | null>(null)
   const [falha, setFalha] = useState<string | null>(null)
+  // 13/12: o servidor recusou o desligar porque há atividade em curso nesta VPN; o texto dele vira a pergunta ao Jean.
+  const [confirmar, setConfirmar] = useState<string | null>(null)
   const caixa = useRef<HTMLDivElement>(null)
   const ultimoSinal = useRef(0)
   const avisada = useRef<string | null>(null)
@@ -33,6 +37,7 @@ export function BotaoVpn(p: { apelido: string }) {
   useEffect(() => {
     setEstado(null)
     setFalha(null)
+    setConfirmar(null)
     void ler()
     const t = setInterval(() => document.visibilityState === 'visible' && void ler(), 20_000)
     const aoMudar = () => void ler()
@@ -91,13 +96,15 @@ export function BotaoVpn(p: { apelido: string }) {
   const sinal: Sinal = mudando ? 'mudando' : erro && !estado.ligada ? 'erro' : estado.ligada ? 'ligada' : 'desligada'
   const rotulo: Record<Sinal, string> = { mudando: mudando === 'ligar' ? 'ligando…' : 'desligando…', erro: 'com problema', ligada: 'ligada', desligada: 'desligada' }
 
-  async function fazer(acao: 'ligar' | 'desligar') {
+  async function fazer(acao: 'ligar' | 'desligar', mesmoComAtividadeViva = false) {
     if (mudando) return
     setMudando(acao)
     setFalha(null)
-    const r = await vpnApi[acao](p.apelido)
+    setConfirmar(null)
+    const r = acao === 'ligar' ? await vpnApi.ligar(p.apelido) : await vpnApi.desligar(p.apelido, mesmoComAtividadeViva)
     setMudando(null)
     if (r.ok) setEstado(r.estado)
+    else if (r.erro === 'atividade-viva') setConfirmar(r.mensagem)
     else {
       setFalha(r.mensagem)
       void ler()
@@ -112,10 +119,16 @@ export function BotaoVpn(p: { apelido: string }) {
         : estado.ligada && estado.nossa && estado.caiEm
           ? `Ligada pela web. Fica ligada enquanto você usa a tela ou a VPN. Sem nenhum uso, cai às ${hora(estado.caiEm)}.`
           : estado.ligada
-            ? 'Ligada por outro (um agente ou um teste): quem subiu derruba no fim. Desligar aqui derruba para todos.'
-            : estado.desligadaPorInatividadeEm
-              ? `Desligada às ${hora(estado.desligadaPorInatividadeEm)}: ficou 10 minutos sem uso. Ligue de novo quando precisar.`
-              : 'Desligada. Ligar sobe a VPN na VPS; ela fica ligada enquanto você usa e cai depois de 10 minutos sem uso.'
+            ? estado.ligaNaAbertura
+              ? 'Ligada por fora do botão (uma atividade ou um teste). Neste projeto a atividade liga a VPN quando abre e a segura até acabar.'
+              : 'Ligada por outro (um agente ou um teste): quem subiu derruba no fim. Desligar aqui derruba para todos.'
+            : estado.desligadaAMao
+              ? `Desligada à mão${estado.desligadaAMao.quando ? ` às ${hora(estado.desligadaAMao.quando)}` : ''} com atividade em curso: a Mikoshi não a religa sozinha até você ligar aqui ou a atividade acabar.`
+              : estado.desligadaPorInatividadeEm
+                ? `Desligada às ${hora(estado.desligadaPorInatividadeEm)}: ficou 10 minutos sem uso. Ligue de novo quando precisar.`
+                : estado.ligaNaAbertura
+                  ? 'Desligada. Neste projeto ela liga sozinha quando uma atividade abre e fica até a atividade acabar.'
+                  : 'Desligada. Ligar sobe a VPN na VPS; ela fica ligada enquanto você usa e cai depois de 10 minutos sem uso.'
 
   return (
     <div className="vpn" ref={caixa}>
@@ -140,12 +153,23 @@ export function BotaoVpn(p: { apelido: string }) {
           <p className="vpn-info" role="status">
             {info}
           </p>
+          {confirmar && !mudando && (
+            <div className="vpn-confirmar" role="alertdialog" aria-label="Confirmar desligar a VPN">
+              <p className="vpn-erro">{confirmar}</p>
+              <button className="vpn-renovar" onClick={() => void fazer('desligar', true)}>
+                Desligar assim mesmo
+              </button>
+              <button className="vpn-renovar" onClick={() => setConfirmar(null)}>
+                Manter ligada
+              </button>
+            </div>
+          )}
           {erro && !mudando && (
             <p className="vpn-erro" role="alert">
               {erro}
             </p>
           )}
-          {estado.ligada && !mudando && (
+          {estado.ligada && !mudando && !confirmar && (
             <button className="vpn-renovar" onClick={() => void fazer('ligar')} title="Conta como uso agora: o prazo de 10 minutos recomeça">
               Manter mais 10 min
             </button>

@@ -79,8 +79,31 @@ test('rede: só tipos conhecidos, perfil importado e alvos host:porta', async ()
   assert.equal(await r({ tipo: 'openvpn3', perfil: 'ReinVPN', alvos: ['192.168.2.89'] }), 'alvo-invalido')
   assert.equal(await r({ tipo: 'openvpn3', perfil: 'ReinVPN', alvos: ['a;rm -rf /:22'] }), 'alvo-invalido')
   assert.equal(await r({ tipo: 'openvpn3', perfil: 'ReinVPN', alvos: ['192.168.2.89:22', '192.168.2.89:22', 'banco.rein:3306'] }), 'ok')
-  assert.deepEqual(lerConfigRede(raiz, 'rein'), { tipo: 'openvpn3', perfil: 'ReinVPN', alvos: ['192.168.2.89:22', 'banco.rein:3306'] })
+  assert.deepEqual(lerConfigRede(raiz, 'rein'), { tipo: 'openvpn3', perfil: 'ReinVPN', alvos: ['192.168.2.89:22', 'banco.rein:3306'], ligarNaAtividade: false })
   assert.match(readFileSync(join(raiz, 'acessos/rein/vpn/alvos'), 'utf8'), /^192\.168\.2\.89:22$/m, 'o vpn-rein da linha de comando usa os mesmos alvos')
+})
+
+// 13/12 (decisão do Jean): por projeto, a VPN liga quando a atividade abre. A ponte lê a opção do mesmo config.json (ponte/ambiente.mjs).
+test('rede (13/12): "ligar quando a atividade abrir" é por projeto, sobrevive a quem salva sem ela e some sem VPN', async () => {
+  const raiz = raizTemporaria()
+  criarProjeto(raiz, { nome: 'Rein' })
+  criarProjeto(raiz, { nome: 'Reforma' })
+  const { exec } = redeFalsa()
+  const cfg = { tipo: 'openvpn3', perfil: 'ReinVPN', alvos: [] }
+  assert.deepEqual(await salvarRede(raiz, 'rein', { ...cfg, ligarNaAtividade: true }, exec), { ok: true })
+  await salvarRede(raiz, 'reforma', cfg, exec)
+  assert.equal(lerConfigRede(raiz, 'rein').ligarNaAtividade, true)
+  assert.equal(lerConfigRede(raiz, 'reforma').ligarNaAtividade, false, 'mesmo perfil, outro projeto: a opção é de cada um')
+  assert.equal(JSON.parse(readFileSync(join(raiz, 'acessos/rein/vpn/config.json'), 'utf8')).ligarNaAtividade, true, 'gravada no config.json que a ponte lê')
+  // Uma tela que não conhece a opção (o celular, uma aba antiga) salva sem ela: a opção fica como estava.
+  await salvarRede(raiz, 'rein', { ...cfg, alvos: ['banco.rein:3306'] }, exec)
+  assert.deepEqual(lerConfigRede(raiz, 'rein'), { tipo: 'openvpn3', perfil: 'ReinVPN', alvos: ['banco.rein:3306'], ligarNaAtividade: true })
+  await salvarRede(raiz, 'rein', { ...cfg, ligarNaAtividade: false }, exec)
+  assert.equal(lerConfigRede(raiz, 'rein').ligarNaAtividade, false, 'desmarcar grava false')
+  await salvarRede(raiz, 'rein', { ...cfg, ligarNaAtividade: true }, exec)
+  await salvarRede(raiz, 'rein', { tipo: 'nenhuma', ligarNaAtividade: true }, exec)
+  assert.equal(lerConfigRede(raiz, 'rein').ligarNaAtividade, false, 'sem VPN não há o que ligar')
+  assert.equal(lerConfigRede(raiz, 'inexistente').ligarNaAtividade, false)
 })
 
 test('rede: o teste sobe a VPN, confere os alvos e derruba; se já estava de pé, deixa', async () => {

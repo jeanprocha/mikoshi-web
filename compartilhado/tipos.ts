@@ -518,7 +518,12 @@ export type EstadoDaConversa = {
 
 /** A VPN do projeto (servidor/rede.ts). `snx-rs` é a da DKT, pelo vpn.sh da ponte. */
 export type TipoVpn = 'nenhuma' | 'openvpn3' | 'snx-rs'
-export type ConfigRede = { tipo: TipoVpn; perfil: string | null; alvos: string[] }
+/**
+ * A ficha de VPN do projeto (tela Rede). `ligarNaAtividade` (13/12, decisão do Jean, por projeto): a VPN sobe quando uma atividade abre e
+ * fica de pé até ela acabar, e o vigia da ponte a religa se cair (ponte/ambiente.mjs, `vpnNaAberturaDaAtividade`). Desligada, a atividade
+ * liga a VPN só quando uma ferramenta precisa, e também a segura até o fim.
+ */
+export type ConfigRede = { tipo: TipoVpn; perfil: string | null; alvos: string[]; ligarNaAtividade: boolean }
 export type EstadoRede = ConfigRede & { perfis: string[]; snxDisponivel: boolean; atualizadaEm: string | null }
 /**
  * O botão VPN da atividade (31/10): `ligada` é o túnel de pé agora; `nossa`, que foi a web que subiu (e então ela cai sozinha
@@ -526,7 +531,22 @@ export type EstadoRede = ConfigRede & { perfis: string[]; snxDisponivel: boolean
  * (a bolinha fica vermelha até dar certo ou desligar); `desligadaPorInatividadeEm`, a hora em que a regra a derrubou, para a
  * tela dizer "caiu por falta de uso" em vez de "desligada à mão" (some quando alguém liga ou desliga).
  */
-export type EstadoDaVpn = { tipo: TipoVpn; nome: string | null; ligada: boolean; nossa: boolean; caiEm: string | null; erro: string | null; desligadaPorInatividadeEm: string | null }
+export type EstadoDaVpn = {
+  tipo: TipoVpn
+  nome: string | null
+  ligada: boolean
+  nossa: boolean
+  caiEm: string | null
+  erro: string | null
+  desligadaPorInatividadeEm: string | null
+  /** 13/12: o projeto liga a VPN quando a atividade abre (`ConfigRede.ligarNaAtividade`). */
+  ligaNaAbertura: boolean
+  /**
+   * 13/12: o Jean a desligou à mão, confirmando, com atividade viva (`atividades`, só as que seguem vivas). Enquanto houver, nada da
+   * plataforma a religa sozinho; some quando ele religa ou quando essas atividades acabam.
+   */
+  desligadaAMao: { quando: string | null; atividades: string[] } | null
+}
 /** Uma linha do que aconteceu no teste: `ok` null é só informação. */
 export type EtapaTeste = { texto: string; ok: boolean | null }
 export type ResultadoRede = { ok: boolean; etapas: EtapaTeste[]; ms: number }

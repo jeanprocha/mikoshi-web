@@ -2070,6 +2070,7 @@ code, pre, kbd, .comando { font-variant-ligatures: none; }
 .vpn-erro { margin: 0; color: var(--sinal-vermelho); font: 400 calc(12px * var(--tipo) + var(--tipo-mais))/1.45 var(--mono); overflow-wrap: anywhere; }
 .vpn-renovar { justify-self: start; padding: 0; border: 0; background: none; color: var(--texto-2); font: 400 max(var(--tipo-min), calc(12px * var(--tipo) + var(--tipo-mais))) var(--mono); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .vpn-renovar:hover { color: var(--texto); }
+.vpn-confirmar { display: grid; gap: 6px; }
 
 /* ------------------------------------------------ 31/10: o celular (pedido do Jean). No topo, só o M (a home) e o botão do menu;
    o menu é uma gaveta que vem da direita e cobre a altura toda; cada tela dividida mostra um lado por vez, e a barra embaixo

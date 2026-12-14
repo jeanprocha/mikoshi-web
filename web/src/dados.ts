@@ -262,12 +262,14 @@ export const vpnApi = {
     return r.ok ? { ok: true, estado: r.dados } : r
   },
   ligar: async (apelido: string) => comEstado(await escrever<EstadoDaVpn>(`/api/projetos/${apelido}/vpn/ligar`, {})),
-  desligar: async (apelido: string) => comEstado(await escrever<EstadoDaVpn>(`/api/projetos/${apelido}/vpn/desligar`, {})),
+  /** 13/12: com atividade em curso, o servidor recusa (`erro: 'atividade-viva'`) até a tela mandar a confirmação do Jean. */
+  desligar: async (apelido: string, mesmoComAtividadeViva = false) =>
+    comEstado(await escrever<EstadoDaVpn>(`/api/projetos/${apelido}/vpn/desligar`, mesmoComAtividadeViva ? { mesmoComAtividadeViva: true } : {})),
   /** O sinal de que o Jean está mexendo na tela: adia o prazo ocioso. Silencioso: falhar não vira erro na tela. */
   uso: (apelido: string) => escrever(`/api/projetos/${apelido}/vpn/uso`, {})
 }
-function comEstado(r: Escrita<EstadoDaVpn>): { ok: true; estado: EstadoDaVpn } | { ok: false; mensagem: string } {
-  if (!r.ok) return { ok: false, mensagem: r.mensagem }
+function comEstado(r: Escrita<EstadoDaVpn>): { ok: true; estado: EstadoDaVpn } | { ok: false; mensagem: string; erro: string } {
+  if (!r.ok) return { ok: false, mensagem: r.mensagem, erro: r.erro }
   const { ok: _ok, ...estado } = r
   return { ok: true, estado }
 }

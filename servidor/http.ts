@@ -579,7 +579,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
               const u = usoDaTela(cfg.raiz, apelido, opConsole)
               return 'status' in u ? json(res, u.status, { erro: u.codigo, mensagem: u.mensagem }) : json(res, 200, u)
             }
-            const r = vp[2] === 'ligar' ? await ligarVpn(cfg.raiz, apelido, opConsole) : await desligarVpn(cfg.raiz, apelido, opConsole)
+            const r = vp[2] === 'ligar' ? await ligarVpn(cfg.raiz, apelido, opConsole) : await desligarVpn(cfg.raiz, apelido, opConsole, c.corpo)
             if ('status' in r) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
             console.log(`[mikoshi-web] ${apelido}: VPN ${vp[2] === 'ligar' ? 'ligada' : 'desligada'} pelo botão (${r.ligada ? 'de pé' : 'fora'})`)
             return json(res, 200, r)

@@ -46,6 +46,7 @@ export function ConfigRede({ apelido, aoMudar }: { apelido: string; aoMudar: () 
   const [tipo, setTipo] = useState<TipoVpn>('nenhuma')
   const [perfil, setPerfil] = useState('')
   const [alvos, setAlvos] = useState('')
+  const [ligarNaAtividade, setLigarNaAtividade] = useState(false)
   const [ocupado, setOcupado] = useState<null | 'salvar' | 'testar'>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [resultado, setResultado] = useState<ResultadoRede | null>(null)
@@ -64,6 +65,7 @@ export function ConfigRede({ apelido, aoMudar }: { apelido: string; aoMudar: () 
       setTipo(r.dados.tipo)
       setPerfil(r.dados.perfil ?? r.dados.perfis[0] ?? '')
       setAlvos(r.dados.alvos.join('\n'))
+      setLigarNaAtividade(r.dados.ligarNaAtividade)
     })
     return () => {
       vivo = false
@@ -74,12 +76,14 @@ export function ConfigRede({ apelido, aoMudar }: { apelido: string; aoMudar: () 
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
-  const mudou = !!estado && (tipo !== estado.tipo || (tipo === 'openvpn3' && perfil !== (estado.perfil ?? '')) || lista.join('\n') !== estado.alvos.join('\n'))
+  const mudou =
+    !!estado &&
+    (tipo !== estado.tipo || (tipo === 'openvpn3' && perfil !== (estado.perfil ?? '')) || lista.join('\n') !== estado.alvos.join('\n') || (tipo !== 'nenhuma' && ligarNaAtividade !== estado.ligarNaAtividade))
 
   async function salvar() {
     setOcupado('salvar')
     setErro(null)
-    const r = await escrever(`/api/projetos/${apelido}/rede`, { tipo, perfil: tipo === 'openvpn3' ? perfil : null, alvos: lista })
+    const r = await escrever(`/api/projetos/${apelido}/rede`, { tipo, perfil: tipo === 'openvpn3' ? perfil : null, alvos: lista, ligarNaAtividade: tipo !== 'nenhuma' && ligarNaAtividade })
     setOcupado(null)
     if (!r.ok) return setErro(r.mensagem)
     setVez((n) => n + 1)
@@ -130,6 +134,21 @@ export function ConfigRede({ apelido, aoMudar }: { apelido: string; aoMudar: () 
                 <p className="cfg-nada">Nenhum perfil importado no openvpn3 da VPS. O perfil (.ovpn) entra pelo terminal, com openvpn3 config-import.</p>
               ))}
 
+            {/* 13/12 (decisão do Jean): por projeto, a VPN sobe quando a atividade abre e fica até ela acabar. */}
+            {tipo !== 'nenhuma' && (
+              <>
+                <label className="cfg-check">
+                  <input type="checkbox" checked={ligarNaAtividade} onChange={(e) => setLigarNaAtividade(e.target.checked)} disabled={ocupado !== null} /> Ligar a VPN quando uma atividade abrir
+                </label>
+                <p className="cfg-nota">
+                  {ligarNaAtividade
+                    ? 'A VPN sobe assim que a atividade abre e só cai quando ela termina (concluída ou cancelada). Se cair no meio, a Mikoshi religa em até 5 min.'
+                    : 'A atividade liga a VPN só quando uma ferramenta precisa (banco, preview, API do cliente) e, a partir daí, a segura até o fim.'}
+                  {tipo === 'openvpn3' && ' Ligar a VPN na VPS derruba a sua conexão com o mesmo perfil no computador.'}
+                </p>
+              </>
+            )}
+
             <label className="campo-texto">
               <span>O que conferir · host:porta, um por linha</span>
               <textarea className="comentario cfg-alvos" rows={3} spellCheck={false} value={alvos} onChange={(e) => setAlvos(e.target.value)} placeholder={'192.168.2.89:22\n192.168.2.10:3306'} disabled={ocupado !== null} />
@@ -147,7 +166,7 @@ export function ConfigRede({ apelido, aoMudar }: { apelido: string; aoMudar: () 
             </div>
             <Recusa texto={erro} />
             {resultado && <Resultado {...resultado} />}
-            <p className="cfg-nota">A VPN só fica de pé durante o teste e cai sozinha em 5 min se algo travar. Quem liga é você, por este botão; a Arquiteta não liga a VPN sozinha.</p>
+            <p className="cfg-nota">No teste, a VPN só fica de pé enquanto ele roda e cai sozinha em 5 min se algo travar. Desligar à mão com uma atividade em curso pede confirmação, e aí a Mikoshi não a religa até você ligar de novo ou a atividade acabar.</p>
           </>
         )}
       </div>

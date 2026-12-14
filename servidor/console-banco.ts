@@ -441,6 +441,73 @@ export function usoDaTela(raiz: string, apelido: string, o: OpcoesDoConsole): { 
   return { ok: true, caiEm: registrarAcaoNaVpn(apelido, o) }
 }
 
+// ------------------------------------------------------------------ a VPN que a atividade usa e o desligar à mão (13/12)
+
+/** Duas fichas apontam para a MESMA VPN? A openvpn3 é uma por perfil; a snx-rs, uma só na máquina (como em ponte/ambiente.mjs). */
+const mesmaVpn = (a: ConfigRede, b: ConfigRede): boolean =>
+  (a.tipo === 'snx-rs' && b.tipo === 'snx-rs') || (a.tipo === 'openvpn3' && b.tipo === 'openvpn3' && !!a.perfil && a.perfil === b.perfil)
+
+/**
+ * A marca "o Jean desligou à mão" (13/12, decisão dele): o mesmo caminho e o mesmo formato de `marcaDesligadaAMao` em ponte/ambiente.mjs
+ * e em src/main/estadoDaVpn.ts, que a leem. Uma por VPN. `null` sem VPN.
+ */
+export function marcaDesligadaAMao(raiz: string, cfg: ConfigRede): string | null {
+  if (cfg.tipo === 'openvpn3' && cfg.perfil) return join(raiz, '.cache', `mikoshi-vpn-openvpn3-${cfg.perfil.toLowerCase().replace(/[^a-z0-9-]/g, '-')}.desligada-a-mao.json`)
+  if (cfg.tipo === 'snx-rs') return join(raiz, '.cache', 'mikoshi-vpn-snx-rs.desligada-a-mao.json')
+  return null
+}
+
+const SLUG_VALIDO = /^[a-z0-9][a-z0-9._-]{0,200}$/i
+
+/** O `atividade.json` de uma atividade em curso, ou `null` (a mesma regra de `atividadeQueSeguraAVpn`). */
+function atividadeEmCurso(raiz: string, slug: string): { apelido?: string; titulo?: string; estado?: string } | null {
+  if (!SLUG_VALIDO.test(slug)) return null
+  try {
+    const a = JSON.parse(readFileSync(join(raiz, 'atividades', slug, 'atividade.json'), 'utf8')) as { apelido?: string; titulo?: string; estado?: string }
+    return ESTADOS_ATIVOS.includes(a.estado as EstadoAtividade) ? a : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * As atividades em curso de todo projeto que usa a MESMA VPN (13/12): são elas que perdem o banco e os hosts se a VPN cair agora.
+ * REIN e Reforma Tributária dividem um perfil, então uma atividade de qualquer das duas conta.
+ */
+export function atividadesNaVpn(raiz: string, cfg: ConfigRede): Array<{ apelido: string; slug: string; titulo: string }> {
+  if (cfg.tipo === 'nenhuma') return []
+  const daVpn = new Set(
+    lerProjetos(raiz)
+      .map((p) => p.apelido)
+      .filter((a) => mesmaVpn(lerConfigRede(raiz, a), cfg))
+  )
+  let pastas: string[] = []
+  try {
+    pastas = readdirSync(join(raiz, 'atividades'))
+  } catch {
+    return []
+  }
+  const vivas: Array<{ apelido: string; slug: string; titulo: string }> = []
+  for (const slug of pastas.sort()) {
+    const a = atividadeEmCurso(raiz, slug)
+    if (a?.apelido && daVpn.has(a.apelido)) vivas.push({ apelido: a.apelido, slug, titulo: String(a.titulo ?? slug) })
+  }
+  return vivas
+}
+
+/** A marca de desligada à mão que ainda vale: só as atividades dela que seguem em curso. Sem nenhuma, a marca já não vale. */
+function desligadaAMaoQueVale(raiz: string, cfg: ConfigRede): { quando: string | null; atividades: string[] } | null {
+  const arq = marcaDesligadaAMao(raiz, cfg)
+  if (!arq) return null
+  try {
+    const m = JSON.parse(readFileSync(arq, 'utf8')) as { quando?: unknown; atividades?: Array<{ slug?: unknown }> }
+    const vivas = (Array.isArray(m.atividades) ? m.atividades : []).map((a) => a?.slug).filter((s): s is string => typeof s === 'string' && atividadeEmCurso(raiz, s) !== null)
+    return vivas.length ? { quando: typeof m.quando === 'string' ? m.quando : null, atividades: vivas } : null
+  } catch {
+    return null
+  }
+}
+
 // ------------------------------------------------------------------ o botão VPN da atividade
 
 const nomeDaVpn = (raiz: string, apelido: string) => {
@@ -455,7 +522,7 @@ const nomeDaVpn = (raiz: string, apelido: string) => {
 export async function estadoDaVpn(raiz: string, apelido: string, o: OpcoesDoConsole): Promise<EstadoDaVpn | Recusa> {
   if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
   const cfg = lerConfigRede(raiz, apelido)
-  if (cfg.tipo === 'nenhuma') return { tipo: 'nenhuma', nome: null, ligada: false, nossa: false, caiEm: null, erro: null, desligadaPorInatividadeEm: null }
+  if (cfg.tipo === 'nenhuma') return { tipo: 'nenhuma', nome: null, ligada: false, nossa: false, caiEm: null, erro: null, desligadaPorInatividadeEm: null, ligaNaAbertura: false, desligadaAMao: null }
   const ligada = await o.rede.dePe(cfg).catch(() => false)
   if (!ligada && nossas.has(apelido)) esquecerVpn(apelido)
   const nossa = ligada && nossas.has(apelido)
@@ -467,7 +534,9 @@ export async function estadoDaVpn(raiz: string, apelido: string, o: OpcoesDoCons
     nossa,
     caiEm: nossa && ultima !== undefined ? new Date(ultima + (o.ociosaMs ?? VPN_OCIOSA_MS)).toISOString() : null,
     erro: ligada ? null : (errosDaVpn.get(apelido) ?? null),
-    desligadaPorInatividadeEm: ligada ? null : (caiuPorInatividade.get(apelido) ?? null)
+    desligadaPorInatividadeEm: ligada ? null : (caiuPorInatividade.get(apelido) ?? null),
+    ligaNaAbertura: cfg.ligarNaAtividade,
+    desligadaAMao: ligada ? null : desligadaAMaoQueVale(raiz, cfg)
   }
 }
 
@@ -487,22 +556,45 @@ export async function ligarVpn(raiz: string, apelido: string, o: OpcoesDoConsole
       trafegoVisto.delete(apelido)
     }
     caiuPorInatividade.delete(apelido)
+    // 13/12: o Jean religou — a marca de "desligada à mão" sai, e a atividade volta a poder ligá-la e segurá-la.
+    const marca = marcaDesligadaAMao(raiz, cfg)
+    if (marca) rmSync(marca, { force: true })
     return garantirRede(raiz, apelido, { ...o, renovarMs: 0 })
   })
   if (!r.ok) return recusa(503, 'vpn', `A VPN não subiu: ${r.linhas.slice(-3).join(' · ')}`)
   return estadoDaVpn(raiz, apelido, o)
 }
 
-/** `POST …/vpn/desligar`: derruba a VPN do projeto (seja de quem for) e limpa a posse e o erro. */
-export async function desligarVpn(raiz: string, apelido: string, o: OpcoesDoConsole): Promise<EstadoDaVpn | Recusa> {
+/**
+ * `POST …/vpn/desligar`: derruba a VPN do projeto (seja de quem for) e limpa a posse e o erro.
+ *
+ * 13/12 (decisão do Jean): com atividade em curso que usa esta VPN (neste projeto ou noutro do mesmo perfil), recusa com 409
+ * `atividade-viva` e o nome de cada uma, e só derruba com `{ mesmoComAtividadeViva: true }` — a tela pede a confirmação dele. Confirmado,
+ * grava a marca "desligada à mão" com essas atividades: a ponte não a religa sozinha (nem a abertura, nem o vigia, nem as ferramentas)
+ * até ele religar ou elas acabarem.
+ */
+export async function desligarVpn(raiz: string, apelido: string, o: OpcoesDoConsole, corpo?: unknown): Promise<EstadoDaVpn | Recusa> {
   if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
   const cfg = lerConfigRede(raiz, apelido)
   if (cfg.tipo === 'nenhuma') return recusa(409, 'sem-vpn', 'Este projeto não tem VPN (Configuração → Rede).')
+  const presas = atividadesNaVpn(raiz, cfg)
+  const confirmou = !!corpo && typeof corpo === 'object' && (corpo as { mesmoComAtividadeViva?: unknown }).mesmoComAtividadeViva === true
+  if (presas.length && !confirmou)
+    return recusa(
+      409,
+      'atividade-viva',
+      `${presas.length === 1 ? 'A atividade' : 'As atividades'} ${presas.map((a) => `"${a.titulo}" (${a.apelido})`).join(', ')} ${presas.length === 1 ? 'está usando' : 'estão usando'} esta VPN. Desligar agora tira o banco e os hosts do cliente no meio do trabalho, e a Mikoshi não a religa sozinha até você religar ou a atividade acabar.`
+    )
   await emFila(apelido, async () => {
     esquecerVpn(apelido)
     errosDaVpn.delete(apelido)
     caiuPorInatividade.delete(apelido)
     await o.rede.descer(cfg).catch(() => undefined)
+    const marca = marcaDesligadaAMao(raiz, cfg)
+    if (marca && presas.length) {
+      mkdirSync(join(marca, '..'), { recursive: true })
+      writeFileSync(marca, JSON.stringify({ quando: (o.agora?.() ?? new Date()).toISOString(), por: apelido, atividades: presas.map(({ apelido: ap, slug }) => ({ apelido: ap, slug })) }, null, 2) + '\n')
+    }
   })
   return estadoDaVpn(raiz, apelido, o)
 }

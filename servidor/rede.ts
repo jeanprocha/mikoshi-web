@@ -145,10 +145,11 @@ export function lerConfigRede(raiz: string, apelido: string): ConfigRede {
     return {
       tipo: TIPOS.includes(j.tipo as TipoVpn) ? (j.tipo as TipoVpn) : 'nenhuma',
       perfil: typeof j.perfil === 'string' && PERFIL.test(j.perfil) ? j.perfil : null,
-      alvos: Array.isArray(j.alvos) ? j.alvos.filter((a): a is string => typeof a === 'string' && ALVO.test(a)) : []
+      alvos: Array.isArray(j.alvos) ? j.alvos.filter((a): a is string => typeof a === 'string' && ALVO.test(a)) : [],
+      ligarNaAtividade: j.ligarNaAtividade === true
     }
   } catch {
-    return { tipo: 'nenhuma', perfil: null, alvos: [] }
+    return { tipo: 'nenhuma', perfil: null, alvos: [], ligarNaAtividade: false }
   }
 }
 
@@ -183,7 +184,9 @@ export async function salvarRede(raiz: string, apelido: string, corpo: unknown, 
     if (!m || Number(m[2]) < 1 || Number(m[2]) > 65535) return recusa(400, 'alvo-invalido', `"${String(a).slice(0, 60)}" não é host:porta (ex.: 192.168.2.89:22).`)
     if (!alvos.includes(t)) alvos.push(t)
   }
-  gravar600(arqConfig(raiz, apelido), JSON.stringify({ tipo, perfil, alvos }, null, 2) + '\n')
+  // 13/12: quem não manda a opção (uma tela antiga, o celular) não a apaga: vale a que já estava gravada. Sem VPN, não há o que ligar.
+  const ligarNaAtividade = tipo !== 'nenhuma' && (typeof c.ligarNaAtividade === 'boolean' ? c.ligarNaAtividade : lerConfigRede(raiz, apelido).ligarNaAtividade)
+  gravar600(arqConfig(raiz, apelido), JSON.stringify({ tipo, perfil, alvos, ligarNaAtividade }, null, 2) + '\n')
   gravar600(join(pastaVpn(raiz, apelido), 'alvos'), `# host:porta que o "testar" confere (mantido pela mikoshi-web)\n${alvos.join('\n')}\n`)
   return { ok: true }
 }

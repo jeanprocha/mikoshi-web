@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ConfigRede } from '../compartilhado/tipos.ts'
 import type { Credenciais, ExecutorBanco } from '../servidor/banco.ts'
-import { agruparEsquema, ambientesDoConsole, atividadeQueSeguraAVpn, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
+import { agruparEsquema, ambientesDoConsole, atividadeQueSeguraAVpn, atividadesNaVpn, marcaDesligadaAMao, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
 import { criarProjeto } from '../servidor/gitprojeto.ts'
 import { criarServidor } from '../servidor/http.ts'
 import { type ExecutorRede, lerTrafegoDe, salvarRede } from '../servidor/rede.ts'
@@ -249,7 +249,7 @@ function relogio(inicio = '2026-11-20T12:00:00Z') {
   return { agora: () => new Date(t), passa: (ms: number) => (t += ms) }
 }
 const MIN = 60_000
-const CFG = { tipo: 'openvpn3' as const, perfil: 'ReinVPN', alvos: [] }
+const CFG = { tipo: 'openvpn3' as const, perfil: 'ReinVPN', alvos: [], ligarNaAtividade: false }
 
 async function vpnDeTeste(extra: { avisos?: string[] } = {}) {
   const raiz = await projetoComBanco()
@@ -305,7 +305,8 @@ test('VPN (a): ligada à mão e sem ação nenhuma, desliga aos 10 min, avisa e 
   // Ligar de novo apaga o motivo; desligar à mão também não deixa "inatividade".
   await ligarVpn(raiz, 'rein', o)
   assert.equal(((await estadoDaVpn(raiz, 'rein', o)) as { desligadaPorInatividadeEm: string | null }).desligadaPorInatividadeEm, null)
-  await desligarVpn(raiz, 'rein', o)
+  // As fixtures têm uma atividade da REIN em curso: desligar pede a confirmação (13/12), que aqui vai junto.
+  await desligarVpn(raiz, 'rein', o, { mesmoComAtividadeViva: true })
   assert.equal(((await estadoDaVpn(raiz, 'rein', o)) as { desligadaPorInatividadeEm: string | null }).desligadaPorInatividadeEm, null, 'desligada à mão não é inatividade')
 })
 
@@ -363,12 +364,71 @@ test('VPN (05/12): a que uma atividade segura não cai pela regra dos 10 min, ne
   await andar(2 * MIN)
   assert.equal(rede.log.at(-1), 'descer', 'a VPN que só o botão ligou cai aos 10 min, como sempre')
 
-  // E o botão de desligar segue sendo do Jean, mesmo com a atividade segurando.
+  // E o botão de desligar segue sendo do Jean, mesmo com a atividade segurando — desde 13/12, com a confirmação dele.
   writeFileSync(marca, 'x')
   await ligarVpn(raiz, 'rein', o)
   rede.log.length = 0
-  await desligarVpn(raiz, 'rein', o)
-  assert.deepEqual(rede.log, ['descer'], 'desligar à mão derruba')
+  const semConfirmar = await desligarVpn(raiz, 'rein', o)
+  assert.ok('status' in semConfirmar && semConfirmar.status === 409 && semConfirmar.codigo === 'atividade-viva', 'com a atividade da Reforma na VPN, pede confirmação')
+  assert.deepEqual(rede.log, [], 'sem a confirmação, nada cai')
+  await desligarVpn(raiz, 'rein', o, { mesmoComAtividadeViva: true })
+  assert.deepEqual(rede.log, ['descer'], 'desligar à mão, confirmado, derruba')
+})
+
+// 13/12 (decisão do Jean): desligar à mão com atividade em curso pede confirmação; confirmado, a marca impede a ponte de religar até
+// ele religar ou a atividade acabar. A ponte lê a marca pelo mesmo caminho (ponte/ambiente.mjs e src/main/estadoDaVpn.ts).
+test('VPN (13/12): desligar com atividade em curso pede confirmação, grava a marca que a ponte lê e o ligar a apaga', async () => {
+  const { raiz, rede, o } = await vpnDeTeste()
+  criarProjeto(raiz, { nome: 'Reforma' })
+  await salvarRede(raiz, 'reforma', { ...CFG, ligarNaAtividade: true }, rede.exec)
+  criarProjeto(raiz, { nome: 'Outro' })
+  await salvarRede(raiz, 'outro', { ...CFG, perfil: 'OutraVPN' }, rede.exec)
+  const gravar = (apelido: string, estado: string) => {
+    const pasta = join(raiz, 'atividades', `${apelido}-2026-12-13-x`)
+    mkdirSync(pasta, { recursive: true })
+    writeFileSync(join(pasta, 'atividade.json'), JSON.stringify({ apelido, slug: `${apelido}-2026-12-13-x`, titulo: `Atividade de ${apelido}`, estado }))
+  }
+  for (const slug of readdirSync(join(raiz, 'atividades'))) {
+    const arq = join(raiz, 'atividades', slug, 'atividade.json')
+    if (existsSync(arq)) writeFileSync(arq, JSON.stringify({ ...JSON.parse(readFileSync(arq, 'utf8')), estado: 'concluida' }))
+  }
+  const marca = join(raiz, '.cache', 'mikoshi-vpn-openvpn3-reinvpn.desligada-a-mao.json')
+  assert.equal(marcaDesligadaAMao(raiz, CFG), marca, 'o caminho é o da ponte')
+  assert.equal(marcaDesligadaAMao(raiz, { ...CFG, tipo: 'snx-rs', perfil: null }), join(raiz, '.cache', 'mikoshi-vpn-snx-rs.desligada-a-mao.json'))
+
+  // Sem atividade em curso na VPN: desliga direto, sem marca. Atividade de projeto com OUTRO perfil não conta.
+  gravar('outro', 'executando')
+  await ligarVpn(raiz, 'rein', o)
+  const direto = await desligarVpn(raiz, 'rein', o)
+  assert.ok(!('status' in direto) && !direto.ligada && direto.desligadaAMao === null)
+  assert.ok(!existsSync(marca), 'sem atividade na VPN, desligar não deixa marca')
+
+  // Atividade da Reforma (mesmo perfil) em curso: a REIN pede confirmação, com o nome dela.
+  gravar('reforma', 'spec')
+  assert.deepEqual(atividadesNaVpn(raiz, CFG).map((a) => a.slug), ['reforma-2026-12-13-x'])
+  await ligarVpn(raiz, 'rein', o)
+  rede.log.length = 0
+  const pede = await desligarVpn(raiz, 'rein', o)
+  assert.ok('status' in pede && pede.status === 409 && pede.codigo === 'atividade-viva' && /Atividade de reforma/.test(pede.mensagem), JSON.stringify(pede))
+  assert.deepEqual(rede.log, [])
+  const desligou = await desligarVpn(raiz, 'rein', o, { mesmoComAtividadeViva: true })
+  assert.deepEqual(rede.log, ['descer'])
+  assert.ok(!('status' in desligou))
+  assert.deepEqual(desligou.desligadaAMao?.atividades, ['reforma-2026-12-13-x'], 'o estado diz que foi à mão e com qual atividade')
+  const gravada = JSON.parse(readFileSync(marca, 'utf8'))
+  assert.deepEqual(gravada.atividades, [{ apelido: 'reforma', slug: 'reforma-2026-12-13-x' }])
+  assert.equal(gravada.quando, desligou.desligadaAMao?.quando)
+  const daReforma = await estadoDaVpn(raiz, 'reforma', o)
+  assert.ok(!('status' in daReforma) && daReforma.ligaNaAbertura === true && daReforma.desligadaAMao !== null, 'a Reforma vê a opção dela e a mesma marca (a VPN é do perfil)')
+
+  // A atividade acabou: a marca não vale mais (nem precisa ser apagada).
+  gravar('reforma', 'concluida')
+  assert.equal(((await estadoDaVpn(raiz, 'rein', o)) as { desligadaAMao: unknown }).desligadaAMao, null)
+  // Ligou de novo: a marca sai.
+  gravar('reforma', 'executando')
+  assert.ok(((await estadoDaVpn(raiz, 'rein', o)) as { desligadaAMao: unknown }).desligadaAMao !== null)
+  await ligarVpn(raiz, 'rein', o)
+  assert.ok(!existsSync(marca), 'religar à mão apaga a marca: a atividade volta a poder ligar e segurar a VPN')
 })
 
 test('VPN (b): com tráfego acima do piso a cada conferência segue de pé depois de 30 min; só ruído abaixo do piso não segura', async () => {
@@ -540,11 +600,13 @@ test('escrita: prévia desfaz e diz quantas linhas; gravar só depois da prévia
 test('botão VPN: estado, ligar (sobe ou adota e rearma), desligar; erro de subida fica vermelho até dar certo; sem a chave nada', async () => {
   const raiz = await projetoComBanco()
   const rede = redeFalsa()
-  const cfgRede = { tipo: 'openvpn3' as const, perfil: 'ReinVPN', alvos: [] }
+  const cfgRede = { tipo: 'openvpn3' as const, perfil: 'ReinVPN', alvos: [], ligarNaAtividade: false }
   const falsa = consultaFalsa(() => ({ ok: true, colunas: ['a'], linhas: [['1']], cortado: false }))
   const base = await servidor(raiz, { consulta: falsa.exec, rede: rede.exec })
   const estado = async () => (await (await fetch(`${base}/api/projetos/rein/vpn`)).json()) as { tipo: string; nome: string | null; ligada: boolean; nossa: boolean; caiEm: string | null; erro: string | null; desligadaPorInatividadeEm: string | null }
-  const acao = (a: string) => fetch(`${base}/api/projetos/rein/vpn/${a}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  const acao = (a: string, corpo = '{}') => fetch(`${base}/api/projetos/rein/vpn/${a}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: corpo })
+  // As fixtures têm uma atividade da REIN em curso: desligar pede a confirmação do Jean (13/12), que a tela manda assim.
+  const CONFIRMADO = JSON.stringify({ mesmoComAtividadeViva: true })
 
   // Sem VPN configurada: o botão não aparece (tipo "nenhuma") e ligar é recusado.
   assert.equal((await estado()).tipo, 'nenhuma')
@@ -552,7 +614,7 @@ test('botão VPN: estado, ligar (sobe ou adota e rearma), desligar; erro de subi
 
   await salvarRede(raiz, 'rein', cfgRede, rede.exec)
   rede.log.length = 0
-  assert.deepEqual(await estado(), { tipo: 'openvpn3', nome: 'ReinVPN', ligada: false, nossa: false, caiEm: null, erro: null, desligadaPorInatividadeEm: null })
+  assert.deepEqual(await estado(), { tipo: 'openvpn3', nome: 'ReinVPN', ligada: false, nossa: false, caiEm: null, erro: null, desligadaPorInatividadeEm: null, ligaNaAbertura: false, desligadaAMao: null })
   const ligou = (await (await acao('ligar')).json()) as Awaited<ReturnType<typeof estado>>
   assert.deepEqual([ligou.ligada, ligou.nossa, ligou.erro], [true, true, null])
   assert.ok(ligou.caiEm && Date.parse(ligou.caiEm) > Date.now(), 'diz quando cai sozinha')
@@ -560,15 +622,20 @@ test('botão VPN: estado, ligar (sobe ou adota e rearma), desligar; erro de subi
   // Ligar de novo com ela de pé só rearma o homem-morto (um subir a mais, sem cair).
   await acao('ligar')
   assert.deepEqual(rede.log, ['subir ReinVPN', 'subir ReinVPN'])
-  const desligou = (await (await acao('desligar')).json()) as Awaited<ReturnType<typeof estado>>
+  const recusou = await acao('desligar')
+  assert.equal(recusou.status, 409, 'com atividade em curso, desligar sem confirmação é recusado')
+  assert.match(((await recusou.json()) as { mensagem: string }).mensagem, /Tarefas vencidas|rein-2026-10-27/i, 'a recusa diz qual atividade perde a VPN')
+  assert.equal(rede.log.at(-1), 'subir ReinVPN', 'e nada caiu')
+  const desligou = (await (await acao('desligar', CONFIRMADO)).json()) as Awaited<ReturnType<typeof estado>> & { desligadaAMao: { atividades: string[] } | null }
   assert.deepEqual([desligou.ligada, desligou.nossa, desligou.caiEm], [false, false, null])
   assert.equal(rede.log.at(-1), 'descer')
+  assert.deepEqual(desligou.desligadaAMao?.atividades, ['rein-2026-10-27-tarefas-vencidas-na-listagem'], 'confirmado, fica a marca com a atividade que perdeu a VPN')
 
   // De pé por outro: aparece ligada, mas não é da web; ligar adota.
   await rede.exec.subir(cfgRede)
   assert.deepEqual([(await estado()).ligada, (await estado()).nossa], [true, false])
   assert.equal(((await (await acao('ligar')).json()) as { nossa: boolean }).nossa, true)
-  await acao('desligar')
+  await acao('desligar', CONFIRMADO)
 
   // A subida que falha deixa o erro até a próxima subida boa.
   const subirBom = rede.exec.subir
@@ -579,7 +646,7 @@ test('botão VPN: estado, ligar (sobe ou adota e rearma), desligar; erro de subi
   rede.exec.subir = subirBom
   await acao('ligar')
   assert.equal((await estado()).erro, null)
-  await acao('desligar')
+  await acao('desligar', CONFIRMADO)
 
   // Sem a chave: nem o estado, nem ligar.
   const sem = await servidor(raiz, { autorizar: false, consulta: falsa.exec, rede: rede.exec })
