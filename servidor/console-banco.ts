@@ -206,7 +206,9 @@ export const consultaDeVerdade: ExecutorConsulta = async (c, sql, max, modo = 'l
         modo === 'leitura'
           ? `SET SESSION TRANSACTION READ ONLY; START TRANSACTION READ ONLY; SET SESSION sql_select_limit=${max + 1}; ${sql}; ROLLBACK;`
           : `SET SESSION innodb_lock_wait_timeout=15; START TRANSACTION; ${sql}; SELECT ROW_COUNT() AS afetadas; ${modo === 'gravar' ? 'COMMIT' : 'ROLLBACK'};`
-      const r = await rodar(cli, [`--defaults-extra-file=${arq}`, '--xml', '-e', script, ...(c.base ? [c.base] : [])], { PATH }, 90_000)
+      // `--defaults-file` primeiro: o cliente NÃO lê o `~/.my.cnf` (um `init-command` ali rodaria antes da transação de leitura acima, sem guarda
+      // nenhuma); o ambiente fecha `MYSQL_HOME` e o login file do cliente MySQL.
+      const r = await rodar(cli, [`--defaults-file=${arq}`, '--xml', '-e', script, ...(c.base ? [c.base] : [])], { PATH, MYSQL_HOME: pasta, MYSQL_TEST_LOGIN_FILE: join(pasta, 'sem-mylogin.cnf') }, 90_000)
       if (r.codigo !== 0) return { ok: false, erro: erroDoMariadb(r.erro || r.saida || `o cliente saiu com ${r.codigo}`) }
       const { colunas, linhas } = lerXmlDoMariadb(r.saida)
       if (modo !== 'leitura') {

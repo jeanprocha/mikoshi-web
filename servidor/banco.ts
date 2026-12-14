@@ -66,7 +66,9 @@ export const bancoDeVerdade: ExecutorBanco = {
         writeFileSync(arq, `[client]\nhost=${c.host}\nport=${c.porta}\nuser=${opcaoMariadb(c.usuario)}\npassword=${opcaoMariadb(c.senha)}\nconnect-timeout=10\n`, { mode: 0o600 })
         const cli = existsSync('/usr/bin/mariadb') ? 'mariadb' : 'mysql'
         const sql = 'SELECT VERSION(); SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE();'
-        const r = await rodar(cli, [`--defaults-extra-file=${arq}`, '-N', '-B', '-e', sql, ...(c.base ? [c.base] : [])], { PATH: process.env.PATH ?? '/usr/bin:/bin' }, 30_000)
+        // `--defaults-file` (primeiro argumento) SUBSTITUI os arquivos de opções do usuário; `--defaults-extra-file` os somaria ao `~/.my.cnf`,
+        // onde um agente com o mesmo usuário do sistema pode ter posto um `init-command`. O ambiente fecha `MYSQL_HOME` e o login file.
+        const r = await rodar(cli, [`--defaults-file=${arq}`, '-N', '-B', '-e', sql, ...(c.base ? [c.base] : [])], { PATH: process.env.PATH ?? '/usr/bin:/bin', MYSQL_HOME: pasta, MYSQL_TEST_LOGIN_FILE: join(pasta, 'sem-mylogin.cnf') }, 30_000)
         if (r.codigo !== 0) return { ok: false, erro: (r.erro || r.saida || `o cliente saiu com ${r.codigo}`).trim() }
         const [versao, n] = r.saida.trim().split('\n')
         return { ok: true, versao: (versao ?? '').trim(), tabelas: Number(n ?? 0) || 0 }
