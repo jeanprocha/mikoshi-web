@@ -15,7 +15,7 @@
 // Jean responde pelo app da Mikoshi, que sabe relançar.
 
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { opcoesDe } from '../compartilhado/opcoes.ts'
 import { specDe, validarRespostasDaSpec } from '../compartilhado/spec.ts'
@@ -105,8 +105,48 @@ export async function responderNoProjeto(raiz: string, apelido: string, pedido: 
   return responderPergunta(raiz, apelido, lerPergunta(raiz, apelido), pedido as Record<string, unknown>, checar, lancar)
 }
 
+/** O quanto do fim do jsonl da sessão se lê para achar o evento do prazo: o evento é de poucos minutos atrás, e o jsonl chega a dezenas de MB. */
+const CAUDA_DO_JSONL = 512 * 1024
+
+/**
+ * 14/12: o cartão de uma `perguntar_ao_jean` com recomendação que o PRAZO fechou (a ponte apaga o `.pergunta.json` e emite `resposta` com
+ * `respondidoPor: "prazo"`). Lê só a cauda do jsonl da sessão, sem parsear o histórico inteiro; erro de leitura = `false`, e a recusa segue a de sempre.
+ */
+export function fechadaPorPrazo(raiz: string, apelido: string, perguntaId: string): boolean {
+  try {
+    const fd = openSync(join(caminhos(raiz).sessoes, `arq-${apelido}.jsonl`), 'r')
+    try {
+      const tamanho = fstatSync(fd).size
+      const inicio = Math.max(0, tamanho - CAUDA_DO_JSONL)
+      const buf = Buffer.alloc(tamanho - inicio)
+      readSync(fd, buf, 0, buf.length, inicio)
+      const linhas = buf.toString('utf8').split('\n')
+      for (let i = linhas.length - 1; i >= 0; i--) {
+        const l = linhas[i]!
+        if (!l.includes('"resposta"') || !l.includes(perguntaId)) continue
+        try {
+          const e = JSON.parse(l.replace(/\0/g, '')) as { event?: unknown; id?: unknown; respondidoPor?: unknown }
+          // O ÚLTIMO evento `resposta` daquele id é o que vale.
+          if (e.event === 'resposta' && String(e.id) === perguntaId) return e.respondidoPor === 'prazo'
+        } catch {
+          // linha cortada pela leitura da cauda: segue procurando
+        }
+      }
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    // sem jsonl legível: a recusa de sempre
+  }
+  return false
+}
+
+const RECUSA_DO_PRAZO = 'O prazo venceu e a Arquiteta seguiu a recomendação, então este cartão já fechou. Para mudar, mande um recado à atividade ou devolva o merge.'
+
 async function responderPergunta(raiz: string, apelido: string, pergunta: Pergunta | null, p: Record<string, unknown>, checar: ChecarSessao, lancar?: Lancar): Promise<Resultado> {
+  if (!pergunta && typeof p.perguntaId === 'string' && fechadaPorPrazo(raiz, apelido, p.perguntaId)) return recusa(409, 'fechada-por-prazo', RECUSA_DO_PRAZO)
   if (!pergunta) return recusa(409, 'sem-pergunta', 'A Arquiteta não está esperando resposta nesta atividade. Talvez ela já tenha recebido a resposta por outro caminho.')
+  if (typeof p.perguntaId === 'string' && p.perguntaId !== pergunta.id && fechadaPorPrazo(raiz, apelido, p.perguntaId)) return recusa(409, 'fechada-por-prazo', RECUSA_DO_PRAZO)
   if (typeof p.perguntaId !== 'string' || p.perguntaId !== pergunta.id)
     return recusa(409, 'pergunta-mudou', 'Esta pergunta já não é a que está aberta. A tela vai se atualizar com a pergunta atual.')
 

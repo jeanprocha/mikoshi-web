@@ -11,7 +11,7 @@ import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, 
 import { dirname, join } from 'node:path'
 import { type EstadoDoAcompanhamento, type Fato, fatoDaPergunta, fatosDasLinhas, fatosDoDetalhe, SEPARADOR_DA_ABERTURA, textoDaAnotacao, textoDoAviso, tique } from '../compartilhado/avisos.ts'
 import { type AcaoDoChat, DEVOLVER, separarAcoes } from '../compartilhado/cartao.ts'
-import { linhasDe } from '../compartilhado/linhas.ts'
+import { linhasDe, opcaoDoPrazo } from '../compartilhado/linhas.ts'
 import { ehGate, type Pergunta } from '../compartilhado/tipos.ts'
 import { detalhe, lerAtividade, listar, perguntasAbertas } from './atividades.ts'
 import { caminhos } from './config.ts'
@@ -341,9 +341,10 @@ function primeirasPalavras(texto: string, max = 110): string {
 }
 
 /** Os alarmes de cada atividade viva, guardados pela marca do histórico (o jsonl só é relido quando cresce). */
-const cacheDosAlarmes = new Map<string, { marca: string; alarmes: { seq: number; em: string; texto: string }[] }>()
+type Alarme = { seq: number; em: string; texto: string; /** 14/12: a resposta que o PRAZO deu (a Arquiteta seguiu a recomendação sem o Jean): vai por push, mas não é erro. */ prazo?: boolean }
+const cacheDosAlarmes = new Map<string, { marca: string; alarmes: Alarme[] }>()
 
-function alarmesDaAtividade(raiz: string, slug: string): { seq: number; em: string; texto: string }[] {
+function alarmesDaAtividade(raiz: string, slug: string): Alarme[] {
   const fonte = fonteDoHistorico(raiz, slug)
   if (!fonte) return []
   let marca = fonte.arquivo
@@ -357,8 +358,11 @@ function alarmesDaAtividade(raiz: string, slug: string): { seq: number; em: stri
   if (guardado?.marca === marca) return guardado.alarmes
   const t = eventosDaAtividade(raiz, slug)
   const fases = lerAtividade(join(raiz, 'atividades', slug))?.fases ?? []
-  const alarmes: { seq: number; em: string; texto: string }[] = []
-  for (const l of linhasDe(t?.eventos ?? [], new Map(fases.map((f) => [f.numero, f.nome])))) if (l.tipo === 'mecanica' && l.alarme && l.em) alarmes.push({ seq: l.seq, em: l.em, texto: l.texto })
+  const alarmes: Alarme[] = []
+  for (const l of linhasDe(t?.eventos ?? [], new Map(fases.map((f) => [f.numero, f.nome])))) {
+    if (l.tipo === 'mecanica' && l.alarme && l.em) alarmes.push({ seq: l.seq, em: l.em, texto: l.texto })
+    else if (l.tipo === 'resposta' && l.respondidoPor === 'prazo' && l.em) alarmes.push({ seq: l.seq, em: l.em, texto: opcaoDoPrazo(l.texto) ?? l.texto, prazo: true })
+  }
   cacheDosAlarmes.set(slug, { marca, alarmes })
   return alarmes
 }
@@ -394,10 +398,12 @@ function avisosPendentes(raiz: string, avisados: Avisados, agora: Date): { id: s
   const minimo = Math.max(Date.parse(avisados.desde), agora.getTime() - IDADE_MAXIMA_DO_ALARME_MS)
   for (const a of listar(raiz).emCurso) {
     for (const al of alarmesDaAtividade(raiz, a.slug)) {
-      const id = `alarme:${a.slug}:${al.seq}`
+      const id = `${al.prazo ? 'prazo' : 'alarme'}:${a.slug}:${al.seq}`
       const quando = Date.parse(al.em)
       if (ja.has(id) || Number.isNaN(quando) || quando < minimo) continue
-      itens.push({ id, aviso: { titulo: `${nome(a.apelido)} · algo deu errado`, corpo: primeirasPalavras(al.texto, 160), url: `/a/${a.slug}`, tag: id } })
+      // O prazo não é erro: o aviso diz o que a Arquiteta seguiu, para o Jean decidir se devolve o merge ou manda um recado.
+      if (al.prazo) itens.push({ id, aviso: { titulo: `${nome(a.apelido)} · seguiu sem a sua resposta`, corpo: primeirasPalavras(`O prazo venceu: a Arquiteta seguiu a recomendação "${al.texto}".`, 160), url: `/a/${a.slug}`, tag: id } })
+      else itens.push({ id, aviso: { titulo: `${nome(a.apelido)} · algo deu errado`, corpo: primeirasPalavras(al.texto, 160), url: `/a/${a.slug}`, tag: id } })
     }
   }
   return itens

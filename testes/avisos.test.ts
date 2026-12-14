@@ -226,3 +226,16 @@ test('fatosDasLinhas: review final com a corrigir não "passou"', () => {
   const [bloqueia] = fatosDasLinhas(rev({ bloqueia: 1, corrige: 2, nit: 0 }), em(0))
   assert.match(bloqueia!.texto, /pediu correção: 1 achado\(s\) que bloqueiam/)
 })
+
+test('a resposta por prazo vira aviso URGENTE, dizendo que foi a Arquiteta sem o Jean; a resposta dele segue comum', () => {
+  const fatos = fatosDasLinhas(linhasDe([{ seq: 0, event: 'pergunta', id: 'p1', tipo: 'pergunta', texto: 'Qual?', em: '2026-12-14T10:00:00.000Z' }, { seq: 1, event: 'resposta', id: 'p1', tipo: 'pergunta', texto: 'O prazo de 15 min venceu sem resposta do Jean: a Arquiteta segue a recomendação ("Opção A"). Não é resposta dele.', aprovado: false, respondidoPor: 'prazo', em: '2026-12-14T10:15:00.000Z' }, { seq: 2, event: 'pergunta', id: 'p2', tipo: 'pergunta', texto: 'E outra?', em: '2026-12-14T10:20:00.000Z' }, { seq: 3, event: 'resposta', id: 'p2', tipo: 'pergunta', texto: 'Opção B — porque sim', em: '2026-12-14T10:21:00.000Z' }] as EventoCru[]), '2026-12-14T09:00:00.000Z').filter((f) => f.chave.startsWith('resposta:'))
+  const prazo = fatos.find((f) => f.chave === 'resposta:p1')!
+  assert.equal(prazo.urgente, true)
+  assert.equal(prazo.tipo, 'decisao')
+  assert.match(prazo.texto, /a Arquiteta seguiu a recomendação sem a sua resposta \(o prazo venceu\): "Opção A"/)
+  assert.doesNotMatch(prazo.texto, /respondida pelo Jean/)
+  const dele = fatos.find((f) => f.chave === 'resposta:p2')!
+  assert.equal(dele.urgente, false)
+  assert.match(dele.texto, /pergunta respondida pelo Jean/)
+  assert.equal(acordaOModelo(prazo), false, 'avisa e anota; só o cartão aberto acorda o modelo')
+})

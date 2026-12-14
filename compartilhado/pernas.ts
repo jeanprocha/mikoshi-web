@@ -6,7 +6,7 @@
 // Sem Node e sem DOM: a tela agrupa, os testes conferem. O que é texto de apresentação (o nome da perna, a frase do
 // "agora") também mora aqui, para ser testado sem React.
 
-import { alvoLegivel, quemRespondeu, type Ator, type Condutor, ehCondutor, ehMecanica, emOrdem, type Linha, type SessaoDaPerna, type SessaoNovaDaPerna } from './linhas.ts'
+import { alvoLegivel, FRASE_DO_PRAZO, opcaoDoPrazo, quemRespondeu, type Ator, type Condutor, ehCondutor, ehMecanica, emOrdem, type Linha, type SessaoDaPerna, type SessaoNovaDaPerna } from './linhas.ts'
 
 export type LinhaAgente = Extract<Linha, { tipo: 'agente' }>
 
@@ -236,10 +236,12 @@ export function descricaoDaLinha(l: Linha): string {
     case 'fase-fim':
       return `fase ${l.fase} terminou${l.codigo === 0 ? ': teste passou' : l.codigo === null ? '' : ': teste falhou'}`
     case 'gate':
+      if (l.respondidoPor === 'prazo') return `${FRASE_DO_PRAZO} (${alvoLegivel(l)})`
       return `${quemRespondeu(l.respondidoPor, 'o Jean').replace(/^O /, 'o ')} ${l.aprovado ? 'aprovou' : 'devolveu'} (${alvoLegivel(l)})`
     case 'pergunta':
       return `perguntou: ${curta(l.texto.replace(/[*`_#>]/g, ''), 90)}`
     case 'resposta':
+      if (l.respondidoPor === 'prazo') return `${FRASE_DO_PRAZO}${opcaoDoPrazo(l.texto) ? `: ${curta(opcaoDoPrazo(l.texto) as string, 90)}` : ''}`
       return `${quemRespondeu(l.respondidoPor, 'o Jean').replace(/^O /, 'o ')} respondeu: ${curta(l.texto, 90)}`
     case 'duble':
       return `dublê: ${l.cartao} · ${l.decisao}`

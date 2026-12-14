@@ -113,9 +113,13 @@ function cartaoDoEvento(e: EventoCru, id: string): Pergunta {
   return { ...resto, id, tipo: typeof e.tipo === 'string' ? e.tipo : 'pergunta', texto: String(e.texto ?? '') } as Pergunta
 }
 
-/** `chat` (14/11, ponto 3 da avaliação da semana): o chat da atividade devolveu o ok na conferência, antes de o Jean ver o cartão. */
-export type RespondidoPor = 'duble' | 'chat' | null
-const respondidoPorDe = (v: unknown): RespondidoPor => (v === 'duble' ? 'duble' : v === 'chat' ? 'chat' : null)
+/**
+ * `chat` (14/11, ponto 3 da avaliação da semana): o chat da atividade devolveu o ok na conferência, antes de o Jean ver o cartão.
+ * `prazo` (14/12): o cartão de `perguntar_ao_jean` com recomendação venceu sem resposta e a Arquiteta seguiu a recomendação. NÃO é resposta do Jean:
+ * sem isto o valor desconhecido caía em `null` e a tela dizia "o Jean respondeu".
+ */
+export type RespondidoPor = 'duble' | 'chat' | 'prazo' | null
+const respondidoPorDe = (v: unknown): RespondidoPor => (v === 'duble' ? 'duble' : v === 'chat' ? 'chat' : v === 'prazo' ? 'prazo' : null)
 
 /**
  * 14/11 (ponto 4): a "retomada" que é a volta normal do techlead depois da triagem — a mesma regra da ponte (`ponte-arquiteta.mjs`, a troca
@@ -128,7 +132,13 @@ export function voltaDepoisDaTriagem(l: Extract<Linha, { tipo: 'agente' }>, ante
 /** 14/11 (ponto 4): o erro do login do Claude na VPS ("Failed to authenticate…"), o mesmo que `servidor/projetos.ts` reconhece. */
 export const RE_LOGIN_EXPIRADO = /authenticat|oauth|credential|not logged in/i
 /** Quem respondeu, em palavras ("Você" é o Jean). */
-export const quemRespondeu = (por: RespondidoPor, voce = 'Você'): string => (por === 'duble' ? 'O dublê' : por === 'chat' ? 'O chat' : voce)
+export const quemRespondeu = (por: RespondidoPor, voce = 'Você'): string => (por === 'duble' ? 'O dublê' : por === 'chat' ? 'O chat' : por === 'prazo' ? 'O prazo (sem o Jean)' : voce)
+
+/** A frase de quando o prazo fechou o cartão, para as telas e o diário: nunca "o Jean respondeu". */
+export const FRASE_DO_PRAZO = 'o prazo venceu e a Arquiteta seguiu a recomendação, sem o Jean'
+
+/** A opção que a ponte cita no texto da resposta por prazo (`a Arquiteta segue a recomendação ("<opção>")`), ou `null` se o texto veio de outra forma. */
+export const opcaoDoPrazo = (texto: string): string | null => /recomendação \("(.+?)"\)/.exec(texto)?.[1] ?? null
 
 /**
  * O placar do gabarito num evento: `{ ok, total }` (como o medir o imprime), ou o texto "40 de 57" / "40/57". `null` quando não

@@ -10,7 +10,7 @@
 //
 // Os ids são estáveis entre leituras: o servidor relê tudo a cada tique e grava só o que ainda não está no arquivo.
 
-import { alvoLegivel, type Linha, quemRespondeu, voltaDepoisDaTriagem } from './linhas.ts'
+import { alvoLegivel, opcaoDoPrazo, type Linha, quemRespondeu, voltaDepoisDaTriagem } from './linhas.ts'
 import { fraseDoEncerramento, listaDeFases } from './dispensa.ts'
 import { horaDaPonteParaInstante } from './horaDaPonte.ts'
 import type { Fase, Pergunta, Qa, Triagem } from './tipos.ts'
@@ -223,10 +223,10 @@ export function entradasDasLinhas(linhas: readonly Linha[], nomes: ReadonlyMap<n
         return
       }
       case 'gate':
-        r.push({ ...base, id: `gate:${l.perguntaId || l.em}`, nivel: 1, fonte: 'resposta', papel: l.respondidoPor === 'duble' ? 'duble' : l.respondidoPor === 'chat' ? 'claude' : 'jean', fase: null, titulo: `${quemRespondeu(l.respondidoPor)} ${l.aprovado ? 'aprovou' : l.respondidoPor === 'chat' ? 'devolveu na conferência, antes de você ver,' : 'devolveu'} ${l.specJunto ? 'a SPEC e o plano' : (ROTULO_DO_ALVO[l.alvo] ?? alvoLegivel(l))}`, ...(l.texto.trim() ? { texto: l.texto.trim() } : {}), ref: l.perguntaId })
+        r.push({ ...base, id: `gate:${l.perguntaId || l.em}`, nivel: 1, fonte: 'resposta', papel: l.respondidoPor === 'duble' ? 'duble' : l.respondidoPor === 'chat' ? 'claude' : l.respondidoPor === 'prazo' ? 'arquiteta' : 'jean', fase: null, titulo: `${quemRespondeu(l.respondidoPor)} ${l.aprovado ? 'aprovou' : l.respondidoPor === 'chat' ? 'devolveu na conferência, antes de você ver,' : 'devolveu'} ${l.specJunto ? 'a SPEC e o plano' : (ROTULO_DO_ALVO[l.alvo] ?? alvoLegivel(l))}`, ...(l.texto.trim() ? { texto: l.texto.trim() } : {}), ref: l.perguntaId })
         return
       case 'resposta':
-        r.push({ ...base, id: `resposta:${l.perguntaId || l.em}`, nivel: 1, fonte: 'resposta', papel: l.respondidoPor === 'duble' ? 'duble' : l.respondidoPor === 'chat' ? 'claude' : 'jean', fase: l.fase, titulo: `${quemRespondeu(l.respondidoPor)} respondeu: ${curto(l.texto, TITULO)}`, texto: l.texto, ref: l.perguntaId })
+        r.push({ ...base, id: `resposta:${l.perguntaId || l.em}`, nivel: 1, fonte: 'resposta', papel: l.respondidoPor === 'duble' ? 'duble' : l.respondidoPor === 'chat' ? 'claude' : l.respondidoPor === 'prazo' ? 'arquiteta' : 'jean', fase: l.fase, titulo: l.respondidoPor === 'prazo' ? `O prazo venceu sem o Jean: a Arquiteta seguiu a recomendação${opcaoDoPrazo(l.texto) ? ` (${curto(opcaoDoPrazo(l.texto) as string, TITULO)})` : ''}` : `${quemRespondeu(l.respondidoPor)} respondeu: ${curto(l.texto, TITULO)}`, texto: l.texto, ref: l.perguntaId })
         return
       case 'duble':
         r.push({ ...base, id: `duble:${l.em}`, nivel: 2, papel: 'duble', fase: null, titulo: `O dublê decidiu no cartão ${l.cartao}: ${l.decisao}` })

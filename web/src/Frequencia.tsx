@@ -1026,7 +1026,7 @@ const LinhaComum = memo(function LinhaComum({ l, nova, perguntaAberta, emCurso, 
           {h}
           <Pista ator="arquiteta" />
           <div className="c">
-            <div className="quem">{l.respondidoPor === 'duble' ? 'Dublê do Jean' : l.respondidoPor === 'chat' ? 'Chat (conferência)' : 'Jean'}</div>
+            <div className="quem">{l.respondidoPor === 'duble' ? 'Dublê do Jean' : l.respondidoPor === 'chat' ? 'Chat (conferência)' : l.respondidoPor === 'prazo' ? 'Prazo (sem o Jean)' : 'Jean'}</div>
             <div className="fala marco">
               {l.alvo === 'merge' ? (l.aprovado ? 'Merge autorizado' : 'Merge devolvido') : l.alvo === 'conclusao' ? (l.aprovado ? 'Conclusão autorizada' : 'Conclusão devolvida') : l.alvo === 'spec' ? (l.aprovado ? 'SPEC aprovada' : 'SPEC devolvida') : l.specJunto ? (l.aprovado ? 'SPEC e plano aprovados' : 'SPEC e plano devolvidos') : l.aprovado ? 'Plano aprovado' : 'Plano devolvido'}
               {l.previa ? ' antes de começar (/exec-plan)' : ''}.
@@ -1055,9 +1055,10 @@ const LinhaComum = memo(function LinhaComum({ l, nova, perguntaAberta, emCurso, 
           {h}
           <Pista ator="arquiteta" />
           <div className="c">
-            <div className="quem">{l.respondidoPor === 'duble' ? 'Dublê do Jean respondeu' : l.respondidoPor === 'chat' ? 'Chat respondeu (conferência)' : 'Jean respondeu'}</div>
+            <div className="quem">{l.respondidoPor === 'duble' ? 'Dublê do Jean respondeu' : l.respondidoPor === 'chat' ? 'Chat respondeu (conferência)' : l.respondidoPor === 'prazo' ? 'Prazo (sem o Jean): a Arquiteta seguiu a recomendação' : 'Jean respondeu'}</div>
             <div className="fala marco">{l.texto}</div>
             {l.respondidoPor === 'duble' && <div className="respondido-duble">respondido pelo dublê</div>}
+            {l.respondidoPor === 'prazo' && <div className="respondido-duble">o prazo venceu sem resposta do Jean; vale a decisão provisória, que vai no cartão do merge</div>}
           </div>
         </li>
       )

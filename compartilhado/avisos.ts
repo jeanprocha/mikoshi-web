@@ -7,7 +7,7 @@
 import { origemDaFase } from './agentes.ts'
 import { descricaoDoCartao } from './cartao.ts'
 import { rotuloDaDecisao } from './dispensa.ts'
-import { type Linha, voltaDepoisDaTriagem } from './linhas.ts'
+import { type Linha, opcaoDoPrazo, voltaDepoisDaTriagem } from './linhas.ts'
 import { alvoDoGate, ehGate, type Fase, type Pergunta, type Qa, type Triagem } from './tipos.ts'
 
 /** `qa`, `triagem` e `correcao` (fase acrescentada pela QA, pelo review ou pela triagem) entraram no lote de 02/11 (C2). */
@@ -161,6 +161,12 @@ export function fatosDasLinhas(linhas: readonly Linha[], desde: string): Fato[] 
         r.push({ chave: `gate:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: false, texto: `${l.specJunto ? 'o ok da SPEC e do plano' : ROTULO_DO_GATE[l.alvo]} foi ${l.aprovado ? 'DADO' : 'NEGADO (devolvido)'} ${l.respondidoPor === 'duble' ? 'pelo dublê' : l.respondidoPor === 'chat' ? 'pelo chat, na conferência antes do Jean' : 'pelo Jean'}${l.texto.trim() ? `: "${curto(l.texto, 300)}"` : ''}.` })
         break
       case 'resposta':
+        // 14/12: o prazo da pergunta venceu e a Arquiteta seguiu a recomendação sem o Jean. É o único `resposta` urgente: ele precisa saber na hora
+        // (e o push sai por `avisosPendentes`, em servidor/acompanhamento.ts) para devolver o merge ou mandar um recado se discordar.
+        if (l.respondidoPor === 'prazo') {
+          r.push({ chave: `resposta:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: true, texto: `a Arquiteta seguiu a recomendação sem a sua resposta (o prazo venceu): ${opcaoDoPrazo(l.texto) ? `"${curto(opcaoDoPrazo(l.texto) as string, 300)}"` : `"${curto(l.texto, 300)}"`}. A decisão vai em destaque no cartão do merge; para mudar, mande um recado à atividade.` })
+          break
+        }
         r.push({ chave: `resposta:${l.perguntaId || l.em}`, tipo: 'decisao', urgente: false, texto: `pergunta respondida ${l.respondidoPor === 'duble' ? 'pelo dublê' : l.respondidoPor === 'chat' ? 'pelo chat, na conferência antes do Jean' : 'pelo Jean'}: "${curto(l.texto, 300)}".` })
         break
       case 'duble':
@@ -332,7 +338,7 @@ export const SEPARADOR_DA_ABERTURA = '\n\n---\nContexto da atividade (a primeira
 // ------------------------------------------------------------------ o aviso cujo cartão o Jean já respondeu (09/11)
 
 /** O que o Jean fez num cartão, em poucas palavras ("Plano aprovado", "Executar"), e quando. */
-export type RespostaDoCartao = { rotulo: string; em: string | null; peloDuble: boolean }
+export type RespostaDoCartao = { rotulo: string; em: string | null; peloDuble: boolean; /** 14/12: o prazo fechou o cartão; ninguém "respondeu". */ peloPrazo?: boolean }
 /** `pergunta`: o cartão como foi mostrado, para a dock reabri-lo (sem ele, linha de log antiga, só o resumo). */
 export type CartaoDaAtividade = { id: string; em: string | null; pergunta: Pergunta | null; resposta: RespostaDoCartao | null }
 export type CartaoRespondido = CartaoDaAtividade & { resposta: RespostaDoCartao }
@@ -353,7 +359,8 @@ export function rotuloDaResposta(l: Extract<Linha, { tipo: 'gate' | 'resposta' }
     const comentario = l.texto.trim()
     return comentario ? encurtar(`${ROTULO_DA_DEVOLUCAO[l.alvo]}: ${comentario}`, TETO_DO_ROTULO) : ROTULO_DA_DEVOLUCAO[l.alvo]
   }
-  const opcao = l.texto.split(' — ')[0]!.trim()
+  // Resposta por prazo: o texto é o aviso da ponte, não "Rótulo — porquê"; o rótulo é a opção recomendada que a Arquiteta seguiu.
+  const opcao = l.respondidoPor === 'prazo' ? (opcaoDoPrazo(l.texto) ?? '') : l.texto.split(' — ')[0]!.trim()
   return encurtar(opcao || 'Respondido', TETO_DO_ROTULO)
 }
 
@@ -368,7 +375,7 @@ export function cartoesDaAtividade(linhas: readonly Linha[]): CartaoDaAtividade[
       porId.set(l.perguntaId, c)
     } else if ((l.tipo === 'gate' || l.tipo === 'resposta') && l.perguntaId) {
       const c = porId.get(l.perguntaId)
-      if (c) c.resposta = { rotulo: rotuloDaResposta(l), em: l.em ?? null, peloDuble: l.respondidoPor === 'duble' }
+      if (c) c.resposta = { rotulo: rotuloDaResposta(l), em: l.em ?? null, peloDuble: l.respondidoPor === 'duble', ...(l.respondidoPor === 'prazo' ? { peloPrazo: true } : {}) }
     }
   }
   return cartoes

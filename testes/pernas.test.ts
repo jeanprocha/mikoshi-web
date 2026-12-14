@@ -220,3 +220,10 @@ test('E2: sem agente, a perna única é de quem conduz — o Claude da Conversa;
   // Os blocos: a fala à vista, as ferramentas e o turno-fim recolhidos.
   assert.deepEqual(blocosDe(p.linhas).map((b) => b.tipo), ['marco', 'marco', 'mecanicos', 'marco', 'mecanicos'])
 })
+
+test('a resposta por prazo é descrita como a Arquiteta seguindo a recomendação, nunca "o Jean respondeu"', () => {
+  const ls = linhasDe([{ seq: 0, event: 'pergunta', id: 'p1', tipo: 'pergunta', texto: 'Qual?', em: '2026-12-14T10:00:00.000Z' }, { seq: 1, event: 'resposta', id: 'p1', tipo: 'pergunta', texto: 'O prazo de 15 min venceu sem resposta do Jean: a Arquiteta segue a recomendação ("Opção A"). Não é resposta dele.', aprovado: false, respondidoPor: 'prazo', em: '2026-12-14T10:15:00.000Z' }])
+  const d = descricaoDaLinha(ls[1]!)
+  assert.match(d, /o prazo venceu e a Arquiteta seguiu a recomendação, sem o Jean: Opção A/)
+  assert.doesNotMatch(d, /o Jean respondeu/)
+})

@@ -24,7 +24,7 @@ export function ResultadoDoCartao({ c, agora, comVer = true }: { c: { id: string
           <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
         </svg>
         <span>
-          {r.peloDuble ? 'Respondido pelo dublê' : 'Você respondeu'}: <strong>{r.rotulo}</strong>
+          {r.peloDuble ? 'Respondido pelo dublê' : r.peloPrazo ? 'Prazo vencido, a Arquiteta seguiu a recomendação' : 'Você respondeu'}: <strong>{r.rotulo}</strong>
         </span>
         {r.em && (
           <time dateTime={r.em} title={dataExata(r.em)}>
@@ -56,7 +56,7 @@ export function CartaoResolvido({ c, nova, agora, rotuloVer }: { c: CartaoRespon
             <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
           </svg>
           <span>
-            {r.peloDuble ? 'Respondido pelo dublê' : 'Você respondeu'}: <strong>{r.rotulo}</strong>
+            {r.peloDuble ? 'Respondido pelo dublê' : r.peloPrazo ? 'Prazo vencido, a Arquiteta seguiu a recomendação' : 'Você respondeu'}: <strong>{r.rotulo}</strong>
           </span>
           {r.em && (
             <time dateTime={r.em} title={dataExata(r.em)}>

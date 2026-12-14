@@ -85,3 +85,11 @@ test('cartoesDasFalas: aviso sem cartão aberto não recolhe nada', () => {
   assert.equal(porFala.size, 0)
   assert.equal(recolhidas.size, 0)
 })
+
+test('resposta por prazo: o rótulo é a opção seguida e o cartão não diz "você respondeu"', () => {
+  const l: Linha = { ...base('t'), tipo: 'resposta', fase: null, texto: 'O prazo de 15 min venceu sem resposta do Jean: a Arquiteta segue a recomendação ("Opção A"). Não é resposta dele.', perguntaId: 'p1', respondidoPor: 'prazo' }
+  assert.equal(rotuloDaResposta(l as Extract<Linha, { tipo: 'resposta' }>), 'Opção A')
+  const [c] = cartoesDaAtividade([pergunta('p1', 't0'), l])
+  assert.equal(c!.resposta?.peloPrazo, true)
+  assert.equal(c!.resposta?.peloDuble, false)
+})

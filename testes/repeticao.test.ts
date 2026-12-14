@@ -48,3 +48,13 @@ test('a última resposta do Jean vem do histórico: a de pergunta ou a de ok; o 
   assert.equal(ultimaRespostaDoJean(n.linhas), null, 'a última foi só o aprovar sem comentário')
   assert.equal(ultimaRespostaDoJean([]), null)
 })
+
+test('a resposta por prazo não é "a sua última resposta" (como o dublê e o chat)', () => {
+  const n = new Normalizador()
+  const ev = (seq: number, e: Record<string, unknown>) => n.empurrar({ seq, event: String(e.event), em: `2026-12-14T10:0${seq}:00.000Z`, ...e })
+  ev(0, { event: 'pergunta', id: 'a', tipo: 'pergunta', texto: 'Qual?' })
+  ev(1, { event: 'resposta', id: 'a', tipo: 'pergunta', texto: 'Opção B — o que o Jean escreveu de verdade' })
+  ev(2, { event: 'pergunta', id: 'b', tipo: 'pergunta', texto: 'E agora?' })
+  ev(3, { event: 'resposta', id: 'b', tipo: 'pergunta', texto: 'O prazo venceu: a Arquiteta segue a recomendação ("Opção A").', respondidoPor: 'prazo', aprovado: false })
+  assert.equal(ultimaRespostaDoJean(n.linhas)?.texto, 'Opção B — o que o Jean escreveu de verdade')
+})

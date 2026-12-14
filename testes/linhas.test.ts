@@ -636,3 +636,10 @@ test('20/11: o erro de repositórios inválidos da ponte entra na linha com a me
   const [l] = linhasDe([ev('erro', { tipo: 'repositorios-invalidos', mensagem })])
   assert.ok(l?.tipo === 'mecanica' && l.alarme === true && l.texto.endsWith(fim.trim()))
 })
+
+// 14/12: o prazo da pergunta. `respondidoPor: 'prazo'` não pode cair em null: a tela diria "o Jean respondeu".
+test('respondidoPor "prazo" é reconhecido (e um valor desconhecido segue sendo o Jean)', () => {
+  const ls = linhasDe([{ seq: 0, event: 'pergunta', id: 'p1', tipo: 'pergunta', texto: 'Qual?', em: '2026-12-14T10:00:00.000Z' }, { seq: 1, event: 'resposta', id: 'p1', tipo: 'pergunta', texto: 'O prazo de 15 min venceu sem resposta do Jean: a Arquiteta segue a recomendação ("Opção A"). Não é resposta dele.', aprovado: false, respondidoPor: 'prazo', em: '2026-12-14T10:15:00.000Z' }, { seq: 2, event: 'resposta', id: 'p2', tipo: 'pergunta', texto: 'x', respondidoPor: 'outra-coisa', em: '2026-12-14T10:16:00.000Z' }])
+  assert.ok(ls[1]?.tipo === 'resposta' && ls[1].respondidoPor === 'prazo')
+  assert.ok(ls[2]?.tipo === 'resposta' && ls[2].respondidoPor === null)
+})

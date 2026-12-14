@@ -63,8 +63,9 @@ export function ultimaRespostaDoJean(linhas: readonly Linha[]): RespostaAnterior
   for (let i = linhas.length - 1; i >= 0; i--) {
     const l = linhas[i]!
     if (l.tipo !== 'gate' && l.tipo !== 'resposta') continue
-    // O dublê da rodada de teste não é o Jean: o texto dele não é "a sua última resposta" para repetir.
-    if (l.respondidoPor === 'duble' || l.respondidoPor === 'chat') continue
+    // O dublê da rodada de teste não é o Jean: o texto dele não é "a sua última resposta" para repetir. O prazo (14/12) também não: foi a Arquiteta
+    // seguindo a recomendação, e o texto é o aviso da ponte, não palavra dele.
+    if (l.respondidoPor === 'duble' || l.respondidoPor === 'chat' || l.respondidoPor === 'prazo') continue
     const texto = l.texto.trim()
     // A última é que vale: se ela foi só o "Aprovado pela tela.", não há texto dele para repetir (e uma mais velha não é a anterior).
     if (!texto || texto === APROVADO_PELA_TELA) return null

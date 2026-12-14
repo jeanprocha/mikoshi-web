@@ -342,3 +342,10 @@ test('entradasDasLinhas: o cartão em conferência é "na conferência"; "para v
   assert.deepEqual(titulos([cartao()], true), ['pergunta:c1 | Cartão para você: pede o seu ok (SPEC e plano)'])
   assert.deepEqual(titulos([cartao({ conferencia: 'pedir' })]), ['pergunta:c1 | Cartão para você: pede o seu ok (SPEC e plano)'])
 })
+
+test('o diário: a resposta por prazo é da Arquiteta e não diz "Você respondeu"', () => {
+  const r = entradasDasLinhas(linhasDe([{ seq: 0, event: 'pergunta', id: 'p1', tipo: 'pergunta', texto: 'Qual?', em: '2026-12-14T10:00:00.000Z' }, { seq: 1, event: 'resposta', id: 'p1', tipo: 'pergunta', texto: 'O prazo de 15 min venceu sem resposta do Jean: a Arquiteta segue a recomendação ("Opção A"). Não é resposta dele.', aprovado: false, respondidoPor: 'prazo', em: '2026-12-14T10:15:00.000Z' }] as never))
+  const e = r.find((x) => x.id === 'resposta:p1')!
+  assert.equal(e.papel, 'arquiteta')
+  assert.equal(e.titulo, 'O prazo venceu sem o Jean: a Arquiteta seguiu a recomendação (Opção A)')
+})

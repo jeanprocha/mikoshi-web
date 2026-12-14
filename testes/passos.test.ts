@@ -194,3 +194,10 @@ test('ok único (03/11): sem PO, o ok do plano leva a SPEC — o PLAN diz "SPEC 
   assert.equal(separado.find((p) => p.ator === 'arquiteta')!.ultima, 'o Jean aprovou (plano)')
   assert.equal(separado.find((p) => p.ator === 'po')!.ultima, 'SPEC escrita.')
 })
+
+test('o subitem da resposta por prazo é da Arquiteta, "seguiu a recomendação por prazo, sem o Jean"', () => {
+  const subs = subitensDoPasso(linhasDe([{ seq: 0, event: 'pergunta', id: 'p1', tipo: 'pergunta', texto: 'Qual?', em: '2026-12-14T10:00:00.000Z' }, { seq: 1, event: 'resposta', id: 'p1', tipo: 'pergunta', texto: 'O prazo de 15 min venceu sem resposta do Jean: a Arquiteta segue a recomendação ("Opção A"). Não é resposta dele.', aprovado: false, respondidoPor: 'prazo', em: '2026-12-14T10:15:00.000Z' }] as never))
+  const s = subs.find((x) => x.linha.tipo === 'resposta')!
+  assert.equal(s.quem, 'arquiteta')
+  assert.equal(s.oque, 'seguiu a recomendação por prazo, sem o Jean: Opção A')
+})

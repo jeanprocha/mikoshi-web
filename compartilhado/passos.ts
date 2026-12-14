@@ -8,7 +8,7 @@
 // fase; depois, toda linha que diz a fase (`fase: n`) vai ao passo dela, e o que não diz fase fica com a perna — a fala do
 // techlead decidindo o teste, a triagem, a verificação do projeto quando ela não traz o número.
 
-import { alvoLegivel, type Ator, type ItemDeFerramenta, type Linha, type MedidaFase } from './linhas.ts'
+import { alvoLegivel, FRASE_DO_PRAZO, opcaoDoPrazo, type Ator, type ItemDeFerramenta, type Linha, type MedidaFase } from './linhas.ts'
 import { descricaoDaLinha, duracaoDaPerna, nomeDaPerna, pernasDe } from './pernas.ts'
 import { horaDaPonteParaInstante } from './horaDaPonte.ts'
 import { estaDispensada, resumoDaDispensa } from './dispensa.ts'
@@ -187,7 +187,8 @@ export function etapaDoPasso(p: Pick<Passo, 'numero' | 'ator' | 'momento'>): str
 /** Um subitem do passo aberto: quem fez, o que fez numa frase e a hora. `item` é a ferramenta, quando o subitem é uma. */
 export type Subitem = { id: string; quem: Ator | 'duble'; oque: string; em: string | undefined; linha: Linha; item: ItemDeFerramenta | null; fala: boolean; falha: boolean }
 
-const respondente = (por: string | null): Ator | 'duble' => (por === 'duble' ? 'duble' : por === 'chat' ? 'claude' : 'jean')
+// `prazo` (14/12): quem seguiu a recomendação foi a Arquiteta, não o Jean.
+const respondente = (por: string | null): Ator | 'duble' => (por === 'duble' ? 'duble' : por === 'chat' ? 'claude' : por === 'prazo' ? 'arquiteta' : 'jean')
 
 function quemDaLinha(l: Linha): Ator | 'duble' {
   switch (l.tipo) {
@@ -213,6 +214,8 @@ function quemDaLinha(l: Linha): Ator | 'duble' {
 function oqueDaLinha(l: Linha): string {
   if (l.tipo === 'fala') return l.texto.replace(/[*`_#>]/g, '').replace(/\s+/g, ' ').trim()
   if (l.tipo === 'gate') return `${l.aprovado ? 'aprovou' : 'devolveu'} (${alvoLegivel(l)})`
+  // O prazo fechou o cartão: a coluna ao lado diz "Arquiteta", e o texto não pode dizer que alguém "respondeu".
+  if (l.tipo === 'resposta' && l.respondidoPor === 'prazo') return `seguiu a recomendação por prazo, sem o Jean${opcaoDoPrazo(l.texto) ? `: ${opcaoDoPrazo(l.texto)}` : ''}`
   if (l.tipo === 'resposta') return `respondeu: ${l.texto.replace(/\s+/g, ' ').trim()}`
   return descricaoDaLinha(l)
 }

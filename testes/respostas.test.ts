@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { criarServidor } from '../servidor/http.ts'
-import { antesDoGate, textoDaPergunta, textoDoGate } from '../servidor/respostas.ts'
+import { antesDoGate, fechadaPorPrazo, responderNoProjeto, textoDaPergunta, textoDoGate } from '../servidor/respostas.ts'
 import { abrirSse, DEMO, esperar, LAB, raizTemporaria, VENCIDAS } from './apoio.ts'
 
 // ------------------------------------------------------------------ regras de texto (as da v1)
@@ -286,4 +286,24 @@ test('item 15: as respostas às perguntas da SPEC vão junto no ok e caem no .re
   const sem = await postar(base, DEMO, { tipo: 'gate', perguntaId: '999', decisao: 'reprovar', comentario: 'falta o C2', respostas: { q2: '' } })
   assert.equal(sem.status, 202)
   assert.equal(readFileSync(respostaDe(raiz, 'demo'), 'utf8'), JSON.stringify({ id: '999', texto: 'falta o C2', aprovado: false }) + '\n')
+})
+
+// ------------------------------------------------------------------ o cartão que o prazo fechou (14/12)
+
+test('o Jean responde tarde a um cartão que o prazo fechou: o 409 diz o que aconteceu e como mudar', async () => {
+  const raiz = raizTemporaria()
+  const sessoes = join(raiz, 'mikoshi-ponte', 'sessoes')
+  const jsonl = join(sessoes, 'arq-semcartao.jsonl')
+  const linha = (e: Record<string, unknown>) => JSON.stringify({ em: '2026-12-14T10:15:00.000Z', ...e }) + '\n'
+  writeFileSync(jsonl, linha({ event: 'pergunta', id: '111', tipo: 'pergunta', texto: 'Qual?' }) + linha({ event: 'resposta', id: '111', tipo: 'pergunta', texto: 'prazo', respondidoPor: 'prazo' }) + linha({ event: 'pergunta', id: '222', tipo: 'pergunta', texto: 'Outra?' }) + linha({ event: 'resposta', id: '222', tipo: 'pergunta', texto: 'Opção A' }))
+  assert.equal(fechadaPorPrazo(raiz, 'semcartao', '111'), true)
+  assert.equal(fechadaPorPrazo(raiz, 'semcartao', '222'), false, 'o Jean respondeu essa')
+  assert.equal(fechadaPorPrazo(raiz, 'semcartao', '999'), false, 'id que não está no jsonl')
+  assert.equal(fechadaPorPrazo(raiz, 'sem-jsonl', '111'), false, 'sem jsonl legível, a recusa de sempre')
+  const r = await responderNoProjeto(raiz, 'semcartao', { tipo: 'pergunta', perguntaId: '111', texto: 'Quero a outra opção' }, async () => true)
+  assert.ok(!r.ok && r.status === 409 && r.codigo === 'fechada-por-prazo')
+  assert.match(r.mensagem, /prazo venceu e a Arquiteta seguiu a recomendação/)
+  assert.match(r.mensagem, /recado à atividade ou devolva o merge/)
+  const outro = await responderNoProjeto(raiz, 'semcartao', { tipo: 'pergunta', perguntaId: '222', texto: 'x' }, async () => true)
+  assert.ok(!outro.ok && outro.codigo === 'sem-pergunta', 'cartão que o Jean mesmo respondeu: a recusa de sempre')
 })
