@@ -29,9 +29,10 @@ import { caminhos } from './config.ts'
 import { lerReferencia } from './teste.ts'
 import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
-import { falhaDeLancamento, recusaDeTeto, recusaDoExecutor, situacaoDoParalelo } from './executor.ts'
+import { falhaDeLancamento, recusaDeTeto, recusaDoExecutor, sessaoRemotaViva, situacaoDoParalelo } from './executor.ts'
 import type { ChecarSessao } from './respostas.ts'
-import { chaveDaSessao, chaveDoProjeto, chavesDoProjeto, executorValido, projetoComExecutor } from './sessao-chave.ts'
+import { chaveDaSessao, chaveDoProjeto, chavesDoProjeto, executorValido, projetoComExecutor, SLUG_DA_CHAVE } from './sessao-chave.ts'
+import { pedidoDeAssumir } from '../compartilhado/sinal.ts'
 
 /** O mesmo `MODELO_ARQUITETA` da v1 (`trabalho.ts`): a Arquiteta é sempre Opus. */
 export const MODELO_ARQUITETA = process.env.MIKOSHI_MODELO_ARQUITETA || 'claude-opus-5-5'
@@ -154,7 +155,7 @@ export function homeDe(pasta: string): string {
 }
 
 /** A abertura `iniciar` que a `ponte-arquiteta.mjs` lê do stdin, no formato da v1. */
-export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | null = pedido, repositorios: RepositorioDaArquiteta[] = [], teste?: PedidoDeTeste): string {
+export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | null = pedido, repositorios: RepositorioDaArquiteta[] = [], teste?: PedidoDeTeste, assumir?: { slug: string }): string {
   const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64')
   // Na v1 o `pedido` é redigido pelo roteador e a mensagem literal vai à parte;
   // aqui quem escreve é o Jean, então os dois são o mesmo texto. Sem mensagem
@@ -168,7 +169,9 @@ export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | nu
       projeto: { apelido: p.apelido, pasta: p.pasta, ...(repositorios.length >= 2 ? { repositorios } : {}) },
       home: homeDe(p.pasta),
       // G30: a rodada de teste. A ponte lê este campo, marca `atividade.json.teste` (com a rodada e a pasta da régua) e liga o dublê.
-      ...(teste ? { teste } : {})
+      ...(teste ? { teste } : {}),
+      // A registrada que esta sessão assume: a ponte a toma pelo slug (a pasta já existe), não cria casca nem pasta nova.
+      ...(assumir ? { assumir: { slug: assumir.slug } } : {})
     }) + '\n'
   )
 }
@@ -330,6 +333,69 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
   return { ok: true, chave: chaveDaSessao(raiz, apelido, recebida?.slug), em: new Date().toISOString(), ...(precisa ? { onboarding: true } : {}), ...(recebida ? { slug: recebida.slug } : {}) }
 }
 
+export type ResultadoAssumir =
+  | { ok: true; atividade: string | null; projeto: string; titulo: string; /** Sem executor: foi criada uma casca `recebida` pelo caminho de sempre (`pedido` é o texto dela). */ casca?: { pedido: string; onboarding: boolean } }
+  | { ok: false; status: 409 | 500 | 503; codigo: string; mensagem: string }
+
+const recusaAssumir = (status: 409 | 500 | 503, codigo: string, mensagem: string): ResultadoAssumir => ({ ok: false, status, codigo, mensagem })
+
+/**
+ * Começa uma atividade `registrada` (o botão "Iniciar essa task").
+ *
+ * Projeto SEM executor: o caminho de sempre (uma casca `recebida` nova com o texto `pedidoDeAssumir`, que a Arquiteta do tmux lê).
+ * Projeto COM executor: a instância nasce com a chave `at-<slug>` da PRÓPRIA registrada e a Arquiteta a assume pelo slug. Uma casca
+ * nova teria outro slug e outra chave, e a instância subiria sem a pasta da registrada.
+ *
+ * Com executor, toda conferência roda ANTES de gravar qualquer coisa e sem nenhum `await` entre elas e o enfileiramento: é o que
+ * impede dois cliques (ou duas abas) de passarem os dois pelo mesmo teto ou pela mesma "sessão livre".
+ */
+export async function assumirRegistrada(raiz: string, slug: string, checar: ChecarSessao, lancar: Lancar): Promise<ResultadoAssumir> {
+  const pasta = join(caminhos(raiz).atividades, slug)
+  let a: Record<string, unknown> | null = null
+  try {
+    // `slug` vem da URL (já limitado a [a-z0-9-]), mas a pasta é conferida de novo pelo SLUG_DA_CHAVE abaixo: nada sai de `atividades/`.
+    const j: unknown = JSON.parse(readFileSync(join(pasta, 'atividade.json'), 'utf8'))
+    a = j && typeof j === 'object' && !Array.isArray(j) ? (j as Record<string, unknown>) : null
+  } catch {
+    a = null
+  }
+  const apelido = typeof a?.apelido === 'string' ? a.apelido : ''
+  const projeto = lerProjetos(raiz).find((p) => p.apelido === apelido)
+  if (!a || a.estado !== 'registrada' || !projeto) return recusaAssumir(409, 'nao-registrada', 'Esta atividade não está mais só registrada (ou o projeto dela não existe): não dá para iniciá-la por aqui.')
+  const titulo = typeof a.titulo === 'string' && a.titulo.trim() ? a.titulo.trim() : slug
+
+  if (!projeto.executor) {
+    // Sem executor nada muda: o pedido de sempre, com a casca e a espera da Arquiteta do tmux.
+    const pedido = pedidoDeAssumir(titulo)
+    const r = await abrirAtividade(raiz, apelido, { pedido }, checar, lancar)
+    if (!r.ok) return { ok: false, status: r.status === 503 ? 503 : r.status === 500 ? 500 : 409, codigo: r.codigo, mensagem: r.mensagem }
+    return { ok: true, atividade: r.slug ?? null, projeto: apelido, titulo, casca: { pedido, onboarding: r.onboarding === true } }
+  }
+
+  // A chave `at-<slug>` só existe para slug que cabe nela; senão `chaveDaSessao` cairia em `arq-<apelido>` e a instância subiria na sessão errada.
+  if (!SLUG_DA_CHAVE.test(slug) || chaveDaSessao(raiz, apelido, slug) !== `at-${slug}`)
+    return recusaAssumir(409, 'nao-registrada', `O nome desta atividade (${slug}) não cabe numa sessão de executor: só letras minúsculas, dígitos e hífen, até 160 caracteres.`)
+  const foraDoAr = recusaDoExecutor(raiz, projeto)
+  if (foraDoAr) return recusaAssumir(503, 'executor-fora-do-ar', foraDoAr)
+  // Duplo clique: o primeiro já enfileirou (ou a sessão já subiu).
+  if (sessaoRemotaViva(raiz, `at-${slug}`)) return recusaAssumir(409, 'sessao-viva', 'Esta atividade já está sendo iniciada (ou já está rodando). Espere ela aparecer em andamento.')
+  // Enquanto a atividade de origem vive, a instância dela ainda devolve a pasta da registrada para cá e sobrescreveria a que a nova lê.
+  const origem = a.origem && typeof a.origem === 'object' ? (a.origem as Record<string, unknown>).slug : undefined
+  if (typeof origem === 'string' && SLUG_DA_CHAVE.test(origem) && sessaoRemotaViva(raiz, `at-${origem}`))
+    return recusaAssumir(409, 'origem-viva', `A atividade de origem (${origem}) ainda está fechando e a instância dela ainda manda a pasta desta registrada para cá. Tente de novo em instantes.`)
+  const teto = recusaDeTeto(raiz, projeto)
+  if (teto) return recusaAssumir(409, teto.codigo, teto.mensagem)
+
+  const pedido = `Assuma a atividade registrada ${slug} ("${titulo}"). O rascunho da SPEC está em ~/atividades/${slug}/SPEC.md. Chame assumir_atividade com o slug ${slug}, o tipo e o porte que ela pede.`
+  try {
+    await lancarArquiteta(raiz, projeto, pedido, pedido, lancar, { comRepositorios: true, slug, assumir: { slug } })
+  } catch (err) {
+    const msg = String(err instanceof Error ? err.message : err).slice(0, 300)
+    return recusaAssumir(500, 'falha-ao-lancar', `Não consegui subir a Arquiteta: ${msg}`)
+  }
+  return { ok: true, atividade: slug, projeto: apelido, titulo }
+}
+
 /**
  * Grava o pedido e sobe a Arquiteta, na ordem da v1: pedido, limpeza dos
  * sentinelas da sessão anterior (o `.aviso.json` fica: é o outbox), `.jsonl`
@@ -339,11 +405,11 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
  * O onboarding não leva — a .IA do projeto mora acima dos repositórios, fora
  * de qualquer um, e no modo de vários repositórios toda fase tem o seu.
  */
-export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: string, mensagemDoJean: string | null, lancar: Lancar, opcoes: { comRepositorios?: boolean; /** G30: abre como rodada de teste (o campo `teste` do `pedido.json`). */ teste?: PedidoDeTeste; /** A atividade desta sessão: com executor, a chave é `at-<slug>` e os arquivos são os dela. */ slug?: string } = {}) {
+export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: string, mensagemDoJean: string | null, lancar: Lancar, opcoes: { comRepositorios?: boolean; /** G30: abre como rodada de teste (o campo `teste` do `pedido.json`). */ teste?: PedidoDeTeste; /** A atividade desta sessão: com executor, a chave é `at-<slug>` e os arquivos são os dela. */ slug?: string; /** A registrada que a sessão assume (campo `assumir` do `pedido.json`). */ assumir?: { slug: string } } = {}) {
   const chave = chaveDaSessao(raiz, projeto.apelido, opcoes.slug)
   const arq = (sufixo: string) => join(caminhos(raiz).sessoes, `${chave}${sufixo}`)
   const temporario = `${arq('.pedido.json')}.web-${process.pid}-${Date.now()}`
-  writeFileSync(temporario, abertura(projeto, pedido, mensagemDoJean, opcoes.comRepositorios ? repositoriosDaArquiteta(raiz, projeto.apelido) : [], opcoes.teste), 'utf8')
+  writeFileSync(temporario, abertura(projeto, pedido, mensagemDoJean, opcoes.comRepositorios ? repositoriosDaArquiteta(raiz, projeto.apelido) : [], opcoes.teste, opcoes.assumir), 'utf8')
   renameSync(temporario, arq('.pedido.json'))
   for (const s of ['.interromper', '.jsonl.visto', '.pergunta.json', '.resposta.json', '.recado.json']) rmSync(arq(s), { force: true })
   writeFileSync(arq('.jsonl'), '')

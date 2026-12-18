@@ -15,12 +15,13 @@
 // mensagem clara); errar para "no ar" faria o dono esperar uma sessão que ninguém subiu.
 
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Projeto } from '../compartilhado/tipos.ts'
 import { lerProjetos, type Lancar } from './projetos.ts'
 import type { ChecarSessao } from './respostas.ts'
-import { atividadesAtivas, chaveDaSessao, chaveDoProjeto } from './sessao-chave.ts'
+import { caminhos } from './config.ts'
+import { atividadesAtivas, chaveDaSessao, chaveDoProjeto, SLUG_DA_CHAVE } from './sessao-chave.ts'
 
 /** O executor regrava o batimento a cada 10 s; passados 45 s sem ele, está fora do ar (quatro batimentos perdidos). */
 export const BATIMENTO_VALIDO_MS = 45_000
@@ -158,10 +159,31 @@ export function tetoDoExecutor(raiz: string, nome: string): TetoDoExecutor {
 /** Quantas atividades ativas (recebida incluída) o projeto tem, quantas as de todos os projetos do mesmo executor, e os tetos. */
 export type SituacaoDoParalelo = { vivas: number; teto: number; total: number; tetoTotal: number | null }
 
-export function situacaoDoParalelo(raiz: string, projeto: Pick<Projeto, 'apelido' | 'executor'>): SituacaoDoParalelo | null {
+/**
+ * As `registrada`s que acabaram de ser lançadas: pedido fresco na fila ou sinal de vida em `vivas/at-<slug>.json`. O estado delas só vira
+ * ativo quando a Arquiteta da instância chama `assumir_atividade`, e até lá não estariam em `atividadesAtivas`: dois lançamentos
+ * seguidos passariam pelo mesmo teto. Pelas mesmas janelas de frescor da sessão remota (`sessaoRemotaViva`).
+ */
+function registradasLancadas(raiz: string, agora: Relogio): { slug: string; apelido: string }[] {
+  const pasta = caminhos(raiz).atividades
+  if (!existsSync(pasta)) return []
+  const lancadas: { slug: string; apelido: string }[] = []
+  for (const nome of readdirSync(pasta)) {
+    if (!SLUG_DA_CHAVE.test(nome)) continue
+    try {
+      const a = JSON.parse(readFileSync(join(pasta, nome, 'atividade.json'), 'utf8')) as { apelido?: unknown; estado?: unknown }
+      if (typeof a.apelido === 'string' && a.estado === 'registrada' && sessaoRemotaViva(raiz, `at-${nome}`, agora)) lancadas.push({ slug: nome, apelido: a.apelido })
+    } catch {
+      // pasta sem atividade.json legível: não é desta conta
+    }
+  }
+  return lancadas
+}
+
+export function situacaoDoParalelo(raiz: string, projeto: Pick<Projeto, 'apelido' | 'executor'>, agora: Relogio = Date.now): SituacaoDoParalelo | null {
   if (!projeto.executor) return null
   const doMesmoExecutor = new Set(lerProjetos(raiz).filter((p) => p.executor === projeto.executor).map((p) => p.apelido))
-  const ativas = atividadesAtivas(raiz)
+  const ativas = [...atividadesAtivas(raiz), ...registradasLancadas(raiz, agora)]
   const teto = tetoDoExecutor(raiz, projeto.executor)
   return {
     vivas: ativas.filter((a) => a.apelido === projeto.apelido).length,

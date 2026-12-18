@@ -2,16 +2,15 @@
 // coisa, e dentro dela há duas saídas: INICIAR essa task (assumir já, o que este bloco sempre fez) ou REGISTRAR como task (ela vira
 // uma task nova, e a PO escreve a SPEC antes de alguém iniciar). Cancelar continua aqui.
 //
-// Assumir manda à Arquiteta do projeto o pedido `Assuma a atividade registrada "<título>"` pelo MESMO caminho da caixa
-// de Nova atividade (dados.ts#abrirAtividade): a plataforma grava a casca `recebida`, a Arquiteta lê o pedido, assume a
+// Assumir chama `POST /api/atividades/<slug>/assumir`. Sem executor, manda à Arquiteta do projeto o pedido `Assuma a atividade registrada "<título>"` pelo MESMO caminho da caixa
+// de Nova atividade (projetos.ts#assumirRegistrada delega a abrirAtividade): a plataforma grava a casca `recebida`, a Arquiteta lê o pedido, assume a
 // registrada e fecha a casca. A tela abre na aba da casca na hora, como na Nova atividade.
 // Cancelar fecha a registrada sem rodar (servidor/cancelamento.ts); pede um segundo clique para confirmar.
 
 import { useState } from 'react'
 import { frasesDoTeto, vagaDoProjeto } from '../../compartilhado/paralelo.ts'
-import { pedidoDeAssumir } from '../../compartilhado/sinal.ts'
 import type { ResumoProjeto } from '../../compartilhado/tipos.ts'
-import { abrirAtividade, escrever, registrarAtividadeComoTask } from './dados.ts'
+import { escrever, registrarAtividadeComoTask } from './dados.ts'
 
 type Situacao = { fase: 'pronto' } | { fase: 'assumindo' } | { fase: 'registrando' } | { fase: 'virou'; id: string } | { fase: 'confirmando' } | { fase: 'cancelando' } | { fase: 'erro'; mensagem: string }
 
@@ -24,11 +23,12 @@ export function AcoesDaRegistrada(p: { slug: string; apelido: string; titulo: st
 
   async function assumir() {
     setS({ fase: 'assumindo' })
-    const r = await abrirAtividade(p.apelido, pedidoDeAssumir(p.titulo))
+    // A rota decide o caminho: com executor a instância assume ESTA registrada (a aba é a dela); sem, nasce a casca de sempre.
+    const r = await escrever<{ atividade: string | null }>(`/api/atividades/${p.slug}/assumir`, {})
     if (!r.ok) return setS({ fase: 'erro', mensagem: r.mensagem })
     p.aoMudar()
-    // Sem slug (projeto no onboarding: o pedido espera na fila), não há aba para abrir.
-    if (r.slug) p.aoAbrir(r.slug)
+    // Sem atividade (projeto no onboarding: o pedido espera na fila), não há aba para abrir.
+    if (r.atividade) p.aoAbrir(r.atividade)
     else setS({ fase: 'pronto' })
   }
 

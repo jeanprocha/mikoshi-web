@@ -36,7 +36,7 @@ import { branchesDoRepositorio, clonar, criarProjeto, listarRepositorios, salvar
 import { despachar, estadoOnboarding, lancarOnboarding, limparFila, removerDaFila } from './onboarding.ts'
 import { lerProjetos } from './projetos.ts'
 import { checarPorProjeto, lancarPorProjeto, recusaDoExecutor } from './executor.ts'
-import { abrirAtividade, lancarTmux, type Lancar, resumirProjetos } from './projetos.ts'
+import { abrirAtividade, assumirRegistrada, lancarTmux, type Lancar, resumirProjetos } from './projetos.ts'
 import { checarSessaoTmux, type ChecarSessao, responder, responderNoProjeto } from './respostas.ts'
 import { seguir } from './seguidor.ts'
 import { cancelarRegistrada } from './cancelamento.ts'
@@ -288,6 +288,7 @@ const ROTA_ATIVIDADE = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})(?:\/(docu
 const ROTA_RESPONDER = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/responder$/
 /** A régua de uma referência, e um documento de uma rodada dela (MEDICAO.md, JUIZ.md): `/api/regua/<ref>[/rodada-N/<doc>]`. */
 const ROTA_REGUA = /^\/api\/regua\/([A-Za-z0-9][A-Za-z0-9._-]{0,79})(?:\/rodada-(\d{1,4})\/([A-Za-z.]{1,20}))?$/
+const ROTA_ASSUMIR = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/assumir$/
 const ROTA_CANCELAR =/^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/cancelar$/
 /** O recado a uma atividade em andamento e o pedido de cancelamento dela (servidor/recado.ts). */
 const ROTA_RECADO = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/(recado|pedir-cancelamento)$/
@@ -615,6 +616,16 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         }
         const dp = ROTA_DERRUBAR_PREVIEW.exec(p)
         if (dp) return void rotaConfig(req, res, autorizar, () => derrubarPreviewDaAtividade(cfg.raiz, dp[1] as string)).catch(falhou)
+        const asm = ROTA_ASSUMIR.exec(p)
+        if (asm)
+          return void rotaConfig(req, res, autorizar, async () => {
+            const r = await assumirRegistrada(cfg.raiz, asm[1] as string, checar, lancar)
+            if (!r.ok) return r
+            // Sem executor a casca nasce como na Nova atividade, e a conversa dela nasce junto (o mesmo que `rotaAbrir` faz).
+            if (r.casca && r.atividade && !r.casca.onboarding) await nascerConversaEAcompanhar(cfg.raiz, r.projeto, r.atividade, r.casca.pedido, systemd)
+            console.log(`[mikoshi-web] ${r.projeto}: registrada ${asm[1]} iniciada pelo Jean na tela (${r.casca ? `casca ${r.atividade ?? 'na fila do onboarding'}` : 'executor'})`)
+            return { ok: true, atividade: r.atividade, projeto: r.projeto, titulo: r.titulo }
+          }).catch(falhou)
         const cn = ROTA_CANCELAR.exec(p)
         if (cn)
           return void rotaConfig(req, res, autorizar, () => {

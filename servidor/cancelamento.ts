@@ -10,6 +10,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path'
 import { lerAtividade, localizar } from './atividades.ts'
 import { caminhos } from './config.ts'
+import { sessaoRemotaViva } from './executor.ts'
+import { chaveDaSessao, projetoComExecutor } from './sessao-chave.ts'
 
 export const MOTIVO_CANCELADA_NA_TELA = 'cancelada pelo Jean na tela'
 
@@ -21,6 +23,10 @@ export function cancelarRegistrada(raiz: string, slug: string, agora = new Date(
   if (!onde || !a) return { ok: false, status: 404, codigo: 'atividade-inexistente', mensagem: 'Atividade não encontrada.' }
   if (onde.local !== 'atividades' || a.estado !== 'registrada') {
     return { ok: false, status: 409, codigo: 'nao-e-registrada', mensagem: 'Só dá para cancelar por aqui uma atividade que está só registrada.' }
+  }
+  // Registrada já lançada num executor (pedido na fila ou sessão de pé): mover a pasta agora tiraria o chão da instância que vai assumi-la.
+  if (projetoComExecutor(raiz, a.apelido) && chaveDaSessao(raiz, a.apelido, slug) === `at-${slug}` && sessaoRemotaViva(raiz, `at-${slug}`)) {
+    return { ok: false, status: 409, codigo: 'em-lancamento', mensagem: 'Esta atividade está sendo iniciada neste momento. Espere ela aparecer em andamento e cancele por lá.' }
   }
   const c = caminhos(raiz)
   const destino = join(c.backlog, slug)
