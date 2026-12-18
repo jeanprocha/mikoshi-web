@@ -30,6 +30,7 @@ import { caminhos } from './config.ts'
 import { estadoGit, garantirExcludeDaIA } from './gitprojeto.ts'
 import { aplicarRegras } from './protecao.ts'
 import { chaveDe, type Lancar, lancarArquiteta, lerProjetos } from './projetos.ts'
+import { recusaDoExecutor } from './executor.ts'
 import type { ChecarSessao } from './respostas.ts'
 
 type Fila = { pedidos: { pedido: string; em: string }[]; onboardingEm: string | null; bloqueio: string | null }
@@ -291,6 +292,9 @@ export async function despachar(raiz: string, checar: ChecarSessao, lancar: Lanc
     if (!f.pedidos.length || f.bloqueio) continue
     if (emCurso.has(apelido)) continue
     if (existsSync(join(caminhos(raiz).sessoes, `${chaveDe(apelido)}.pergunta.json`))) continue
+    // Executor fora do ar: o pedido continua na fila e sobe quando ele voltar. Sem isto, a cada 2 min (o prazo do pedido na fila
+    // do executor) o despacho relançaria por cima, zerando o `.jsonl` de novo.
+    if (recusaDoExecutor(raiz, projeto)) continue
     if (await checar(apelido)) continue
     const e = estadoOnboarding(raiz, apelido)
     if (e.falta) {

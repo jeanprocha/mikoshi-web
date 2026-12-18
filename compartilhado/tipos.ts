@@ -350,7 +350,7 @@ export type Documento = {
 export type Conteudo = Documento & { conteudo: string; cortado: boolean }
 
 /** Um projeto que a Arquiteta conhece (`<raiz>/mikoshi-web/projetos.json`). */
-export type Projeto = { apelido: string; pasta: string; notas?: string; /** O nome dado na tela; sem ele, a tela usa o apelido. */ nome?: string; criadoEm?: string }
+export type Projeto = { apelido: string; pasta: string; notas?: string; /** O nome dado na tela; sem ele, a tela usa o apelido. */ nome?: string; criadoEm?: string; /** Nome do executor remoto (servidor/executor.ts): a sessão da Arquiteta roda lá, não num tmux desta VPS. Ausente: como sempre. */ executor?: string }
 
 /** O nível de git do Claude no projeto (servidor/gitprojeto.ts). */
 export type NivelGit = 'so-local' | 'branch-da-atividade' | 'abre-pr' | 'merge-autonomo'

@@ -35,6 +35,7 @@ import { type ClienteGitHub, githubDeVerdade } from './github.ts'
 import { branchesDoRepositorio, clonar, criarProjeto, listarRepositorios, salvarBranchBase, salvarGit } from './gitprojeto.ts'
 import { despachar, estadoOnboarding, lancarOnboarding, limparFila, removerDaFila } from './onboarding.ts'
 import { lerProjetos } from './projetos.ts'
+import { checarPorProjeto, lancarPorProjeto, recusaDoExecutor } from './executor.ts'
 import { abrirAtividade, lancarTmux, type Lancar, resumirProjetos } from './projetos.ts'
 import { checarSessaoTmux, type ChecarSessao, responder, responderNoProjeto } from './respostas.ts'
 import { seguir } from './seguidor.ts'
@@ -476,6 +477,8 @@ async function acaoOnboarding(raiz: string, apelido: string, corpo: unknown, che
   }
   if (acao !== 'refazer') return { ok: false, status: 400, codigo: 'acao-invalida', mensagem: 'Ação desconhecida.' }
   if (!projeto.criadoEm) return { ok: false, status: 409, codigo: 'projeto-antigo', mensagem: 'O onboarding automático vale só para projeto criado pela tela.' }
+  const foraDoAr = recusaDoExecutor(raiz, projeto)
+  if (foraDoAr) return { ok: false, status: 503, codigo: 'executor-fora-do-ar', mensagem: foraDoAr }
   if (await checar(apelido)) return { ok: false, status: 409, codigo: 'arquiteta-ocupada', mensagem: 'A Arquiteta já está trabalhando neste projeto. Espere ela terminar.' }
   let refazer = false
   try {
@@ -501,8 +504,9 @@ async function rotaResponder(cfg: Config, req: IncomingMessage, res: ServerRespo
 }
 
 export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
-  const checar = op.checarSessao ?? checarSessaoTmux
-  const lancar = op.lancar ?? lancarTmux(cfg.raiz)
+  // Por projeto: com `"executor"` no projetos.json a sessão é conferida e lançada pelos arquivos do executor remoto; sem, o tmux de sempre.
+  const checar = checarPorProjeto(cfg.raiz, op.checarSessao ?? checarSessaoTmux)
+  const lancar = lancarPorProjeto(cfg.raiz, op.lancar ?? lancarTmux(cfg.raiz))
   const chaveDo = (req: IncomingMessage) => chaveValida(cfg.raiz, req.headers[CABECALHO])
   const autorizar: Autorizar = op.autorizar ?? ((req) => chaveDo(req) !== null)
   const github = op.github ?? githubDeVerdade

@@ -575,7 +575,8 @@ export type DependenciasDaEntrega = {
   faltaOnboarding: boolean
 }
 
-export type ResultadoDaEntrega = { ok: true; task: TaskDaTela; slug: string; pedido: string } | Recusa
+/** O 503 é o do executor remoto fora do ar (servidor/executor.ts): a abertura recusa e a recusa chega como está. */
+export type ResultadoDaEntrega = { ok: true; task: TaskDaTela; slug: string; pedido: string } | Recusa | { ok: false; status: 503; codigo: string; mensagem: string }
 
 /**
  * Entregar é o que o dono já faz à mão pela "Nova atividade": o pedido `/exec-spec <apelido>` com a SPEC embaixo, que a ponte

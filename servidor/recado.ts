@@ -19,7 +19,8 @@ import { existsSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ESTADOS_ATIVOS, detalhe, lerPergunta } from './atividades.ts'
 import { caminhos } from './config.ts'
-import { chaveDe, type Lancar } from './projetos.ts'
+import { recusaDoExecutor } from './executor.ts'
+import { chaveDe, type Lancar, lerProjetos } from './projetos.ts'
 import { type ChecarSessao, LIMITE_TEXTO, relancarComRecado } from './respostas.ts'
 
 export type ResultadoRecado =
@@ -93,5 +94,13 @@ async function entregar(raiz: string, slug: string, texto: string, oQue: 'recado
   } catch (err) {
     return recusa(409, 'sessao-parada', `A sessão da Arquiteta não está de pé, e não consegui relançá-la com o ${oQue}: ${String((err as Error)?.message ?? err).slice(0, 200)}`)
   }
-  return { ok: true, entrega: 'relancada', esperaResposta: false, mensagem: `A sessão estava parada: relancei a Arquiteta com o ${oQue}.` }
+  // Com o executor fora do ar o pedido de relançamento só ficou na fila: dizer "relancei" seria falso.
+  const projeto = lerProjetos(raiz).find((p) => p.apelido === apelido)
+  const executorParado = projeto && recusaDoExecutor(raiz, projeto) !== null
+  return {
+    ok: true,
+    entrega: 'relancada',
+    esperaResposta: false,
+    mensagem: executorParado ? `O executor "${projeto.executor}" está fora do ar: o ${oQue} ficou gravado e o relançamento na fila; a Arquiteta sobe quando ele voltar.` : `A sessão estava parada: relancei a Arquiteta com o ${oQue}.`
+  }
 }

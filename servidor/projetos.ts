@@ -29,6 +29,7 @@ import { caminhos } from './config.ts'
 import { lerReferencia } from './teste.ts'
 import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
+import { falhaDeLancamento, recusaDoExecutor } from './executor.ts'
 import type { ChecarSessao } from './respostas.ts'
 
 /** O mesmo `MODELO_ARQUITETA` da v1 (`trabalho.ts`): a Arquiteta é sempre Opus. */
@@ -66,7 +67,7 @@ export function lerProjetos(raiz: string): Projeto[] {
   const projetos: Projeto[] = []
   for (const c of crus) {
     if (!c || typeof c !== 'object') continue
-    const { apelido, pasta, notas, nome, criadoEm } = c as Record<string, unknown>
+    const { apelido, pasta, notas, nome, criadoEm, executor } = c as Record<string, unknown>
     if (typeof apelido !== 'string' || typeof pasta !== 'string') continue
     const a = apelido.toLowerCase()
     if (!APELIDO.test(a) || vistos.has(a)) continue
@@ -76,7 +77,9 @@ export function lerProjetos(raiz: string): Projeto[] {
       pasta,
       ...(typeof notas === 'string' && notas.trim() ? { notas: notas.trim() } : {}),
       ...(typeof nome === 'string' && nome.trim() ? { nome: nome.trim() } : {}),
-      ...(typeof criadoEm === 'string' ? { criadoEm } : {})
+      ...(typeof criadoEm === 'string' ? { criadoEm } : {}),
+      // Precisa sobreviver à leitura: `criarProjeto` e companhia regravam o registro a partir daqui, e perder o campo mandaria o projeto de volta ao tmux.
+      ...(typeof executor === 'string' && executor.trim() ? { executor: executor.trim() } : {})
     })
   }
   return projetos.sort((x, y) => x.apelido.localeCompare(y.apelido))
@@ -223,7 +226,7 @@ export function criarRecebida(raiz: string, apelido: string, pedido: string, ago
 
 export type ResultadoAbrir =
   | { ok: true; chave: string; em: string; onboarding?: boolean; slug?: string }
-  | { ok: false; status: 400 | 404 | 409 | 500; codigo: string; mensagem: string }
+  | { ok: false; status: 400 | 404 | 409 | 500 | 503; codigo: string; mensagem: string }
 
 export async function abrirAtividade(raiz: string, apelido: string, corpo: unknown, checar: ChecarSessao, lancar: Lancar, opcoes: { /** A pasta das referências do modo teste (servidor/config.ts#pastaDasReferencias). */ referencias?: string } = {}): Promise<ResultadoAbrir> {
   const projeto = lerProjetos(raiz).find((p) => p.apelido === apelido)
@@ -244,6 +247,11 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
   if (typeof cru !== 'string' || !cru.trim()) return { ok: false, status: 400, codigo: 'pedido-invalido', mensagem: 'Escreva o que a Arquiteta deve fazer.' }
   if (cru.length > LIMITE_PEDIDO) return { ok: false, status: 400, codigo: 'pedido-invalido', mensagem: `O pedido vai até ${LIMITE_PEDIDO} caracteres.` }
   const pedido = cru.trim()
+
+  // Projeto com executor fora do ar: recusa ANTES de criar a atividade e de gravar o pedido. Aceitar deixaria uma `recebida`
+  // esperando uma sessão que ninguém sobe. (Responder cartão e mandar recado não passam por aqui: ficam gravados e o executor atende ao voltar.)
+  const foraDoAr = recusaDoExecutor(raiz, projeto)
+  if (foraDoAr) return { ok: false, status: 503, codigo: 'executor-fora-do-ar', mensagem: foraDoAr }
 
   if (await checar(apelido))
     return {
@@ -327,6 +335,21 @@ export function lancarTmux(raiz: string): Lancar {
  */
 export function ultimaFalha(raiz: string, apelido: string): { mensagem: string; em: string | null; login: boolean; tipo?: 'repositorios-invalidos' } | null {
   const arquivo = join(caminhos(raiz).sessoes, `${chaveDe(apelido)}.jsonl`)
+  // Projeto com executor: o lançamento pode falhar lá (o pedido vai para `fila/falhas/`) sem que sessão nenhuma tenha escrito no
+  // `.jsonl`. Só vale se for mais nova que o `.jsonl` (que a sessão escreve ao subir): falha anterior a uma sessão que subiu depois é passado.
+  const remota = falhaDeLancamento(raiz, chaveDe(apelido))
+  if (remota) {
+    let jsonlEm = 0
+    try {
+      jsonlEm = statSync(arquivo).mtimeMs
+    } catch {
+      // sem `.jsonl`: nenhuma sessão subiu depois
+    }
+    if (Date.parse(remota.em) > jsonlEm) {
+      const mensagem = remota.erro.split('\n')[0]!.slice(0, 300)
+      return { mensagem, em: remota.em, login: /authenticat|oauth|login|credential/i.test(mensagem) }
+    }
+  }
   if (!existsSync(arquivo)) return null
   const texto = readFileSync(arquivo, 'utf8')
   // 25/10, sobras: bytes nulos (a queda da VPS deixa o fim do arquivo assim) não são espaço para o `trim()`; a última linha
