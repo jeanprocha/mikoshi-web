@@ -25,7 +25,7 @@ import { caminhos } from './config.ts'
 import { recusaDoExecutor } from './executor.ts'
 import { type Lancar, lerProjetos } from './projetos.ts'
 import { type ChecarSessao, LIMITE_TEXTO, relancarComRecado } from './respostas.ts'
-import { chaveDaSessao } from './sessao-chave.ts'
+import { chaveDaSessao, executorEfetivo } from './sessao-chave.ts'
 
 export type ResultadoRecado =
   | { ok: true; entrega: 'gravado' | 'relancada'; /** A Arquiteta está esperando uma resposta do Jean: ela só lê o recado depois dela. */ esperaResposta: boolean; mensagem: string }
@@ -98,9 +98,10 @@ async function entregar(raiz: string, slug: string, texto: string, oQue: 'recado
   } catch (err) {
     return recusa(409, 'sessao-parada', `A sessão da Arquiteta não está de pé, e não consegui relançá-la com o ${oQue}: ${String((err as Error)?.message ?? err).slice(0, 200)}`)
   }
-  // Com o executor fora do ar o pedido de relançamento só ficou na fila: dizer "relancei" seria falso.
+  // Com o executor fora do ar o pedido de relançamento só ficou na fila: dizer "relancei" seria falso. Atividade da pista `vps` não passa
+  // pelo executor (o tmux a subiu na hora), então o executor parado não diz nada sobre ela.
   const projeto = lerProjetos(raiz).find((p) => p.apelido === apelido)
-  const executorParado = projeto && recusaDoExecutor(raiz, projeto) !== null
+  const executorParado = projeto && executorEfetivo(raiz, apelido, slug) !== null && recusaDoExecutor(raiz, projeto) !== null
   return {
     ok: true,
     entrega: 'relancada',

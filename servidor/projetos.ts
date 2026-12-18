@@ -31,7 +31,7 @@ import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitproje
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
 import { falhaDeLancamento, recusaDeTeto, recusaDoExecutor, sessaoRemotaViva, situacaoDoParalelo } from './executor.ts'
 import type { ChecarSessao } from './respostas.ts'
-import { chaveDaSessao, chaveDoProjeto, chavesDoProjeto, executorValido, projetoComExecutor, SLUG_DA_CHAVE } from './sessao-chave.ts'
+import { chaveDaSessao, chaveDoProjeto, chavesDoProjeto, executorValido, type Pista, pistaDoJson, pistaEfetiva, projetoComExecutor, SLUG_DA_CHAVE } from './sessao-chave.ts'
 import { pedidoDeAssumir } from '../compartilhado/sinal.ts'
 
 /** O mesmo `MODELO_ARQUITETA` da v1 (`trabalho.ts`): a Arquiteta é sempre Opus. */
@@ -45,7 +45,7 @@ const APELIDO = /^[a-z0-9][a-z0-9._-]{0,40}$/
  * `alvo` diz DE QUEM é a chave: o apelido do projeto e, na atividade de projeto com executor, o slug. A chave sozinha não basta: `at-<slug>`
  * não carrega o apelido, e deduzi-lo da chave (`replace(/^arq-/, '')`) errava justamente na atividade em paralelo.
  */
-export type AlvoDoLancamento = { apelido: string; slug?: string }
+export type AlvoDoLancamento = { apelido: string; slug?: string; /** `'vps'`: a atividade da pista `vps` (chave `arq-`, mas tmux e não fila, mesmo com executor no projeto). Ausente no onboarding, que segue na fila. */ pista?: 'vps' }
 export type Lancar = (chave: string, modelo: string, sessao: string, alvo: AlvoDoLancamento) => Promise<void>
 
 /** A chave `arq-<apelido>` (sessão sem atividade, ou projeto sem executor). A da atividade, que pode ser `at-<slug>`, é `chaveDaSessao`. */
@@ -109,17 +109,25 @@ export async function resumirProjetos(raiz: string, checar: ChecarSessao, reter?
       let viva: boolean
       let falhou: ResumoProjeto['falhou']
       let perguntaSolta: Pergunta | null
+      let vps: { viva: boolean } | undefined
       if (p.executor) {
-        // Marco 2: cada atividade tem a sessão e o cartão dela, e a `arq-` só sobra para o onboarding. O projeto está `trabalhando` se
-        // QUALQUER sessão está viva e `espera-voce` se QUALQUER cartão está aberto (o da atividade, já descontado o que a tela retém, ou o solto).
-        pergunta = arqPergunta || andando.some((a) => a.perguntaAberta)
+        // Marco 2: cada atividade da instância tem a sessão e o cartão dela, e a `arq-` sobra para o onboarding e para a pista `vps` (tmux, uma por vez).
+        // O projeto está `trabalhando` se QUALQUER sessão está viva e `espera-voce` se QUALQUER cartão está aberto (o da atividade, já descontado o que a tela retém, ou o solto).
+        const naVps = andando.filter((a) => chaveDaSessao(raiz, p.apelido, a.slug) === chaveDoProjeto(p.apelido))
+        // O `arq-` é da atividade da pista `vps` quando há uma andando (mesma regra do projeto sem executor); sem ela, é o cartão solto do onboarding.
+        const arqDaVps = arqPergunta && !(naVps.length > 0 && !naVps.some((a) => a.perguntaAberta))
+        pergunta = arqDaVps || andando.some((a) => a.perguntaAberta)
         const chaves = chavesDoProjeto(raiz, p.apelido)
         const estado = await Promise.all(chaves.map(async (c) => ({ chave: c.chave, viva: await checar(p.apelido, c.slug) })))
-        viva = estado.some((e) => e.viva)
+        // A ocupação da pista `vps`: o tmux de hoje, o mesmo `viva` dos projetos sem executor. Pergunta-se ao tmux direto (`onde: 'vps'`): sem isso
+        // a chave `arq-` seria lida no executor, que é do onboarding.
+        vps = { viva: await checar(p.apelido, undefined, 'vps') }
+        viva = estado.some((e) => e.viva) || vps.viva
         // A falha de uma atividade que não subiu aparece mesmo com outra viva: só as chaves vivas ficam de fora.
-        falhou = ultimaFalha(raiz, p.apelido, new Set(estado.filter((e) => e.viva).map((e) => e.chave)))
-        // Com executor o `arq-` nunca é de atividade: a pergunta dele é sempre a solta (do onboarding).
-        perguntaSolta = arqPergunta ? lerPergunta(raiz, p.apelido) : null
+        const vivas = new Set(estado.filter((e) => e.viva).map((e) => e.chave))
+        if (vps.viva) vivas.add(chaveDoProjeto(p.apelido))
+        falhou = ultimaFalha(raiz, p.apelido, vivas)
+        perguntaSolta = arqPergunta && !naVps.length ? lerPergunta(raiz, p.apelido) : null
       } else {
         pergunta = arqPergunta && !(andando.length > 0 && !andando.some((a) => a.perguntaAberta))
         viva = await checar(p.apelido)
@@ -139,6 +147,7 @@ export async function resumirProjetos(raiz: string, checar: ChecarSessao, reter?
         falhou,
         perguntaSolta,
         ...(paralelo ? { paralelo } : {}),
+        ...(vps ? { vps } : {}),
         onboarding: (() => {
           const o = estadoOnboarding(raiz, p.apelido)
           return { falta: o.falta, naFila: o.fila.pedidos.length, bloqueio: o.fila.bloqueio }
@@ -207,7 +216,7 @@ export function textoDoNome(pedido: string): string {
  * `atividades.ts#assumirRecebida`) ou, se era só uma pergunta, a ponte a fecha
  * como respondida. O slug segue a regra da ponte: `<apelido>-<data>-<texto>`.
  */
-export function criarRecebida(raiz: string, apelido: string, pedido: string, agora = new Date()): { slug: string; pasta: string } {
+export function criarRecebida(raiz: string, apelido: string, pedido: string, agora = new Date(), pista?: Pista): { slug: string; pasta: string } {
   const c = caminhos(raiz)
   const pad = (n: number) => String(n).padStart(2, '0')
   const data = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(agora.getDate())}`
@@ -215,14 +224,17 @@ export function criarRecebida(raiz: string, apelido: string, pedido: string, ago
   // Uma recebida que ficou para trás (a sessão caiu antes de a Arquiteta decidir) não pode virar a dona deste
   // pedido: a Arquiteta assume a ativa mais antiga. Ela fecha como respondida (o mesmo fim que a ponte dá à recebida
   // que não virou trabalho: concluída com `respondida`, nunca cancelada) e vai para o backlog, com o porquê.
-  // Projeto com executor (marco 2) NÃO fecha: lá cada atividade tem a própria sessão e a própria chave, então a outra `recebida` é
-  // uma atividade legítima que acabou de abrir em paralelo, e fechá-la mataria um pedido do Jean que ninguém decidiu abandonar.
+  // Projeto com executor (marco 2) NÃO fecha a da instância: lá cada atividade tem a própria sessão e a própria chave, então a outra `recebida`
+  // é uma atividade legítima que acabou de abrir em paralelo, e fechá-la mataria um pedido do Jean que ninguém decidiu abandonar.
+  // A pista `vps` divide a `arq-` e o tmux como um projeto sem executor (uma Arquiteta só): a `recebida` da pista `vps` que ficou para trás
+  // fecha, e SÓ ela (`apelido` igual e `pista: "vps"`): a da instância ao lado não é desta conta.
   const comExecutor = projetoComExecutor(raiz, apelido)
-  for (const s of !comExecutor && existsSync(c.atividades) ? readdirSync(c.atividades) : []) {
+  for (const s of (!comExecutor || pista === 'vps') && existsSync(c.atividades) ? readdirSync(c.atividades) : []) {
     const arq = join(c.atividades, s, 'atividade.json')
     try {
       const a = JSON.parse(readFileSync(arq, 'utf8')) as { apelido?: string; estado?: string }
       if (a.apelido !== apelido || a.estado !== 'recebida') continue
+      if (comExecutor && pistaDoJson(a) !== 'vps') continue
       writeFileSync(arq, JSON.stringify({ ...a, estado: 'concluida', respondida: true, concluidaEm: agora.toISOString(), pasta: join(c.backlog, s) }, null, 2), 'utf8')
       writeFileSync(join(c.atividades, s, 'historico.md'), `${readFileSync(join(c.atividades, s, 'historico.md'), 'utf8')}\n## Respondida\n\nUm pedido novo chegou antes de a Arquiteta decidir o que este era; este fechou sem virar trabalho.\n`, 'utf8')
       mkdirSync(c.backlog, { recursive: true })
@@ -248,6 +260,8 @@ export function criarRecebida(raiz: string, apelido: string, pedido: string, ago
         titulo: titulo.length > 80 ? `${titulo.slice(0, 79)}…` : titulo,
         objetivo: pedido.trim(),
         estado: 'recebida',
+        // Com executor a pista vai SEMPRE explícita: a ponte e a web leem a mesma chave a partir dela. Sem executor o campo não existe.
+        ...(comExecutor ? { pista: pista ?? 'instancia' } : {}),
         fases: [],
         criadaEm: agora.toISOString(),
         custoFasesUsd: 0,
@@ -262,8 +276,23 @@ export function criarRecebida(raiz: string, apelido: string, pedido: string, ago
   return { slug, pasta }
 }
 
+/** Por que a pista não é a pedida (ou a padrão): o modo teste só roda na VPS, e a instância pedida estava fora do ar. */
+export type PistaPor = 'executor-fora-do-ar' | 'modo-teste'
+
+/**
+ * O `onde` do corpo (`abrirAtividade`, `assumirRegistrada` e as rotas de task): ausente (ou `null`) vale "sem preferência"; só `"vps"` e
+ * `"instancia"` são valores. Qualquer outro é erro do cliente, inclusive em projeto sem executor (onde o valor bom é ignorado): um
+ * valor torto num projeto sem executor ficaria escondido até alguém abrir o mesmo pedido num projeto com executor.
+ */
+export function ondeDoCorpo(dados: Record<string, unknown>): { ok: true; onde: Pista | null } | { ok: false; mensagem: string } {
+  const onde = dados.onde
+  if (onde === undefined || onde === null) return { ok: true, onde: null }
+  if (onde === 'vps' || onde === 'instancia') return { ok: true, onde }
+  return { ok: false, mensagem: 'O campo "onde" aceita só "vps" ou "instancia".' }
+}
+
 export type ResultadoAbrir =
-  | { ok: true; chave: string; em: string; onboarding?: boolean; slug?: string }
+  | { ok: true; chave: string; em: string; onboarding?: boolean; slug?: string; /** Só em projeto com executor. */ pista?: Pista; pistaPor?: PistaPor }
   | { ok: false; status: 400 | 404 | 409 | 500 | 503; codigo: string; mensagem: string }
 
 export async function abrirAtividade(raiz: string, apelido: string, corpo: unknown, checar: ChecarSessao, lancar: Lancar, opcoes: { /** A pasta das referências do modo teste (servidor/config.ts#pastaDasReferencias). */ referencias?: string } = {}): Promise<ResultadoAbrir> {
@@ -288,24 +317,49 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
 
   // O modo teste renomeia a pasta da atividade (`-teste-N`) depois de aberta, e a chave `at-<slug>` da sessão é o nome da pasta: a
   // sessão ficaria com os arquivos de um slug que já não existe. Recusado antes de qualquer outra coisa, executor no ar ou não.
-  if (teste && projeto.executor) return { ok: false, status: 400, codigo: 'teste-nao-suportado', mensagem: `O modo teste ainda não roda em projeto com executor (${projeto.apelido} usa o "${projeto.executor}"). Abra a rodada num projeto sem executor.` }
+  const o = ondeDoCorpo(dados)
+  if (!o.ok) return { ok: false, status: 400, codigo: 'onde-invalido', mensagem: o.mensagem }
 
-  // Projeto com executor fora do ar: recusa ANTES de criar a atividade e de gravar o pedido. Aceitar deixaria uma `recebida`
-  // esperando uma sessão que ninguém sobe. (Responder cartão e mandar recado não passam por aqui: ficam gravados e o executor atende ao voltar.)
+  // As duas pistas (só em projeto com executor). O modo teste renomeia a pasta da atividade (`-teste-N`) depois de aberta, e a chave `at-<slug>`
+  // da instância é o nome da pasta: ele só roda na VPS (`arq-`, que não depende do nome). Executor fora do ar não recusa mais: a atividade pedida na
+  // instância abre na VPS, e a resposta diz por quê. (Antes era 503; o Jean ficava sem saída com o notebook desligado.)
+  let pista: Pista | null = null
+  let pistaPor: PistaPor | undefined
   const foraDoAr = recusaDoExecutor(raiz, projeto)
-  if (foraDoAr) return { ok: false, status: 503, codigo: 'executor-fora-do-ar', mensagem: foraDoAr }
+  if (projeto.executor) {
+    if (teste) {
+      pista = 'vps'
+      pistaPor = 'modo-teste'
+    } else if (o.onde === 'vps') pista = 'vps'
+    else if (foraDoAr) {
+      pista = 'vps'
+      pistaPor = 'executor-fora-do-ar'
+    } else pista = 'instancia'
+  }
 
   // Projeto novo sem .IA: o pedido espera na fila e o onboarding vai na frente.
   const precisa = estadoOnboarding(raiz, apelido).falta
-  // Sem executor, a Arquiteta é UMA por projeto: sessão viva = ocupada. Com executor cada atividade tem a sua; só o onboarding
-  // (a sessão `arq-`) ainda é única, então só ele espera a sessão `arq-` descer.
-  if ((!projeto.executor || precisa) && (await checar(apelido)))
-    return {
-      ok: false,
-      status: 409,
-      codigo: 'arquiteta-ocupada',
-      mensagem: `A Arquiteta já está trabalhando no ${apelido}. Espere ela terminar ou responda o que ela perguntou.`
-    }
+  // O onboarding de projeto com executor roda na INSTÂNCIA (chave `arq-`, a mesma que a pista `vps` usa na VPS), e o pedido que espera na fila
+  // sobe depois como atividade da instância. Logo a pista `vps` não tem onboarding para esperar: recusa, dizendo o caminho. Executor fora do ar
+  // continua recusado como antes (503): sem ele o onboarding nunca sobe, e o pedido ficaria na fila de uma máquina desligada.
+  if (projeto.executor && precisa && pista === 'vps' && !teste) {
+    if (pistaPor === 'executor-fora-do-ar' && foraDoAr) return { ok: false, status: 503, codigo: 'executor-fora-do-ar', mensagem: foraDoAr }
+    return { ok: false, status: 409, codigo: 'onboarding-na-instancia', mensagem: `O projeto ${apelido} ainda não tem a documentação (.IA) e o onboarding dele roda na instância do executor "${projeto.executor}". Abra o pedido sem escolher a VPS: ele espera na fila e sobe na instância quando o onboarding terminar.` }
+  }
+  const ocupada = { ok: false as const, status: 409 as const, codigo: 'arquiteta-ocupada', mensagem: `A Arquiteta já está trabalhando no ${apelido}. Espere ela terminar ou responda o que ela perguntou.` }
+  if (!projeto.executor) {
+    // Sem executor, a Arquiteta é UMA por projeto: sessão viva = ocupada.
+    if (await checar(apelido)) return ocupada
+  } else if (pista === 'vps') {
+    // Pista `vps`: uma por vez, como sem executor, e a `arq-` não pode estar com o onboarding remoto (viva, ou pedido ainda na fila).
+    if (sessaoRemotaViva(raiz, chaveDoProjeto(apelido))) return { ok: false, status: 409, codigo: 'onboarding-em-andamento', mensagem: `O onboarding do ${apelido} está rodando (ou subindo) na instância do executor, com a mesma sessão que a VPS usaria. Espere ele terminar.` }
+    if (await checar(apelido, undefined, 'vps')) return ocupada
+  } else if (precisa) {
+    // Com executor cada atividade da instância tem a sua; só o onboarding (a sessão `arq-`) é único, então só ele espera a `arq-` descer,
+    // e também o tmux da pista `vps`: o onboarding e uma atividade da VPS não podem dividir a chave `arq-`.
+    if (await checar(apelido)) return ocupada
+    if (await checar(apelido, undefined, 'vps')) return { ok: false, status: 409, codigo: 'pista-vps-ocupada', mensagem: `Há uma atividade do ${apelido} rodando na VPS, que usa a mesma sessão do onboarding (que roda na instância). Espere ela terminar.` }
+  }
 
   // A fila do onboarding guarda só o texto do pedido: a marca de teste se perderia no caminho, e a rodada subiria como
   // atividade comum, com o Jean de verdade respondendo e o merge pedido. Melhor recusar do que rodar errado.
@@ -313,13 +367,14 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
   // O teto de atividades em paralelo (só com executor). SÍNCRONO, sem `await` daqui até o `criarRecebida`: a pasta que ele cria é o que
   // passa a contar, e com um `await` no meio duas aberturas no mesmo instante leriam o mesmo número e passariam as duas. No onboarding
   // ainda não há atividade (o pedido espera na fila), então não conta.
-  if (!precisa) {
+  // Só a pista `instancia` ocupa vaga do teto (a `vps` tem a regra de uma por vez, acima).
+  if (!precisa && pista !== 'vps') {
     const teto = recusaDeTeto(raiz, projeto)
     if (teto) return { ok: false, status: 409, codigo: teto.codigo, mensagem: teto.mensagem }
   }
   // A atividade do pedido nasce antes de a Arquiteta subir (ela a encontra ao começar). No onboarding, não:
   // o pedido espera na fila e quem roda primeiro é a atividade do onboarding.
-  const recebida = precisa ? null : criarRecebida(raiz, apelido, pedido)
+  const recebida = precisa ? null : criarRecebida(raiz, apelido, pedido, new Date(), pista ?? undefined)
   try {
     if (precisa) {
       enfileirar(raiz, apelido, pedido)
@@ -330,26 +385,31 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
     const msg = String(err instanceof Error ? err.message : err).slice(0, 300)
     return { ok: false, status: 500, codigo: 'falha-ao-lancar', mensagem: `Não consegui subir a Arquiteta: ${msg}` }
   }
-  return { ok: true, chave: chaveDaSessao(raiz, apelido, recebida?.slug), em: new Date().toISOString(), ...(precisa ? { onboarding: true } : {}), ...(recebida ? { slug: recebida.slug } : {}) }
+  // No onboarding o pedido espera na fila e sobe na instância: é essa a pista dele.
+  const pistaFinal = projeto.executor ? (precisa ? 'instancia' : pista) : null
+  return { ok: true, chave: chaveDaSessao(raiz, apelido, recebida?.slug), em: new Date().toISOString(), ...(precisa ? { onboarding: true } : {}), ...(recebida ? { slug: recebida.slug } : {}), ...(pistaFinal ? { pista: pistaFinal } : {}), ...(pistaPor ? { pistaPor } : {}) }
 }
 
 export type ResultadoAssumir =
-  | { ok: true; atividade: string | null; projeto: string; titulo: string; /** Sem executor: foi criada uma casca `recebida` pelo caminho de sempre (`pedido` é o texto dela). */ casca?: { pedido: string; onboarding: boolean } }
-  | { ok: false; status: 409 | 500 | 503; codigo: string; mensagem: string }
+  | { ok: true; atividade: string | null; projeto: string; titulo: string; /** Sem executor, ou na pista `vps`: foi criada uma casca `recebida` pelo caminho de sempre (`pedido` é o texto dela). */ casca?: { pedido: string; onboarding: boolean }; /** Só em projeto com executor. */ pista?: Pista; pistaPor?: PistaPor }
+  | { ok: false; status: 400 | 409 | 500 | 503; codigo: string; mensagem: string }
 
-const recusaAssumir = (status: 409 | 500 | 503, codigo: string, mensagem: string): ResultadoAssumir => ({ ok: false, status, codigo, mensagem })
+const recusaAssumir = (status: 400 | 409 | 500 | 503, codigo: string, mensagem: string): ResultadoAssumir => ({ ok: false, status, codigo, mensagem })
 
 /**
  * Começa uma atividade `registrada` (o botão "Iniciar essa task").
  *
- * Projeto SEM executor: o caminho de sempre (uma casca `recebida` nova com o texto `pedidoDeAssumir`, que a Arquiteta do tmux lê).
- * Projeto COM executor: a instância nasce com a chave `at-<slug>` da PRÓPRIA registrada e a Arquiteta a assume pelo slug. Uma casca
- * nova teria outro slug e outra chave, e a instância subiria sem a pasta da registrada.
+ * Projeto SEM executor, ou com executor e `onde: "vps"`: o caminho de sempre (uma casca `recebida` nova com o texto `pedidoDeAssumir`, que a
+ * Arquiteta do tmux lê; com executor ela nasce com `pista: "vps"`).
+ * Projeto COM executor e pista `instancia` (o padrão): a instância nasce com a chave `at-<slug>` da PRÓPRIA registrada e a Arquiteta a assume
+ * pelo slug. Uma casca nova teria outro slug e outra chave, e a instância subiria sem a pasta da registrada. Executor fora do ar vira `vps`.
  *
  * Com executor, toda conferência roda ANTES de gravar qualquer coisa e sem nenhum `await` entre elas e o enfileiramento: é o que
  * impede dois cliques (ou duas abas) de passarem os dois pelo mesmo teto ou pela mesma "sessão livre".
  */
-export async function assumirRegistrada(raiz: string, slug: string, checar: ChecarSessao, lancar: Lancar): Promise<ResultadoAssumir> {
+export async function assumirRegistrada(raiz: string, slug: string, checar: ChecarSessao, lancar: Lancar, corpo: unknown = {}): Promise<ResultadoAssumir> {
+  const o = ondeDoCorpo(corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>) : {})
+  if (!o.ok) return recusaAssumir(400, 'onde-invalido', o.mensagem)
   const pasta = join(caminhos(raiz).atividades, slug)
   let a: Record<string, unknown> | null = null
   try {
@@ -364,19 +424,22 @@ export async function assumirRegistrada(raiz: string, slug: string, checar: Chec
   if (!a || a.estado !== 'registrada' || !projeto) return recusaAssumir(409, 'nao-registrada', 'Esta atividade não está mais só registrada (ou o projeto dela não existe): não dá para iniciá-la por aqui.')
   const titulo = typeof a.titulo === 'string' && a.titulo.trim() ? a.titulo.trim() : slug
 
-  if (!projeto.executor) {
-    // Sem executor nada muda: o pedido de sempre, com a casca e a espera da Arquiteta do tmux.
+  // A pista (só com executor): vps pedida, ou a instância com o executor fora do ar, que cai na VPS em vez de recusar.
+  const foraDoAr = projeto.executor ? recusaDoExecutor(raiz, projeto) : null
+  const naVps = !projeto.executor || o.onde === 'vps' || foraDoAr !== null
+  const pistaPor: PistaPor | undefined = projeto.executor && o.onde !== 'vps' && foraDoAr !== null ? 'executor-fora-do-ar' : undefined
+  if (naVps) {
+    // Sem executor nada muda: o pedido de sempre, com a casca e a espera da Arquiteta do tmux. Com executor e pista `vps` é o mesmo caminho,
+    // e a casca nasce `pista: "vps"` porque `onde` vai no corpo da abertura (a registrada de origem fica como está, só registrada).
     const pedido = pedidoDeAssumir(titulo)
-    const r = await abrirAtividade(raiz, apelido, { pedido }, checar, lancar)
+    const r = await abrirAtividade(raiz, apelido, projeto.executor ? { pedido, onde: 'vps' } : { pedido }, checar, lancar)
     if (!r.ok) return { ok: false, status: r.status === 503 ? 503 : r.status === 500 ? 500 : 409, codigo: r.codigo, mensagem: r.mensagem }
-    return { ok: true, atividade: r.slug ?? null, projeto: apelido, titulo, casca: { pedido, onboarding: r.onboarding === true } }
+    return { ok: true, atividade: r.slug ?? null, projeto: apelido, titulo, casca: { pedido, onboarding: r.onboarding === true }, ...(projeto.executor ? { pista: 'vps' as const } : {}), ...(pistaPor ? { pistaPor } : {}) }
   }
 
   // A chave `at-<slug>` só existe para slug que cabe nela; senão `chaveDaSessao` cairia em `arq-<apelido>` e a instância subiria na sessão errada.
-  if (!SLUG_DA_CHAVE.test(slug) || chaveDaSessao(raiz, apelido, slug) !== `at-${slug}`)
+  if (!SLUG_DA_CHAVE.test(slug))
     return recusaAssumir(409, 'nao-registrada', `O nome desta atividade (${slug}) não cabe numa sessão de executor: só letras minúsculas, dígitos e hífen, até 160 caracteres.`)
-  const foraDoAr = recusaDoExecutor(raiz, projeto)
-  if (foraDoAr) return recusaAssumir(503, 'executor-fora-do-ar', foraDoAr)
   // Duplo clique: o primeiro já enfileirou (ou a sessão já subiu).
   if (sessaoRemotaViva(raiz, `at-${slug}`)) return recusaAssumir(409, 'sessao-viva', 'Esta atividade já está sendo iniciada (ou já está rodando). Espere ela aparecer em andamento.')
   // Enquanto a atividade de origem vive, a instância dela ainda devolve a pasta da registrada para cá e sobrescreveria a que a nova lê.
@@ -386,6 +449,15 @@ export async function assumirRegistrada(raiz: string, slug: string, checar: Chec
   const teto = recusaDeTeto(raiz, projeto)
   if (teto) return recusaAssumir(409, teto.codigo, teto.mensagem)
 
+  // Só agora, com todas as conferências feitas: a registrada vai para a instância e diz isso no próprio `atividade.json` (a chave `at-` vem da pista).
+  // Sem isto uma registrada que veio com `pista: "vps"` subiria na instância com a chave `arq-`.
+  if (a.pista !== 'instancia') {
+    try {
+      writeFileSync(join(pasta, 'atividade.json'), JSON.stringify({ ...a, pista: 'instancia' }, null, 2), 'utf8')
+    } catch (err) {
+      return recusaAssumir(500, 'falha-ao-lancar', `Não consegui gravar a pista da atividade: ${String(err instanceof Error ? err.message : err).slice(0, 300)}`)
+    }
+  }
   const pedido = `Assuma a atividade registrada ${slug} ("${titulo}"). O rascunho da SPEC está em ~/atividades/${slug}/SPEC.md. Chame assumir_atividade com o slug ${slug}, o tipo e o porte que ela pede.`
   try {
     await lancarArquiteta(raiz, projeto, pedido, pedido, lancar, { comRepositorios: true, slug, assumir: { slug } })
@@ -393,7 +465,7 @@ export async function assumirRegistrada(raiz: string, slug: string, checar: Chec
     const msg = String(err instanceof Error ? err.message : err).slice(0, 300)
     return recusaAssumir(500, 'falha-ao-lancar', `Não consegui subir a Arquiteta: ${msg}`)
   }
-  return { ok: true, atividade: slug, projeto: apelido, titulo }
+  return { ok: true, atividade: slug, projeto: apelido, titulo, pista: 'instancia' }
 }
 
 /**
@@ -413,7 +485,9 @@ export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: st
   renameSync(temporario, arq('.pedido.json'))
   for (const s of ['.interromper', '.jsonl.visto', '.pergunta.json', '.resposta.json', '.recado.json']) rmSync(arq(s), { force: true })
   writeFileSync(arq('.jsonl'), '')
-  await lancar(chave, MODELO_ARQUITETA, '', { apelido: projeto.apelido, ...(opcoes.slug && chave === `at-${opcoes.slug}` ? { slug: opcoes.slug } : {}) })
+  // A pista vem da atividade (o `atividade.json` que `criarRecebida` já gravou): é ela que manda para o tmux uma atividade de `arq-` num projeto com executor.
+  const naVps = !!opcoes.slug && pistaEfetiva(raiz, projeto.apelido, opcoes.slug) === 'vps'
+  await lancar(chave, MODELO_ARQUITETA, '', { apelido: projeto.apelido, ...(opcoes.slug && chave === `at-${opcoes.slug}` ? { slug: opcoes.slug } : {}), ...(naVps ? { pista: 'vps' as const } : {}) })
 }
 
 const rodar = (cmd: string, args: string[]) =>

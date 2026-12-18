@@ -75,7 +75,7 @@ test('assumir com executor: grava o pedido da própria registrada, enfileira e n
   const antes = readdirSync(join(raiz, 'atividades')).sort()
   const r = await post(`/api/atividades/${REG}/assumir`)
   assert.equal(r.status, 200)
-  assert.deepEqual(await r.json(), { ok: true, atividade: REG, projeto: 'sandbox', titulo: 'Corrigir o achado' })
+  assert.deepEqual(await r.json(), { ok: true, atividade: REG, projeto: 'sandbox', titulo: 'Corrigir o achado', pista: 'instancia' })
   assert.deepEqual(readdirSync(join(raiz, 'atividades')).sort(), antes, 'nenhuma pasta nova')
   const abertura = JSON.parse(readFileSync(join(sessoes(raiz), `at-${REG}.pedido.json`), 'utf8'))
   assert.equal(abertura.cmd, 'iniciar')
@@ -98,7 +98,6 @@ test('assumir com executor: cada recusa vem antes de gravar qualquer coisa', asy
     ['pasta que não existe', () => 'sandbox-nao-existe', 409, 'nao-registrada'],
     ['projeto desconhecido', (raiz) => (registrada(raiz, 'fantasma-x', { apelido: 'fantasma' }), 'fantasma-x'), 409, 'nao-registrada'],
     ['slug que não cabe numa chave at-', (raiz) => (registrada(raiz, 'sandbox-' + 'a'.repeat(160)), 'sandbox-' + 'a'.repeat(160)), 409, 'nao-registrada'],
-    ['executor fora do ar', (raiz) => (escreverEx(raiz, 'nb1.json', { nome: 'nb1', em: new Date(Date.now() - 600_000).toISOString(), versao: 2, ativas: 0 }), REG), 503, 'executor-fora-do-ar'],
     ['sessão já viva', (raiz) => (viva(raiz, `at-${REG}`), REG), 409, 'sessao-viva'],
     ['pedido já na fila', (raiz) => (escreverEx(raiz, `fila/at-${REG}.json`, { id: '1', chave: `at-${REG}`, em: agoraIso() }), REG), 409, 'sessao-viva'],
     ['origem ainda viva', (raiz) => (registrada(raiz, 'sandbox-filha', { origem: { slug: 'sandbox-mae' } }), viva(raiz, 'at-sandbox-mae'), 'sandbox-filha'), 409, 'origem-viva'],

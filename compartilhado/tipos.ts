@@ -465,8 +465,11 @@ export type ResumoProjeto = Projeto & {
    * Só em projeto com executor (marco 2, atividades em paralelo): `vivas` são as atividades ativas do projeto (a `recebida` conta), `teto` o
    * máximo por projeto que o executor anuncia, `total` as ativas de todos os projetos do mesmo executor e `tetoTotal` o máximo da soma
    * (`null` = o executor não limita a soma). Ausente: a Arquiteta do projeto é uma só e `arquiteta` diz se está livre, como sempre.
+   * `vivas` e `total` contam SÓ as atividades da pista `instancia`; as da pista `vps` não gastam vaga do teto.
    */
   paralelo?: { vivas: number; teto: number; total: number; tetoTotal: number | null }
+  /** Só em projeto com executor: a pista `vps` (a Arquiteta na VPS, uma por vez, como num projeto sem executor). `viva`: o tmux dela está de pé. */
+  vps?: { viva: boolean }
 }
 
 // ---- A Conversa (E2 e §11 de docs/CONVERSA-NA-WEB.md): Claude Code puro dentro da web. A CHAVE diz qual: `principal` (a

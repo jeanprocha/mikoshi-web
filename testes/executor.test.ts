@@ -248,24 +248,21 @@ test('abrir com executor no ar: cria a atividade, enfileira o pedido e não toca
   assert.equal(((await de_novo.json()) as { erro: string }).erro, 'teto-do-projeto')
 })
 
-test('abrir com executor fora do ar: 503, sem atividade e sem pedido', async () => {
+test('abrir com executor fora do ar: abre na VPS (pista vps), sem fila e dizendo por quê', async () => {
   const raiz = raizTemporaria()
   comExecutor(raiz)
   batimento(raiz, 'nb1', new Date(Date.now() - 10 * 60_000).toISOString())
-  const antes = existsSync(join(raiz, 'atividades')) ? readdirSync(join(raiz, 'atividades')) : []
   const { base, tmux } = await servidor(raiz)
   const r = await abrir(base, 'sandbox', { pedido: 'Quero um comando duplicar.' })
-  assert.equal(r.status, 503)
-  const j = (await r.json()) as { erro: string; mensagem: string }
-  assert.equal(j.erro, 'executor-fora-do-ar')
-  assert.match(j.mensagem, /"nb1".*sandbox.*sem batimento há 10 min/)
-  assert.deepEqual(tmux, [])
+  assert.equal(r.status, 202)
+  const j = (await r.json()) as { slug: string; pista: string; pistaPor: string }
+  assert.deepEqual([j.pista, j.pistaPor], ['vps', 'executor-fora-do-ar'])
+  // Pelo tmux, na chave do projeto: nada na fila do executor.
+  assert.deepEqual(tmux, ['checar sandbox', 'lancar arq-sandbox'])
   assert.equal(existsSync(filaDe(raiz, 'arq-sandbox')), false)
-  assert.equal(existsSync(join(raiz, 'mikoshi-ponte/sessoes/arq-sandbox.pedido.json')), false)
-  assert.deepEqual(existsSync(join(raiz, 'atividades')) ? readdirSync(join(raiz, 'atividades')) : [], antes, 'nenhuma atividade criada')
-  // Sem batimento nenhum também.
-  rmSync(join(pastaDosExecutores(raiz), 'nb1.json'))
-  assert.equal((await abrir(base, 'sandbox', { pedido: 'x' })).status, 503)
+  assert.equal(existsSync(filaDe(raiz, `at-${j.slug}`)), false)
+  assert.equal(JSON.parse(readFileSync(join(raiz, 'atividades', j.slug, 'atividade.json'), 'utf8')).pista, 'vps')
+  assert.ok(existsSync(join(raiz, 'mikoshi-ponte/sessoes/arq-sandbox.pedido.json')))
 })
 
 test('projeto sem executor segue pelo tmux, mesmo havendo executor no ar para outro projeto', async () => {
@@ -294,7 +291,9 @@ test('GET /api/projetos: o resumo de um projeto com executor sai do sinal de vid
   assert.equal((await resumo()).arquiteta, 'livre', 'sinal velho')
   escrever(raiz, 'fila/falhas/arq-sandbox.json', { erro: 'instância não subiu' })
   assert.equal(((await resumo()).falhou as { mensagem: string }).mensagem, 'instância não subiu')
-  assert.ok(!tmux.includes('checar sandbox'), 'o tmux não é consultado para o projeto com executor')
+  // O tmux só é consultado para a ocupação da pista `vps` (`onde: 'vps'`): quem diz se o projeto está trabalhando é o sinal de vida remoto.
+  assert.ok(tmux.includes('checar sandbox'), 'a ocupação da pista vps vem do tmux')
+  assert.deepEqual((await resumo() as unknown as { vps: unknown }).vps, { viva: false })
 })
 
 test('recado com a sessão parada e o executor fora do ar: fica na fila e a mensagem não diz que relançou', async () => {

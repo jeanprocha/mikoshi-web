@@ -296,6 +296,9 @@ export async function despachar(raiz: string, checar: ChecarSessao, lancar: Lanc
     // do executor) o despacho relançaria por cima, zerando o `.jsonl` de novo.
     if (recusaDoExecutor(raiz, projeto)) continue
     if (await checar(apelido)) continue
+    // Com executor o onboarding roda na instância com a chave `arq-`, a mesma da pista `vps` na VPS: os dois não coexistem. (Uma atividade
+    // da VPS ativa já travaria pelo `emCurso` acima; isto cobre o tmux de pé sem atividade que o explique.)
+    if (projeto.executor && (await checar(apelido, undefined, 'vps'))) continue
     const e = estadoOnboarding(raiz, apelido)
     if (e.falta) {
       if (f.onboardingEm) {
@@ -311,7 +314,8 @@ export async function despachar(raiz: string, checar: ChecarSessao, lancar: Lanc
     const [primeiro, ...resto] = f.pedidos
     // Com executor a atividade tem a sessão `at-<slug>` (marco 2), e quem a nomeia é a pasta: ela nasce aqui, como em `abrirAtividade`.
     // Sem executor a Arquiteta cria a atividade ao subir, como sempre. O `onboarding` em si segue na `arq-`: é sessão sem atividade.
-    const recebida = projeto.executor ? criarRecebida(raiz, apelido, primeiro!.pedido) : null
+    // O pedido da fila só guarda o texto: sobe na instância, que é onde o onboarding acabou de rodar.
+    const recebida = projeto.executor ? criarRecebida(raiz, apelido, primeiro!.pedido, new Date(), 'instancia') : null
     try {
       await lancarArquiteta(raiz, projeto, primeiro!.pedido, primeiro!.pedido, lancar, { comRepositorios: true, ...(recebida ? { slug: recebida.slug } : {}) })
     } catch (err) {

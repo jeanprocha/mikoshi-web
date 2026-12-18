@@ -8,7 +8,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { caminhos } from './config.ts'
-import { chaveDaSessao, projetoComExecutor } from './sessao-chave.ts'
+import { chaveDaSessao } from './sessao-chave.ts'
 import { modeloDaQaDe, papelDe, pendenciasDe, previewAtivoDe, qaDe, triagemDe } from '../compartilhado/agentes.ts'
 import { lerPreview } from './preview.ts'
 import { diarioParaATela, resumoDoPlano, topicosDoPlano } from './diarioArquivo.ts'
@@ -185,8 +185,8 @@ function lerPerguntaDaChave(raiz: string, chave: string): Pergunta | null {
 export type ReterCartao = (slug: string, p: Pergunta) => boolean
 
 /**
- * O cartão aberto de UMA atividade. Com executor ele é o `at-<slug>.pergunta.json` dela (marco 2: cada atividade tem a sessão e o cartão
- * dela); sem, é o `arq-<apelido>.pergunta.json` do projeto, que o `donasDasPerguntas` entrega só à ativa mais recente.
+ * O cartão aberto de UMA atividade. Na instância ele é o `at-<slug>.pergunta.json` dela (marco 2: cada atividade tem a sessão e o cartão
+ * dela); na VPS (projeto sem executor, ou atividade da pista `vps`), é o `arq-<apelido>.pergunta.json` do projeto, que o `donasDasPerguntas` entrega só à ativa mais recente.
  */
 export function lerPerguntaDaAtividade(raiz: string, apelido: string, slug: string): Pergunta | null {
   const chave = chaveDaSessao(raiz, apelido, slug)
@@ -200,11 +200,10 @@ export function lerPerguntaDaAtividade(raiz: string, apelido: string, slug: stri
 function donasDasPerguntas(raiz: string, vivas: Atividade[], reter?: ReterCartao): Map<string, Pergunta> {
   const dona = new Map<string, Pergunta>()
   const porApelido = new Map<string, Atividade>()
-  const comExecutor = new Map<string, boolean>()
   for (const a of vivas) {
     if (!ESTADOS_ATIVOS.includes(a.estado)) continue
-    if (!comExecutor.has(a.apelido)) comExecutor.set(a.apelido, projetoComExecutor(raiz, a.apelido))
-    if (comExecutor.get(a.apelido)) {
+    // Pela chave da ATIVIDADE, não do projeto: no mesmo projeto com executor a da pista `vps` divide o `arq-` (uma dona por vez), a da instância tem o `at-`.
+    if (chaveDaSessao(raiz, a.apelido, a.slug).startsWith('at-')) {
       const p = lerPerguntaDaAtividade(raiz, a.apelido, a.slug)
       if (p && !reter?.(a.slug, p)) dona.set(a.slug, p)
       continue

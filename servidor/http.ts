@@ -446,7 +446,7 @@ async function rotaAbrir(cfg: Config, req: IncomingMessage, res: ServerResponse,
   const semConversa = corpo.semConversa === true
   const conversa = r.slug && !corpo.teste && !semConversa && typeof corpo.pedido === 'string' ? await nascerConversaEAcompanhar(cfg.raiz, apelido, r.slug, corpo.pedido, systemd) : null
   if (r.slug && semConversa) console.log(`[mikoshi-web] ${apelido}: ${r.slug} veio da conversa do Claude Code: nasce sem o chat da web`)
-  return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true, ...(r.slug ? { slug: r.slug } : {}), ...(conversa ? { conversa } : {}) })
+  return json(res, 202, { ok: true, em: r.em, onboarding: r.onboarding === true, ...(r.slug ? { slug: r.slug } : {}), ...(r.pista ? { pista: r.pista } : {}), ...(r.pistaPor ? { pistaPor: r.pistaPor } : {}), ...(conversa ? { conversa } : {}) })
 }
 
 type ResultadoEscrita = { ok: true; [campo: string]: unknown } | { ok: false; status: number; codigo: string; mensagem: string }
@@ -481,6 +481,8 @@ async function acaoOnboarding(raiz: string, apelido: string, corpo: unknown, che
   const foraDoAr = recusaDoExecutor(raiz, projeto)
   if (foraDoAr) return { ok: false, status: 503, codigo: 'executor-fora-do-ar', mensagem: foraDoAr }
   if (await checar(apelido)) return { ok: false, status: 409, codigo: 'arquiteta-ocupada', mensagem: 'A Arquiteta já está trabalhando neste projeto. Espere ela terminar.' }
+  // Com executor o onboarding roda na instância com a chave `arq-`, a mesma da pista `vps` na VPS: com o tmux dela de pé os dois dividiriam a sessão.
+  if (projeto.executor && (await checar(apelido, undefined, 'vps'))) return { ok: false, status: 409, codigo: 'pista-vps-ocupada', mensagem: 'Há uma atividade deste projeto rodando na VPS, que usa a mesma sessão do onboarding (que roda na instância). Espere ela terminar.' }
   let refazer = false
   try {
     // "Refazer" só quando já existe .IA para revisar; faltando, é o primeiro onboarding.
@@ -618,13 +620,13 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
         if (dp) return void rotaConfig(req, res, autorizar, () => derrubarPreviewDaAtividade(cfg.raiz, dp[1] as string)).catch(falhou)
         const asm = ROTA_ASSUMIR.exec(p)
         if (asm)
-          return void rotaConfig(req, res, autorizar, async () => {
-            const r = await assumirRegistrada(cfg.raiz, asm[1] as string, checar, lancar)
+          return void rotaConfig(req, res, autorizar, async (corpo) => {
+            const r = await assumirRegistrada(cfg.raiz, asm[1] as string, checar, lancar, corpo)
             if (!r.ok) return r
             // Sem executor a casca nasce como na Nova atividade, e a conversa dela nasce junto (o mesmo que `rotaAbrir` faz).
             if (r.casca && r.atividade && !r.casca.onboarding) await nascerConversaEAcompanhar(cfg.raiz, r.projeto, r.atividade, r.casca.pedido, systemd)
             console.log(`[mikoshi-web] ${r.projeto}: registrada ${asm[1]} iniciada pelo Jean na tela (${r.casca ? `casca ${r.atividade ?? 'na fila do onboarding'}` : 'executor'})`)
-            return { ok: true, atividade: r.atividade, projeto: r.projeto, titulo: r.titulo }
+            return { ok: true, atividade: r.atividade, projeto: r.projeto, titulo: r.titulo, ...(r.pista ? { pista: r.pista } : {}), ...(r.pistaPor ? { pistaPor: r.pistaPor } : {}) }
           }).catch(falhou)
         const cn = ROTA_CANCELAR.exec(p)
         if (cn)
@@ -732,11 +734,13 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
               req,
               res,
               autorizar,
-              async () => {
+              async (corpo) => {
+                // `onde` (a pista) vem do corpo se vier; sem ele vale o padrão da abertura. O valor torto volta como 400 da própria `abrirAtividade`.
+                const onde = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).onde : undefined
                 const e = await abrirPelaTask(cfg.raiz, apelido, id, {
                   rodarTasks: rodarTasks(cfg.raiz),
                   lista: () => listar(cfg.raiz, reter),
-                  abrir: (pedido) => abrirAtividade(cfg.raiz, apelido, { pedido }, checar, lancar, { referencias: pastaDasReferencias(cfg) }),
+                  abrir: (pedido) => abrirAtividade(cfg.raiz, apelido, { pedido, ...(onde !== undefined ? { onde } : {}) }, checar, lancar, { referencias: pastaDasReferencias(cfg) }),
                   faltaOnboarding: estadoOnboarding(cfg.raiz, apelido).falta
                 })
                 if (!e.ok) return e

@@ -21,7 +21,7 @@ import type { Projeto } from '../compartilhado/tipos.ts'
 import { lerProjetos, type Lancar } from './projetos.ts'
 import type { ChecarSessao } from './respostas.ts'
 import { caminhos } from './config.ts'
-import { atividadesAtivas, chaveDaSessao, chaveDoProjeto, SLUG_DA_CHAVE } from './sessao-chave.ts'
+import { atividadesAtivas, chaveDaSessao, chaveDoProjeto, executorEfetivo, SLUG_DA_CHAVE } from './sessao-chave.ts'
 
 /** O executor regrava o batimento a cada 10 s; passados 45 s sem ele, está fora do ar (quatro batimentos perdidos). */
 export const BATIMENTO_VALIDO_MS = 45_000
@@ -183,7 +183,8 @@ function registradasLancadas(raiz: string, agora: Relogio): { slug: string; apel
 export function situacaoDoParalelo(raiz: string, projeto: Pick<Projeto, 'apelido' | 'executor'>, agora: Relogio = Date.now): SituacaoDoParalelo | null {
   if (!projeto.executor) return null
   const doMesmoExecutor = new Set(lerProjetos(raiz).filter((p) => p.executor === projeto.executor).map((p) => p.apelido))
-  const ativas = [...atividadesAtivas(raiz), ...registradasLancadas(raiz, agora)]
+  // Só a pista `instancia` ocupa a instância: a atividade da pista `vps` roda na VPS, uma por vez, e não pode gastar vaga do teto.
+  const ativas = [...atividadesAtivas(raiz).filter((a) => a.pista === 'instancia'), ...registradasLancadas(raiz, agora)]
   const teto = tetoDoExecutor(raiz, projeto.executor)
   return {
     vivas: ativas.filter((a) => a.apelido === projeto.apelido).length,
@@ -211,20 +212,26 @@ export function recusaDeTeto(raiz: string, projeto: Pick<Projeto, 'apelido' | 'e
 }
 
 /**
- * `checar` por projeto: com executor, o sinal de vida da chave (a da atividade, se veio o slug); sem, o tmux de hoje, intacto
- * (que só tem a sessão `arq-` do projeto e ignora o slug).
+ * `checar` por projeto: com executor EFETIVO (o projeto tem e a atividade é da pista `instancia`, ou não há atividade: o onboarding), o
+ * sinal de vida da chave; senão o tmux de hoje, intacto (que só tem a sessão `arq-` do projeto e ignora o slug). `onde: 'vps'` força o
+ * tmux: é como a abertura da pista `vps` pergunta se a VPS está ocupada sem confundir com a `arq-` remota do onboarding.
  */
 export function checarPorProjeto(raiz: string, tmux: ChecarSessao, agora: Relogio = Date.now): ChecarSessao {
-  return (apelido, slug) => (executorDoProjeto(raiz, apelido) ? Promise.resolve(sessaoRemotaViva(raiz, chaveDaSessao(raiz, apelido, slug), agora)) : tmux(apelido, slug))
+  return (apelido, slug, onde) => {
+    if (onde === 'vps') return tmux(apelido, slug)
+    return executorEfetivo(raiz, apelido, slug) ? Promise.resolve(sessaoRemotaViva(raiz, chaveDaSessao(raiz, apelido, slug), agora)) : tmux(apelido, slug)
+  }
 }
 
 /**
  * `lancar` por projeto: com executor, enfileira o pedido (o executor sobe a sessão quando puder, até depois de uma queda);
  * sem, o tmux de hoje. A `chave` é `arq-<apelido>` ou `at-<slug>` e o apelido vem de `alvo`, nunca da chave.
+ * `alvo.pista === 'vps'` é a atividade da pista `vps`: tmux mesmo com executor no projeto. O onboarding (sem atividade) NÃO leva a marca
+ * e continua na fila, com a mesma chave `arq-`: por isso a pista vem no alvo e não se deduz da chave.
  */
 export function lancarPorProjeto(raiz: string, tmux: Lancar, agora: Relogio = Date.now): Lancar {
   return async (chave, modelo, sessao, alvo) => {
-    if (!executorDoProjeto(raiz, alvo.apelido)) return tmux(chave, modelo, sessao, alvo)
+    if (alvo.pista === 'vps' || !executorDoProjeto(raiz, alvo.apelido)) return tmux(chave, modelo, sessao, alvo)
     // O contrato da fila exige `chave === (slug ? 'at-'+slug : 'arq-'+apelido)`: um pedido com a chave de outra sessão faria o executor
     // subir (ou apagar) a sessão errada. Melhor falhar aqui, alto, do que gravar um pedido que o executor leria torto.
     const esperada = alvo.slug ? `at-${alvo.slug}` : chaveDoProjeto(alvo.apelido)

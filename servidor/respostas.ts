@@ -26,7 +26,7 @@ import { type AlvoDoGate, alvoDoGate, ehGate, type Pergunta } from '../compartil
 import { detalhe, lerPergunta, listar } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { type Lancar, MODELO_ARQUITETA } from './projetos.ts'
-import { chaveDaSessao } from './sessao-chave.ts'
+import { chaveDaSessao, pistaEfetiva } from './sessao-chave.ts'
 
 export const LIMITE_TEXTO = 4000
 
@@ -42,8 +42,9 @@ export type Resultado = { ok: true; arquivo: string; gravado: Gravado; relancada
 /**
  * Pergunta se a sessão da Arquiteta está de pé. `slug`: a atividade (só conta em projeto com executor, onde cada uma tem a sua sessão);
  * sem ele, a sessão `arq-` do projeto. O tmux local só tem esta última e ignora o slug.
+ * `onde: 'vps'`: pergunta só pelo tmux desta VPS, mesmo em projeto com executor (a pista `vps` e a `arq-` remota do onboarding dividem a chave).
  */
-export type ChecarSessao = (apelido: string, slug?: string) => Promise<boolean>
+export type ChecarSessao = (apelido: string, slug?: string, onde?: 'vps') => Promise<boolean>
 
 export const checarSessaoTmux: ChecarSessao = (apelido) =>
   new Promise((ok) => {
@@ -258,8 +259,11 @@ async function relancarComPedido(raiz: string, apelido: string, texto: string, r
   // Com a atividade em mãos (a chave dela), o estado é o DELA: `find` só pelo apelido pegaria a primeira do projeto, que em paralelo é outra.
   // Sem executor segue como sempre (uma só por projeto).
   const daAtividade = !!slug && chave === `at-${slug}`
-  const estado = listar(raiz).emCurso.find((a) => (daAtividade ? a.slug === slug : a.apelido === apelido))?.estado
-  await lancar(chave, antesDoGate(estado) ? MODELO_ARQUITETA : modelo || MODELO_ARQUITETA, sessao, { apelido, ...(daAtividade ? { slug } : {}) })
+  // A pista `vps` de um projeto com executor tem chave `arq-` mas continua sendo UMA atividade entre as da instância (que têm o mesmo apelido):
+  // achar o estado só pelo apelido pegaria a de outra pista. Sem executor `pistaEfetiva` é null e segue como sempre.
+  const naVps = !!slug && pistaEfetiva(raiz, apelido, slug) === 'vps'
+  const estado = listar(raiz).emCurso.find((a) => (daAtividade || naVps ? a.slug === slug : a.apelido === apelido))?.estado
+  await lancar(chave, antesDoGate(estado) ? MODELO_ARQUITETA : modelo || MODELO_ARQUITETA, sessao, { apelido, ...(daAtividade ? { slug } : {}), ...(naVps ? { pista: 'vps' as const } : {}) })
 }
 
 /**

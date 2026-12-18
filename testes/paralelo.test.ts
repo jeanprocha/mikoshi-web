@@ -94,6 +94,58 @@ test('chaveDaSessao: a tabela (arq- sem executor ou sem atividade; at-<slug> com
   assert.ok(SLUG_DA_CHAVE.test(SLUG_160) && !SLUG_DA_CHAVE.test(SLUG_161))
 })
 
+/**
+ * A tabela da PISTA: a mesma chave, agora com o `atividade.json` no disco. [descrição, executor (null = projeto sem), onde está o arquivo
+ * ('atividades' | 'backlog' | 'nenhum'), conteúdo cru do arquivo, slug, chave esperada]. A ponte (ponte/chave-da-sessao.mjs) tem de dar o mesmo.
+ */
+const SL = 'sandbox-2026-12-18-x'
+const TABELA_DA_PISTA: [string, string | null, 'atividades' | 'backlog' | 'nenhum', string, unknown, string][] = [
+  ['sem executor, sem `pista`', null, 'atividades', '{"apelido":"sandbox"}', SL, 'arq-sandbox'],
+  ['sem executor, com `pista: "instancia"`: o campo é ignorado', null, 'atividades', '{"pista":"instancia"}', SL, 'arq-sandbox'],
+  ['sem executor, com `pista: "vps"`', null, 'atividades', '{"pista":"vps"}', SL, 'arq-sandbox'],
+  ['com executor, sem `pista`', 'nb1', 'atividades', '{"apelido":"sandbox"}', SL, `at-${SL}`],
+  ['com executor, `pista: "instancia"`', 'nb1', 'atividades', '{"pista":"instancia"}', SL, `at-${SL}`],
+  ['com executor, `pista: "vps"` em atividades/', 'nb1', 'atividades', '{"pista":"vps"}', SL, 'arq-sandbox'],
+  ['com executor, `pista: "vps"` só em backlog/', 'nb1', 'backlog', '{"pista":"vps"}', SL, 'arq-sandbox'],
+  ['com executor, `pista: "VPS"` (maiúscula) vale instância', 'nb1', 'atividades', '{"pista":"VPS"}', SL, `at-${SL}`],
+  ['com executor, `pista: 1` vale instância', 'nb1', 'atividades', '{"pista":1}', SL, `at-${SL}`],
+  ['com executor, `pista: null` vale instância', 'nb1', 'atividades', '{"pista":null}', SL, `at-${SL}`],
+  ['com executor, `pista: ["vps"]` vale instância', 'nb1', 'atividades', '{"pista":["vps"]}', SL, `at-${SL}`],
+  ['com executor, atividade.json ilegível', 'nb1', 'atividades', '{ quebrado', SL, `at-${SL}`],
+  ['com executor, atividade.json que é uma lista', 'nb1', 'atividades', '["vps"]', SL, `at-${SL}`],
+  ['com executor, sem atividade.json em lugar nenhum', 'nb1', 'nenhum', '', SL, `at-${SL}`],
+  ['com executor, `pista: "vps"` mas sem slug', 'nb1', 'atividades', '{"pista":"vps"}', undefined, 'arq-sandbox'],
+  ['com executor, sem slug e sem pista: sessão sem atividade', 'nb1', 'nenhum', '', undefined, 'arq-sandbox'],
+  ['com executor, slug fora do padrão', 'nb1', 'atividades', '{"pista":"instancia"}', 'Sandbox.X', 'arq-sandbox'],
+  ['executor com nome inválido: sem executor, a pista não conta', '../x', 'atividades', '{"pista":"instancia"}', SL, 'arq-sandbox'],
+  ['a pista em atividades/ vale mais que a do backlog/', 'nb1', 'atividades', '{"pista":"instancia"}', SL, `at-${SL}`]
+]
+
+test('chaveDaSessao com a pista: a tabela com o atividade.json no disco', () => {
+  for (const [descricao, executor, onde, conteudo, slug, esperada] of TABELA_DA_PISTA) {
+    const raiz = raizTemporaria()
+    const arquivo = join(raiz, 'mikoshi-web/projetos.json')
+    const lista = (JSON.parse(readFileSync(arquivo, 'utf8')) as Record<string, unknown>[]).filter((p) => p.apelido !== 'sandbox')
+    lista.push({ apelido: 'sandbox', pasta: '/p', ...(executor ? { executor } : {}) })
+    writeFileSync(arquivo, JSON.stringify(lista))
+    if (onde !== 'nenhum') {
+      mkdirSync(join(raiz, onde, SL), { recursive: true })
+      writeFileSync(join(raiz, onde, SL, 'atividade.json'), conteudo)
+    }
+    assert.equal(chaveDaSessao(raiz, 'sandbox', slug as string | undefined), esperada, descricao)
+  }
+})
+
+test('pista: atividade.json de atividades/ ilegível NÃO cai no do backlog (ilegível vale instância)', () => {
+  const raiz = raizTemporaria()
+  comExecutorEm(raiz, ['sandbox'])
+  mkdirSync(join(raiz, 'atividades', SL), { recursive: true })
+  writeFileSync(join(raiz, 'atividades', SL, 'atividade.json'), '{ quebrado')
+  mkdirSync(join(raiz, 'backlog', SL), { recursive: true })
+  writeFileSync(join(raiz, 'backlog', SL, 'atividade.json'), '{"pista":"vps"}')
+  assert.equal(chaveDaSessao(raiz, 'sandbox', SL), `at-${SL}`)
+})
+
 test('lerProjetos: nome de executor inválido vale como projeto sem executor', () => {
   const raiz = raizTemporaria()
   const arquivo = join(raiz, 'mikoshi-web/projetos.json')
@@ -358,11 +410,11 @@ test('teto por projeto com batimento da versão 1: uma atividade por projeto, co
   assert.match(r.mensagem, /1 atividade viva/)
 })
 
-test('sem batimento (executor fora do ar) a abertura segue recusada com 503, antes do teto', async () => {
+test('sem batimento (executor fora do ar) a abertura cai na VPS em vez de recusar, e o teto não entra', async () => {
   const raiz = raizTemporaria()
   comExecutorEm(raiz, ['sandbox'])
   const r = await abrir(raiz, 'sandbox', 'Um.')
-  assert.ok(!r.ok && r.status === 503 && r.codigo === 'executor-fora-do-ar')
+  assert.ok(r.ok && r.pista === 'vps' && r.pistaPor === 'executor-fora-do-ar', JSON.stringify(r))
 })
 
 test('teto por executor: a soma das atividades dos projetos do mesmo executor, e só deles', async () => {
@@ -410,19 +462,17 @@ test('recebida conta no teto, e a que já terminou não', async () => {
 
 // ------------------------------------------------------------------ teste, recebida e slug
 
-test('modo teste em projeto com executor: 400 teste-nao-suportado, sem pasta e sem fila', async () => {
+test('modo teste em projeto com executor: abre na VPS (pista vps, pistaPor modo-teste), sem fila', async () => {
   const raiz = raizTemporaria()
   comExecutorEm(raiz, ['sandbox'])
   batimento(raiz, { porProjeto: 3 })
-  const antes = pastasDeAtividade(raiz)
   const { checar, lancar } = ganchos(raiz)
   const r = await abrirAtividade(raiz, 'sandbox', { teste: { referencia: 'rein-pendencia-na-os' } }, checar, lancar, { referencias: join(process.cwd(), 'fixtures/referencias') })
-  assert.ok(!r.ok && r.status === 400 && r.codigo === 'teste-nao-suportado')
-  assert.deepEqual(pastasDeAtividade(raiz), antes)
+  assert.ok(r.ok && r.pista === 'vps' && r.pistaPor === 'modo-teste' && r.chave === 'arq-sandbox', JSON.stringify(r))
   assert.equal(existsSync(join(pastaDosExecutores(raiz), 'fila')), false)
-  // Sem executor o modo teste segue valendo (a abertura chega até a pasta do pedido).
+  // Sem executor o modo teste segue valendo (a abertura chega até a pasta do pedido), e a resposta não ganha pista.
   const sem = await abrirAtividade(raiz, 'laboratorio', { teste: { referencia: 'rein-pendencia-na-os' } }, sempre(false), async () => {}, { referencias: join(process.cwd(), 'fixtures/referencias') })
-  assert.ok(sem.ok, JSON.stringify(sem))
+  assert.ok(sem.ok && sem.pista === undefined, JSON.stringify(sem))
 })
 
 test('criarRecebida: com executor NÃO fecha a recebida do projeto; sem executor fecha, como sempre', () => {
