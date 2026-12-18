@@ -21,6 +21,7 @@ import { paraConferirDoMerge } from './para-conferir.ts'
 import { lerProjetos } from './projetos.ts'
 import { arquivoDasAssinaturas, enviarAviso, lerAssinaturas, type OpcoesDeEnvio } from './push.ts'
 import { gravarResposta } from './respostas.ts'
+import { chaveDaSessao } from './sessao-chave.ts'
 
 export const ARQUIVO_DO_ACOMPANHAMENTO = 'acompanhamento.json'
 export const ORIGEM_DO_AVISO = 'acompanhamento'
@@ -273,7 +274,7 @@ export async function acompanharAtividades(raiz: string, executor: ExecutorSyste
       const nasceu = pergunta.em ? Date.parse(pergunta.em) : Number.NaN
       const jaNaTela = !Number.isNaN(nasceu) && chatParouNumCartaoDele(raiz, chave, arq.jsonl, nasceu)
       const devolucao = jaNaTela ? null : devolucaoDaConferencia(arq.jsonl, pergunta, agora().getTime())
-      const arquivo = join(caminhos(raiz).sessoes, `arq-${d.atividade.apelido}.resposta.json`)
+      const arquivo = join(caminhos(raiz).sessoes, `${chaveDaSessao(raiz, d.atividade.apelido, slug)}.resposta.json`)
       if (devolucao && !existsSync(arquivo)) {
         gravarResposta(arquivo, { id: pergunta.id, texto: devolucao, aprovado: false, respondidoPor: 'chat' })
         avisadas.push(chave)

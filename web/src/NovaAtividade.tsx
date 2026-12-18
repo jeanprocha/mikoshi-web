@@ -4,6 +4,7 @@
 // atividade, a tela abre nela sozinha.
 
 import { useEffect, useRef, useState } from 'react'
+import { frasesDoTeto, vagaDoProjeto } from '../../compartilhado/paralelo.ts'
 import type { ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { AvisoFalha } from './AvisoFalha.tsx'
 import { abrirAtividade, type Lista, useReferencias } from './dados.ts'
@@ -69,7 +70,7 @@ export function NovaAtividade(p: {
   useEffect(() => {
     if (p.fixo || escolhido || !projetos?.length) return
     const ultimo = lembrado()
-    const inicial = projetos.find((x) => x.apelido === ultimo) ?? projetos.find((x) => x.arquiteta === 'livre') ?? projetos[0]!
+    const inicial = projetos.find((x) => x.apelido === ultimo) ?? projetos.find((x) => !vagaDoProjeto(x).ocupada) ?? projetos[0]!
     setEscolhido(inicial.apelido)
   }, [projetos, escolhido, p.fixo])
 
@@ -93,7 +94,9 @@ export function NovaAtividade(p: {
   const atual = projetos?.find((x) => x.apelido === escolhido) ?? null
   // A sessão que esta entrega subiu morreu logo (login expirado, por exemplo).
   const caiu = envio.fase === 'entregue' && atual?.falhou && (!atual.falhou.em || Date.parse(atual.falhou.em) >= envio.em - 5000) ? atual.falhou : null
-  const ocupada = atual !== null && atual.arquiteta !== 'livre'
+  // Com `paralelo` (projeto com executor) só o teto trava; sem ele, a Arquiteta única do projeto precisa estar livre.
+  const vaga = vagaDoProjeto(atual)
+  const ocupada = vaga.ocupada
   const ocupado = envio.fase === 'enviando' || envio.fase === 'entregue'
   const perguntaAberta = atual?.arquiteta === 'espera-voce' ? lista?.emCurso.find((a) => a.apelido === atual.apelido && a.perguntaAberta) : undefined
 
@@ -255,7 +258,9 @@ export function NovaAtividade(p: {
 
             {ocupada && atual && envio.fase !== 'entregue' && (
               <p className="nova-aviso" role="status">
-                {atual.arquiteta === 'trabalhando' ? (
+                {vaga.teto ? (
+                  <>{frasesDoTeto(vaga.teto, projeto(atual.apelido))}</>
+                ) : atual.arquiteta === 'trabalhando' ? (
                   <>A Arquiteta já está trabalhando em {projeto(atual.apelido)}. Uma atividade por vez em cada projeto: espere ela terminar.</>
                 ) : (
                   <>

@@ -8,15 +8,18 @@
 // Cancelar fecha a registrada sem rodar (servidor/cancelamento.ts); pede um segundo clique para confirmar.
 
 import { useState } from 'react'
+import { frasesDoTeto, vagaDoProjeto } from '../../compartilhado/paralelo.ts'
 import { pedidoDeAssumir } from '../../compartilhado/sinal.ts'
 import type { ResumoProjeto } from '../../compartilhado/tipos.ts'
 import { abrirAtividade, escrever, registrarAtividadeComoTask } from './dados.ts'
 
 type Situacao = { fase: 'pronto' } | { fase: 'assumindo' } | { fase: 'registrando' } | { fase: 'virou'; id: string } | { fase: 'confirmando' } | { fase: 'cancelando' } | { fase: 'erro'; mensagem: string }
 
-export function AcoesDaRegistrada(p: { slug: string; apelido: string; titulo: string; arquiteta?: ResumoProjeto['arquiteta']; aoAbrir: (slug: string) => void; aoMudar: () => void }) {
+export function AcoesDaRegistrada(p: { slug: string; apelido: string; titulo: string; arquiteta?: ResumoProjeto['arquiteta']; paralelo?: ResumoProjeto['paralelo']; aoAbrir: (slug: string) => void; aoMudar: () => void }) {
   const [s, setS] = useState<Situacao>({ fase: 'pronto' })
-  const ocupada = p.arquiteta !== undefined && p.arquiteta !== 'livre'
+  // Sem `arquiteta` (resumo ainda não chegou) não se sabe: vale livre. Com `paralelo` só o teto trava.
+  const vaga = p.arquiteta === undefined ? null : vagaDoProjeto({ arquiteta: p.arquiteta, paralelo: p.paralelo })
+  const ocupada = vaga?.ocupada ?? false
   const ocupado = s.fase === 'assumindo' || s.fase === 'cancelando' || s.fase === 'registrando' || s.fase === 'virou'
 
   async function assumir() {
@@ -46,7 +49,7 @@ export function AcoesDaRegistrada(p: { slug: string; apelido: string; titulo: st
 
   return (
     <section className="registrada-acoes" aria-label="O que fazer com esta atividade">
-      <button className="botao principal" disabled={ocupado || s.fase === 'confirmando' || ocupada} onClick={() => void assumir()} title={ocupada ? 'A Arquiteta do projeto está ocupada' : 'Pede à Arquiteta que assuma esta task agora'}>
+      <button className="botao principal" disabled={ocupado || s.fase === 'confirmando' || ocupada} onClick={() => void assumir()} title={ocupada ? (vaga?.teto ? 'O teto de atividades em paralelo foi atingido' : 'A Arquiteta do projeto está ocupada') : 'Pede à Arquiteta que assuma esta task agora'}>
         {s.fase === 'assumindo' ? 'Iniciando…' : 'Iniciar essa task'}
       </button>
       <button className="botao" disabled={ocupado || s.fase === 'confirmando'} onClick={() => void registrar()} title="Vira uma task nova: a PO escreve a SPEC e ela fica pronta para iniciar">
@@ -67,7 +70,7 @@ export function AcoesDaRegistrada(p: { slug: string; apelido: string; titulo: st
         </button>
       )}
       {s.fase === 'virou' && <p className="nota">Virou a task {s.id}: ela está em "Novas e abertas", na página do projeto, e a PO escreve a SPEC.</p>}
-      {ocupada && s.fase !== 'confirmando' && s.fase !== 'virou' && <p className="nota">A Arquiteta de {p.apelido} está {p.arquiteta === 'trabalhando' ? 'trabalhando' : 'esperando uma resposta sua'}: uma task por vez. Inicie quando ela terminar, ou registre como task.</p>}
+      {ocupada && s.fase !== 'confirmando' && s.fase !== 'virou' && <p className="nota">{vaga?.teto ? `${frasesDoTeto(vaga.teto, p.apelido)} Ou registre como task.` : `A Arquiteta de ${p.apelido} está ${p.arquiteta === 'trabalhando' ? 'trabalhando' : 'esperando uma resposta sua'}: uma task por vez. Inicie quando ela terminar, ou registre como task.`}</p>}
       {s.fase === 'confirmando' && <p className="nota">Cancelar fecha esta atividade sem rodar e a manda para o backlog. Não dá para desfazer pela tela.</p>}
       {s.fase === 'erro' && (
         <p className="recusa" role="alert">

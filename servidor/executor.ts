@@ -3,10 +3,12 @@
 //
 // A web NUNCA fala com essa máquina. O contrato é só de arquivos, sob `<raiz>/mikoshi-ponte/executores/`, que o executor
 // (serviço do notebook, que abre a conexão para cá) lê e espelha com o disco da VPS:
-//   <nome>.json              batimento do executor, regravado a cada 10 s: { nome, em, versao, ativas }
-//   fila/<chave>.json        pedido de lançamento, que a WEB grava: { id, chave, apelido, modelo, sessao, em, origem }
+//   <nome>.json              batimento do executor, regravado a cada 10 s: { nome, em, versao, ativas } e, desde a versão 2 (marco 2),
+//                            { bloqueadas, teto: { porProjeto, total }, porProjeto: { <apelido>: { ativas, bloqueadas } } }
+//   fila/<chave>.json        pedido de lançamento, que a WEB grava: { id, chave, apelido, slug?, modelo, sessao, em, origem }
 //   fila/falhas/<chave>.json o pedido que o executor não conseguiu lançar, com `erro`
-//   vivas/<chave>.json       sinal de vida da sessão, regravado a cada 10 s: { chave, apelido, instancia, ponte, em, pedidoId }
+//   vivas/<chave>.json       sinal de vida da sessão, regravado a cada 10 s: { chave, apelido, slug?, instancia, ponte, em, pedidoId }
+// A `<chave>` é `arq-<apelido>` (sessão sem atividade) ou `at-<slug>` (uma atividade; marco 2): ver `servidor/sessao-chave.ts`.
 //
 // Tudo aqui lê e escreve arquivo local, recebe a `raiz` e o relógio por parâmetro e NUNCA lança: um arquivo ausente, vazio
 // ou corrompido vale como "sem sinal". Errar para o lado de "fora do ar" é o seguro (a atividade nova é recusada com uma
@@ -18,6 +20,7 @@ import { join } from 'node:path'
 import type { Projeto } from '../compartilhado/tipos.ts'
 import { lerProjetos, type Lancar } from './projetos.ts'
 import type { ChecarSessao } from './respostas.ts'
+import { atividadesAtivas, chaveDaSessao, chaveDoProjeto } from './sessao-chave.ts'
 
 /** O executor regrava o batimento a cada 10 s; passados 45 s sem ele, está fora do ar (quatro batimentos perdidos). */
 export const BATIMENTO_VALIDO_MS = 45_000
@@ -26,7 +29,7 @@ export const FILA_VALIDA_MS = 120_000
 
 export type Relogio = () => number
 
-export type PedidoDeLancamento = { chave: string; apelido: string; modelo: string; sessao: string }
+export type PedidoDeLancamento = { chave: string; apelido: string; /** Só a atividade de projeto com executor (marco 2): `chave` é então `at-<slug>`. */ slug?: string; modelo: string; sessao: string }
 
 export const pastaDosExecutores = (raiz: string) => join(raiz, 'mikoshi-ponte', 'executores')
 
@@ -94,7 +97,7 @@ export function enfileirarLancamento(raiz: string, p: PedidoDeLancamento, agora:
   mkdirSync(join(pastaDosExecutores(raiz), 'fila'), { recursive: true })
   const id = `${agora()}-${randomUUID().slice(0, 8)}`
   const temporario = `${arquivo}.web-${process.pid}-${agora()}`
-  writeFileSync(temporario, JSON.stringify({ id, chave: p.chave, apelido: p.apelido, modelo: p.modelo, sessao: p.sessao, em: new Date(agora()).toISOString(), origem: 'web' }) + '\n', 'utf8')
+  writeFileSync(temporario, JSON.stringify({ id, chave: p.chave, apelido: p.apelido, ...(p.slug ? { slug: p.slug } : {}), modelo: p.modelo, sessao: p.sessao, em: new Date(agora()).toISOString(), origem: 'web' }) + '\n', 'utf8')
   renameSync(temporario, arquivo)
   return id
 }
@@ -130,19 +133,80 @@ function duracao(ms: number): string {
   return m < 90 ? `${m} min` : `${Math.round(m / 60)} h`
 }
 
-/** `checar` por projeto: com executor, o sinal de vida; sem, o tmux de hoje, intacto. */
+// ------------------------------------------------------------------ o teto de atividades em paralelo
+
+/** O teto que o executor anuncia no batimento. `total: null` = o executor não limita a soma dos projetos. */
+export type TetoDoExecutor = { porProjeto: number; total: number | null }
+
+/** Batimento sem `teto` (versão 1, anterior ao marco 2): uma atividade por projeto, que é o comportamento de antes. */
+const TETO_DA_VERSAO_1: TetoDoExecutor = { porProjeto: 1, total: null }
+
+const inteiroPositivo = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1
+
+/**
+ * Lê `teto` do batimento. Campo ausente, torto ou fora de `>= 1` vale como o da versão 1 para aquele número: errar para o lado do
+ * teto menor é o seguro (recusa uma abertura a mais, nunca deixa passar uma a mais que o executor não aguenta). Vale mesmo com o
+ * batimento velho: com o executor fora do ar a abertura já é recusada antes, e a tela ainda mostra o último teto conhecido.
+ */
+export function tetoDoExecutor(raiz: string, nome: string): TetoDoExecutor {
+  const t = lerObjeto(arquivoDoBatimento(raiz, nome))?.teto
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return TETO_DA_VERSAO_1
+  const { porProjeto, total } = t as Record<string, unknown>
+  return { porProjeto: inteiroPositivo(porProjeto) ? porProjeto : TETO_DA_VERSAO_1.porProjeto, total: inteiroPositivo(total) ? total : null }
+}
+
+/** Quantas atividades ativas (recebida incluída) o projeto tem, quantas as de todos os projetos do mesmo executor, e os tetos. */
+export type SituacaoDoParalelo = { vivas: number; teto: number; total: number; tetoTotal: number | null }
+
+export function situacaoDoParalelo(raiz: string, projeto: Pick<Projeto, 'apelido' | 'executor'>): SituacaoDoParalelo | null {
+  if (!projeto.executor) return null
+  const doMesmoExecutor = new Set(lerProjetos(raiz).filter((p) => p.executor === projeto.executor).map((p) => p.apelido))
+  const ativas = atividadesAtivas(raiz)
+  const teto = tetoDoExecutor(raiz, projeto.executor)
+  return {
+    vivas: ativas.filter((a) => a.apelido === projeto.apelido).length,
+    teto: teto.porProjeto,
+    total: ativas.filter((a) => doMesmoExecutor.has(a.apelido)).length,
+    tetoTotal: teto.total
+  }
+}
+
+export type RecusaDeTeto = { codigo: 'teto-do-projeto' | 'teto-do-executor'; mensagem: string }
+
+const atividades = (n: number) => `${n} ${n === 1 ? 'atividade viva' : 'atividades vivas'}`
+
+/**
+ * A recusa de uma abertura que passaria do teto, ou `null` se cabe. Roda ANTES de gravar qualquer coisa, e quem chama não pode ter
+ * um `await` entre esta conferência e a criação da pasta da atividade (que é o que passa a contar): é o que impede duas aberturas
+ * no mesmo instante de passarem as duas pelo mesmo número.
+ */
+export function recusaDeTeto(raiz: string, projeto: Pick<Projeto, 'apelido' | 'executor'>): RecusaDeTeto | null {
+  const s = situacaoDoParalelo(raiz, projeto)
+  if (!s) return null
+  if (s.vivas >= s.teto) return { codigo: 'teto-do-projeto', mensagem: `O projeto ${projeto.apelido} já tem ${atividades(s.vivas)} e o teto do executor "${projeto.executor}" é ${s.teto} por projeto. Espere uma terminar para abrir outra.` }
+  if (s.tetoTotal !== null && s.total >= s.tetoTotal) return { codigo: 'teto-do-executor', mensagem: `O executor "${projeto.executor}" já tem ${atividades(s.total)} (somando os projetos dele) e o teto é ${s.tetoTotal}. Espere uma terminar para abrir outra.` }
+  return null
+}
+
+/**
+ * `checar` por projeto: com executor, o sinal de vida da chave (a da atividade, se veio o slug); sem, o tmux de hoje, intacto
+ * (que só tem a sessão `arq-` do projeto e ignora o slug).
+ */
 export function checarPorProjeto(raiz: string, tmux: ChecarSessao, agora: Relogio = Date.now): ChecarSessao {
-  return (apelido) => (executorDoProjeto(raiz, apelido) ? Promise.resolve(sessaoRemotaViva(raiz, `arq-${seguro(apelido)}`, agora)) : tmux(apelido))
+  return (apelido, slug) => (executorDoProjeto(raiz, apelido) ? Promise.resolve(sessaoRemotaViva(raiz, chaveDaSessao(raiz, apelido, slug), agora)) : tmux(apelido, slug))
 }
 
 /**
  * `lancar` por projeto: com executor, enfileira o pedido (o executor sobe a sessão quando puder, até depois de uma queda);
- * sem, o tmux de hoje. A `chave` é `arq-<apelido>` (`chaveDe`).
+ * sem, o tmux de hoje. A `chave` é `arq-<apelido>` ou `at-<slug>` e o apelido vem de `alvo`, nunca da chave.
  */
 export function lancarPorProjeto(raiz: string, tmux: Lancar, agora: Relogio = Date.now): Lancar {
-  return async (chave, modelo, sessao = '') => {
-    const apelido = chave.replace(/^arq-/, '')
-    if (!executorDoProjeto(raiz, apelido)) return tmux(chave, modelo, sessao)
-    enfileirarLancamento(raiz, { chave, apelido, modelo, sessao }, agora)
+  return async (chave, modelo, sessao, alvo) => {
+    if (!executorDoProjeto(raiz, alvo.apelido)) return tmux(chave, modelo, sessao, alvo)
+    // O contrato da fila exige `chave === (slug ? 'at-'+slug : 'arq-'+apelido)`: um pedido com a chave de outra sessão faria o executor
+    // subir (ou apagar) a sessão errada. Melhor falhar aqui, alto, do que gravar um pedido que o executor leria torto.
+    const esperada = alvo.slug ? `at-${alvo.slug}` : chaveDoProjeto(alvo.apelido)
+    if (chave !== esperada) throw new Error(`a chave ${chave} não é a de ${alvo.slug ?? alvo.apelido} (esperava ${esperada})`)
+    enfileirarLancamento(raiz, { chave, apelido: alvo.apelido, ...(alvo.slug ? { slug: alvo.slug } : {}), modelo, sessao }, agora)
   }
 }

@@ -20,6 +20,7 @@ import { criarServidor } from '../servidor/http.ts'
 import { lerProjetos, ultimaFalha } from '../servidor/projetos.ts'
 import { raizTemporaria } from './apoio.ts'
 
+const SLUG_LAB = 'laboratorio-2026-10-16-tarefas-vencidas-simulada'
 const AGORA = Date.parse('2026-12-17T12:00:00.000Z')
 const relogio = () => AGORA
 const ha = (ms: number) => new Date(AGORA - ms).toISOString()
@@ -162,11 +163,11 @@ test('checar e lançar por projeto: com executor usam os arquivos, sem executor 
   assert.equal(await checar('sandbox'), false)
   viva(raiz, 'arq-sandbox', 'de-pe', ha(1_000))
   assert.equal(await checar('sandbox'), true)
-  await lancar('arq-sandbox', 'm', 's-1')
+  await lancar('arq-sandbox', 'm', 's-1', { apelido: 'sandbox' })
   assert.deepEqual(chamadas, [], 'o tmux não é tocado')
   assert.equal(JSON.parse(readFileSync(join(pastaDosExecutores(raiz), 'fila/arq-sandbox.json'), 'utf8')).sessao, 's-1')
 
-  await lancar('arq-demo', 'm', 'x')
+  await lancar('arq-demo', 'm', 'x', { apelido: 'demo' })
   assert.deepEqual(chamadas, ['lancar arq-demo m x'])
   assert.equal(existsSync(join(pastaDosExecutores(raiz), 'fila/arq-demo.json')), false)
 })
@@ -226,20 +227,25 @@ test('abrir com executor no ar: cria a atividade, enfileira o pedido e não toca
   const j = (await r.json()) as { slug?: string }
   assert.ok(j.slug, 'a atividade `recebida` nasceu')
   assert.deepEqual(tmux, [], 'nem checar nem lançar no tmux')
-  const p = JSON.parse(readFileSync(filaDe(raiz, 'arq-sandbox'), 'utf8'))
-  assert.equal(p.chave, 'arq-sandbox')
+  // Marco 2: a sessão da atividade tem a chave dela (`at-<slug>`), não a do projeto.
+  const chave = `at-${j.slug}`
+  const p = JSON.parse(readFileSync(filaDe(raiz, chave), 'utf8'))
+  assert.equal(p.chave, chave)
   assert.equal(p.apelido, 'sandbox')
+  assert.equal(p.slug, j.slug)
+  assert.equal(existsSync(filaDe(raiz, 'arq-sandbox')), false)
   assert.equal(p.sessao, '')
   assert.equal(p.origem, 'web')
   // O pedido da sessão foi gravado e o fluxo zerado, como no tmux.
   const sessoes = join(raiz, 'mikoshi-ponte/sessoes')
-  assert.equal(Buffer.from(JSON.parse(readFileSync(join(sessoes, 'arq-sandbox.pedido.json'), 'utf8')).pedidoBase64, 'base64').toString(), 'Quero um comando duplicar.')
-  assert.equal(readFileSync(join(sessoes, 'arq-sandbox.jsonl'), 'utf8'), '')
+  assert.equal(Buffer.from(JSON.parse(readFileSync(join(sessoes, `${chave}.pedido.json`), 'utf8')).pedidoBase64, 'base64').toString(), 'Quero um comando duplicar.')
+  assert.equal(readFileSync(join(sessoes, `${chave}.jsonl`), 'utf8'), '')
+  assert.equal(existsSync(join(sessoes, 'arq-sandbox.pedido.json')), false)
 
-  // Com o pedido na fila a sessão conta como viva: abrir outra por cima é recusado.
+  // O batimento é da versão 1 (sem `teto`): uma atividade por projeto, como no marco 1. A segunda é recusada pelo TETO, não pela sessão viva.
   const de_novo = await abrir(base, 'sandbox', { pedido: 'Outro.' })
   assert.equal(de_novo.status, 409)
-  assert.equal(((await de_novo.json()) as { erro: string }).erro, 'arquiteta-ocupada')
+  assert.equal(((await de_novo.json()) as { erro: string }).erro, 'teto-do-projeto')
 })
 
 test('abrir com executor fora do ar: 503, sem atividade e sem pedido', async () => {
@@ -300,14 +306,15 @@ test('recado com a sessão parada e o executor fora do ar: fica na fila e a mens
   for (const p of lista) if (p.apelido === 'laboratorio') p.executor = 'nb1'
   writeFileSync(arquivo, JSON.stringify(lista))
   rmSync(join(raiz, 'mikoshi-ponte/sessoes/arq-laboratorio.pergunta.json'), { force: true })
-  writeFileSync(join(raiz, 'mikoshi-ponte/sessoes/arq-laboratorio.pedido.json'), JSON.stringify({ cmd: 'iniciar', projeto: { apelido: 'laboratorio', pasta: '/x' }, home: '/home/x', pedidoBase64: '' }))
+  writeFileSync(join(raiz, `mikoshi-ponte/sessoes/at-${SLUG_LAB}.pedido.json`), JSON.stringify({ cmd: 'iniciar', projeto: { apelido: 'laboratorio', pasta: '/x' }, home: '/home/x', pedidoBase64: '' }))
   const { base, tmux } = await servidor(raiz)
-  const r = await fetch(`${base}/api/atividades/laboratorio-2026-10-16-tarefas-vencidas-simulada/recado`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: 'olhe a fase 2' }) })
+  const r = await fetch(`${base}/api/atividades/${SLUG_LAB}/recado`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto: 'olhe a fase 2' }) })
   assert.equal(r.status, 202)
   const j = (await r.json()) as { entrega: string; mensagem: string }
   assert.equal(j.entrega, 'relancada')
   assert.match(j.mensagem, /fora do ar/)
   assert.doesNotMatch(j.mensagem, /relancei/)
-  assert.equal(JSON.parse(readFileSync(filaDe(raiz, 'arq-laboratorio'), 'utf8')).chave, 'arq-laboratorio')
+  // A atividade tem a chave dela: a fila e o pedido anterior são de `at-<slug>`.
+  assert.equal(JSON.parse(readFileSync(filaDe(raiz, `at-${SLUG_LAB}`), 'utf8')).chave, `at-${SLUG_LAB}`)
   assert.deepEqual(tmux, [])
 })

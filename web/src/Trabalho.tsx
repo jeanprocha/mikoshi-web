@@ -57,6 +57,7 @@ export type Props = {
   aoMudar: () => void
   /** Do resumo do projeto: se a sessão da Arquiteta está de pé, e se a última caiu com erro. */
   arquiteta?: ResumoProjeto['arquiteta']
+  paralelo?: ResumoProjeto['paralelo']
   falhou?: ResumoProjeto['falhou']
 }
 
@@ -238,7 +239,7 @@ export function Trabalho(p: Props) {
 
 
       {/* Registrada: a decisão do Jean é assumir já ou cancelar (a Arquiteta só a assume quando ele manda). */}
-      {r.estado === 'registrada' && r.local === 'atividades' && <AcoesDaRegistrada key={r.slug} slug={r.slug} apelido={r.apelido} titulo={r.titulo} arquiteta={p.arquiteta} aoAbrir={p.aoAbrirAtividade} aoMudar={p.aoMudar} />}
+      {r.estado === 'registrada' && r.local === 'atividades' && <AcoesDaRegistrada key={r.slug} slug={r.slug} apelido={r.apelido} titulo={r.titulo} arquiteta={p.arquiteta} paralelo={p.paralelo} aoAbrir={p.aoAbrirAtividade} aoMudar={p.aoMudar} />}
 
       {/* §11 R5: meio a meio — a Conversa da atividade à esquerda, a Linha de passos à direita. */}
       <Dividido className="corpo" rotulo="Passos" esquerda={<FaixaDaConversa.Provider value={faixa}><CartaoDaConversa.Provider value={cartaoNaConversa}><Conversa chave={`ca-${r.slug}`} dados={p.conversa} contexto={null} titulo="Conversa da atividade" descricao="Claude Code na pasta do projeto, com a pasta desta atividade à vista. Nasceu com ela." agora={agora} aoMudar={p.aoMudar} vazio={{ titulo: 'A conversa desta atividade ainda não começou.', texto: 'Escreva embaixo: a sessão sobe na VPS, na pasta do projeto, lendo a pasta desta atividade. Ela acompanha e explica; quem conduz é a Arquiteta.' }} /></CartaoDaConversa.Provider></FaixaDaConversa.Provider>} direita={<LinhaDePassos passos={passos} sinal={sinalDaAtividade(detalhe, medidas, p.arquiteta, p.falhou)} agora={agora} conexao={p.conexao} pedido={pergunta ? rotuloDoPedido(pergunta, quemDoPedido(pergunta, linhas)) : null} aoAbrirPedido={() => p.aoChamarPasta('@pedido')} perguntaAberta={pergunta?.id ?? null} linhas={linhas} desdeVivo={p.desdeVivo} ativa={ativa} referenciaDoTeste={r.teste?.referencia ?? null} diffs={new Set(detalhe.documentos.filter((d) => d.tipo === 'diff').map((d) => d.caminho))} aoVerDiff={(n) => p.aoChamarPasta(`fases/fase-${n}.diff`)} diario={detalhe.diario ?? []} resumoDoPlano={detalhe.resumoDoPlano ?? {}} />} />

@@ -8,6 +8,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { caminhos } from './config.ts'
+import { chaveDaSessao, projetoComExecutor } from './sessao-chave.ts'
 import { modeloDaQaDe, papelDe, pendenciasDe, previewAtivoDe, qaDe, triagemDe } from '../compartilhado/agentes.ts'
 import { lerPreview } from './preview.ts'
 import { diarioParaATela, resumoDoPlano, topicosDoPlano } from './diarioArquivo.ts'
@@ -166,16 +167,16 @@ export function custo(a: Atividade): Resumo['custo'] {
 /** O cartão aberto do projeto. `prefixo` (E2): `arq-` é a Arquiteta; `cp-` é a Conversa de projeto (servidor/conversa.ts). */
 export function lerPergunta(raiz: string, apelido: string, prefixo: 'arq-' | 'cp-' = 'arq-'): Pergunta | null {
   if (!apelidoValido(apelido)) return null
-  const p = lerJson<Pergunta>(join(caminhos(raiz).sessoes, `${prefixo}${apelido}.pergunta.json`))
+  return lerPerguntaDaChave(raiz, `${prefixo}${apelido}`)
+}
+
+/** O `<chave>.pergunta.json` pela chave inteira (`arq-<apelido>`, `at-<slug>`, `cp-<apelido>`), com a mesma validação do formato. */
+function lerPerguntaDaChave(raiz: string, chave: string): Pergunta | null {
+  const p = lerJson<Pergunta>(join(caminhos(raiz).sessoes, `${chave}.pergunta.json`))
   if (!p || typeof p.id !== 'string' || typeof p.texto !== 'string') return null
   return p
 }
 
-/**
- * A pergunta é por projeto (`arq-<apelido>.pergunta.json`), não por atividade.
- * Ela pertence à atividade ATIVA daquele projeto — a v1 trava uma ativa por
- * projeto; se por acaso houver mais de uma, vale a mais recente.
- */
 /**
  * 12/11 (pedido do Jean): a tela segura o cartão novo até o chat da atividade responder o aviso dele, para o cartão e a
  * recomendação aparecerem juntos (servidor/acompanhamento.ts, `cartaoRetido`). Só as rotas da tela passam a regra: a resposta,
@@ -183,14 +184,34 @@ export function lerPergunta(raiz: string, apelido: string, prefixo: 'arq-' | 'cp
  */
 export type ReterCartao = (slug: string, p: Pergunta) => boolean
 
+/**
+ * O cartão aberto de UMA atividade. Com executor ele é o `at-<slug>.pergunta.json` dela (marco 2: cada atividade tem a sessão e o cartão
+ * dela); sem, é o `arq-<apelido>.pergunta.json` do projeto, que o `donasDasPerguntas` entrega só à ativa mais recente.
+ */
+export function lerPerguntaDaAtividade(raiz: string, apelido: string, slug: string): Pergunta | null {
+  const chave = chaveDaSessao(raiz, apelido, slug)
+  return chave.startsWith('at-') ? lerPerguntaDaChave(raiz, chave) : lerPergunta(raiz, apelido)
+}
+
+/**
+ * Sem executor a pergunta é por projeto (`arq-<apelido>.pergunta.json`), não por atividade: ela pertence à atividade ATIVA daquele projeto
+ * (a Arquiteta é uma só por projeto; se por acaso houver mais de uma, vale a mais recente). Com executor cada atividade ativa lê a SUA.
+ */
 function donasDasPerguntas(raiz: string, vivas: Atividade[], reter?: ReterCartao): Map<string, Pergunta> {
+  const dona = new Map<string, Pergunta>()
   const porApelido = new Map<string, Atividade>()
+  const comExecutor = new Map<string, boolean>()
   for (const a of vivas) {
     if (!ESTADOS_ATIVOS.includes(a.estado)) continue
+    if (!comExecutor.has(a.apelido)) comExecutor.set(a.apelido, projetoComExecutor(raiz, a.apelido))
+    if (comExecutor.get(a.apelido)) {
+      const p = lerPerguntaDaAtividade(raiz, a.apelido, a.slug)
+      if (p && !reter?.(a.slug, p)) dona.set(a.slug, p)
+      continue
+    }
     const atual = porApelido.get(a.apelido)
     if (!atual || a.criadaEm > atual.criadaEm) porApelido.set(a.apelido, a)
   }
-  const dona = new Map<string, Pergunta>()
   for (const [apelido, a] of porApelido) {
     const p = lerPergunta(raiz, apelido)
     if (p && !reter?.(a.slug, p)) dona.set(a.slug, p)
@@ -328,7 +349,7 @@ export function perguntasAbertas(raiz: string, reter?: ReterCartao): { slug: str
   const r: { slug: string; titulo: string; apelido: string; pergunta: Pergunta }[] = []
   for (const a of emCurso) {
     if (!a.perguntaAberta) continue
-    const p = lerPergunta(raiz, a.apelido)
+    const p = lerPerguntaDaAtividade(raiz, a.apelido, a.slug)
     if (p) r.push({ slug: a.slug, titulo: a.titulo, apelido: a.apelido, pergunta: p })
   }
   return r

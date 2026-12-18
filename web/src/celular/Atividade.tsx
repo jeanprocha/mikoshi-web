@@ -527,6 +527,7 @@ function TelaDaAtividade({ slug, parte, detalhe, linhas, aoMudar, entregar, aoRe
                   apelido={r.apelido}
                   titulo={r.titulo}
                   arquiteta={p?.arquiteta}
+                  paralelo={p?.paralelo}
                   aoAbrir={(novo) => ir(`/a/${novo}`)}
                   aoMudar={aoMudar}
                 />

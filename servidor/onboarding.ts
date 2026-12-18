@@ -22,14 +22,14 @@
 // A `.IA` na raiz (formato antigo da v1) ainda é lida onde já existe.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { EstadoOnboarding, NivelGit, Projeto } from '../compartilhado/tipos.ts'
 import { ESTADOS_ATIVOS, listar } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { estadoGit, garantirExcludeDaIA } from './gitprojeto.ts'
 import { aplicarRegras } from './protecao.ts'
-import { chaveDe, type Lancar, lancarArquiteta, lerProjetos } from './projetos.ts'
+import { chaveDe, criarRecebida, type Lancar, lancarArquiteta, lerProjetos } from './projetos.ts'
 import { recusaDoExecutor } from './executor.ts'
 import type { ChecarSessao } from './respostas.ts'
 
@@ -309,7 +309,15 @@ export async function despachar(raiz: string, checar: ChecarSessao, lancar: Lanc
       continue
     }
     const [primeiro, ...resto] = f.pedidos
-    await lancarArquiteta(raiz, projeto, primeiro!.pedido, primeiro!.pedido, lancar, { comRepositorios: true })
+    // Com executor a atividade tem a sessão `at-<slug>` (marco 2), e quem a nomeia é a pasta: ela nasce aqui, como em `abrirAtividade`.
+    // Sem executor a Arquiteta cria a atividade ao subir, como sempre. O `onboarding` em si segue na `arq-`: é sessão sem atividade.
+    const recebida = projeto.executor ? criarRecebida(raiz, apelido, primeiro!.pedido) : null
+    try {
+      await lancarArquiteta(raiz, projeto, primeiro!.pedido, primeiro!.pedido, lancar, { comRepositorios: true, ...(recebida ? { slug: recebida.slug } : {}) })
+    } catch (err) {
+      if (recebida) rmSync(recebida.pasta, { recursive: true, force: true })
+      throw err
+    }
     gravarFila(raiz, apelido, { pedidos: resto, onboardingEm: null, bloqueio: null })
     feitos.push(`${apelido}: pedido da fila`)
   }

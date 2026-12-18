@@ -3,7 +3,10 @@
 // no mesmo arquivo e no mesmo formato que o app da v1 grava
 // (`mikoshi/src/main/trabalho.ts#responderArquiteta`):
 //
-//   ~/mikoshi-ponte/sessoes/arq-<apelido>.resposta.json   →   {"id","texto","aprovado"}\n
+//   ~/mikoshi-ponte/sessoes/<chave>.resposta.json   →   {"id","texto","aprovado"}\n
+//
+// A `<chave>` é `arq-<apelido>` (projeto sem executor, ou pergunta sem atividade) ou `at-<slug>` (a atividade de um projeto com executor):
+// ver `servidor/sessao-chave.ts`.
 //
 // A ponte (`ponte-arquiteta.mjs#perguntar`) espera esse arquivo com fs.watch,
 // confere o `id` contra a pergunta aberta, lê `texto` e `aprovado === true`, e
@@ -23,6 +26,7 @@ import { type AlvoDoGate, alvoDoGate, ehGate, type Pergunta } from '../compartil
 import { detalhe, lerPergunta, listar } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { type Lancar, MODELO_ARQUITETA } from './projetos.ts'
+import { chaveDaSessao } from './sessao-chave.ts'
 
 export const LIMITE_TEXTO = 4000
 
@@ -35,8 +39,11 @@ export type Recusa = { status: 400 | 404 | 409; codigo: string; mensagem: string
 export type Gravado = { id: string; texto: string; aprovado?: boolean; respostas?: Record<string, string>; /** 14/11: a devolução da conferência, que o acompanhamento grava pelo chat (servidor/acompanhamento.ts). */ respondidoPor?: 'chat' }
 export type Resultado = { ok: true; arquivo: string; gravado: Gravado; relancada?: boolean } | ({ ok: false } & Recusa)
 
-/** Pergunta se a sessão tmux da Arquiteta daquele projeto está de pé. */
-export type ChecarSessao = (apelido: string) => Promise<boolean>
+/**
+ * Pergunta se a sessão da Arquiteta está de pé. `slug`: a atividade (só conta em projeto com executor, onde cada uma tem a sua sessão);
+ * sem ele, a sessão `arq-` do projeto. O tmux local só tem esta última e ignora o slug.
+ */
+export type ChecarSessao = (apelido: string, slug?: string) => Promise<boolean>
 
 export const checarSessaoTmux: ChecarSessao = (apelido) =>
   new Promise((ok) => {
@@ -92,7 +99,8 @@ export async function responder(raiz: string, slug: string, pedido: unknown, che
   const p = pedido as Record<string, unknown>
   const d = detalhe(raiz, slug)
   if (!d) return recusa(404, 'atividade-inexistente', 'Atividade não encontrada.')
-  return responderPergunta(raiz, d.resumo.apelido, d.pergunta, p, checar, lancar)
+  // O slug vai junto: com executor a resposta é DESTA atividade (`at-<slug>.resposta.json`), nunca a de outra do mesmo projeto.
+  return responderPergunta(raiz, d.resumo.apelido, d.pergunta, p, checar, lancar, d.resumo.slug)
 }
 
 /**
@@ -112,9 +120,9 @@ const CAUDA_DO_JSONL = 512 * 1024
  * 14/12: o cartão de uma `perguntar_ao_jean` com recomendação que o PRAZO fechou (a ponte apaga o `.pergunta.json` e emite `resposta` com
  * `respondidoPor: "prazo"`). Lê só a cauda do jsonl da sessão, sem parsear o histórico inteiro; erro de leitura = `false`, e a recusa segue a de sempre.
  */
-export function fechadaPorPrazo(raiz: string, apelido: string, perguntaId: string): boolean {
+export function fechadaPorPrazo(raiz: string, apelido: string, perguntaId: string, slug?: string): boolean {
   try {
-    const fd = openSync(join(caminhos(raiz).sessoes, `arq-${apelido}.jsonl`), 'r')
+    const fd = openSync(join(caminhos(raiz).sessoes, `${chaveDaSessao(raiz, apelido, slug)}.jsonl`), 'r')
     try {
       const tamanho = fstatSync(fd).size
       const inicio = Math.max(0, tamanho - CAUDA_DO_JSONL)
@@ -143,10 +151,10 @@ export function fechadaPorPrazo(raiz: string, apelido: string, perguntaId: strin
 
 const RECUSA_DO_PRAZO = 'O prazo venceu e a Arquiteta seguiu a recomendação, então este cartão já fechou. Para mudar, mande um recado à atividade ou devolva o merge.'
 
-async function responderPergunta(raiz: string, apelido: string, pergunta: Pergunta | null, p: Record<string, unknown>, checar: ChecarSessao, lancar?: Lancar): Promise<Resultado> {
-  if (!pergunta && typeof p.perguntaId === 'string' && fechadaPorPrazo(raiz, apelido, p.perguntaId)) return recusa(409, 'fechada-por-prazo', RECUSA_DO_PRAZO)
+async function responderPergunta(raiz: string, apelido: string, pergunta: Pergunta | null, p: Record<string, unknown>, checar: ChecarSessao, lancar?: Lancar, slug?: string): Promise<Resultado> {
+  if (!pergunta && typeof p.perguntaId === 'string' && fechadaPorPrazo(raiz, apelido, p.perguntaId, slug)) return recusa(409, 'fechada-por-prazo', RECUSA_DO_PRAZO)
   if (!pergunta) return recusa(409, 'sem-pergunta', 'A Arquiteta não está esperando resposta nesta atividade. Talvez ela já tenha recebido a resposta por outro caminho.')
-  if (typeof p.perguntaId === 'string' && p.perguntaId !== pergunta.id && fechadaPorPrazo(raiz, apelido, p.perguntaId)) return recusa(409, 'fechada-por-prazo', RECUSA_DO_PRAZO)
+  if (typeof p.perguntaId === 'string' && p.perguntaId !== pergunta.id && fechadaPorPrazo(raiz, apelido, p.perguntaId, slug)) return recusa(409, 'fechada-por-prazo', RECUSA_DO_PRAZO)
   if (typeof p.perguntaId !== 'string' || p.perguntaId !== pergunta.id)
     return recusa(409, 'pergunta-mudou', 'Esta pergunta já não é a que está aberta. A tela vai se atualizar com a pergunta atual.')
 
@@ -170,14 +178,14 @@ async function responderPergunta(raiz: string, apelido: string, pergunta: Pergun
   }
 
   const sessoes = caminhos(raiz).sessoes
-  const arquivo = join(sessoes, `arq-${apelido}.resposta.json`)
+  const arquivo = join(sessoes, `${chaveDaSessao(raiz, apelido, slug)}.resposta.json`)
   if (existsSync(arquivo)) return recusa(409, 'resposta-pendente', 'Já há uma resposta esperando a Arquiteta ler. Espere alguns segundos.')
-  if (!(await checar(apelido))) {
+  if (!(await checar(apelido, slug))) {
     if (!lancar) return recusa(409, 'sessao-parada', 'A sessão da Arquiteta não está de pé, então ninguém leria esta resposta.')
     // O app v1 relançava a sessão com a resposta; a web só recusava, e o Jean (que usa só a web desde 17/10)
     // ficava sem saída — a 1ª atividade de correção da REIN parou assim em 23/10.
     try {
-      await relancarComResposta(raiz, apelido, pergunta, gravado, lancar)
+      await relancarComResposta(raiz, apelido, pergunta, gravado, lancar, slug)
     } catch (err) {
       return recusa(409, 'sessao-parada', `A sessão da Arquiteta não está de pé, e não consegui relançá-la com a resposta: ${String((err as Error)?.message ?? err).slice(0, 200)}`)
     }
@@ -201,7 +209,7 @@ export function gravarResposta(arquivo: string, gravado: Gravado): void {
  * (`trabalho.ts`) e do vigia da VPS. A pergunta e as sobras da sessão anterior saem, para o vigia não achar que
  * alguém ainda espera o Jean.
  */
-export async function relancarComResposta(raiz: string, apelido: string, pergunta: Pergunta, gravado: { texto: string; aprovado?: boolean }, lancar: Lancar): Promise<void> {
+export async function relancarComResposta(raiz: string, apelido: string, pergunta: Pergunta, gravado: { texto: string; aprovado?: boolean }, lancar: Lancar, slug?: string): Promise<void> {
   const gate = pergunta.tipo === 'gate-spec' || pergunta.tipo === 'gate-plano' || pergunta.tipo === 'gate-merge' || pergunta.tipo === 'gate-conclusao'
   const texto =
     'O Jean respondeu o que você tinha perguntado — mas a sessão que perguntou não estava mais de pé, então você está sendo relançada com a resposta em mãos.\n\n' +
@@ -210,7 +218,7 @@ export async function relancarComResposta(raiz: string, apelido: string, pergunt
       ? `Isso era um pedido de ok, e ele ${gravado.aprovado ? 'APROVOU' : 'NÃO aprovou'}. Refaça a mesma chamada: a resposta já está carregada e volta na hora, sem perguntar de novo.\n\n`
       : 'Retome de onde parou levando isso em conta.\n\n') +
     'Sua memória é a pasta da atividade: releia o que está lá antes de agir.'
-  await relancarComPedido(raiz, apelido, texto, { tipo: pergunta.tipo, texto: gravado.texto, aprovado: gravado.aprovado === true }, lancar)
+  await relancarComPedido(raiz, apelido, texto, { tipo: pergunta.tipo, texto: gravado.texto, aprovado: gravado.aprovado === true }, lancar, slug)
 }
 
 /**
@@ -218,18 +226,18 @@ export async function relancarComResposta(raiz: string, apelido: string, pergunt
  * uma ferramenta, e sem sessão não há retorno de ferramenta nenhum. Relança a Arquiteta com o recado como o pedido,
  * pelo mesmo caminho da resposta — só que sem `respostaPrevia`, porque aqui não há pergunta aberta para responder.
  */
-export async function relancarComRecado(raiz: string, apelido: string, recado: string, lancar: Lancar): Promise<void> {
+export async function relancarComRecado(raiz: string, apelido: string, recado: string, lancar: Lancar, slug?: string): Promise<void> {
   const texto =
     'O Jean mandou um recado para esta atividade — mas a sessão que a conduzia não estava mais de pé, então você está sendo relançada com o recado em mãos.\n\n' +
     `O recado dele:\n\n${recado}\n\n` +
     'Retome de onde parou levando isso em conta.\n\n' +
     'Sua memória é a pasta da atividade: releia o que está lá antes de agir.'
-  await relancarComPedido(raiz, apelido, texto, null, lancar)
+  await relancarComPedido(raiz, apelido, texto, null, lancar, slug)
 }
 
 /** O que as duas relançadas têm em comum: o pedido novo sobre o anterior, a limpeza das sobras e o `lancar`. */
-async function relancarComPedido(raiz: string, apelido: string, texto: string, respostaPrevia: { tipo: string; texto: string; aprovado: boolean } | null, lancar: Lancar): Promise<void> {
-  const chave = `arq-${apelido.replace(/[^A-Za-z0-9._-]/g, '_')}`
+async function relancarComPedido(raiz: string, apelido: string, texto: string, respostaPrevia: { tipo: string; texto: string; aprovado: boolean } | null, lancar: Lancar, slug?: string): Promise<void> {
+  const chave = chaveDaSessao(raiz, apelido, slug)
   const arq = (sufixo: string) => join(caminhos(raiz).sessoes, `${chave}${sufixo}`)
   const anterior = JSON.parse(readFileSync(arq('.pedido.json'), 'utf8')) as Record<string, unknown>
   if (!anterior.projeto) throw new Error('o pedido anterior não diz onde o projeto mora')
@@ -247,8 +255,11 @@ async function relancarComPedido(raiz: string, apelido: string, texto: string, r
   const { sessao, modelo } = ultimaSessao(arq('.jsonl'))
   // Antes do ok do plano a condução é Opus; o modelo pós-gate de uma atividade anterior faria a SPEC desta nascer em
   // Sonnet (aconteceu na relançada do vigia, 23/10). Depois do gate, o modelo em que a sessão estava.
-  const estado = listar(raiz).emCurso.find((a) => a.apelido === apelido)?.estado
-  await lancar(chave, antesDoGate(estado) ? MODELO_ARQUITETA : modelo || MODELO_ARQUITETA, sessao)
+  // Com a atividade em mãos (a chave dela), o estado é o DELA: `find` só pelo apelido pegaria a primeira do projeto, que em paralelo é outra.
+  // Sem executor segue como sempre (uma só por projeto).
+  const daAtividade = !!slug && chave === `at-${slug}`
+  const estado = listar(raiz).emCurso.find((a) => (daAtividade ? a.slug === slug : a.apelido === apelido))?.estado
+  await lancar(chave, antesDoGate(estado) ? MODELO_ARQUITETA : modelo || MODELO_ARQUITETA, sessao, { apelido, ...(daAtividade ? { slug } : {}) })
 }
 
 /**

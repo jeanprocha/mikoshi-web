@@ -461,6 +461,12 @@ export type ResumoProjeto = Projeto & {
   falhou: { mensagem: string; em: string | null; login: boolean; /** `repositorios-invalidos`: a ponte não abriu a atividade por causa da lista da ficha (a mensagem vem inteira). */ tipo?: 'repositorios-invalidos' } | null
   /** Pergunta da Arquiteta feita antes de existir atividade em curso (no onboarding, por exemplo). */
   perguntaSolta: Pergunta | null
+  /**
+   * Só em projeto com executor (marco 2, atividades em paralelo): `vivas` são as atividades ativas do projeto (a `recebida` conta), `teto` o
+   * máximo por projeto que o executor anuncia, `total` as ativas de todos os projetos do mesmo executor e `tetoTotal` o máximo da soma
+   * (`null` = o executor não limita a soma). Ausente: a Arquiteta do projeto é uma só e `arquiteta` diz se está livre, como sempre.
+   */
+  paralelo?: { vivas: number; teto: number; total: number; tetoTotal: number | null }
 }
 
 // ---- A Conversa (E2 e §11 de docs/CONVERSA-NA-WEB.md): Claude Code puro dentro da web. A CHAVE diz qual: `principal` (a

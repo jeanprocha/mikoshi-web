@@ -344,7 +344,7 @@ function AppMesa() {
                 }
               />
             ) : detalhe ? (
-              <Trabalho taskDaAtividade={tasksDoWs.dados?.tasks.find((t) => t.atividades.includes(detalhe.resumo.slug))?.id ?? null} aoAbrirTask={(id) => ir({ tipo: 'task', apelido: detalhe.resumo.apelido, id })} detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} bancoAberto={bancoAberto} aoAbrirBanco={abrirBanco} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
+              <Trabalho taskDaAtividade={tasksDoWs.dados?.tasks.find((t) => t.atividades.includes(detalhe.resumo.slug))?.id ?? null} aoAbrirTask={(id) => ir({ tipo: 'task', apelido: detalhe.resumo.apelido, id })} detalhe={detalhe} linhas={linhas} desdeVivo={desdeVivo} conexao={conexao} agora={agora} conversa={conversaDaAtividade} gavetaAberta={gaveta.aberta} terminalAberto={terminalAberto} aoAbrirTerminal={abrirTerminal} bancoAberto={bancoAberto} aoAbrirBanco={abrirBanco} aoChamarPasta={abrirGaveta} aoAbrirAtividade={abrirAtividade} aoMudar={() => (reler(), relerProjetos())} arquiteta={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.arquiteta} paralelo={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.paralelo} falhou={projetos?.find((p) => p.apelido === detalhe.resumo.apelido)?.falhou ?? null} />
             ) : (
               <main className="trabalho">
                 <div className="vazio">

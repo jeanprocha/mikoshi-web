@@ -114,7 +114,7 @@ export function AtividadesDoProjeto({ apelido, qual }: { apelido: string; qual: 
                 <div key={r.slug} className="c-registrada">
                   <h3>{r.titulo}</h3>
                   <p className="c-de">ainda sem rodar</p>
-                  <AcoesDaRegistrada slug={r.slug} apelido={apelido} titulo={r.titulo} arquiteta={registrado?.arquiteta} aoAbrir={abrir} aoMudar={mudou} />
+                  <AcoesDaRegistrada slug={r.slug} apelido={apelido} titulo={r.titulo} arquiteta={registrado?.arquiteta} paralelo={registrado?.paralelo} aoAbrir={abrir} aoMudar={mudou} />
                 </div>
               ))
             : visiveis.map((r) => (

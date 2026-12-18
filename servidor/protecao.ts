@@ -21,7 +21,8 @@ import type { RepositorioDoProjeto } from '../compartilhado/tipos.ts'
 import { caminhos } from './config.ts'
 import { gravarPoliticaDaTela, lerPoliticaDaTela, repositoriosDaArquiteta } from './gitprojeto.ts'
 import { acimaDoTeto, LIMITES_DA_FICHA } from './limites-da-ficha.ts'
-import { chaveDe, lerProjetos } from './projetos.ts'
+import { lerProjetos } from './projetos.ts'
+import { chavesDoProjeto } from './sessao-chave.ts'
 
 type Recusa = { ok: false; status: 400 | 404 | 409 | 500; codigo: string; mensagem: string }
 const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Recusa => ({ ok: false, status, codigo, mensagem })
@@ -277,7 +278,7 @@ export async function salvarRegrasRepositorio(raiz: string, apelido: string, cor
  * 17/11 (REIN, Ctrl-e acha o C7): a Arquiteta pediu ao Jean para ampliar o "escrita só em" do Ctrle no meio da atividade; ele salvou,
  * respondeu o cartão, e a guarda seguiu negando: a ponte recebe a lista de repositórios UMA vez, no pedido de abertura. A saída foi
  * cancelar a atividade e reenviar o pedido (12 minutos). Agora cada vez que as regras de um repositório são salvas a lista inteira,
- * como a Arquiteta a recebe, vai para `sessoes/arq-<apelido>.repositorios.json`, com a hora. A ponte que está rodando relê o arquivo
+ * como a Arquiteta a recebe, vai para `sessoes/<chave>.repositorios.json` (a `arq-<apelido>`, ou a `at-<slug>` de cada atividade ativa no projeto com executor), com a hora. A ponte que está rodando relê o arquivo
  * a cada retorno de ferramenta e aplica as REGRAS (escrita só em, protegidos, merge do Jean) aos repositórios que já tinha; a que
  * nascer depois ignora o que for mais velho que ela (a lista dela já veio com a regra). Falha aqui não desfaz o que foi salvo.
  */
@@ -285,10 +286,15 @@ export function avisarASessaoDasRegras(raiz: string, apelido: string): void {
   try {
     const sessoes = caminhos(raiz).sessoes
     if (!existsSync(sessoes)) return
-    const arquivo = join(sessoes, `${chaveDe(apelido)}.repositorios.json`)
-    const temporario = `${arquivo}.web-${process.pid}-${Date.now()}`
-    writeFileSync(temporario, `${JSON.stringify({ em: new Date().toISOString(), repositorios: repositoriosDaArquiteta(raiz, apelido) })}\n`, 'utf8')
-    renameSync(temporario, arquivo)
+    const conteudo = `${JSON.stringify({ em: new Date().toISOString(), repositorios: repositoriosDaArquiteta(raiz, apelido) })}\n`
+    // Com executor cada atividade ativa tem a sessão dela (`at-<slug>`), e todas precisam saber da regra nova; sem, é a `arq-` do projeto.
+    // A `arq-` do onboarding também recebe: é a sessão que ainda pode estar de pé sem atividade.
+    for (const { chave } of chavesDoProjeto(raiz, apelido)) {
+      const arquivo = join(sessoes, `${chave}.repositorios.json`)
+      const temporario = `${arquivo}.web-${process.pid}-${Date.now()}`
+      writeFileSync(temporario, conteudo, 'utf8')
+      renameSync(temporario, arquivo)
+    }
   } catch {
     // a regra já está salva; a sessão em curso só não fica sabendo
   }

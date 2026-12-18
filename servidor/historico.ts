@@ -1,10 +1,10 @@
 // O histórico de uma atividade: os eventos que a ponte escreve no JSONL.
 //
 // Duas fontes. Atividade fechada: `backlog/<slug>/sessao.jsonl`, arquivado na
-// conclusão. Atividade viva: `mikoshi-ponte/sessoes/arq-<apelido>.jsonl`, UM
-// arquivo por projeto, em que `rodar-arquiteta.sh` acrescenta (`>>`) cada
-// rodada. Por isso o arquivo vivo pode ter eventos de outra atividade do mesmo
-// projeto, e o segmentador abaixo separa: cada evento pertence ao slug do
+// conclusão. Atividade viva: `mikoshi-ponte/sessoes/<chave>.jsonl`, em que
+// `rodar-arquiteta.sh` acrescenta (`>>`) cada rodada. A chave é `arq-<apelido>` (UM arquivo por projeto) ou, no projeto com executor,
+// `at-<slug>` (um por atividade: `servidor/sessao-chave.ts`). No arquivo por projeto o arquivo vivo pode ter eventos de outra atividade
+// do mesmo projeto, e o segmentador abaixo separa (no `at-` ele só tem o que sobrou de antes da atividade): cada evento pertence ao slug do
 // último evento `atividade` visto; o que vem antes do primeiro `atividade` de
 // uma rodada (a abertura da sessão, o `estado_da_atividade`) pertence ao slug
 // que aparecer logo depois.
@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { localizar, lerAtividade } from './atividades.ts'
 import { caminhos } from './config.ts'
+import { chaveDaSessao } from './sessao-chave.ts'
 
 export type Evento = { seq: number; event: string; em?: string; [campo: string]: unknown }
 
@@ -175,7 +176,7 @@ export function fonteDoHistorico(raiz: string, slug: string): FonteHistorico | n
   if (onde.local === 'backlog') return { arquivo: join(onde.pasta, 'sessao.jsonl'), vivo: false }
   const a = lerAtividade(onde.pasta)
   if (!a) return null
-  return { arquivo: join(caminhos(raiz).sessoes, `arq-${a.apelido}.jsonl`), vivo: true }
+  return { arquivo: join(caminhos(raiz).sessoes, `${chaveDaSessao(raiz, a.apelido, slug)}.jsonl`), vivo: true }
 }
 
 /**

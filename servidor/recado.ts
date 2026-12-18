@@ -4,7 +4,10 @@
 // ssh), e cancelar uma atividade em andamento exigia devolver um gate com o texto certo. Aqui a web grava o mesmo
 // arquivo, no mesmo formato que a ponte lê:
 //
-//   ~/mikoshi-ponte/sessoes/arq-<apelido>.recado.json   →   {"texto","em"}\n
+//   ~/mikoshi-ponte/sessoes/<chave>.recado.json   →   {"texto","em"}\n
+//
+// A `<chave>` é a da sessão que lê: `at-<slug>` para a atividade de um projeto com executor, `arq-<apelido>` nos demais
+// (`servidor/sessao-chave.ts`). Com executor, o recado de uma atividade nunca vai para a sessão de outra do mesmo projeto.
 //
 // A ponte (`ponte-arquiteta.mjs#recadoPendente`) o lê a cada retorno de ferramenta, usa `texto` e apaga o arquivo; a
 // Arquiteta vê o texto anexado ao resultado da ferramenta ("Recado do Jean, chegado agora"). Não interrompe nada.
@@ -17,11 +20,12 @@
 
 import { existsSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ESTADOS_ATIVOS, detalhe, lerPergunta } from './atividades.ts'
+import { ESTADOS_ATIVOS, detalhe, lerPerguntaDaAtividade } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { recusaDoExecutor } from './executor.ts'
-import { chaveDe, type Lancar, lerProjetos } from './projetos.ts'
+import { type Lancar, lerProjetos } from './projetos.ts'
 import { type ChecarSessao, LIMITE_TEXTO, relancarComRecado } from './respostas.ts'
+import { chaveDaSessao } from './sessao-chave.ts'
 
 export type ResultadoRecado =
   | { ok: true; entrega: 'gravado' | 'relancada'; /** A Arquiteta está esperando uma resposta do Jean: ela só lê o recado depois dela. */ esperaResposta: boolean; mensagem: string }
@@ -66,11 +70,11 @@ async function entregar(raiz: string, slug: string, texto: string, oQue: 'recado
     return recusa(409, 'atividade-parada', 'Só dá para mandar recado a uma atividade em andamento.')
   const apelido = d.resumo.apelido
   const sessoes = caminhos(raiz).sessoes
-  const arquivo = join(sessoes, `${chaveDe(apelido)}.recado.json`)
+  const arquivo = join(sessoes, `${chaveDaSessao(raiz, apelido, slug)}.recado.json`)
   // Pergunta aberta = a Arquiteta parou esperando o Jean. Viva, ela lê o recado ao receber a resposta.
-  const esperaResposta = lerPergunta(raiz, apelido) !== null
+  const esperaResposta = lerPerguntaDaAtividade(raiz, apelido, slug) !== null
 
-  if (await checar(apelido)) {
+  if (await checar(apelido, slug)) {
     // A ponte guarda um recado só por vez (o arquivo é um): gravar por cima perderia o que ela ainda não leu.
     if (existsSync(arquivo)) return recusa(409, 'recado-pendente', 'Já há um recado esperando a Arquiteta ler. Espere ela ler o anterior (na próxima volta) para mandar outro.')
     // Escrita atômica, como a resposta: a ponte lê o arquivo inteiro ou nada (JSON pela metade ela deixa para a próxima).
@@ -90,7 +94,7 @@ async function entregar(raiz: string, slug: string, texto: string, oQue: 'recado
   // apagaria a pergunta sem o Jean tê-la respondido.
   if (esperaResposta) return recusa(409, 'sessao-parada-com-pergunta', 'A sessão da Arquiteta está parada e ela deixou uma pergunta aberta. Responda a pergunta (isso a relança, levando a sua resposta) e mande o ' + oQue + ' depois.')
   try {
-    await relancarComRecado(raiz, apelido, texto, lancar)
+    await relancarComRecado(raiz, apelido, texto, lancar, slug)
   } catch (err) {
     return recusa(409, 'sessao-parada', `A sessão da Arquiteta não está de pé, e não consegui relançá-la com o ${oQue}: ${String((err as Error)?.message ?? err).slice(0, 200)}`)
   }

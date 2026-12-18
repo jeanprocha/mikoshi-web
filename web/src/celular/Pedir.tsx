@@ -3,6 +3,7 @@
 // teste não existe no celular.
 
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { frasesDoTeto, vagaDoProjeto } from '../../../compartilhado/paralelo.ts'
 import { abrirAtividade } from '../dados.ts'
 import { projeto as nomeDoProjeto } from '../formatos.ts'
 import { Barra, corDaLinha, Sigla, useDados } from './pecas.tsx'
@@ -64,7 +65,7 @@ export function Pedir({ apelido }: { apelido: string | null }) {
   useEffect(() => {
     if (escolhido || !projetos?.length) return
     const ultimo = lembrado()
-    setEscolhido((projetos.find((x) => x.apelido === ultimo) ?? projetos.find((x) => x.arquiteta === 'livre') ?? projetos[0]!).apelido)
+    setEscolhido((projetos.find((x) => x.apelido === ultimo) ?? projetos.find((x) => !vagaDoProjeto(x).ocupada) ?? projetos[0]!).apelido)
   }, [projetos, escolhido])
 
   useEffect(() => {
@@ -72,7 +73,9 @@ export function Pedir({ apelido }: { apelido: string | null }) {
   }, [envio.fase])
 
   const atual = projetos?.find((x) => x.apelido === escolhido) ?? null
-  const ocupada = atual !== null && atual.arquiteta !== 'livre'
+  // Com `paralelo` (projeto com executor) só o teto trava; sem ele, a Arquiteta única do projeto precisa estar livre.
+  const vaga = vagaDoProjeto(atual)
+  const ocupada = vaga.ocupada
   const enviando = envio.fase === 'enviando'
   const podeEntregar = atual !== null && !ocupada && !enviando && texto.trim() !== ''
   const perguntaAberta = atual?.arquiteta === 'espera-voce' ? lista?.emCurso.find((a) => a.apelido === atual.apelido && a.perguntaAberta) : undefined
@@ -162,7 +165,9 @@ export function Pedir({ apelido }: { apelido: string | null }) {
 
             {ocupada && atual && (
               <p className="c-ocupada" role="status">
-                {atual.arquiteta === 'trabalhando' ? (
+                {vaga.teto ? (
+                  <>{frasesDoTeto(vaga.teto, nomeDoProjeto(atual.apelido))}</>
+                ) : atual.arquiteta === 'trabalhando' ? (
                   <>A Arquiteta já está trabalhando em {nomeDoProjeto(atual.apelido)}. Uma atividade por vez em cada projeto: espere ela terminar.</>
                 ) : (
                   <>

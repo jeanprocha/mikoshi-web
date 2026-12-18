@@ -22,15 +22,16 @@
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Projeto, ResumoProjeto } from '../compartilhado/tipos.ts'
+import type { Pergunta, Projeto, ResumoProjeto } from '../compartilhado/tipos.ts'
 import { type PedidoDeTeste, pedidoDeTesteDe } from '../compartilhado/teste.ts'
 import { ESTADOS_ATIVOS, lerPergunta, listar, type ReterCartao } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { lerReferencia } from './teste.ts'
 import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
-import { falhaDeLancamento, recusaDoExecutor } from './executor.ts'
+import { falhaDeLancamento, recusaDeTeto, recusaDoExecutor, situacaoDoParalelo } from './executor.ts'
 import type { ChecarSessao } from './respostas.ts'
+import { chaveDaSessao, chaveDoProjeto, chavesDoProjeto, executorValido, projetoComExecutor } from './sessao-chave.ts'
 
 /** O mesmo `MODELO_ARQUITETA` da v1 (`trabalho.ts`): a Arquiteta é sempre Opus. */
 export const MODELO_ARQUITETA = process.env.MIKOSHI_MODELO_ARQUITETA || 'claude-opus-5-5'
@@ -39,9 +40,15 @@ const APELIDO = /^[a-z0-9][a-z0-9._-]{0,40}$/
 
 /** Sobe a sessão tmux da Arquiteta; o pedido e os arquivos já estão prontos. */
 /** `sessao`: o id da sessão a retomar (a Arquiteta continua a conversa); vazio, sessão nova. */
-export type Lancar = (chave: string, modelo: string, sessao?: string) => Promise<void>
+/**
+ * `alvo` diz DE QUEM é a chave: o apelido do projeto e, na atividade de projeto com executor, o slug. A chave sozinha não basta: `at-<slug>`
+ * não carrega o apelido, e deduzi-lo da chave (`replace(/^arq-/, '')`) errava justamente na atividade em paralelo.
+ */
+export type AlvoDoLancamento = { apelido: string; slug?: string }
+export type Lancar = (chave: string, modelo: string, sessao: string, alvo: AlvoDoLancamento) => Promise<void>
 
-export const chaveDe = (apelido: string) => `arq-${apelido.replace(/[^A-Za-z0-9._-]/g, '_')}`
+/** A chave `arq-<apelido>` (sessão sem atividade, ou projeto sem executor). A da atividade, que pode ser `at-<slug>`, é `chaveDaSessao`. */
+export const chaveDe = (apelido: string) => chaveDoProjeto(apelido)
 
 export function lerProjetos(raiz: string): Projeto[] {
   const arquivo = join(raiz, 'mikoshi-web', 'projetos.json')
@@ -79,7 +86,8 @@ export function lerProjetos(raiz: string): Projeto[] {
       ...(typeof nome === 'string' && nome.trim() ? { nome: nome.trim() } : {}),
       ...(typeof criadoEm === 'string' ? { criadoEm } : {}),
       // Precisa sobreviver à leitura: `criarProjeto` e companhia regravam o registro a partir daqui, e perder o campo mandaria o projeto de volta ao tmux.
-      ...(typeof executor === 'string' && executor.trim() ? { executor: executor.trim() } : {})
+      // Nome fora de [A-Za-z0-9._-]{1,40} vale como sem executor (a ponte decide igual): não vira nome de arquivo nem recusa por "fora do ar".
+      ...(executorValido(executor) ? { executor: executorValido(executor) as string } : {})
     })
   }
   return projetos.sort((x, y) => x.apelido.localeCompare(y.apelido))
@@ -95,8 +103,31 @@ export async function resumirProjetos(raiz: string, checar: ChecarSessao, reter?
       const recentes = [...deste].sort((x, y) => Date.parse(y.criadaEm) - Date.parse(x.criadaEm))
       const andando = emCurso.filter((a) => a.apelido === p.apelido && ESTADOS_ATIVOS.includes(a.estado))
       // 12/11: o cartão que a tela ainda segura (o chat avaliando) não conta como "espera você".
-      const pergunta = existsSync(join(sessoes, `${chaveDe(p.apelido)}.pergunta.json`)) && !(andando.length > 0 && !andando.some((a) => a.perguntaAberta))
-      const viva = await checar(p.apelido)
+      const arqPergunta = existsSync(join(sessoes, `${chaveDe(p.apelido)}.pergunta.json`))
+      let pergunta: boolean
+      let viva: boolean
+      let falhou: ResumoProjeto['falhou']
+      let perguntaSolta: Pergunta | null
+      if (p.executor) {
+        // Marco 2: cada atividade tem a sessão e o cartão dela, e a `arq-` só sobra para o onboarding. O projeto está `trabalhando` se
+        // QUALQUER sessão está viva e `espera-voce` se QUALQUER cartão está aberto (o da atividade, já descontado o que a tela retém, ou o solto).
+        pergunta = arqPergunta || andando.some((a) => a.perguntaAberta)
+        const chaves = chavesDoProjeto(raiz, p.apelido)
+        const estado = await Promise.all(chaves.map(async (c) => ({ chave: c.chave, viva: await checar(p.apelido, c.slug) })))
+        viva = estado.some((e) => e.viva)
+        // A falha de uma atividade que não subiu aparece mesmo com outra viva: só as chaves vivas ficam de fora.
+        falhou = ultimaFalha(raiz, p.apelido, new Set(estado.filter((e) => e.viva).map((e) => e.chave)))
+        // Com executor o `arq-` nunca é de atividade: a pergunta dele é sempre a solta (do onboarding).
+        perguntaSolta = arqPergunta ? lerPergunta(raiz, p.apelido) : null
+      } else {
+        pergunta = arqPergunta && !(andando.length > 0 && !andando.some((a) => a.perguntaAberta))
+        viva = await checar(p.apelido)
+        falhou = viva ? null : ultimaFalha(raiz, p.apelido)
+        // Só atividade ANDANDO dona a pergunta: as só registradas (sub-atividades esperando a vez) não.
+        // Contá-las escondia a pergunta feita antes de abrir a atividade (REIN, 2026-10-21).
+        perguntaSolta = pergunta && !andando.length ? lerPergunta(raiz, p.apelido) : null
+      }
+      const paralelo = situacaoDoParalelo(raiz, p)
       return {
         ...p,
         arquiteta: pergunta ? 'espera-voce' : viva ? 'trabalhando' : 'livre',
@@ -104,10 +135,9 @@ export async function resumirProjetos(raiz: string, checar: ChecarSessao, reter?
         concluidas: deste.filter((a) => a.local === 'backlog').length,
         ultimaEm: recentes[0]?.criadaEm ?? null,
         recentes: recentes.slice(0, 3).map((a) => ({ slug: a.slug, titulo: a.titulo, estado: a.estado, local: a.local, criadaEm: a.criadaEm, ...(a.respondida ? { respondida: a.respondida } : {}), ...(a.encerradaSemCodigo ? { encerradaSemCodigo: a.encerradaSemCodigo } : {}) })),
-        falhou: viva ? null : ultimaFalha(raiz, p.apelido),
-        // Só atividade ANDANDO dona a pergunta: as só registradas (sub-atividades esperando a vez) não.
-        // Contá-las escondia a pergunta feita antes de abrir a atividade (REIN, 2026-10-21).
-        perguntaSolta: pergunta && !andando.length ? lerPergunta(raiz, p.apelido) : null,
+        falhou,
+        perguntaSolta,
+        ...(paralelo ? { paralelo } : {}),
         onboarding: (() => {
           const o = estadoOnboarding(raiz, p.apelido)
           return { falta: o.falta, naFila: o.fila.pedidos.length, bloqueio: o.fila.bloqueio }
@@ -182,7 +212,10 @@ export function criarRecebida(raiz: string, apelido: string, pedido: string, ago
   // Uma recebida que ficou para trás (a sessão caiu antes de a Arquiteta decidir) não pode virar a dona deste
   // pedido: a Arquiteta assume a ativa mais antiga. Ela fecha como respondida (o mesmo fim que a ponte dá à recebida
   // que não virou trabalho: concluída com `respondida`, nunca cancelada) e vai para o backlog, com o porquê.
-  for (const s of existsSync(c.atividades) ? readdirSync(c.atividades) : []) {
+  // Projeto com executor (marco 2) NÃO fecha: lá cada atividade tem a própria sessão e a própria chave, então a outra `recebida` é
+  // uma atividade legítima que acabou de abrir em paralelo, e fechá-la mataria um pedido do Jean que ninguém decidiu abandonar.
+  const comExecutor = projetoComExecutor(raiz, apelido)
+  for (const s of !comExecutor && existsSync(c.atividades) ? readdirSync(c.atividades) : []) {
     const arq = join(c.atividades, s, 'atividade.json')
     try {
       const a = JSON.parse(readFileSync(arq, 'utf8')) as { apelido?: string; estado?: string }
@@ -195,7 +228,9 @@ export function criarRecebida(raiz: string, apelido: string, pedido: string, ago
       // pasta sem atividade.json legível: não é desta conta
     }
   }
-  const base = `${apelido}-${data}-${texto}`
+  // O slug vira parte da chave `at-<slug>` (só `[a-z0-9-]`, até 160), e o apelido pode ter `.` e `_`: no projeto com executor eles viram `-`.
+  const prefixo = comExecutor ? apelido.replace(/[^a-z0-9-]/g, '-') : apelido
+  const base = `${prefixo}-${data}-${texto}`
   let slug = base
   for (let n = 2; existsSync(join(c.atividades, slug)) || existsSync(join(c.backlog, slug)); n++) slug = `${base}-${n}`
   const pasta = join(c.atividades, slug)
@@ -248,12 +283,20 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
   if (cru.length > LIMITE_PEDIDO) return { ok: false, status: 400, codigo: 'pedido-invalido', mensagem: `O pedido vai até ${LIMITE_PEDIDO} caracteres.` }
   const pedido = cru.trim()
 
+  // O modo teste renomeia a pasta da atividade (`-teste-N`) depois de aberta, e a chave `at-<slug>` da sessão é o nome da pasta: a
+  // sessão ficaria com os arquivos de um slug que já não existe. Recusado antes de qualquer outra coisa, executor no ar ou não.
+  if (teste && projeto.executor) return { ok: false, status: 400, codigo: 'teste-nao-suportado', mensagem: `O modo teste ainda não roda em projeto com executor (${projeto.apelido} usa o "${projeto.executor}"). Abra a rodada num projeto sem executor.` }
+
   // Projeto com executor fora do ar: recusa ANTES de criar a atividade e de gravar o pedido. Aceitar deixaria uma `recebida`
   // esperando uma sessão que ninguém sobe. (Responder cartão e mandar recado não passam por aqui: ficam gravados e o executor atende ao voltar.)
   const foraDoAr = recusaDoExecutor(raiz, projeto)
   if (foraDoAr) return { ok: false, status: 503, codigo: 'executor-fora-do-ar', mensagem: foraDoAr }
 
-  if (await checar(apelido))
+  // Projeto novo sem .IA: o pedido espera na fila e o onboarding vai na frente.
+  const precisa = estadoOnboarding(raiz, apelido).falta
+  // Sem executor, a Arquiteta é UMA por projeto: sessão viva = ocupada. Com executor cada atividade tem a sua; só o onboarding
+  // (a sessão `arq-`) ainda é única, então só ele espera a sessão `arq-` descer.
+  if ((!projeto.executor || precisa) && (await checar(apelido)))
     return {
       ok: false,
       status: 409,
@@ -261,11 +304,16 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
       mensagem: `A Arquiteta já está trabalhando no ${apelido}. Espere ela terminar ou responda o que ela perguntou.`
     }
 
-  // Projeto novo sem .IA: o pedido espera na fila e o onboarding vai na frente.
-  const precisa = estadoOnboarding(raiz, apelido).falta
   // A fila do onboarding guarda só o texto do pedido: a marca de teste se perderia no caminho, e a rodada subiria como
   // atividade comum, com o Jean de verdade respondendo e o merge pedido. Melhor recusar do que rodar errado.
   if (teste && precisa) return { ok: false, status: 409, codigo: 'teste-sem-onboarding', mensagem: 'Este projeto ainda não tem a documentação (.IA): faça o onboarding antes de abrir uma rodada de teste.' }
+  // O teto de atividades em paralelo (só com executor). SÍNCRONO, sem `await` daqui até o `criarRecebida`: a pasta que ele cria é o que
+  // passa a contar, e com um `await` no meio duas aberturas no mesmo instante leriam o mesmo número e passariam as duas. No onboarding
+  // ainda não há atividade (o pedido espera na fila), então não conta.
+  if (!precisa) {
+    const teto = recusaDeTeto(raiz, projeto)
+    if (teto) return { ok: false, status: 409, codigo: teto.codigo, mensagem: teto.mensagem }
+  }
   // A atividade do pedido nasce antes de a Arquiteta subir (ela a encontra ao começar). No onboarding, não:
   // o pedido espera na fila e quem roda primeiro é a atividade do onboarding.
   const recebida = precisa ? null : criarRecebida(raiz, apelido, pedido)
@@ -273,13 +321,13 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
     if (precisa) {
       enfileirar(raiz, apelido, pedido)
       await lancarOnboarding(raiz, projeto, lancar)
-    } else await lancarArquiteta(raiz, projeto, pedido, pedido, lancar, { comRepositorios: true, ...(teste ? { teste } : {}) })
+    } else await lancarArquiteta(raiz, projeto, pedido, pedido, lancar, { comRepositorios: true, ...(teste ? { teste } : {}), ...(recebida ? { slug: recebida.slug } : {}) })
   } catch (err) {
     if (recebida) rmSync(recebida.pasta, { recursive: true, force: true })
     const msg = String(err instanceof Error ? err.message : err).slice(0, 300)
     return { ok: false, status: 500, codigo: 'falha-ao-lancar', mensagem: `Não consegui subir a Arquiteta: ${msg}` }
   }
-  return { ok: true, chave: chaveDe(apelido), em: new Date().toISOString(), ...(precisa ? { onboarding: true } : {}), ...(recebida ? { slug: recebida.slug } : {}) }
+  return { ok: true, chave: chaveDaSessao(raiz, apelido, recebida?.slug), em: new Date().toISOString(), ...(precisa ? { onboarding: true } : {}), ...(recebida ? { slug: recebida.slug } : {}) }
 }
 
 /**
@@ -291,15 +339,15 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
  * O onboarding não leva — a .IA do projeto mora acima dos repositórios, fora
  * de qualquer um, e no modo de vários repositórios toda fase tem o seu.
  */
-export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: string, mensagemDoJean: string | null, lancar: Lancar, opcoes: { comRepositorios?: boolean; /** G30: abre como rodada de teste (o campo `teste` do `pedido.json`). */ teste?: PedidoDeTeste } = {}) {
-  const chave = chaveDe(projeto.apelido)
+export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: string, mensagemDoJean: string | null, lancar: Lancar, opcoes: { comRepositorios?: boolean; /** G30: abre como rodada de teste (o campo `teste` do `pedido.json`). */ teste?: PedidoDeTeste; /** A atividade desta sessão: com executor, a chave é `at-<slug>` e os arquivos são os dela. */ slug?: string } = {}) {
+  const chave = chaveDaSessao(raiz, projeto.apelido, opcoes.slug)
   const arq = (sufixo: string) => join(caminhos(raiz).sessoes, `${chave}${sufixo}`)
   const temporario = `${arq('.pedido.json')}.web-${process.pid}-${Date.now()}`
   writeFileSync(temporario, abertura(projeto, pedido, mensagemDoJean, opcoes.comRepositorios ? repositoriosDaArquiteta(raiz, projeto.apelido) : [], opcoes.teste), 'utf8')
   renameSync(temporario, arq('.pedido.json'))
   for (const s of ['.interromper', '.jsonl.visto', '.pergunta.json', '.resposta.json', '.recado.json']) rmSync(arq(s), { force: true })
   writeFileSync(arq('.jsonl'), '')
-  await lancar(chave, MODELO_ARQUITETA)
+  await lancar(chave, MODELO_ARQUITETA, '', { apelido: projeto.apelido, ...(opcoes.slug && chave === `at-${opcoes.slug}` ? { slug: opcoes.slug } : {}) })
 }
 
 const rodar = (cmd: string, args: string[]) =>
@@ -326,18 +374,35 @@ export function lancarTmux(raiz: string): Lancar {
   }
 }
 
+export type FalhaDaSessao = { mensagem: string; em: string | null; login: boolean; tipo?: 'repositorios-invalidos' }
+
 /**
- * Se a última sessão da Arquiteta neste projeto morreu com erro (o processo
+ * A falha mais recente entre as sessões do projeto. Sem executor há uma só (`arq-<apelido>`) e vale o que sempre valeu. Com executor
+ * (marco 2) cada atividade ativa tem a própria chave `at-<slug>`, com o `.jsonl` e a falha de lançamento dela, mais a `arq-` do onboarding.
+ * `vivas`: as chaves que estão de pé agora, que não têm falha a mostrar.
+ */
+export function ultimaFalha(raiz: string, apelido: string, vivas: ReadonlySet<string> = new Set()): FalhaDaSessao | null {
+  const achadas = chavesDoProjeto(raiz, apelido)
+    .filter((c) => !vivas.has(c.chave))
+    .map((c) => falhaDaChave(raiz, c.chave))
+    .filter((f): f is FalhaDaSessao => f !== null)
+  // A mais nova primeiro; sem hora vale como a mais velha. O sort é estável: no empate fica a ordem das chaves.
+  const hora = (f: FalhaDaSessao) => (f.em ? Date.parse(f.em) || 0 : 0)
+  return achadas.sort((x, y) => hora(y) - hora(x))[0] ?? null
+}
+
+/**
+ * Se a última sessão da Arquiteta desta chave morreu com erro (o processo
  * saiu com código diferente de 0) e nada começou depois. Lê só o fim do
  * `.jsonl`. Foi o que aconteceu no primeiro onboarding de verdade: o login do
  * Claude Code na VPS tinha expirado, a sessão caiu em um segundo, e a tela
  * dizia "entregue" sem mais nada.
  */
-export function ultimaFalha(raiz: string, apelido: string): { mensagem: string; em: string | null; login: boolean; tipo?: 'repositorios-invalidos' } | null {
-  const arquivo = join(caminhos(raiz).sessoes, `${chaveDe(apelido)}.jsonl`)
+function falhaDaChave(raiz: string, chave: string): FalhaDaSessao | null {
+  const arquivo = join(caminhos(raiz).sessoes, `${chave}.jsonl`)
   // Projeto com executor: o lançamento pode falhar lá (o pedido vai para `fila/falhas/`) sem que sessão nenhuma tenha escrito no
   // `.jsonl`. Só vale se for mais nova que o `.jsonl` (que a sessão escreve ao subir): falha anterior a uma sessão que subiu depois é passado.
-  const remota = falhaDeLancamento(raiz, chaveDe(apelido))
+  const remota = falhaDeLancamento(raiz, chave)
   if (remota) {
     let jsonlEm = 0
     try {
