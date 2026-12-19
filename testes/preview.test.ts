@@ -3,7 +3,7 @@
 // `preview.json` da pasta da atividade.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -207,6 +207,99 @@ test('preview: pasta de segredos da casa nunca é servida, nem por link nem como
     assert.doesNotMatch(porLink, /SEGREDO-DA-CASA/)
   } finally {
     gravarProjetos()
+  }
+})
+
+// 19/12 (ajuste): na REIN a ponte liga `<atividade>/preview-cache/build` por link ao `build/` do cache comum, e a rota estática nomeia
+// a pasta por esse link; o real fica fora do projeto. Só a FICHA do projeto (não o preview.json da atividade) abre essa raiz extra.
+test('preview: pasta no build/ do cache comum só vale com a ficha do projeto, e nunca a raiz do cache', async () => {
+  const cache = join(raiz, 'cache-comum')
+  const outro = join(raiz, 'cache-outro')
+  for (const c of [cache, outro]) {
+    mkdirSync(join(c, 'build', 'x', 'dist'), { recursive: true })
+    writeFileSync(join(c, 'build', 'x', 'dist', 'index.html'), `BUILD ${c === cache ? 'COMUM' : 'OUTRO'}`)
+    writeFileSync(join(c, 'copia.segredo'), 'SEGREDO-DA-COPIA')
+    writeFileSync(join(c, 'copia.json'), '{}')
+  }
+  // a rota nominal passa pelo link da atividade, como na ponte
+  const ligar = (c: string) => {
+    rmSync(join(pastaAtividade, 'preview-cache'), { recursive: true, force: true })
+    mkdirSync(join(pastaAtividade, 'preview-cache'), { recursive: true })
+    symlinkSync(join(c, 'build'), join(pastaAtividade, 'preview-cache', 'build'))
+  }
+  const nominal = join(pastaAtividade, 'preview-cache', 'build', 'x', 'dist')
+  const ficha = join(projeto, 'docs', '.IA', 'environment', 'preview.json')
+  const gravarFicha = (conteudo: string) => {
+    mkdirSync(join(projeto, 'docs', '.IA', 'environment'), { recursive: true })
+    writeFileSync(ficha, conteudo)
+  }
+  const antes = process.env.PREVIEW_CACHE_DIR
+  process.env.PREVIEW_CACHE_DIR = cache // o "padrão" deste teste, no lugar do ~/.cache do usuário
+  try {
+    ligar(cache)
+    registrar(doProjeto.pid!, [{ prefixo: '', pasta: nominal }])
+    // c. sem ficha: nada muda, 404
+    assert.equal((await get(LAB, '')).status, 404)
+    // a. com ficha (sem env): vale o cache da plataforma
+    gravarFicha(JSON.stringify({ comando: 'x' }))
+    const a = await get(LAB, '')
+    assert.equal(a.status, 200)
+    assert.equal(await a.text(), 'BUILD COMUM')
+    // ficha ilegível não abre nada
+    gravarFicha('{ não é json')
+    assert.equal((await get(LAB, '')).status, 404)
+    // b. env da ficha aponta outro cache
+    gravarFicha(JSON.stringify({ comando: 'x', env: { PREVIEW_CACHE_DIR: outro } }))
+    ligar(outro)
+    assert.equal(await (await get(LAB, '')).text(), 'BUILD OUTRO')
+    // b. valor relativo ou que não é texto cai no padrão (o da plataforma): o link ainda é do "outro", então 404; ligando ao comum, 200
+    for (const valor of ['cache-outro', 7, null, ['x'], '']) {
+      gravarFicha(JSON.stringify({ comando: 'x', env: { PREVIEW_CACHE_DIR: valor } }))
+      ligar(outro)
+      assert.equal((await get(LAB, '')).status, 404, `outro com ${JSON.stringify(valor)}`)
+      ligar(cache)
+      assert.equal(await (await get(LAB, '')).text(), 'BUILD COMUM', `padrão com ${JSON.stringify(valor)}`)
+    }
+    // d. a raiz do cache e uma pasta com o segredo da cópia, fora de build/, nunca
+    gravarFicha(JSON.stringify({ comando: 'x' }))
+    for (const pasta of [cache, join(cache, 'copia.segredo'), join(cache, 'build', '..'), join(raiz, 'cache-comum')]) {
+      registrar(doProjeto.pid!, [{ prefixo: '', pasta }])
+      for (const p of ['', 'copia.segredo', 'copia.json']) assert.equal((await get(LAB, p)).status, 404, `${pasta} ${p}`)
+    }
+    // d. link no projeto/atividade para a raiz do cache: o real é a raiz, recusada
+    symlinkSync(cache, join(pastaAtividade, 'raiz-do-cache'))
+    registrar(doProjeto.pid!, [{ prefixo: '', pasta: join(pastaAtividade, 'raiz-do-cache') }])
+    assert.equal((await get(LAB, 'copia.segredo')).status, 404)
+    // f. link dentro do build/ que sai: o arquivo não serve (nem o segredo da cópia, que mora ao lado do build/)
+    symlinkSync(join(cache, 'copia.segredo'), join(cache, 'build', 'x', 'dist', 'segredo-da-copia'))
+    symlinkSync(join(raiz, 'segredo.txt'), join(cache, 'build', 'x', 'dist', 'atalho.txt'))
+    symlinkSync(cache, join(cache, 'build', 'x', 'dist', 'cache'))
+    registrar(doProjeto.pid!, [{ prefixo: '', pasta: nominal }])
+    for (const p of ['segredo-da-copia', 'atalho.txt', 'cache/copia.segredo', '..%2F..%2F..%2Fcopia.segredo']) {
+      const t = await (await get(LAB, p)).text()
+      assert.doesNotMatch(t, /SEGREDO-DA-COPIA|não sai/, p)
+    }
+    // o pid continua conferido só contra projeto e atividade: um processo com cwd no cache não é "do projeto"
+    const noCache = filho(join(cache, 'build'))
+    await esperar(150)
+    registrar(noCache.pid!, [{ prefixo: '', pasta: nominal }])
+    assert.equal((await get(LAB, '')).status, 404)
+    // e) cache da ficha dentro de pasta proibida: a proibição vale por cima
+    const proibida = join(raiz, '.config', 'cache-x')
+    mkdirSync(join(proibida, 'build', 'x', 'dist'), { recursive: true })
+    writeFileSync(join(proibida, 'build', 'x', 'dist', 'index.html'), 'EM-CONFIG')
+    gravarFicha(JSON.stringify({ comando: 'x', env: { PREVIEW_CACHE_DIR: proibida } }))
+    ligar(proibida)
+    registrar(doProjeto.pid!, [{ prefixo: '', pasta: nominal }])
+    const e = await get(LAB, '')
+    assert.equal(e.status, 404)
+    assert.doesNotMatch(await e.text(), /EM-CONFIG/)
+  } finally {
+    if (antes === undefined) delete process.env.PREVIEW_CACHE_DIR
+    else process.env.PREVIEW_CACHE_DIR = antes
+    rmSync(join(projeto, 'docs'), { recursive: true, force: true })
+    rmSync(join(pastaAtividade, 'preview-cache'), { recursive: true, force: true })
+    rmSync(join(pastaAtividade, 'raiz-do-cache'), { force: true })
   }
 })
 

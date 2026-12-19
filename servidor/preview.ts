@@ -10,7 +10,7 @@
 // longo vence. Como o resto da leitura da plataforma, não pede a chave: quem
 // chega aqui já passou pelo túnel. Derrubar é escrita, e pede.
 
-import { createReadStream, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { request, type IncomingMessage, type ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -60,7 +60,45 @@ const dentro = (base: string, alvo: string): boolean => {
 }
 
 /** O que o preview desta atividade pode tocar: as raízes reais (projeto e a própria pasta) e se a atividade roda na instância. */
-type Escopo = { raizes: string[]; instancia: boolean; proibidas: string[] }
+type Escopo = { raizes: string[]; raizesDePasta: string[]; instancia: boolean; proibidas: string[] }
+
+/**
+ * Onde a `.IA` do projeto mora, na mesma ordem da ponte (mikoshi, src/main/pastaIA.ts:19): `docs/.IA`; a `.IA` da raiz só quando
+ * ela existe e a nova não. Não inventar outra ordem: a ficha lida aqui tem de ser a que a ponte leu ao montar o preview.
+ */
+function pastaIADoProjeto(pastaProjeto: string): string {
+  const nova = join(pastaProjeto, 'docs', '.IA')
+  if (existsSync(nova)) return nova
+  const antiga = join(pastaProjeto, '.IA')
+  return existsSync(antiga) ? antiga : nova
+}
+
+/**
+ * O `build/` do cache comum do preview, REAL, só quando o projeto dono tem a FICHA (`<.IA>/environment/preview.json`, JSON válido).
+ *
+ * Por quê: na REIN a ponte liga `<atividade>/preview-cache/build` por link ao build do cache comum (mikoshi, src/main/preview.ts:858), e
+ * o script do projeto registra a rota estática por esse caminho; o real fica fora do projeto e da atividade. A ficha é confiável porque
+ * agente não escreve nela (o envelope bloqueia `.IA/environment/preview.json`) e ela não volta da instância — o `preview.json` da
+ * ATIVIDADE continua dado não confiável, e é só ele que escolhe a pasta; a raiz extra vem da ficha, nunca dele. Sem ficha, nada muda.
+ *
+ * Só `build/`, nunca a raiz do cache: ali moram `copia.json` e `copia.segredo` (o segredo da cópia do banco).
+ * A pasta do cache segue `cacheComumDoPreview` da ponte (src/main/preview.ts:849): `env.PREVIEW_CACHE_DIR` da ficha, senão o da
+ * plataforma, senão `~/.cache/ctrle7-preview`; aqui valor que não seja texto de caminho absoluto cai para o próximo.
+ */
+function buildDoCacheComum(pastaProjeto: string): string | null {
+  let ficha: { env?: unknown }
+  try {
+    const bruto: unknown = JSON.parse(readFileSync(join(pastaIADoProjeto(pastaProjeto), 'environment', 'preview.json'), 'utf8'))
+    if (typeof bruto !== 'object' || bruto === null || Array.isArray(bruto)) return null
+    ficha = bruto as { env?: unknown }
+  } catch {
+    return null
+  }
+  const doEnv = typeof ficha.env === 'object' && ficha.env !== null ? (ficha.env as Record<string, unknown>).PREVIEW_CACHE_DIR : undefined
+  const absoluto = (v: unknown): v is string => typeof v === 'string' && v !== '' && isAbsolute(v)
+  const cache = [doEnv, process.env.PREVIEW_CACHE_DIR].find(absoluto) ?? join(homedir(), '.cache', 'ctrle7-preview')
+  return real(join(cache, 'build'))
+}
 
 /**
  * `null` quando não dá para saber de quem é a atividade (sem `atividade.json` legível): sem dono não há preview.
@@ -78,18 +116,21 @@ function escopoDe(raiz: string, pastaAtividade: string): Escopo | null {
   const instancia = executorEfetivo(raiz, apelido, basename(pastaAtividade)) !== null
   const dono = lerProjetos(raiz).find((p) => p.apelido === apelido.toLowerCase())
   const raizes = [real(pastaAtividade), dono ? real(dono.pasta) : null].filter((x): x is string => x !== null)
+  // A raiz do cache vale SÓ para a pasta servida (`raizesDePasta`); o pid (`pidDoProjeto`) segue conferido contra `raizes`.
+  const doCache = dono ? buildDoCacheComum(dono.pasta) : null
+  const raizesDePasta = doCache ? [...raizes, doCache] : raizes
   // A "casa" é a raiz da plataforma (HOME do usuário na VPS) e, por garantia, o HOME do processo.
   const proibidas = [...new Set([raiz, homedir()].flatMap((c) => PASTAS_PROIBIDAS.map((n) => real(join(c, n)))))].filter((x): x is string => x !== null)
-  return { raizes, instancia, proibidas }
+  return { raizes, raizesDePasta, instancia, proibidas }
 }
 
 const proibido = (e: Escopo, alvoReal: string) => e.proibidas.some((p) => dentro(p, alvoReal))
 
-/** A pasta de uma rota só vale se a real estiver no projeto ou na atividade e fora das pastas proibidas; devolve a real. */
+/** A pasta de uma rota só vale se a real estiver no projeto, na atividade ou no `build/` do cache comum (ver `buildDoCacheComum`) e fora das pastas proibidas; devolve a real. */
 function pastaDaRotaValida(e: Escopo, pasta: unknown): string | null {
   if (typeof pasta !== 'string' || !isAbsolute(pasta)) return null
   const r = real(pasta)
-  if (r === null || proibido(e, r) || !e.raizes.some((b) => dentro(b, r))) return null
+  if (r === null || proibido(e, r) || !e.raizesDePasta.some((b) => dentro(b, r))) return null
   return r
 }
 
