@@ -10,10 +10,13 @@
 // longo vence. Como o resto da leitura da plataforma, não pede a chave: quem
 // chega aqui já passou pelo túnel. Derrubar é escrita, e pede.
 
-import { createReadStream, existsSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { request, type IncomingMessage, type ServerResponse } from 'node:http'
-import { extname, join, relative, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { localizar } from './atividades.ts'
+import { lerProjetos } from './projetos.ts'
+import { executorEfetivo } from './sessao-chave.ts'
 
 type Rota = { prefixo: string; porta?: number; pasta?: string }
 export type PreviewVivo = { pid: number; base: string; url?: string; rotas: Rota[]; entrada?: string; subiuEm?: string; ttlMin?: number }
@@ -34,6 +37,83 @@ const MIME: Record<string, string> = {
   '.webmanifest': 'application/manifest+json'
 }
 
+// SEGURANÇA (19/12): o `preview.json` é DADO NÃO CONFIÁVEL. A pasta da atividade é gravável pelo agente que trabalha nela e, na pista de
+// instância, é o ESPELHO da pasta da instância do notebook. Sem as guardas abaixo, um arquivo forjado servia qualquer pasta da VPS
+// (os segredos que o envelope dos agentes protege), fazia proxy para qualquer serviço local e mandava `derrubar` matar o grupo de
+// um processo qualquer do usuário. A regra: o preview só vale para o que é do PROJETO da atividade ou dela mesma.
+
+/** Pastas da casa que um preview nunca serve, mesmo "dentro do projeto" por link: segredos, chaves e o código da própria plataforma. */
+const PASTAS_PROIBIDAS = ['acessos', '.ssh', '.config', '.claude', 'mikoshi-ponte', 'mikoshi-web']
+
+const real = (caminho: string): string | null => {
+  try {
+    return realpathSync(caminho)
+  } catch {
+    return null
+  }
+}
+
+/** `alvo` é a própria `base` ou está debaixo dela (os dois já reais: `..` e link não enganam). */
+const dentro = (base: string, alvo: string): boolean => {
+  const r = relative(base, alvo)
+  return r === '' || (r !== '..' && !r.startsWith('..' + sep) && !isAbsolute(r))
+}
+
+/** O que o preview desta atividade pode tocar: as raízes reais (projeto e a própria pasta) e se a atividade roda na instância. */
+type Escopo = { raizes: string[]; instancia: boolean; proibidas: string[] }
+
+/**
+ * `null` quando não dá para saber de quem é a atividade (sem `atividade.json` legível): sem dono não há preview.
+ * Raiz de projeto que não existe no disco simplesmente fica de fora (sobra a pasta da atividade).
+ */
+function escopoDe(raiz: string, pastaAtividade: string): Escopo | null {
+  let apelido: unknown
+  try {
+    apelido = (JSON.parse(readFileSync(join(pastaAtividade, 'atividade.json'), 'utf8')) as { apelido?: unknown }).apelido
+  } catch {
+    return null
+  }
+  if (typeof apelido !== 'string') return null
+  // Pista de instância: o `preview.json` ali é o espelho de OUTRA máquina; os pids e as portas dele não são desta VPS.
+  const instancia = executorEfetivo(raiz, apelido, basename(pastaAtividade)) !== null
+  const dono = lerProjetos(raiz).find((p) => p.apelido === apelido.toLowerCase())
+  const raizes = [real(pastaAtividade), dono ? real(dono.pasta) : null].filter((x): x is string => x !== null)
+  // A "casa" é a raiz da plataforma (HOME do usuário na VPS) e, por garantia, o HOME do processo.
+  const proibidas = [...new Set([raiz, homedir()].flatMap((c) => PASTAS_PROIBIDAS.map((n) => real(join(c, n)))))].filter((x): x is string => x !== null)
+  return { raizes, instancia, proibidas }
+}
+
+const proibido = (e: Escopo, alvoReal: string) => e.proibidas.some((p) => dentro(p, alvoReal))
+
+/** A pasta de uma rota só vale se a real estiver no projeto ou na atividade e fora das pastas proibidas; devolve a real. */
+function pastaDaRotaValida(e: Escopo, pasta: unknown): string | null {
+  if (typeof pasta !== 'string' || !isAbsolute(pasta)) return null
+  const r = real(pasta)
+  if (r === null || proibido(e, r) || !e.raizes.some((b) => dentro(b, r))) return null
+  return r
+}
+
+/** Porta de proxy: inteiro de 1024 a 65535 que não seja a da própria web (senão o preview viraria um laço ou um atalho para as rotas dela). */
+function portaValida(porta: unknown, portaDaWeb: number | undefined): porta is number {
+  if (!Number.isInteger(porta) || (porta as number) < 1024 || (porta as number) > 65535) return false
+  const doEnv = Number(process.env.MIKOSHI_PORTA ?? 47840)
+  return porta !== portaDaWeb && porta !== doEnv
+}
+
+/** O diretório de trabalho REAL do processo (Linux). `null`: sumiu, sem permissão ou fora do Linux — quem chama trata como "não deu para conferir". */
+function cwdDoProcesso(pid: number): string | null {
+  return real(`/proc/${pid}/cwd`)
+}
+
+/** O pid é de um processo que pode ser deste preview: não é a web, o pai dela nem o init, e trabalha dentro do projeto ou da atividade. */
+function pidDoProjeto(e: Escopo, pid: number): { ok: true } | { ok: false; motivo: string } {
+  if (pid <= 1 || pid === process.pid || pid === process.ppid) return { ok: false, motivo: 'o pid registrado é o da própria web, o do pai dela ou o init' }
+  const cwd = cwdDoProcesso(pid)
+  if (cwd === null) return { ok: false, motivo: 'não deu para conferir o diretório de trabalho do processo (ele sumiu ou não há permissão)' }
+  if (!e.raizes.some((b) => dentro(b, cwd))) return { ok: false, motivo: 'o processo do registro não trabalha na pasta do projeto nem na da atividade' }
+  return { ok: true }
+}
+
 function vivo(pid: number): boolean {
   try {
     process.kill(pid, 0)
@@ -43,12 +123,23 @@ function vivo(pid: number): boolean {
   }
 }
 
-/** O preview de pé da atividade; `null` sem registro ou com o processo morto. */
-export function lerPreview(pastaAtividade: string): PreviewVivo | null {
+/**
+ * O preview de pé da atividade; `null` sem registro, com o processo morto, de atividade de instância (o registro é de outra máquina)
+ * ou com um pid que não é de um processo do projeto: esse registro não é um preview de pé.
+ */
+export function lerPreview(raiz: string, pastaAtividade: string): PreviewVivo | null {
+  const e = escopoDe(raiz, pastaAtividade)
+  return e && !e.instancia ? lerPreviewNoEscopo(e, pastaAtividade) : null
+}
+
+/** A atividade roda na instância: o preview dela não está nesta VPS, e daqui não se sabe se está de pé. */
+export const previewEDeInstancia = (raiz: string, pastaAtividade: string): boolean => escopoDe(raiz, pastaAtividade)?.instancia === true
+
+function lerPreviewNoEscopo(e: Escopo, pastaAtividade: string): PreviewVivo | null {
   try {
     const p = JSON.parse(readFileSync(join(pastaAtividade, 'preview.json'), 'utf8')) as PreviewVivo
     if (!Number.isInteger(p.pid) || !Array.isArray(p.rotas)) return null
-    return vivo(p.pid) ? p : null
+    return vivo(p.pid) && pidDoProjeto(e, p.pid).ok ? p : null
   } catch {
     return null
   }
@@ -61,8 +152,10 @@ function texto(res: ServerResponse, status: number, corpo: string) {
 
 export function rotaPreview(raiz: string, req: IncomingMessage, res: ServerResponse, slug: string, caminho: string, busca: string): void {
   const onde = localizar(raiz, slug)
-  const p = onde ? lerPreview(onde.pasta) : null
-  if (!p) return texto(res, 404, 'Este preview não está de pé — ele cai quando o ok do merge é respondido (ou no prazo).')
+  // Atividade de instância ou sem dono: 404 SEM abrir o `preview.json`, que ali é dado de outra máquina (ou forjado).
+  const e = onde ? escopoDe(raiz, onde.pasta) : null
+  const p = onde && e && !e.instancia ? lerPreviewNoEscopo(e, onde.pasta) : null
+  if (!p || !e) return texto(res, 404, 'Este preview não está de pé — ele cai quando o ok do merge é respondido (ou no prazo).')
   // Sem a barra final, o build (base `/preview/<slug>/`) não acharia os assets.
   if (caminho === '') {
     res.writeHead(302, { location: `/preview/${slug}/${busca}` })
@@ -71,8 +164,15 @@ export function rotaPreview(raiz: string, req: IncomingMessage, res: ServerRespo
   const resto = caminho.replace(/^\//, '')
   const rota = [...p.rotas].sort((a, b) => b.prefixo.length - a.prefixo.length).find((r) => resto.startsWith(r.prefixo))
   if (!rota) return texto(res, 404, 'Nenhuma rota do preview atende este caminho.')
-  if (rota.porta) return proxy(req, res, rota.porta, `/${resto}${busca}`)
-  if (rota.pasta) return arquivo(req, res, rota.pasta, resto.slice(rota.prefixo.length))
+  if (rota.porta !== undefined) {
+    if (!portaValida(rota.porta, req.socket.localPort)) return texto(res, 404, 'Porta de preview recusada.')
+    return proxy(req, res, rota.porta, `/${resto}${busca}`)
+  }
+  if (rota.pasta !== undefined) {
+    const pasta = pastaDaRotaValida(e, rota.pasta)
+    if (!pasta) return texto(res, 404, 'Pasta de preview fora do projeto da atividade.')
+    return arquivo(req, res, e, pasta, resto.slice(rota.prefixo.length))
+  }
   return texto(res, 404, 'Rota do preview sem porta nem pasta.')
 }
 
@@ -99,25 +199,29 @@ function proxy(req: IncomingMessage, res: ServerResponse, porta: number, caminho
   req.pipe(ida)
 }
 
-function arquivo(req: IncomingMessage, res: ServerResponse, pasta: string, caminho: string): void {
+function arquivo(req: IncomingMessage, res: ServerResponse, e: Escopo, pastaReal: string, caminho: string): void {
   if (req.method !== 'GET' && req.method !== 'HEAD') return texto(res, 405, 'método não permitido')
-  const raiz = resolve(pasta)
   let alvo: string
   try {
-    alvo = resolve(raiz, '.' + decodeURIComponent('/' + caminho))
+    alvo = resolve(pastaReal, '.' + decodeURIComponent('/' + caminho))
   } catch {
     return texto(res, 400, 'caminho inválido')
   }
-  if (relative(raiz, alvo).startsWith('..')) return texto(res, 404, 'fora do preview')
-  const st = existsSync(alvo) ? statSync(alvo) : null
-  if (!st || !st.isFile()) alvo = join(raiz, 'index.html') // rota do front: o router decide
-  if (!existsSync(alvo)) return texto(res, 404, 'o build do preview não tem index.html')
+  // O caminho REAL do arquivo é que vale: link dentro do build apontando para fora (ou para os segredos) não serve.
+  const servivel = (c: string): string | null => {
+    const r = real(c)
+    if (r === null || !dentro(pastaReal, r) || proibido(e, r) || !statSync(r).isFile()) return null
+    return r
+  }
+  if (!dentro(pastaReal, alvo)) return texto(res, 404, 'fora do preview')
+  const achado = servivel(alvo) ?? servivel(join(pastaReal, 'index.html')) // rota do front: o router decide
+  if (!achado) return texto(res, 404, 'o build do preview não tem index.html')
   res.writeHead(200, {
-    'content-type': MIME[extname(alvo)] ?? 'application/octet-stream',
-    'cache-control': alvo.startsWith(join(raiz, 'assets')) ? 'public, max-age=31536000, immutable' : 'no-cache'
+    'content-type': MIME[extname(achado)] ?? 'application/octet-stream',
+    'cache-control': achado.startsWith(join(pastaReal, 'assets')) ? 'public, max-age=31536000, immutable' : 'no-cache'
   })
   if (req.method === 'HEAD') return void res.end()
-  createReadStream(alvo).pipe(res)
+  createReadStream(achado).pipe(res)
 }
 
 /**
@@ -125,11 +229,26 @@ function arquivo(req: IncomingMessage, res: ServerResponse, pasta: string, camin
  * derruba contêiner e build sozinho) e o registro some. A ponte, quando o gate
  * for respondido, acha o registro já apagado e não faz nada.
  */
-export function derrubarPreviewDaAtividade(raiz: string, slug: string): { ok: true; derrubado: boolean } | { ok: false; status: 404; codigo: string; mensagem: string } {
+export function derrubarPreviewDaAtividade(
+  raiz: string,
+  slug: string
+): { ok: true; derrubado: boolean } | { ok: false; status: 404 | 409; codigo: string; mensagem: string } {
   const onde = localizar(raiz, slug)
   if (!onde) return { ok: false, status: 404, codigo: 'atividade-inexistente', mensagem: 'Atividade não encontrada.' }
-  const p = lerPreview(onde.pasta)
+  const e = escopoDe(raiz, onde.pasta)
+  // Instância (ou sem dono): o registro é de outra máquina e seus pids não são desta. Não mata nada, e não mexe no espelho.
+  if (!e || e.instancia) return { ok: true, derrubado: false }
+  let p: PreviewVivo | null = null
+  try {
+    const cru = JSON.parse(readFileSync(join(onde.pasta, 'preview.json'), 'utf8')) as PreviewVivo
+    if (Number.isInteger(cru.pid) && Array.isArray(cru.rotas) && vivo(cru.pid)) p = cru
+  } catch {
+    /* sem registro legível */
+  }
   if (p) {
+    // O pid vem de um arquivo que o agente pode ter escrito: só mata o grupo de um processo que trabalha no projeto ou na atividade.
+    const conferido = pidDoProjeto(e, p.pid)
+    if (!conferido.ok) return { ok: false, status: 409, codigo: 'preview-nao-conferido', mensagem: `Não derrubei: ${conferido.motivo}.` }
     try {
       process.kill(process.platform === 'win32' ? p.pid : -p.pid, 'SIGTERM')
     } catch {

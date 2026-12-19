@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { caminhos } from './config.ts'
 import { chaveDaSessao } from './sessao-chave.ts'
 import { modeloDaQaDe, papelDe, pendenciasDe, previewAtivoDe, qaDe, triagemDe } from '../compartilhado/agentes.ts'
-import { lerPreview } from './preview.ts'
+import { lerPreview, previewEDeInstancia } from './preview.ts'
 import { diarioParaATela, resumoDoPlano, topicosDoPlano } from './diarioArquivo.ts'
 import { contagemDeFases, encerradaSemCodigoDe } from '../compartilhado/dispensa.ts'
 import { testeDe } from '../compartilhado/teste.ts'
@@ -325,7 +325,7 @@ export function detalhe(raiz: string, slug: string, reter?: ReterCartao): Detalh
     triagem: triagemDe(lerJson<unknown>(join(onde.pasta, 'triagem.json'))),
     // 28/10: o modelo da QA decidido no plano.json (o cartão do plano o mostra antes de a atividade espelhá-lo) e o preview de pé.
     planoQa: modeloDaQaDe(lerJson<{ qa?: unknown }>(join(onde.pasta, 'plano.json'))?.qa),
-    preview: previewAtivoDe(lerJson<unknown>(join(onde.pasta, 'preview-ativo.json')), dePeDoPreview(onde.pasta)),
+    preview: previewAtivoDe(lerJson<unknown>(join(onde.pasta, 'preview-ativo.json')), dePeDoPreview(raiz, onde.pasta)),
     diario: diarioParaATela(onde.pasta),
     resumoDoPlano: resumoDoPlano(onde.pasta, a.fases),
     topicosDoPlano: topicosDoPlano(onde.pasta, a.fases)
@@ -337,9 +337,12 @@ export function detalhe(raiz: string, slug: string, reter?: ReterCartao): Detalh
  * `/preview/<slug>/`): vivo é `true`, morto é `false`, e sem `preview.json` para conferir é `null` — o registro existe, mas a
  * plataforma não tem como saber, e a tela não afirma nem nega.
  */
-function dePeDoPreview(pasta: string): boolean | null {
+function dePeDoPreview(raiz: string, pasta: string): boolean | null {
   if (!existsSync(join(pasta, 'preview.json'))) return null
-  return lerPreview(pasta) !== null
+  // Atividade de instância: o `preview.json` é o espelho de outra máquina, e um pid da VPS não diz nada sobre ele. Nem "de pé" nem
+  // "caído": `null`, como sem registro para conferir.
+  if (previewEDeInstancia(raiz, pasta)) return null
+  return lerPreview(raiz, pasta) !== null
 }
 
 /** Perguntas abertas de todos os projetos, cada uma com a atividade dona. */

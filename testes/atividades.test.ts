@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -198,7 +199,7 @@ test('G.29: na lista em curso, QA, revisão e merge contam como rodando; plano, 
 })
 
 // 28/10: o modelo da QA do plano.json e o preview-ativo.json chegam no detalhe, já validados.
-test('detalhe traz o modelo da QA do plano.json e o preview de pé; sem os arquivos, null', () => {
+test('detalhe traz o modelo da QA do plano.json e o preview de pé; sem os arquivos, null', async () => {
   const fecha = detalhe(raiz, EM_FECHAMENTO)!
   assert.deepEqual(fecha.planoQa, { modelo: 'claude-sonnet-5', motivo: null })
   assert.equal(fecha.preview?.dePe, null, 'há o registro, mas sem preview.json a plataforma não sabe se o processo vive')
@@ -212,8 +213,23 @@ test('detalhe traz o modelo da QA do plano.json e o preview de pé; sem os arqui
   const pasta = join(r, 'atividades', EM_FECHAMENTO)
   writeFileSync(join(pasta, 'preview.json'), JSON.stringify({ pid: 2 ** 22 + 12345, base: '/preview/x/', rotas: [] }))
   assert.equal(detalhe(r, EM_FECHAMENTO)!.preview?.dePe, false)
-  writeFileSync(join(pasta, 'preview.json'), JSON.stringify({ pid: process.pid, base: '/preview/x/', rotas: [] }))
-  assert.equal(detalhe(r, EM_FECHAMENTO)!.preview?.dePe, true)
+  // 19/12: "vivo" agora é um processo que trabalha na pasta do projeto ou da atividade (o pid do registro é dado não confiável).
+  const filho = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', cwd: pasta })
+  try {
+    await new Promise((ok) => setTimeout(ok, 150))
+    writeFileSync(join(pasta, 'preview.json'), JSON.stringify({ pid: filho.pid, base: '/preview/x/', rotas: [] }))
+    assert.equal(detalhe(r, EM_FECHAMENTO)!.preview?.dePe, true)
+    // este mesmo processo (a web) e um vivo de fora do projeto não são um preview de pé
+    writeFileSync(join(pasta, 'preview.json'), JSON.stringify({ pid: process.pid, base: '/preview/x/', rotas: [] }))
+    assert.equal(detalhe(r, EM_FECHAMENTO)!.preview?.dePe, false)
+    // atividade de instância: o registro é de outra máquina, e a web não afirma nada
+    writeFileSync(join(pasta, 'preview.json'), JSON.stringify({ pid: filho.pid, base: '/preview/x/', rotas: [] }))
+    const nome = JSON.parse(readFileSync(join(pasta, 'atividade.json'), 'utf8')).apelido as string
+    writeFileSync(join(r, 'mikoshi-web', 'projetos.json'), JSON.stringify([{ apelido: nome, pasta: pasta, executor: 'notebook' }]))
+    assert.equal(detalhe(r, EM_FECHAMENTO)!.preview?.dePe, null)
+  } finally {
+    filho.kill('SIGKILL')
+  }
   // Arquivo torto não derruba o detalhe.
   writeFileSync(join(pasta, 'plano.json'), '{ quebrado')
   writeFileSync(join(pasta, 'preview-ativo.json'), JSON.stringify({ url: 'sem entrada' }))
