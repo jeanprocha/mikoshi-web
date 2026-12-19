@@ -254,4 +254,47 @@ test('sem repositório principal: dois repositórios, a base de cada um e a ativ
   ])
   assert.ok((await salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'api', somenteLeitura: false, protegidos: [] })).ok)
   assert.equal(repositoriosDaArquiteta(raiz, 'rein').find((x) => x.nome === 'api')?.baseDaVerdade, true, 'a regravação das regras mantém o campo')
+
+  // 19/12 (task 22577): `baseAndaSozinha` liga na ponte o merge commit quando a base do repositório recebe commits de fora (a 6.6.1 do Core).
+  const regras = (extra: Record<string, unknown>) => salvarRegrasRepositorio(raiz, 'rein', { repositorio: 'api', somenteLeitura: false, protegidos: [], ...extra })
+  const daFicha = () => estadoGit(raiz, 'rein').repositorios.find((x) => basename(x.pasta) === 'api')!
+  const daArquiteta = () => repositoriosDaArquiteta(raiz, 'rein').find((x) => x.nome === 'api')!
+  const naPolitica = () => (politica(raiz, 'rein').git.repositorios as Array<{ pasta: string; baseAndaSozinha?: boolean }>).find((x) => basename(x.pasta) === 'api')!
+  const ganchos = join(raiz, 'projetos', 'rein', 'api', '.git', 'hooks')
+  assert.ok((await regras({ baseAndaSozinha: true })).ok)
+  assert.equal(daFicha().baseAndaSozinha, true, 'a leitura (estadoGit, de onde o conector lê) traz o campo')
+  assert.equal(naPolitica().baseAndaSozinha, true, 'e a ficha o guarda')
+  assert.equal(daArquiteta().baseAndaSozinha, true, 'e ele chega à Arquiteta')
+  assert.equal(daArquiteta().baseDaVerdade, true, 'sem tirar o que já estava')
+  assert.ok(!existsSync(join(ganchos, 'pre-push')) && !existsSync(join(ganchos, 'pre-commit')), 'o campo sozinho não instala gancho nenhum')
+  // A tela de hoje salva o objeto sem o campo: ele tem de sobreviver (ao contrário de `mergeDoJean`, que ausente desliga).
+  assert.ok((await regras({})).ok)
+  assert.equal(daArquiteta().baseAndaSozinha, true, 'salvar outra regra sem mandar o campo o mantém')
+  assert.equal(naPolitica().baseAndaSozinha, true)
+  // `false` apaga o campo da ficha (ela não acumula `false`) e da lista da Arquiteta.
+  assert.ok((await regras({ baseAndaSozinha: false })).ok)
+  assert.equal(naPolitica().baseAndaSozinha, undefined)
+  assert.ok(!ficha(raiz, 'rein').includes('baseAndaSozinha'), 'nem o nome do campo fica na ficha')
+  assert.ok(!('baseAndaSozinha' in daArquiteta()) && daFicha().baseAndaSozinha === undefined)
+  // As recusas: nada é gravado.
+  const comLeitura = await regras({ somenteLeitura: true, baseAndaSozinha: true })
+  assert.equal(!comLeitura.ok && comLeitura.codigo, 'regra-invalida')
+  const comPr = await regras({ mergeDoJean: true, baseAndaSozinha: true })
+  assert.equal(!comPr.ok && comPr.codigo, 'regra-invalida')
+  assert.match(!comPr.ok ? comPr.mensagem : '', /merge do Jean sem pastas de escrita/)
+  const naoBooleano = await regras({ baseAndaSozinha: 'sim' })
+  assert.equal(!naoBooleano.ok && naoBooleano.codigo, 'regra-invalida')
+  assert.ok(!ficha(raiz, 'rein').includes('baseAndaSozinha') && daFicha().somenteLeitura !== true && !daFicha().mergeDoJean, 'nenhuma das recusas gravou nada')
+  // Com pasta de escrita o merge é da plataforma e a marca vale.
+  assert.ok((await regras({ mergeDoJean: true, escritaSoEm: ['api/v1'], baseAndaSozinha: true })).ok)
+  assert.equal(daArquiteta().baseAndaSozinha, true)
+  // Ficha que passaria a só leitura com a marca que já tinha: a marca cai, e a nota diz (a ponte recusaria a lista inteira).
+  const viraLeitura = await regras({ somenteLeitura: true })
+  assert.ok(viraLeitura.ok && viraLeitura.notas.some((n) => n.includes('base anda sozinha')))
+  assert.ok(!ficha(raiz, 'rein').includes('baseAndaSozinha'))
+  // O conector manda o estado inteiro, com o `true` que já estava: o mesmo caminho, sem recusa (a recusa é só de quem LIGA).
+  assert.ok((await regras({ baseAndaSozinha: true })).ok)
+  const doConector = await regras({ somenteLeitura: true, baseAndaSozinha: true })
+  assert.ok(doConector.ok && doConector.notas.some((n) => n.includes('base anda sozinha')))
+  assert.ok(!ficha(raiz, 'rein').includes('baseAndaSozinha'))
 })

@@ -257,18 +257,36 @@ export async function salvarRegrasRepositorio(raiz: string, apelido: string, cor
   }
   if (escritaSoEm.length && c.somenteLeitura) return recusa(400, 'regra-invalida', 'Só leitura e pastas de escrita ao mesmo tempo não combinam: escolha um.')
   const mergeDoJean = c.mergeDoJean === true
+  // 19/12 (task 22577): a 6.6.1 do Core recebeu um commit de outra equipe no meio da atividade e o merge foi recusado por não ser avanço rápido.
+  // Ao contrário de `mergeDoJean` (ausente = desliga), AUSENTE mantém o que a ficha tem: a tela de hoje não manda o campo, e salvar as
+  // regras por ela não pode desligá-lo sem querer. `false` apaga o campo (a ficha não acumula `false`). O campo não instala gancho nenhum.
+  if (c.baseAndaSozinha !== undefined && c.baseAndaSozinha !== null && typeof c.baseAndaSozinha !== 'boolean') return recusa(400, 'regra-invalida', 'baseAndaSozinha é verdadeiro ou falso.')
+  let baseAndaSozinha = typeof c.baseAndaSozinha === 'boolean' ? c.baseAndaSozinha : antes.baseAndaSozinha === true
+  // Ficha que ficaria só leitura COM a marca: a ponte recusa essa lista inteira e a atividade não abriria. A marca que já estava cai, e a nota diz.
+  // O conector manda o estado inteiro (com o `true` que já estava), então "já estava ligada" vale tanto com o campo ausente quanto com `true`.
+  const jaLigada = antes.baseAndaSozinha === true
+  const perdeuAMarca = baseAndaSozinha && c.somenteLeitura === true && jaLigada
+  if (perdeuAMarca) baseAndaSozinha = false
+  // As duas combinações que a ponte não honra, pelo estado FINAL da ficha: só leitura nunca mergeia, e `mergeDoJean` sem pasta de escrita é PR do
+  // Jean (a marca ficaria sem efeito). Só recusa quem LIGA agora: desligar, ou salvar outra regra de uma ficha antiga, segue passando.
+  if (c.baseAndaSozinha === true && !jaLigada) {
+    if (c.somenteLeitura) return recusa(400, 'regra-invalida', 'Só leitura e base que anda sozinha ao mesmo tempo não combinam: um repositório só leitura não recebe merge.')
+    if (mergeDoJean && !escritaSoEm.length) return recusa(400, 'regra-invalida', 'Base que anda sozinha não vale com merge do Jean sem pastas de escrita: o merge é do Jean, por PR, e a marca não teria efeito.')
+  }
   const depois: RepositorioDoProjeto = {
     ...antes,
     somenteLeitura: c.somenteLeitura,
     protegidos,
     ...(escritaSoEm.length ? { escritaSoEm } : { escritaSoEm: undefined }),
-    ...(mergeDoJean ? { mergeDoJean: true } : { mergeDoJean: undefined })
+    ...(mergeDoJean ? { mergeDoJean: true } : { mergeDoJean: undefined }),
+    ...(baseAndaSozinha ? { baseAndaSozinha: true } : { baseAndaSozinha: undefined })
   }
   gravarPoliticaDaTela(raiz, apelido, p.nome ?? apelido, (pol) => {
     const git = (pol.git ?? {}) as { repositorios?: RepositorioDoProjeto[] }
     return { ...pol, git: { ...git, repositorios: (git.repositorios ?? []).map((r) => (r.pasta === antes.pasta ? depois : r)) } }
   })
   const notas = await aplicarRegras(depois, antes)
+  if (perdeuAMarca) notas.push('a marca "base anda sozinha" saiu: um repositório só leitura não recebe merge')
   sincronizarFicha(raiz, apelido)
   avisarASessaoDasRegras(raiz, apelido)
   return { ok: true, notas }

@@ -469,7 +469,7 @@ export function atualizarPastaDoProjeto(raiz: string, apelido: string) {
 }
 
 /** Um repositório como a Arquiteta da v1 o recebe (`src/main/repositorios.ts` de lá). */
-export type RepositorioDaArquiteta = { nome: string; pasta: string; branchBase?: string; somenteLeitura?: boolean; protegidos?: string[]; escritaSoEm?: string[]; mergeDoJean?: boolean; baseDaVerdade?: boolean }
+export type RepositorioDaArquiteta = { nome: string; pasta: string; branchBase?: string; somenteLeitura?: boolean; protegidos?: string[]; escritaSoEm?: string[]; mergeDoJean?: boolean; baseAndaSozinha?: boolean; baseDaVerdade?: boolean }
 
 /**
  * A lista que vai à Arquiteta numa atividade comum (docs/PLANO-MULTI-REPO.md
@@ -488,6 +488,8 @@ export function repositoriosDaArquiteta(raiz: string, apelido: string): Reposito
     ...(r.protegidos?.length ? { protegidos: r.protegidos } : {}),
     ...(r.escritaSoEm?.length ? { escritaSoEm: r.escritaSoEm } : {}),
     ...(r.mergeDoJean ? { mergeDoJean: true } : {}),
+    // Sem repassar aqui a ponte nunca saberia que a base deste repositório anda sozinha (o merge seria recusado por não ser avanço rápido).
+    ...(r.baseAndaSozinha ? { baseAndaSozinha: true } : {}),
     // A ponte aceita o campo (src/main/repositorios.ts); sem repassar aqui a Arquiteta nunca saberia onde mora a base da verdade.
     ...(r.baseDaVerdade ? { baseDaVerdade: true } : {})
   }))

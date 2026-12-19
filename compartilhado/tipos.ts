@@ -368,6 +368,12 @@ export type RepositorioDoProjeto = {
   escritaSoEm?: string[]
   /** O merge na base é do Jean, por PR: a Mikoshi publica a branch e para aí. */
   mergeDoJean?: boolean
+  /**
+   * A base deste repositório recebe commits de fora da Mikoshi (a 6.6.1 do Core, de outra equipe): quando ela anda e o git junta sem conflito, a
+   * plataforma faz o merge commit no ok do merge, em vez de recusar por não ser avanço rápido (task 22577, 19/12). Efeito único: não mexe em
+   * escrita, em gancho nem em PR. Sem efeito com `mergeDoJean` sem `escritaSoEm` (o PR do Jean vence); não vale com `somenteLeitura`.
+   */
+  baseAndaSozinha?: boolean
   /** O repositório que guarda a base da verdade (docs/) do projeto. Escrito à mão na ficha; a tela ainda não o edita. */
   baseDaVerdade?: boolean
 }
