@@ -297,11 +297,24 @@ function recusaSemPista(raiz: string, projeto: Pick<Projeto, 'apelido' | 'execut
 }
 
 /**
- * Exceção TEMPORÁRIA da escolha automática: a atividade registrada de tipo `verificacao` (a prova no ambiente de teste do cliente) prefere a
- * VPS e não cai para a instância. A prova de tela a partir da instância está em produção desde 19/12/2026, mas ainda não foi provada com
- * navegador e site de verdade. Quando for, é só devolver `false` aqui (ou apagar a função e as duas linhas que a usam).
+ * Exceção TEMPORÁRIA da escolha automática: a atividade que é PROVA no ambiente de teste do cliente prefere a VPS e não cai para a instância.
+ * A prova de tela a partir da instância está em produção desde 19/12/2026, mas ainda não foi provada com navegador e site de verdade.
+ * Quem sabe que é prova é a sessão de conversa (`prova: true` no corpo: a natureza da atividade, não uma escolha de pista); o `tipo` da
+ * registrada só nasce depois da SPEC, e a segunda condição fica para o dia em que ela o trouxer. Quando a instância for provada, é só
+ * devolver `false` aqui (ou apagar a função e as linhas que a usam).
  */
-const provaPrefereVps = (tipo: unknown) => tipo === 'verificacao'
+const provaPrefereVps = (prova: boolean, tipo?: unknown) => prova || tipo === 'verificacao'
+
+/** A mensagem de quando a prova espera a VPS (ocupada), sem cair para a instância. */
+const MENSAGEM_PROVA_ESPERA_A_VPS = 'A prova no ambiente de teste do cliente roda na VPS, que tem uma atividade andando (uma por vez). Ela espera essa terminar; não abra a prova em outra pista.'
+
+/** O `prova` do corpo: ausente vale `false`; só booleano é valor (qualquer outro é erro do cliente, como o `onde` torto). */
+export function provaDoCorpo(dados: Record<string, unknown>): { ok: true; prova: boolean } | { ok: false; mensagem: string } {
+  const prova = dados.prova
+  if (prova === undefined || prova === null) return { ok: true, prova: false }
+  if (typeof prova === 'boolean') return { ok: true, prova }
+  return { ok: false, mensagem: 'O campo "prova" aceita só true ou false.' }
+}
 
 /**
  * O `onde` do corpo (`abrirAtividade`, `assumirRegistrada` e as rotas de task): ausente (ou `null`) vale "sem preferência"; só `"vps"` e
@@ -343,6 +356,8 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
   // sessão ficaria com os arquivos de um slug que já não existe. Recusado antes de qualquer outra coisa, executor no ar ou não.
   const o = ondeDoCorpo(dados)
   if (!o.ok) return { ok: false, status: 400, codigo: 'onde-invalido', mensagem: o.mensagem }
+  const pv = provaDoCorpo(dados)
+  if (!pv.ok) return { ok: false, status: 400, codigo: 'prova-invalida', mensagem: pv.mensagem }
 
   // As duas pistas (só em projeto com executor). O modo teste renomeia a pasta da atividade (`-teste-N`) depois de aberta, e a chave `at-<slug>`
   // da instância é o nome da pasta: ele só roda na VPS (`arq-`, que não depende do nome). Executor fora do ar não recusa mais: a atividade pedida na
@@ -353,6 +368,7 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
   const precisa = estadoOnboarding(raiz, apelido).falta
   let pista: Pista | null = null
   let pistaPor: PistaPor | undefined
+  let provaNaVps = false
   const foraDoAr = recusaDoExecutor(raiz, projeto)
   if (projeto.executor) {
     if (teste) {
@@ -362,6 +378,9 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
     else if (foraDoAr) {
       pista = 'vps'
       pistaPor = 'executor-fora-do-ar'
+    } else if (o.onde === null && !precisa && provaPrefereVps(pv.prova)) {
+      pista = 'vps' // sem pistaPor: é a natureza da atividade, não um motivo de falta de vaga
+      provaNaVps = true
     } else if (o.onde === null && !precisa && recusaDeTeto(raiz, projeto)) {
       // Só espia o teto para escolher; a conferência que vale é a síncrona, logo antes de criar a pasta (mais abaixo).
       pista = 'vps'
@@ -376,7 +395,7 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
     return { ok: false, status: 409, codigo: 'onboarding-na-instancia', mensagem: `O projeto ${apelido} ainda não tem a documentação (.IA) e o onboarding dele roda na instância do executor "${projeto.executor}". Abra o pedido sem escolher a VPS: ele espera na fila e sobe na instância quando o onboarding terminar.` }
   }
   // Com a VPS escolhida pela plataforma (instância cheia) a recusa diz o que ocupa as DUAS pistas, e não só a VPS.
-  const ocupada = pistaPor === 'instancia-cheia' ? recusaSemPista(raiz, projeto) : { ok: false as const, status: 409 as const, codigo: 'arquiteta-ocupada', mensagem: `A Arquiteta já está trabalhando no ${apelido}. Espere ela terminar ou responda o que ela perguntou.` }
+  const ocupada = provaNaVps ? { ok: false as const, status: 409 as const, codigo: 'vps-ocupada', mensagem: MENSAGEM_PROVA_ESPERA_A_VPS } : pistaPor === 'instancia-cheia' ? recusaSemPista(raiz, projeto) : { ok: false as const, status: 409 as const, codigo: 'arquiteta-ocupada', mensagem: `A Arquiteta já está trabalhando no ${apelido}. Espere ela terminar ou responda o que ela perguntou.` }
   if (!projeto.executor) {
     // Sem executor, a Arquiteta é UMA por projeto: sessão viva = ocupada.
     if (await checar(apelido)) return ocupada
@@ -440,6 +459,8 @@ const recusaAssumir = (status: 400 | 409 | 500 | 503, codigo: string, mensagem: 
 export async function assumirRegistrada(raiz: string, slug: string, checar: ChecarSessao, lancar: Lancar, corpo: unknown = {}): Promise<ResultadoAssumir> {
   const o = ondeDoCorpo(corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>) : {})
   if (!o.ok) return recusaAssumir(400, 'onde-invalido', o.mensagem)
+  const pv = provaDoCorpo(corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>) : {})
+  if (!pv.ok) return recusaAssumir(400, 'prova-invalida', pv.mensagem)
   const pasta = join(caminhos(raiz).atividades, slug)
   let a: Record<string, unknown> | null = null
   try {
@@ -458,7 +479,7 @@ export async function assumirRegistrada(raiz: string, slug: string, checar: Chec
   // a plataforma escolhe (20/12/2026): executor fora do ar → VPS; a prova (`verificacao`, ver `provaPrefereVps`) → VPS; senão a instância,
   // se o teto tem vaga, e a VPS quando ele está cheio. A espiada no teto só escolhe: a conferência que vale é a síncrona, mais abaixo.
   const foraDoAr = projeto.executor ? recusaDoExecutor(raiz, projeto) : null
-  const provaNaVps = !!projeto.executor && o.onde === null && foraDoAr === null && provaPrefereVps(a.tipo) && !estadoOnboarding(raiz, apelido).falta
+  const provaNaVps = !!projeto.executor && o.onde === null && foraDoAr === null && provaPrefereVps(pv.prova, a.tipo) && !estadoOnboarding(raiz, apelido).falta
   const instanciaCheia = !!projeto.executor && o.onde === null && foraDoAr === null && !provaNaVps && recusaDeTeto(raiz, projeto) !== null
   const naVps = !projeto.executor || o.onde === 'vps' || foraDoAr !== null || provaNaVps || instanciaCheia
   const pistaPor: PistaPor | undefined = projeto.executor && o.onde !== 'vps' && foraDoAr !== null ? 'executor-fora-do-ar' : instanciaCheia ? 'instancia-cheia' : undefined
@@ -472,7 +493,7 @@ export async function assumirRegistrada(raiz: string, slug: string, checar: Chec
         const sem = recusaSemPista(raiz, projeto)
         return recusaAssumir(sem.status, sem.codigo, sem.mensagem)
       }
-      if (r.codigo === 'arquiteta-ocupada' && provaNaVps) return recusaAssumir(409, 'vps-ocupada', `A prova no ambiente de teste do cliente (${slug}) roda na VPS, que tem uma atividade andando (uma por vez). Ela espera essa terminar; não abra a prova em outra pista.`)
+      if (r.codigo === 'arquiteta-ocupada' && provaNaVps) return recusaAssumir(409, 'vps-ocupada', MENSAGEM_PROVA_ESPERA_A_VPS)
       return { ok: false, status: r.status === 503 ? 503 : r.status === 500 ? 500 : 409, codigo: r.codigo, mensagem: r.mensagem }
     }
     return { ok: true, atividade: r.slug ?? null, projeto: apelido, titulo, casca: { pedido, onboarding: r.onboarding === true }, ...(projeto.executor ? { pista: 'vps' as const } : {}), ...(pistaPor ? { pistaPor } : {}) }

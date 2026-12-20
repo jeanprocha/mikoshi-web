@@ -737,10 +737,12 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
               async (corpo) => {
                 // `onde` (a pista) vem do corpo se vier; sem ele vale o padrão da abertura. O valor torto volta como 400 da própria `abrirAtividade`.
                 const onde = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).onde : undefined
+                // `prova` (a atividade é prova no ambiente do cliente) segue o mesmo caminho do `onde`; o valor torto volta como 400 de `abrirAtividade`.
+                const prova = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).prova : undefined
                 const e = await abrirPelaTask(cfg.raiz, apelido, id, {
                   rodarTasks: rodarTasks(cfg.raiz),
                   lista: () => listar(cfg.raiz, reter),
-                  abrir: (pedido) => abrirAtividade(cfg.raiz, apelido, { pedido, ...(onde !== undefined ? { onde } : {}) }, checar, lancar, { referencias: pastaDasReferencias(cfg) }),
+                  abrir: (pedido) => abrirAtividade(cfg.raiz, apelido, { pedido, ...(onde !== undefined ? { onde } : {}), ...(prova !== undefined ? { prova } : {}) }, checar, lancar, { referencias: pastaDasReferencias(cfg) }),
                   faltaOnboarding: estadoOnboarding(cfg.raiz, apelido).falta
                 })
                 if (!e.ok) return e

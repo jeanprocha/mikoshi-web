@@ -513,27 +513,77 @@ test('assumir com `onde: "instancia"` explícito e o teto cheio: recusa no teto,
   assert.ok(!r.ok && r.codigo === 'teto-do-projeto', JSON.stringify(r))
 })
 
-test('assumir registrada de tipo `verificacao` sem `onde`: vai para a VPS (mesmo com vaga na instância); ocupada, recusa dizendo que espera', async () => {
+test('assumir com `prova: true` sem `onde`: vai para a VPS mesmo com vaga na instância; VPS ocupada recusa vps-ocupada e não cai na instância', async () => {
   const raiz = preparar({ porProjeto: 3 })
-  registrada(raiz, REG, { tipo: 'verificacao' })
+  registrada(raiz, REG)
   const g = ganchos(raiz)
-  const r = await assumirRegistrada(raiz, REG, g.checar, g.lancar, {})
+  const r = await assumirRegistrada(raiz, REG, g.checar, g.lancar, { prova: true })
   assert.ok(r.ok && r.casca && r.pista === 'vps' && r.pistaPor === undefined, JSON.stringify(r))
   assert.equal(existsSync(filaDe(raiz, `at-${REG}`)), false)
 
   g.tmux.viva = true
   const outra = 'sandbox-2026-12-18-prova'
-  registrada(raiz, outra, { tipo: 'verificacao' })
+  registrada(raiz, outra)
   const antes = ocupadas(raiz)
-  const x = await assumirRegistrada(raiz, outra, g.checar, g.lancar, {})
+  const x = await assumirRegistrada(raiz, outra, g.checar, g.lancar, { prova: true })
   assert.ok(!x.ok && x.status === 409 && x.codigo === 'vps-ocupada', JSON.stringify(x))
   assert.match(x.mensagem, /espera essa terminar/)
   assert.deepEqual(ocupadas(raiz), antes)
   assert.equal(existsSync(filaDe(raiz, `at-${outra}`)), false, 'não cai para a instância')
 
-  // `onde: "instancia"` explícito ainda abre a verificação na instância (é como se prova a instância de propósito).
-  const i = await assumirRegistrada(raiz, outra, g.checar, g.lancar, { onde: 'instancia' })
+  // `onde: "instancia"` explícito manda: é como se prova a instância de propósito.
+  const i = await assumirRegistrada(raiz, outra, g.checar, g.lancar, { prova: true, onde: 'instancia' })
   assert.ok(i.ok && i.pista === 'instancia', JSON.stringify(i))
+})
+
+test('assumir sem `prova` (ou `prova: false`): como antes, a instância com vaga', async () => {
+  for (const corpo of [{}, { prova: false }]) {
+    const raiz = preparar({ porProjeto: 3 })
+    registrada(raiz, REG)
+    const g = ganchos(raiz)
+    const r = await assumirRegistrada(raiz, REG, g.checar, g.lancar, corpo)
+    assert.ok(r.ok && !r.casca && r.pista === 'instancia', JSON.stringify(r))
+  }
+})
+
+test('assumir registrada com `tipo: "verificacao"` gravado (segunda condição da exceção) vai para a VPS sem `prova`', async () => {
+  const raiz = preparar({ porProjeto: 3 })
+  registrada(raiz, REG, { tipo: 'verificacao' })
+  const g = ganchos(raiz)
+  const r = await assumirRegistrada(raiz, REG, g.checar, g.lancar, {})
+  assert.ok(r.ok && r.casca && r.pista === 'vps', JSON.stringify(r))
+})
+
+test('`prova` que não é booleano: 400 prova-invalida, nada gravado (abrir e assumir)', async () => {
+  const raiz = preparar()
+  registrada(raiz, REG)
+  const g = ganchos(raiz)
+  for (const prova of ['true', 1, {}, ['x']]) {
+    const antes = ocupadas(raiz)
+    const { r } = await abrir(raiz, { prova }, g)
+    assert.ok(!r.ok && r.status === 400 && r.codigo === 'prova-invalida', JSON.stringify(prova))
+    const a = await assumirRegistrada(raiz, REG, g.checar, g.lancar, { prova })
+    assert.ok(!a.ok && a.status === 400 && a.codigo === 'prova-invalida', JSON.stringify(prova))
+    assert.deepEqual(ocupadas(raiz), antes)
+  }
+})
+
+test('abrir com `prova: true` sem `onde`: VPS mesmo com vaga; VPS ocupada recusa vps-ocupada; `onde: "instancia"` manda; sem `prova`, a instância', async () => {
+  const raiz = preparar({ porProjeto: 3 })
+  const g = ganchos(raiz)
+  const v = await abrir(raiz, { prova: true }, g)
+  assert.ok(v.r.ok && v.r.pista === 'vps' && v.r.pistaPor === undefined, JSON.stringify(v.r))
+  g.tmux.viva = true
+  const antes = ocupadas(raiz)
+  const ocupada = await abrir(raiz, { prova: true }, g)
+  assert.ok(!ocupada.r.ok && ocupada.r.status === 409 && ocupada.r.codigo === 'vps-ocupada', JSON.stringify(ocupada.r))
+  assert.deepEqual(ocupadas(raiz), antes, 'não cai para a instância e nada é criado')
+  const i = await abrir(raiz, { prova: true, onde: 'instancia' }, g)
+  assert.ok(i.r.ok && i.r.pista === 'instancia', JSON.stringify(i.r))
+  const sem = await abrir(raiz, {}, g)
+  assert.ok(sem.r.ok && sem.r.pista === 'instancia', 'sem prova, como antes')
+  const falsa = await abrir(raiz, { prova: false }, g)
+  assert.ok(falsa.r.ok && falsa.r.pista === 'instancia')
 })
 
 test('modo teste sem `onde` continua na VPS mesmo com vaga na instância', async () => {
