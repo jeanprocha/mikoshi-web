@@ -154,7 +154,7 @@ test('duas de instância vivas (teto 2) e `onde: "vps"` abre; uma vps viva e `on
   const raiz = preparar({ porProjeto: 2 })
   assert.ok((await abrir(raiz, {})).r.ok)
   assert.ok((await abrir(raiz, {})).r.ok)
-  const cheio = await abrir(raiz, {})
+  const cheio = await abrir(raiz, { onde: 'instancia' }) // explícito: não troca de pista, recusa no teto
   assert.ok(!cheio.r.ok && cheio.r.codigo === 'teto-do-projeto')
   const vps = await abrir(raiz, { onde: 'vps' })
   assert.ok(vps.r.ok && vps.r.pista === 'vps', JSON.stringify(vps.r))
@@ -424,4 +424,120 @@ test('resumo: `paralelo.vivas` conta só a instância, e o projeto com executor 
   assert.equal(p.arquiteta, 'trabalhando')
   const lab = (await resumirProjetos(raiz, g.checar)).find((x) => x.apelido === 'laboratorio')!
   assert.equal(lab.vps, undefined, 'projeto sem executor não ganha o campo')
+})
+
+// ------------------------------------------------------------------ a plataforma escolhe a pista (20/12/2026)
+
+const ocupadas = (raiz: string) => readdirSync(join(raiz, 'atividades')).sort()
+
+test('sem `onde`, teto cheio e VPS livre: abre na VPS com pistaPor "instancia-cheia"', async () => {
+  const raiz = preparar({ porProjeto: 1 })
+  assert.ok((await abrir(raiz, {})).r.ok)
+  const { r, tmux } = await abrir(raiz, {})
+  assert.ok(r.ok && r.slug, JSON.stringify(r))
+  assert.deepEqual([r.pista, r.pistaPor, r.chave], ['vps', 'instancia-cheia', 'arq-sandbox'])
+  assert.equal(atividadeJson(raiz, r.slug!).pista, 'vps')
+  assert.ok(tmux.log.includes('lancar arq-sandbox (vps)'))
+})
+
+test('sem `onde`, teto cheio e VPS ocupada: 409 com uma mensagem que diz o que ocupa cada pista, e nada criado', async () => {
+  const raiz = preparar({ porProjeto: 1 })
+  const g = ganchos(raiz)
+  assert.ok((await abrir(raiz, {}, g)).r.ok)
+  g.tmux.viva = true
+  const antes = ocupadas(raiz)
+  const { r } = await abrir(raiz, {}, g)
+  assert.ok(!r.ok && r.status === 409 && r.codigo === 'sem-pista-livre', JSON.stringify(r))
+  assert.match(r.mensagem, /1 de 1 atividades do sandbox/)
+  assert.match(r.mensagem, /VPS tem uma atividade andando/)
+  assert.match(r.mensagem, /sem perguntar onde/)
+  assert.deepEqual(ocupadas(raiz), antes)
+})
+
+test('`onde` explícito não troca de pista: instância cheia recusa no teto, VPS ocupada recusa como sempre', async () => {
+  const raiz = preparar({ porProjeto: 1 })
+  const g = ganchos(raiz)
+  assert.ok((await abrir(raiz, { onde: 'instancia' }, g)).r.ok)
+  const i = await abrir(raiz, { onde: 'instancia' }, g)
+  assert.ok(!i.r.ok && i.r.codigo === 'teto-do-projeto')
+  g.tmux.viva = true
+  const v = await abrir(raiz, { onde: 'vps' }, g)
+  assert.ok(!v.r.ok && v.r.codigo === 'arquiteta-ocupada')
+})
+
+test('o teto do executor (somando projetos) cheio também manda a abertura sem `onde` para a VPS', async () => {
+  const raiz = preparar({ porProjeto: 5 })
+  escreverEx(raiz, 'nb1.json', { nome: 'nb1', em: agoraIso(), versao: 2, ativas: 0, teto: { porProjeto: 5, total: 1 } })
+  assert.ok((await abrir(raiz, {})).r.ok)
+  const { r } = await abrir(raiz, {})
+  assert.ok(r.ok && r.pista === 'vps' && r.pistaPor === 'instancia-cheia', JSON.stringify(r))
+})
+
+test('executor fora do ar com a VPS ocupada, sem `onde`: segue recusando como antes (arquiteta-ocupada)', async () => {
+  const raiz = preparar({ noAr: false })
+  const g = ganchos(raiz)
+  g.tmux.viva = true
+  const { r } = await abrir(raiz, {}, g)
+  assert.ok(!r.ok && r.codigo === 'arquiteta-ocupada')
+})
+
+test('assumir sem `onde`: vaga na instância abre lá; teto cheio e VPS livre abre na VPS com o motivo; as duas ocupadas recusam', async () => {
+  const raiz = preparar({ porProjeto: 1 })
+  registrada(raiz, REG)
+  const g = ganchos(raiz)
+  const livre = await assumirRegistrada(raiz, REG, g.checar, g.lancar, {})
+  assert.ok(livre.ok && !livre.casca && livre.pista === 'instancia' && livre.pistaPor === undefined, JSON.stringify(livre))
+
+  const outra = 'sandbox-2026-12-18-outra'
+  registrada(raiz, outra) // a anterior já ocupa a única vaga
+  const cheio = await assumirRegistrada(raiz, outra, g.checar, g.lancar, {})
+  assert.ok(cheio.ok && cheio.casca && cheio.pista === 'vps' && cheio.pistaPor === 'instancia-cheia', JSON.stringify(cheio))
+  assert.equal(atividadeJson(raiz, cheio.atividade!).pista, 'vps')
+
+  g.tmux.viva = true
+  const terceira = 'sandbox-2026-12-18-terceira'
+  registrada(raiz, terceira)
+  const nada = await assumirRegistrada(raiz, terceira, g.checar, g.lancar, {})
+  assert.ok(!nada.ok && nada.status === 409 && nada.codigo === 'sem-pista-livre', JSON.stringify(nada))
+  assert.match(nada.mensagem, /VPS tem uma atividade andando/)
+  assert.equal(atividadeJson(raiz, terceira).estado, 'registrada')
+})
+
+test('assumir com `onde: "instancia"` explícito e o teto cheio: recusa no teto, não cai na VPS', async () => {
+  const raiz = preparar({ porProjeto: 1 })
+  registrada(raiz, REG)
+  registrada(raiz, 'sandbox-2026-12-18-outra')
+  const g = ganchos(raiz)
+  assert.ok((await assumirRegistrada(raiz, REG, g.checar, g.lancar, { onde: 'instancia' })).ok)
+  const r = await assumirRegistrada(raiz, 'sandbox-2026-12-18-outra', g.checar, g.lancar, { onde: 'instancia' })
+  assert.ok(!r.ok && r.codigo === 'teto-do-projeto', JSON.stringify(r))
+})
+
+test('assumir registrada de tipo `verificacao` sem `onde`: vai para a VPS (mesmo com vaga na instância); ocupada, recusa dizendo que espera', async () => {
+  const raiz = preparar({ porProjeto: 3 })
+  registrada(raiz, REG, { tipo: 'verificacao' })
+  const g = ganchos(raiz)
+  const r = await assumirRegistrada(raiz, REG, g.checar, g.lancar, {})
+  assert.ok(r.ok && r.casca && r.pista === 'vps' && r.pistaPor === undefined, JSON.stringify(r))
+  assert.equal(existsSync(filaDe(raiz, `at-${REG}`)), false)
+
+  g.tmux.viva = true
+  const outra = 'sandbox-2026-12-18-prova'
+  registrada(raiz, outra, { tipo: 'verificacao' })
+  const antes = ocupadas(raiz)
+  const x = await assumirRegistrada(raiz, outra, g.checar, g.lancar, {})
+  assert.ok(!x.ok && x.status === 409 && x.codigo === 'vps-ocupada', JSON.stringify(x))
+  assert.match(x.mensagem, /espera essa terminar/)
+  assert.deepEqual(ocupadas(raiz), antes)
+  assert.equal(existsSync(filaDe(raiz, `at-${outra}`)), false, 'não cai para a instância')
+
+  // `onde: "instancia"` explícito ainda abre a verificação na instância (é como se prova a instância de propósito).
+  const i = await assumirRegistrada(raiz, outra, g.checar, g.lancar, { onde: 'instancia' })
+  assert.ok(i.ok && i.pista === 'instancia', JSON.stringify(i))
+})
+
+test('modo teste sem `onde` continua na VPS mesmo com vaga na instância', async () => {
+  const raiz = preparar({ porProjeto: 3 })
+  const { r } = await abrir(raiz, { pedido: undefined, teste: { referencia: 'rein-pendencia-na-os' } })
+  assert.ok(r.ok && r.pista === 'vps' && r.pistaPor === 'modo-teste', JSON.stringify(r))
 })

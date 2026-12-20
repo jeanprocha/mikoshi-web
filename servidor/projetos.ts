@@ -276,8 +276,32 @@ export function criarRecebida(raiz: string, apelido: string, pedido: string, ago
   return { slug, pasta }
 }
 
-/** Por que a pista não é a pedida (ou a padrão): o modo teste só roda na VPS, e a instância pedida estava fora do ar. */
-export type PistaPor = 'executor-fora-do-ar' | 'modo-teste'
+/**
+ * Por que a pista não é a pedida (ou a padrão): o modo teste só roda na VPS, a instância pedida estava fora do ar, ou (sem `onde`) a plataforma
+ * escolheu a VPS porque o teto da instância estava cheio.
+ */
+export type PistaPor = 'executor-fora-do-ar' | 'modo-teste' | 'instancia-cheia'
+
+/**
+ * A recusa de quando as duas pistas estão ocupadas e quem abriu não escolheu uma (20/12/2026: a sessão pedia `vps`, ouvia "ocupada" e
+ * perguntava ao Jean "VPS ou instância?"; o Jean não escolhe pista). A mensagem diz o que ocupa cada uma, para a conversa contar sem perguntar.
+ */
+function recusaSemPista(raiz: string, projeto: Pick<Projeto, 'apelido' | 'executor'>) {
+  const s = situacaoDoParalelo(raiz, projeto)
+  const naInstancia = !s
+    ? 'a instância está no teto'
+    : s.vivas >= s.teto
+      ? `a instância tem ${s.vivas} de ${s.teto} atividades do ${projeto.apelido} (o teto por projeto)`
+      : `a instância do executor "${projeto.executor}" tem ${s.total} de ${s.tetoTotal} atividades (somando os projetos)`
+  return { ok: false as const, status: 409 as const, codigo: 'sem-pista-livre', mensagem: `Não há pista livre para o ${projeto.apelido} agora: ${naInstancia} e a VPS tem uma atividade andando (ela roda uma por vez). A plataforma escolhe a pista sozinha: espere uma terminar e abra de novo, sem perguntar onde.` }
+}
+
+/**
+ * Exceção TEMPORÁRIA da escolha automática: a atividade registrada de tipo `verificacao` (a prova no ambiente de teste do cliente) prefere a
+ * VPS e não cai para a instância. A prova de tela a partir da instância está em produção desde 19/12/2026, mas ainda não foi provada com
+ * navegador e site de verdade. Quando for, é só devolver `false` aqui (ou apagar a função e as duas linhas que a usam).
+ */
+const provaPrefereVps = (tipo: unknown) => tipo === 'verificacao'
 
 /**
  * O `onde` do corpo (`abrirAtividade`, `assumirRegistrada` e as rotas de task): ausente (ou `null`) vale "sem preferência"; só `"vps"` e
@@ -323,6 +347,10 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
   // As duas pistas (só em projeto com executor). O modo teste renomeia a pasta da atividade (`-teste-N`) depois de aberta, e a chave `at-<slug>`
   // da instância é o nome da pasta: ele só roda na VPS (`arq-`, que não depende do nome). Executor fora do ar não recusa mais: a atividade pedida na
   // instância abre na VPS, e a resposta diz por quê. (Antes era 503; o Jean ficava sem saída com o notebook desligado.)
+  // Sem `onde` a plataforma escolhe (20/12/2026): modo teste na VPS; a instância se está no ar e o teto tem vaga; senão a VPS (se livre, o que
+  // as conferências abaixo dizem). O onboarding não escolhe: o pedido espera na fila e sobe na instância.
+  // Projeto novo sem .IA: o pedido espera na fila e o onboarding vai na frente.
+  const precisa = estadoOnboarding(raiz, apelido).falta
   let pista: Pista | null = null
   let pistaPor: PistaPor | undefined
   const foraDoAr = recusaDoExecutor(raiz, projeto)
@@ -334,11 +362,12 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
     else if (foraDoAr) {
       pista = 'vps'
       pistaPor = 'executor-fora-do-ar'
+    } else if (o.onde === null && !precisa && recusaDeTeto(raiz, projeto)) {
+      // Só espia o teto para escolher; a conferência que vale é a síncrona, logo antes de criar a pasta (mais abaixo).
+      pista = 'vps'
+      pistaPor = 'instancia-cheia'
     } else pista = 'instancia'
   }
-
-  // Projeto novo sem .IA: o pedido espera na fila e o onboarding vai na frente.
-  const precisa = estadoOnboarding(raiz, apelido).falta
   // O onboarding de projeto com executor roda na INSTÂNCIA (chave `arq-`, a mesma que a pista `vps` usa na VPS), e o pedido que espera na fila
   // sobe depois como atividade da instância. Logo a pista `vps` não tem onboarding para esperar: recusa, dizendo o caminho. Executor fora do ar
   // continua recusado como antes (503): sem ele o onboarding nunca sobe, e o pedido ficaria na fila de uma máquina desligada.
@@ -346,7 +375,8 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
     if (pistaPor === 'executor-fora-do-ar' && foraDoAr) return { ok: false, status: 503, codigo: 'executor-fora-do-ar', mensagem: foraDoAr }
     return { ok: false, status: 409, codigo: 'onboarding-na-instancia', mensagem: `O projeto ${apelido} ainda não tem a documentação (.IA) e o onboarding dele roda na instância do executor "${projeto.executor}". Abra o pedido sem escolher a VPS: ele espera na fila e sobe na instância quando o onboarding terminar.` }
   }
-  const ocupada = { ok: false as const, status: 409 as const, codigo: 'arquiteta-ocupada', mensagem: `A Arquiteta já está trabalhando no ${apelido}. Espere ela terminar ou responda o que ela perguntou.` }
+  // Com a VPS escolhida pela plataforma (instância cheia) a recusa diz o que ocupa as DUAS pistas, e não só a VPS.
+  const ocupada = pistaPor === 'instancia-cheia' ? recusaSemPista(raiz, projeto) : { ok: false as const, status: 409 as const, codigo: 'arquiteta-ocupada', mensagem: `A Arquiteta já está trabalhando no ${apelido}. Espere ela terminar ou responda o que ela perguntou.` }
   if (!projeto.executor) {
     // Sem executor, a Arquiteta é UMA por projeto: sessão viva = ocupada.
     if (await checar(apelido)) return ocupada
@@ -401,7 +431,7 @@ const recusaAssumir = (status: 400 | 409 | 500 | 503, codigo: string, mensagem: 
  *
  * Projeto SEM executor, ou com executor e `onde: "vps"`: o caminho de sempre (uma casca `recebida` nova com o texto `pedidoDeAssumir`, que a
  * Arquiteta do tmux lê; com executor ela nasce com `pista: "vps"`).
- * Projeto COM executor e pista `instancia` (o padrão): a instância nasce com a chave `at-<slug>` da PRÓPRIA registrada e a Arquiteta a assume
+ * Projeto COM executor e pista `instancia` (a que a plataforma escolhe sem `onde`, se o teto tem vaga; cheio, vai para a VPS): a instância nasce com a chave `at-<slug>` da PRÓPRIA registrada e a Arquiteta a assume
  * pelo slug. Uma casca nova teria outro slug e outra chave, e a instância subiria sem a pasta da registrada. Executor fora do ar vira `vps`.
  *
  * Com executor, toda conferência roda ANTES de gravar qualquer coisa e sem nenhum `await` entre elas e o enfileiramento: é o que
@@ -424,16 +454,27 @@ export async function assumirRegistrada(raiz: string, slug: string, checar: Chec
   if (!a || a.estado !== 'registrada' || !projeto) return recusaAssumir(409, 'nao-registrada', 'Esta atividade não está mais só registrada (ou o projeto dela não existe): não dá para iniciá-la por aqui.')
   const titulo = typeof a.titulo === 'string' && a.titulo.trim() ? a.titulo.trim() : slug
 
-  // A pista (só com executor): vps pedida, ou a instância com o executor fora do ar, que cai na VPS em vez de recusar.
+  // A pista (só com executor). `onde` explícito vale como sempre (vps, ou a instância que cai na VPS com o executor fora do ar). Sem `onde`
+  // a plataforma escolhe (20/12/2026): executor fora do ar → VPS; a prova (`verificacao`, ver `provaPrefereVps`) → VPS; senão a instância,
+  // se o teto tem vaga, e a VPS quando ele está cheio. A espiada no teto só escolhe: a conferência que vale é a síncrona, mais abaixo.
   const foraDoAr = projeto.executor ? recusaDoExecutor(raiz, projeto) : null
-  const naVps = !projeto.executor || o.onde === 'vps' || foraDoAr !== null
-  const pistaPor: PistaPor | undefined = projeto.executor && o.onde !== 'vps' && foraDoAr !== null ? 'executor-fora-do-ar' : undefined
+  const provaNaVps = !!projeto.executor && o.onde === null && foraDoAr === null && provaPrefereVps(a.tipo) && !estadoOnboarding(raiz, apelido).falta
+  const instanciaCheia = !!projeto.executor && o.onde === null && foraDoAr === null && !provaNaVps && recusaDeTeto(raiz, projeto) !== null
+  const naVps = !projeto.executor || o.onde === 'vps' || foraDoAr !== null || provaNaVps || instanciaCheia
+  const pistaPor: PistaPor | undefined = projeto.executor && o.onde !== 'vps' && foraDoAr !== null ? 'executor-fora-do-ar' : instanciaCheia ? 'instancia-cheia' : undefined
   if (naVps) {
     // Sem executor nada muda: o pedido de sempre, com a casca e a espera da Arquiteta do tmux. Com executor e pista `vps` é o mesmo caminho,
     // e a casca nasce `pista: "vps"` porque `onde` vai no corpo da abertura (a registrada de origem fica como está, só registrada).
     const pedido = pedidoDeAssumir(titulo)
     const r = await abrirAtividade(raiz, apelido, projeto.executor ? { pedido, onde: 'vps' } : { pedido }, checar, lancar)
-    if (!r.ok) return { ok: false, status: r.status === 503 ? 503 : r.status === 500 ? 500 : 409, codigo: r.codigo, mensagem: r.mensagem }
+    if (!r.ok) {
+      if (r.codigo === 'arquiteta-ocupada' && instanciaCheia) {
+        const sem = recusaSemPista(raiz, projeto)
+        return recusaAssumir(sem.status, sem.codigo, sem.mensagem)
+      }
+      if (r.codigo === 'arquiteta-ocupada' && provaNaVps) return recusaAssumir(409, 'vps-ocupada', `A prova no ambiente de teste do cliente (${slug}) roda na VPS, que tem uma atividade andando (uma por vez). Ela espera essa terminar; não abra a prova em outra pista.`)
+      return { ok: false, status: r.status === 503 ? 503 : r.status === 500 ? 500 : 409, codigo: r.codigo, mensagem: r.mensagem }
+    }
     return { ok: true, atividade: r.slug ?? null, projeto: apelido, titulo, casca: { pedido, onboarding: r.onboarding === true }, ...(projeto.executor ? { pista: 'vps' as const } : {}), ...(pistaPor ? { pistaPor } : {}) }
   }
 

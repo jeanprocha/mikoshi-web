@@ -109,7 +109,8 @@ test('assumir com executor: cada recusa vem antes de gravar qualquer coisa', asy
     const slug = montar(raiz)
     const fotoAntes = retrato(raiz)
     const { tmux, checar, lancar } = ganchos(raiz)
-    const r = await assumirRegistrada(raiz, slug, checar, lancar)
+    // `onde` explícito: sem ele o teto cheio mandaria a abertura para a VPS em vez de recusar.
+    const r = await assumirRegistrada(raiz, slug, checar, lancar, { onde: 'instancia' })
     assert.ok(!r.ok, descricao)
     assert.deepEqual([r.status, r.codigo], [status, codigo], descricao)
     assert.ok(r.mensagem.length > 10, descricao)
@@ -167,7 +168,7 @@ test('assumir: com uma registrada já lançada, a segunda esbarra no teto (a jan
   const { checar, lancar } = ganchos(raiz)
   const a = await assumirRegistrada(raiz, REG, checar, lancar)
   assert.ok(a.ok)
-  const b = await assumirRegistrada(raiz, 'sandbox-outra', checar, lancar)
+  const b = await assumirRegistrada(raiz, 'sandbox-outra', checar, lancar, { onde: 'instancia' })
   assert.ok(!b.ok)
   assert.equal(b.codigo, 'teto-do-projeto')
   assert.equal(existsSync(join(pastaDosExecutores(raiz), 'fila/at-sandbox-outra.json')), false)

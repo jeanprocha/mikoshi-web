@@ -206,9 +206,9 @@ function gravador() {
 
 const sempre = (v: boolean): ChecarSessao => async () => v
 
-async function abrir(raiz: string, apelido: string, pedido: string) {
+async function abrir(raiz: string, apelido: string, pedido: string, onde?: 'instancia' | 'vps') {
   const { checar, lancar } = ganchos(raiz)
-  const r = await abrirAtividade(raiz, apelido, { pedido }, checar, lancar)
+  const r = await abrirAtividade(raiz, apelido, { pedido, ...(onde ? { onde } : {}) }, checar, lancar)
   return r
 }
 function slugDe(r: Awaited<ReturnType<typeof abrir>>): string {
@@ -388,11 +388,11 @@ test('teto por projeto: a abertura acima dele é recusada com 409 teto-do-projet
   comExecutorEm(raiz, ['sandbox'])
   batimento(raiz, { porProjeto: 2, total: 9 })
   await abrir(raiz, 'sandbox', 'Um.')
-  await abrir(raiz, 'sandbox', 'Dois.')
+  await abrir(raiz, 'sandbox', 'Dois.', 'instancia')
   const pastas = pastasDeAtividade(raiz)
   const filas = readdirSync(join(pastaDosExecutores(raiz), 'fila')).sort()
   const pedidos = readdirSync(sessoes(raiz)).sort()
-  const r = await abrir(raiz, 'sandbox', 'Três.')
+  const r = await abrir(raiz, 'sandbox', 'Três.', 'instancia')
   assert.ok(!r.ok && r.status === 409 && r.codigo === 'teto-do-projeto')
   assert.match(r.mensagem, /sandbox.*2 atividades vivas.*teto.* 2 por projeto/)
   assert.deepEqual(pastasDeAtividade(raiz), pastas, 'nenhuma pasta nova')
@@ -405,7 +405,7 @@ test('teto por projeto com batimento da versão 1: uma atividade por projeto, co
   comExecutorEm(raiz, ['sandbox'])
   batimento(raiz)
   assert.ok((await abrir(raiz, 'sandbox', 'Um.')).ok)
-  const r = await abrir(raiz, 'sandbox', 'Dois.')
+  const r = await abrir(raiz, 'sandbox', 'Dois.', 'instancia')
   assert.ok(!r.ok && r.codigo === 'teto-do-projeto')
   assert.match(r.mensagem, /1 atividade viva/)
 })
@@ -425,7 +425,7 @@ test('teto por executor: a soma das atividades dos projetos do mesmo executor, e
   batimento(raiz, { porProjeto: 5, total: 1 }, 'nb2')
   assert.ok((await abrir(raiz, 'alfa', 'A1.')).ok)
   assert.ok((await abrir(raiz, 'beta', 'B1.')).ok)
-  const r = await abrir(raiz, 'alfa', 'A2.')
+  const r = await abrir(raiz, 'alfa', 'A2.', 'instancia')
   assert.ok(!r.ok && r.status === 409 && r.codigo === 'teto-do-executor')
   assert.match(r.mensagem, /nb1.*2 atividades vivas.*teto é 2/)
   assert.deepEqual(situacaoDoParalelo(raiz, lerProjetos(raiz).find((p) => p.apelido === 'alfa')!), { vivas: 1, teto: 5, total: 2, tetoTotal: 2 })
@@ -441,7 +441,8 @@ test('duas aberturas no mesmo instante no limite do teto: uma passa, a outra é 
   comExecutorEm(raiz, ['sandbox'])
   batimento(raiz, { porProjeto: 1, total: 9 })
   const antes = pastasDeAtividade(raiz)
-  const [x, y] = await Promise.all([abrir(raiz, 'sandbox', 'Primeira ao mesmo tempo.'), abrir(raiz, 'sandbox', 'Segunda ao mesmo tempo.')])
+  // `onde` explícito: sem ele a segunda cairia na VPS (instância cheia) em vez de ser recusada no teto.
+  const [x, y] = await Promise.all([abrir(raiz, 'sandbox', 'Primeira ao mesmo tempo.', 'instancia'), abrir(raiz, 'sandbox', 'Segunda ao mesmo tempo.', 'instancia')])
   assert.equal([x, y].filter((r) => r.ok).length, 1)
   const recusada = [x, y].find((r) => !r.ok)!
   assert.ok(!recusada.ok && recusada.codigo === 'teto-do-projeto')
@@ -637,7 +638,7 @@ test('a entrega de tasks herda a abertura: cada task abre a sua atividade em par
     return { ok: true }
   }
   const { checar, lancar } = ganchos(raiz)
-  const deps = { rodarTasks, lista: () => listar(raiz), abrir: (pedido: string) => abrirAtividade(raiz, 'sandbox', { pedido }, checar, lancar), faltaOnboarding: false }
+  const deps = { rodarTasks, lista: () => listar(raiz), abrir: (pedido: string) => abrirAtividade(raiz, 'sandbox', { pedido, onde: 'instancia' }, checar, lancar), faltaOnboarding: false }
   const um = await entregarTask(raiz, 'sandbox', 'T1', deps)
   const dois = await entregarTask(raiz, 'sandbox', 'T2', deps)
   assert.ok(um.ok && dois.ok && um.slug !== dois.slug, 'duas tasks do mesmo projeto, duas atividades ao mesmo tempo')

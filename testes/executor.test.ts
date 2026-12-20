@@ -243,7 +243,7 @@ test('abrir com executor no ar: cria a atividade, enfileira o pedido e não toca
   assert.equal(existsSync(join(sessoes, 'arq-sandbox.pedido.json')), false)
 
   // O batimento é da versão 1 (sem `teto`): uma atividade por projeto, como no marco 1. A segunda é recusada pelo TETO, não pela sessão viva.
-  const de_novo = await abrir(base, 'sandbox', { pedido: 'Outro.' })
+  const de_novo = await abrir(base, 'sandbox', { pedido: 'Outro.', onde: 'instancia' })
   assert.equal(de_novo.status, 409)
   assert.equal(((await de_novo.json()) as { erro: string }).erro, 'teto-do-projeto')
 })
