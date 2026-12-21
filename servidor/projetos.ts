@@ -28,6 +28,7 @@ import { ESTADOS_ATIVOS, lerPergunta, listar, type ReterCartao } from './ativida
 import { caminhos } from './config.ts'
 import { lerReferencia } from './teste.ts'
 import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
+import { cardDoCorpo, cardDoTitulo } from './card-do-pedido.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
 import { falhaDeLancamento, recusaDeTeto, recusaDoExecutor, sessaoRemotaViva, situacaoDoParalelo } from './executor.ts'
 import type { ChecarSessao } from './respostas.ts'
@@ -216,7 +217,7 @@ export function textoDoNome(pedido: string): string {
  * `atividades.ts#assumirRecebida`) ou, se era só uma pergunta, a ponte a fecha
  * como respondida. O slug segue a regra da ponte: `<apelido>-<data>-<texto>`.
  */
-export function criarRecebida(raiz: string, apelido: string, pedido: string, agora = new Date(), pista?: Pista): { slug: string; pasta: string } {
+export function criarRecebida(raiz: string, apelido: string, pedido: string, agora = new Date(), pista?: Pista, card?: number): { slug: string; pasta: string } {
   const c = caminhos(raiz)
   const pad = (n: number) => String(n).padStart(2, '0')
   const data = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(agora.getDate())}`
@@ -260,6 +261,8 @@ export function criarRecebida(raiz: string, apelido: string, pedido: string, ago
         titulo: titulo.length > 80 ? `${titulo.slice(0, 79)}…` : titulo,
         objetivo: pedido.trim(),
         estado: 'recebida',
+        // O card do Azure que a atividade trata (21/12/2026): a documentação depende dos cards, e sem este número ninguém liga a atividade ao retrato.
+        ...(card ? { card } : {}),
         // Com executor a pista vai SEMPRE explícita: a ponte e a web leem a mesma chave a partir dela. Sem executor o campo não existe.
         ...(comExecutor ? { pista: pista ?? 'instancia' } : {}),
         fases: [],
@@ -358,6 +361,10 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
   if (!o.ok) return { ok: false, status: 400, codigo: 'onde-invalido', mensagem: o.mensagem }
   const pv = provaDoCorpo(dados)
   if (!pv.ok) return { ok: false, status: 400, codigo: 'prova-invalida', mensagem: pv.mensagem }
+  // O card vem do corpo ou, sem ele, do título do pedido (só se houver retrato desse card em disco). Projeto sem Azure nunca recusa por isso.
+  const cd = cardDoCorpo(dados)
+  if (!cd.ok) return { ok: false, status: 400, codigo: 'card-invalido', mensagem: cd.mensagem }
+  const card = cd.card ?? (teste ? null : cardDoTitulo(raiz, apelido, pedido))
 
   // As duas pistas (só em projeto com executor). O modo teste renomeia a pasta da atividade (`-teste-N`) depois de aberta, e a chave `at-<slug>`
   // da instância é o nome da pasta: ele só roda na VPS (`arq-`, que não depende do nome). Executor fora do ar não recusa mais: a atividade pedida na
@@ -423,7 +430,7 @@ export async function abrirAtividade(raiz: string, apelido: string, corpo: unkno
   }
   // A atividade do pedido nasce antes de a Arquiteta subir (ela a encontra ao começar). No onboarding, não:
   // o pedido espera na fila e quem roda primeiro é a atividade do onboarding.
-  const recebida = precisa ? null : criarRecebida(raiz, apelido, pedido, new Date(), pista ?? undefined)
+  const recebida = precisa ? null : criarRecebida(raiz, apelido, pedido, new Date(), pista ?? undefined, card ?? undefined)
   try {
     if (precisa) {
       enfileirar(raiz, apelido, pedido)

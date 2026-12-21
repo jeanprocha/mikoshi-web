@@ -22,7 +22,7 @@ import { lerVariaveis, salvarVariavel } from './variaveis.ts'
 import { lerDecisoes, salvarDecisao } from './decisoes.ts'
 import { lerQa, salvarQa } from './qa.ts'
 import { azureDeVerdade, type ClienteAzure, type ClienteDeItensDoAzure, itensDoAzureDeVerdade } from './azure.ts'
-import { estadoDeTasksDoAzure, lerConfigDeTasksDoAzure, type RodarTasks, salvarConfigDeTasksDoAzure, sincronizarTasksDoAzure, tasksDaPonte } from './tasks-do-azure.ts'
+import { estadoDeTasksDoAzure, lerCardAgora, lerConfigDeTasksDoAzure, type RodarTasks, salvarConfigDeTasksDoAzure, sincronizarTasksDoAzure, tasksDaPonte } from './tasks-do-azure.ts'
 import { comentarNaTask, criarTask, detalheDaTask, entregarTask, iniciarTask, lerTasksDoProjeto, mudarStatusDaTask, registrarAtividadeComoTask, responderAPo } from './tasks.ts'
 import { poDaPonte, type RodarPo, tiqueDaPo } from './po-das-tasks.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
@@ -302,6 +302,8 @@ const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integraco
 const ROTA_TASKS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks(?:\/([A-Za-z0-9.]{1,20})(?:\/(comentar|status|entregar|iniciar|responder))?)?$/
 /** 21/11: as tasks do Azure de um projeto: GET o estado, POST a configuração, POST `/sincronizar` lê o Azure agora. */
 const ROTA_TASKS_AZURE = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks-azure(\/sincronizar)?$/
+/** 21/12: ler UM card do Azure agora (campos, todos os comentários, imagens e anexos), sem esperar o ciclo de 5 minutos. */
+const ROTA_LER_CARD = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/tasks-azure\/cards\/(\d{1,9})\/ler$/
 const ROTA_BRANCHES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/repositorios\/([A-Za-z0-9._-]{1,100})\/branches$/
 const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repositorios$/
 /**
@@ -754,6 +756,8 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
             ).catch(falhou)
           }
         }
+        const lc = ROTA_LER_CARD.exec(p)
+        if (lc) return void rotaConfig(req, res, autorizar, () => lerCardAgora(cfg.raiz, lc[1] as string, Number(lc[2]), { cliente: itensDoAzure })).catch(falhou)
         const ta = ROTA_TASKS_AZURE.exec(p)
         if (ta) {
           const apelido = ta[1] as string
