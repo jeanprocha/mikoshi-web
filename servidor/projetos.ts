@@ -28,7 +28,7 @@ import { ESTADOS_ATIVOS, lerPergunta, listar, type ReterCartao } from './ativida
 import { caminhos } from './config.ts'
 import { lerReferencia } from './teste.ts'
 import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
-import { cardDoCorpo, cardDoTitulo } from './card-do-pedido.ts'
+import { cardDaRegistrada, cardDoCorpo, cardDoTitulo } from './card-do-pedido.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
 import { falhaDeLancamento, recusaDeTeto, recusaDoExecutor, sessaoRemotaViva, situacaoDoParalelo } from './executor.ts'
 import type { ChecarSessao } from './respostas.ts'
@@ -481,6 +481,9 @@ export async function assumirRegistrada(raiz: string, slug: string, checar: Chec
   const projeto = lerProjetos(raiz).find((p) => p.apelido === apelido)
   if (!a || a.estado !== 'registrada' || !projeto) return recusaAssumir(409, 'nao-registrada', 'Esta atividade não está mais só registrada (ou o projeto dela não existe): não dá para iniciá-la por aqui.')
   const titulo = typeof a.titulo === 'string' && a.titulo.trim() ? a.titulo.trim() : slug
+  // O card da registrada (22/12/2026): o dela, o da atividade de origem ou o do título, nessa ordem. É ele que a abertura da PO lê para trazer o card e as
+  // decisões do time; sem isto a registrada de uma pendência abria sem nenhum dos dois.
+  const card = cardDaRegistrada(raiz, apelido, a, titulo, { atividades: caminhos(raiz).atividades, backlog: caminhos(raiz).backlog })
 
   // A pista (só com executor). `onde` explícito vale como sempre (vps, ou a instância que cai na VPS com o executor fora do ar). Sem `onde`
   // a plataforma escolhe (20/12/2026): executor fora do ar → VPS; a prova (`verificacao`, ver `provaPrefereVps`) → VPS; senão a instância,
@@ -494,7 +497,8 @@ export async function assumirRegistrada(raiz: string, slug: string, checar: Chec
     // Sem executor nada muda: o pedido de sempre, com a casca e a espera da Arquiteta do tmux. Com executor e pista `vps` é o mesmo caminho,
     // e a casca nasce `pista: "vps"` porque `onde` vai no corpo da abertura (a registrada de origem fica como está, só registrada).
     const pedido = pedidoDeAssumir(titulo)
-    const r = await abrirAtividade(raiz, apelido, projeto.executor ? { pedido, onde: 'vps' } : { pedido }, checar, lancar)
+    // O card vai no corpo (a casca nasce com ele); sem card o corpo é o de sempre, e `abrirAtividade` ainda procura o número no título do pedido.
+    const r = await abrirAtividade(raiz, apelido, { pedido, ...(projeto.executor ? { onde: 'vps' } : {}), ...(card ? { card } : {}) }, checar, lancar)
     if (!r.ok) {
       if (r.codigo === 'arquiteta-ocupada' && instanciaCheia) {
         const sem = recusaSemPista(raiz, projeto)
@@ -520,9 +524,11 @@ export async function assumirRegistrada(raiz: string, slug: string, checar: Chec
 
   // Só agora, com todas as conferências feitas: a registrada vai para a instância e diz isso no próprio `atividade.json` (a chave `at-` vem da pista).
   // Sem isto uma registrada que veio com `pista: "vps"` subiria na instância com a chave `arq-`.
-  if (a.pista !== 'instancia') {
+  // O card entra no mesmo arquivo: a instância não tem a casca `recebida` que a VPS cria, e a abertura da PO lê o card do `atividade.json` da própria registrada.
+  const gravar: Record<string, unknown> = { ...(a.pista !== 'instancia' ? { pista: 'instancia' } : {}), ...(card && a.card !== card ? { card } : {}) }
+  if (Object.keys(gravar).length) {
     try {
-      writeFileSync(join(pasta, 'atividade.json'), JSON.stringify({ ...a, pista: 'instancia' }, null, 2), 'utf8')
+      writeFileSync(join(pasta, 'atividade.json'), JSON.stringify({ ...a, ...gravar }, null, 2), 'utf8')
     } catch (err) {
       return recusaAssumir(500, 'falha-ao-lancar', `Não consegui gravar a pista da atividade: ${String(err instanceof Error ? err.message : err).slice(0, 300)}`)
     }

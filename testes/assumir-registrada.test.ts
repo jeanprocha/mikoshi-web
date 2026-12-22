@@ -186,3 +186,76 @@ test('cancelar a registrada é recusado enquanto ela está sendo lançada', asyn
   registrada(raiz, 'sandbox-livre')
   assert.ok(cancelarRegistrada(raiz, 'sandbox-livre').ok)
 })
+
+// 22/12/2026: a registrada de uma pendência herda o card da atividade de origem. Sem isto abria sem o card e sem as decisões do time.
+function origemComCard(raiz: string, slug: string, card: number | undefined, onde: 'atividades' | 'backlog' = 'atividades') {
+  const pasta = join(raiz, onde, slug)
+  mkdirSync(pasta, { recursive: true })
+  writeFileSync(join(pasta, 'atividade.json'), JSON.stringify({ apelido: 'sandbox', slug, titulo: 'Atividade de origem', objetivo: 'x', estado: onde === 'backlog' ? 'concluida' : 'executando', fases: [], criadaEm: agoraIso(), custoFasesUsd: 0, ...(card ? { card } : {}) }))
+}
+const cardGravado = (raiz: string, slug: string) => JSON.parse(readFileSync(join(raiz, 'atividades', slug, 'atividade.json'), 'utf8')).card as number | undefined
+
+test('card da registrada, pista instância: sem card e sem número no título, herda o da origem (viva ou no backlog)', async () => {
+  for (const onde of ['atividades', 'backlog'] as const) {
+    const raiz = preparar()
+    origemComCard(raiz, 'sandbox-mae', 22686, onde)
+    registrada(raiz, 'sandbox-filha', { titulo: 'Corrigir o achado', origem: { slug: 'sandbox-mae' } })
+    const { checar, lancar } = ganchos(raiz)
+    const r = await assumirRegistrada(raiz, 'sandbox-filha', checar, lancar, { onde: 'instancia' })
+    assert.ok(r.ok, onde)
+    assert.equal(cardGravado(raiz, 'sandbox-filha'), 22686, `origem em ${onde}`)
+    assert.equal(JSON.parse(readFileSync(join(raiz, 'atividades', 'sandbox-filha', 'atividade.json'), 'utf8')).pista, 'instancia', 'a pista segue gravada junto')
+  }
+})
+
+test('card da registrada, pista instância: o campo da própria registrada vale mais que o da origem; sem card em nenhum lugar não inventa', async () => {
+  const raiz = preparar(6)
+  origemComCard(raiz, 'sandbox-mae', 22686)
+  registrada(raiz, 'sandbox-propria', { card: 31000, origem: { slug: 'sandbox-mae' } })
+  registrada(raiz, 'sandbox-sem', { origem: { slug: 'sandbox-mae-sem-card' } })
+  origemComCard(raiz, 'sandbox-mae-sem-card', undefined)
+  registrada(raiz, 'sandbox-solta')
+  for (const [slug, esperado] of [['sandbox-propria', 31000], ['sandbox-sem', undefined], ['sandbox-solta', undefined]] as const) {
+    const { checar, lancar } = ganchos(raiz)
+    const r = await assumirRegistrada(raiz, slug, checar, lancar, { onde: 'instancia' })
+    assert.ok(r.ok, `${slug}: ${JSON.stringify(r)}`)
+    assert.equal(cardGravado(raiz, slug), esperado, slug)
+  }
+})
+
+test('card da registrada, pista instância: sem origem com card, o número do título vale (com o retrato do card em disco)', async () => {
+  const raiz = preparar()
+  mkdirSync(join(raiz, 'tasks', 'sandbox', 'referencia-do-azure'), { recursive: true })
+  writeFileSync(join(raiz, 'tasks', 'sandbox', 'referencia-do-azure', '22143.md'), '# 22143\n')
+  registrada(raiz, 'sandbox-titulo', { titulo: 'Task 22143: corrigir o achado' })
+  const { checar, lancar } = ganchos(raiz)
+  assert.ok((await assumirRegistrada(raiz, 'sandbox-titulo', checar, lancar, { onde: 'instancia' })).ok)
+  assert.equal(cardGravado(raiz, 'sandbox-titulo'), 22143)
+})
+
+test('card da registrada, pista vps (com e sem executor): a casca nasce com o card da origem', async () => {
+  for (const [executor, corpo] of [['nb1', { onde: 'vps' }], [null, {}]] as const) {
+    const raiz = preparar(3, executor)
+    origemComCard(raiz, 'sandbox-mae', 22686)
+    registrada(raiz, 'sandbox-filha', { titulo: 'Corrigir o achado', origem: { slug: 'sandbox-mae' } })
+    const { checar, lancar } = ganchos(raiz)
+    const r = await assumirRegistrada(raiz, 'sandbox-filha', checar, lancar, corpo)
+    assert.ok(r.ok, String(executor))
+    assert.ok(r.ok && r.casca, 'a casca nova é o caminho da VPS')
+    assert.equal(cardGravado(raiz, r.atividade!), 22686, `casca (executor ${executor})`)
+    assert.equal(cardGravado(raiz, 'sandbox-filha'), undefined, 'a registrada de origem fica como está na VPS')
+  }
+})
+
+test('card da registrada, pista vps: sem origem com card e sem número no título, a casca nasce sem card (como hoje)', async () => {
+  const raiz = preparar(3, null)
+  registrada(raiz, 'sandbox-solta2')
+  origemComCard(raiz, 'sandbox-mae', undefined)
+  registrada(raiz, 'sandbox-filha2', { origem: { slug: 'sandbox-mae' } })
+  for (const slug of ['sandbox-solta2', 'sandbox-filha2']) {
+    const { checar, lancar } = ganchos(raiz)
+    const r = await assumirRegistrada(raiz, slug, checar, lancar)
+    assert.ok(r.ok && r.casca, slug)
+    assert.equal(cardGravado(raiz, r.atividade!), undefined, slug)
+  }
+})

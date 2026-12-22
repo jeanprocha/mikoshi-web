@@ -1,7 +1,7 @@
 // O card do Azure que uma atividade trata, gravado na casca dela (`atividade.json`, campo `card`). Fica em módulo à parte (só `node:fs`):
 // `projetos.ts` precisa dele e `tasks-do-azure.ts` já importa `projetos.ts`.
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** A pasta (dentro de `tasks/<apelido>/`) dos retratos dos cards que não são task. */
@@ -32,4 +32,30 @@ export function cardDoTitulo(raiz: string, apelido: string, pedido: string): num
     if (temRetratoDoCard(raiz, apelido, n)) achados.add(n)
   }
   return achados.size === 1 ? [...achados][0]! : null
+}
+
+/** O mesmo critério do corpo (`cardDoCorpo`) para um número que já está gravado num `atividade.json`. */
+const ehCardValido = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 100 && n <= 999_999_999
+
+/**
+ * O card de uma atividade `registrada` que vai começar (22/12/2026). A registrada de uma pendência nasce do card da atividade onde o achado apareceu (a ponte o
+ * copia ao registrá-la); a de antes dessa regra não o tem, e abria sem o card e sem as decisões do time. Ordem: o campo `card` dela; o da atividade de ORIGEM
+ * (`origem.slug`, viva ou já no backlog); só então o número no título (`cardDoTitulo`, que exige o retrato em disco). Sem nenhum dos três: `null`, e nada se inventa.
+ */
+export function cardDaRegistrada(raiz: string, apelido: string, registrada: Record<string, unknown>, titulo: string, pastas: { atividades: string; backlog: string }): number | null {
+  if (ehCardValido(registrada.card)) return registrada.card
+  const origem = registrada.origem && typeof registrada.origem === 'object' ? (registrada.origem as Record<string, unknown>).slug : undefined
+  // O slug vem de um arquivo: só nome de pasta, nunca um caminho.
+  if (typeof origem === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/.test(origem) && !origem.includes('..')) {
+    for (const pasta of [pastas.atividades, pastas.backlog]) {
+      try {
+        const a: unknown = JSON.parse(readFileSync(join(pasta, origem, 'atividade.json'), 'utf8'))
+        const card = a && typeof a === 'object' ? (a as Record<string, unknown>).card : undefined
+        if (ehCardValido(card)) return card
+      } catch {
+        // origem sem pasta ou sem atividade.json legível: segue para o título
+      }
+    }
+  }
+  return cardDoTitulo(raiz, apelido, titulo)
 }
