@@ -739,7 +739,8 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
               async (corpo) => {
                 // `onde` (a pista) vem do corpo se vier; sem ele vale o padrão da abertura. O valor torto volta como 400 da própria `abrirAtividade`.
                 const onde = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).onde : undefined
-                // `prova` (a atividade é prova no ambiente do cliente) segue o mesmo caminho do `onde`; o valor torto volta como 400 de `abrirAtividade`.
+                // `prova` segue o mesmo caminho do `onde` e o valor torto volta como 400 de `abrirAtividade`, mas desde 22/12/2026 não muda a pista:
+                // sessões abertas antes (lista antiga de ferramentas) ainda o mandam.
                 const prova = corpo && typeof corpo === 'object' ? (corpo as Record<string, unknown>).prova : undefined
                 const e = await abrirPelaTask(cfg.raiz, apelido, id, {
                   rodarTasks: rodarTasks(cfg.raiz),
