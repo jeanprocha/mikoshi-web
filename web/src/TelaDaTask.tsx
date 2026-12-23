@@ -447,7 +447,7 @@ export function TelaDaTask(p: {
                 <strong>Terminal</strong>
                 <span>na VPS</span>
               </button>
-              <button className="chamar-pasta chamar-banco" onClick={p.aoAbrirBanco} aria-expanded={p.bancoAberto} aria-controls="banco-gaveta" title="Consultar o banco do projeto (escrita só em DEV e HML, com prévia)">
+              <button className="chamar-pasta chamar-banco" onClick={p.aoAbrirBanco} aria-expanded={p.bancoAberto} aria-controls="banco-gaveta" title="Consultar o banco do projeto (escrita só nos bancos principais, DEV e HML, com prévia)">
                 <strong>Banco</strong>
                 <span>SQL</span>
               </button>

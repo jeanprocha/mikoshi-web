@@ -531,7 +531,7 @@ export function AreaDasTasks(p: {
               <button type="button" className="task-botao chamar-terminal" onClick={p.aoAbrirTerminal} aria-expanded={p.terminalAberto} aria-controls="terminal-gaveta" title="Um terminal na VPS, na pasta projetos, com várias abas">
                 Terminal
               </button>
-              <button type="button" className="task-botao chamar-banco" onClick={p.aoAbrirBanco} aria-expanded={p.bancoAberto} aria-controls="banco-gaveta" title="Consultar o banco do projeto (escrita só em DEV e HML, com prévia)">
+              <button type="button" className="task-botao chamar-banco" onClick={p.aoAbrirBanco} aria-expanded={p.bancoAberto} aria-controls="banco-gaveta" title="Consultar o banco do projeto (escrita só nos bancos principais, DEV e HML, com prévia)">
                 Banco
               </button>
               <BotaoVpn apelido={p.apelido} />

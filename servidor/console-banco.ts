@@ -70,8 +70,12 @@ export type DialetoSql = 'mariadb' | 'sqlserver'
 /** Quanto tempo a prévia de uma escrita vale para o "Gravar". */
 export const PREVIA_VALE_MS = 10 * 60_000
 
-/** Onde o console escreve: só nos bancos de desenvolvimento e de homologação. Produção e "geral" ficam só leitura. */
-export const ambienteDeEscrita = (prefixo: string) => prefixo.startsWith('DEV_') || prefixo.startsWith('HML_')
+/**
+ * Onde o console escreve: só nos bancos PRINCIPAIS de desenvolvimento e de homologação (prefixo exato `DEV_` e `HML_`).
+ * Produção, "geral" e qualquer sub-banco (`HML_CORE_`, `DEV_X_`) ficam só leitura: um segundo banco entra no projeto para
+ * ser lido, e liberar a escrita nele é uma decisão que ninguém tomou. Por isso é igualdade, não `startsWith`.
+ */
+export const ambienteDeEscrita = (prefixo: string) => prefixo === 'DEV_' || prefixo === 'HML_'
 
 export type Recusa = { ok: false; status: 400 | 404 | 409 | 500 | 502 | 503; codigo: string; mensagem: string }
 const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Recusa => ({ ok: false, status, codigo, mensagem })
@@ -113,7 +117,7 @@ export function guardaDoConsole(sql: unknown, dialeto: DialetoSql): Instrucao | 
   if (q.includes('--') || q.includes('/*') || q.includes('*/') || (dialeto === 'mariadb' && q.includes('#'))) return { ok: false, motivo: 'Tire os comentários: o console não aceita comentário (ele pode esconder o que a consulta faz).' }
   const leitura = /^(?:SELECT|WITH)\b/i.test(q)
   const escrita = new RegExp(`^(?:INSERT|UPDATE|DELETE${dialeto === 'mariadb' ? '|REPLACE' : ''})\\b`, 'i').test(q)
-  if (!leitura && !escrita) return { ok: false, motivo: 'O console lê com SELECT ou WITH e escreve (em DEV e HML) com INSERT, UPDATE ou DELETE. DROP, ALTER, TRUNCATE, CREATE e afins ficam fora.' }
+  if (!leitura && !escrita) return { ok: false, motivo: 'O console lê com SELECT ou WITH e escreve (nos bancos principais, DEV e HML) com INSERT, UPDATE ou DELETE. DROP, ALTER, TRUNCATE, CREATE e afins ficam fora.' }
   if (leitura && /\bINTO\b/i.test(q)) return { ok: false, motivo: 'Sem INTO: "SELECT … INTO" cria tabela ou arquivo.' }
   if (escrita && /\bINTO\s+(?:OUT|DUMP)FILE\b/i.test(q)) return { ok: false, motivo: 'Sem INTO OUTFILE/DUMPFILE: grava arquivo no servidor do banco.' }
   for (const p of PALAVRAS_PROIBIDAS) {
@@ -657,7 +661,7 @@ const previas = new Map<string, number>()
 
 /**
  * `POST …/console-banco/consulta {prefixo, sql, gravar?}`: a instrução guardada, registrada no log do projeto. A leitura volta no
- * máximo MAX_LINHAS linhas; a escrita (só DEV_/HML_) roda como prévia, ou grava se `gravar` vier e a mesma instrução teve prévia.
+ * máximo MAX_LINHAS linhas; a escrita (só nos principais, DEV_ e HML_) roda como prévia, ou grava se `gravar` vier e a mesma instrução teve prévia.
  */
 export function consultarNoConsole(raiz: string, apelido: string, corpo: unknown, o: OpcoesDoConsole): Promise<{ ok: true; resultado: ResultadoDoConsole } | Recusa> {
   const dados = (corpo && typeof corpo === 'object' ? corpo : {}) as Record<string, unknown>
@@ -670,7 +674,7 @@ export function consultarNoConsole(raiz: string, apelido: string, corpo: unknown
   const chaveDaPrevia = `${apelido}\n${prefixo}\n${g.sql}`
   let modo: ModoDaConsulta = 'leitura'
   if (g.tipo === 'escrita') {
-    if (!ambienteDeEscrita(prefixo)) return Promise.resolve(recusa(409, 'so-leitura', 'Este ambiente é só leitura: a escrita do console vale só em DEV e HML.'))
+    if (!ambienteDeEscrita(prefixo)) return Promise.resolve(recusa(409, 'so-leitura', 'Este ambiente é só leitura: a escrita do console vale só nos bancos principais, DEV e HML.'))
     modo = dados.gravar === true ? 'gravar' : 'previa'
     const quando = previas.get(chaveDaPrevia)
     if (modo === 'gravar' && (quando === undefined || agora().getTime() - quando > PREVIA_VALE_MS)) return Promise.resolve(recusa(409, 'sem-previa', 'Rode a prévia antes de gravar: a mesma instrução, nos últimos 10 minutos.'))

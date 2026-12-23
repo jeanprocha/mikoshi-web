@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ConfigRede } from '../compartilhado/tipos.ts'
 import type { Credenciais, ExecutorBanco } from '../servidor/banco.ts'
-import { agruparEsquema, ambientesDoConsole, atividadeQueSeguraAVpn, atividadesNaVpn, marcaDesligadaAMao, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
+import { agruparEsquema, ambienteDeEscrita, ambientesDoConsole, atividadeQueSeguraAVpn, atividadesNaVpn, marcaDesligadaAMao, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
 import { criarProjeto } from '../servidor/gitprojeto.ts'
 import { criarServidor } from '../servidor/http.ts'
 import { type ExecutorRede, lerTrafegoDe, salvarRede } from '../servidor/rede.ts'
@@ -595,6 +595,35 @@ test('escrita: prévia desfaz e diz quantas linhas; gravar só depois da prévia
   assert.equal(falsa.chamadas.at(-1)!.modo, 'leitura')
   const log = readFileSync(join(raiz, 'mikoshi-web', 'consultas', 'rein.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
   assert.deepEqual(log.map((l) => [l.escrita ?? 'leitura', l.afetadas ?? l.linhas]), [['previa', 3], ['gravada', 3], ['previa', 3], ['leitura', 1]])
+})
+
+test('escrita só nos bancos principais: DEV_ e HML_ escrevem; sub-banco (HML_CORE_, DEV_X_) só lê, e a leitura nele funciona', async () => {
+  const raiz = await projetoComBanco()
+  const v = (nome: string, valor: string, segredo = false, ambiente = 'hml') => assert.deepEqual(salvarVariavel(raiz, 'rein', { acao: 'salvar', nome, ambiente, grupo: 'banco', descricao: 't', segredo, valor }), { ok: true })
+  v('HML_CORE_DB_HOST', '192.168.2.89')
+  v('HML_CORE_DB_BASE', 'core')
+  v('HML_CORE_DB_USUARIO', 'leitor')
+  v('HML_CORE_DB_SENHA', SENHA, true)
+  v('HML_CORE_DB_TIPO', 'mariadb')
+  v('DEV_X_DB_HOST', '192.168.2.91', false, 'dev')
+  assert.equal(ambienteDeEscrita('DEV_'), true)
+  assert.equal(ambienteDeEscrita('HML_'), true)
+  for (const p of ['HML_CORE_', 'DEV_X_', 'PROD_', '']) assert.equal(ambienteDeEscrita(p), false, p)
+  const amb = await ambientesDoConsole(raiz, 'rein', bancoDisponivel)
+  assert.ok(amb.ok)
+  assert.deepEqual(amb.ambientes.map((a) => [a.prefixo, a.escrita]).sort(), [['DEV_', true], ['DEV_X_', false], ['HML_', true], ['HML_CORE_', false]])
+
+  const falsa = consultaFalsa((_sql, _max, modo) => (modo === 'leitura' ? { ok: true, colunas: ['a'], linhas: [['1']], cortado: false } : { ok: true, colunas: [], linhas: [], cortado: false, afetadas: 3 }))
+  const o = { consulta: falsa.exec, rede: redeFalsa().exec, banco: bancoDisponivel, ociosaMs: 60_000 }
+  const UPD = "UPDATE os3_os SET status = 'fechada' WHERE os_id = 7"
+  const previa = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_CORE_', sql: UPD }, o)
+  assert.ok(!previa.ok && previa.status === 409 && previa.codigo === 'so-leitura')
+  const gravar = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_CORE_', sql: UPD, gravar: true }, o)
+  assert.ok(!gravar.ok && gravar.status === 409 && gravar.codigo === 'so-leitura')
+  assert.equal(falsa.chamadas.length, 0, 'a escrita recusada não chega ao banco')
+  const leitura = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_CORE_', sql: 'SELECT 1' }, o)
+  assert.ok(leitura.ok)
+  assert.equal(falsa.chamadas.at(-1)!.modo, 'leitura')
 })
 
 test('botão VPN: estado, ligar (sobe ou adota e rearma), desligar; erro de subida fica vermelho até dar certo; sem a chave nada', async () => {
