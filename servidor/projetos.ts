@@ -27,7 +27,7 @@ import { type PedidoDeTeste, pedidoDeTesteDe } from '../compartilhado/teste.ts'
 import { ESTADOS_ATIVOS, lerPergunta, listar, type ReterCartao } from './atividades.ts'
 import { caminhos } from './config.ts'
 import { lerReferencia } from './teste.ts'
-import { type RepositorioDaArquiteta, repositoriosDaArquiteta } from './gitprojeto.ts'
+import { type RepositorioDaArquiteta, repositoriosDaArquiteta, repositoriosDoExecutor } from './gitprojeto.ts'
 import { cardDaRegistrada, cardDoCorpo, cardDoTitulo } from './card-do-pedido.ts'
 import { enfileirar, estadoOnboarding, lancarOnboarding } from './onboarding.ts'
 import { falhaDeLancamento, recusaDeTeto, recusaDoExecutor, sessaoRemotaViva, situacaoDoParalelo } from './executor.ts'
@@ -165,7 +165,7 @@ export function homeDe(pasta: string): string {
 }
 
 /** A abertura `iniciar` que a `ponte-arquiteta.mjs` lê do stdin, no formato da v1. */
-export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | null = pedido, repositorios: RepositorioDaArquiteta[] = [], teste?: PedidoDeTeste, assumir?: { slug: string }): string {
+export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | null = pedido, repositorios: RepositorioDaArquiteta[] = [], teste?: PedidoDeTeste, assumir?: { slug: string }, repositoriosDoExecutor: RepositorioDaArquiteta[] = []): string {
   const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64')
   // Na v1 o `pedido` é redigido pelo roteador e a mensagem literal vai à parte;
   // aqui quem escreve é o Jean, então os dois são o mesmo texto. Sem mensagem
@@ -178,6 +178,9 @@ export function abertura(p: Projeto, pedido: string, mensagemDoJean: string | nu
       // Com dois ou mais, a Arquiteta trabalha em vários repositórios: cada fase no seu.
       projeto: { apelido: p.apelido, pasta: p.pasta, ...(repositorios.length >= 2 ? { repositorios } : {}) },
       home: homeDe(p.pasta),
+      // Projeto de UM repositório: a ponte segue vendo só `projeto.pasta`, mas o executor precisa do clone e da base (ver `repositoriosDoExecutor`).
+      // Chave de cima, irmã de `projeto`: a ponte e o vigia só leem os campos que conhecem e o vigia preserva o resto ao relançar.
+      ...(repositoriosDoExecutor.length ? { repositoriosDoExecutor } : {}),
       // G30: a rodada de teste. A ponte lê este campo, marca `atividade.json.teste` (com a rodada e a pasta da régua) e liga o dublê.
       ...(teste ? { teste } : {}),
       // A registrada que esta sessão assume: a ponte a toma pelo slug (a pasta já existe), não cria casca nem pasta nova.
@@ -544,7 +547,7 @@ export async function lancarArquiteta(raiz: string, projeto: Projeto, pedido: st
   const chave = chaveDaSessao(raiz, projeto.apelido, opcoes.slug)
   const arq = (sufixo: string) => join(caminhos(raiz).sessoes, `${chave}${sufixo}`)
   const temporario = `${arq('.pedido.json')}.web-${process.pid}-${Date.now()}`
-  writeFileSync(temporario, abertura(projeto, pedido, mensagemDoJean, opcoes.comRepositorios ? repositoriosDaArquiteta(raiz, projeto.apelido) : [], opcoes.teste, opcoes.assumir), 'utf8')
+  writeFileSync(temporario, abertura(projeto, pedido, mensagemDoJean, opcoes.comRepositorios ? repositoriosDaArquiteta(raiz, projeto.apelido) : [], opcoes.teste, opcoes.assumir, repositoriosDoExecutor(raiz, projeto.apelido)), 'utf8')
   renameSync(temporario, arq('.pedido.json'))
   for (const s of ['.interromper', '.jsonl.visto', '.pergunta.json', '.resposta.json', '.recado.json']) rmSync(arq(s), { force: true })
   writeFileSync(arq('.jsonl'), '')

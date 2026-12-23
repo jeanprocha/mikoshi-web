@@ -480,7 +480,23 @@ export type RepositorioDaArquiteta = { nome: string; pasta: string; branchBase?:
 export function repositoriosDaArquiteta(raiz: string, apelido: string): RepositorioDaArquiteta[] {
   const prontos = estadoGit(raiz, apelido).repositorios.filter((r) => r.estado === 'pronto')
   if (prontos.length < 2) return []
-  return prontos.map((r) => ({
+  return prontos.map(itemDaArquiteta)
+}
+
+/**
+ * O repositório único do projeto, só para o EXECUTOR do notebook. Com um repositório só, `repositoriosDaArquiteta` devolve `[]` de
+ * propósito (a ponte vê `projeto.pasta` como o próprio repositório e recusaria uma lista de um item cuja pasta é a do projeto), mas o
+ * executor precisa saber onde fica o clone e qual é a base: sem isso ele supunha `projetos/<apelido>`, que não é repositório git, e
+ * recusava todo o git da atividade. Daí um campo à parte no pedido (`repositoriosDoExecutor`), que só o executor lê. Com zero ou com
+ * dois ou mais, `[]`: o que vale é a lista de `projeto.repositorios`, como sempre.
+ */
+export function repositoriosDoExecutor(raiz: string, apelido: string): RepositorioDaArquiteta[] {
+  const prontos = estadoGit(raiz, apelido).repositorios.filter((r) => r.estado === 'pronto')
+  return prontos.length === 1 ? prontos.map(itemDaArquiteta) : []
+}
+
+function itemDaArquiteta(r: EstadoGit['repositorios'][number]): RepositorioDaArquiteta {
+  return {
     nome: basename(r.pasta),
     pasta: r.pasta,
     ...(r.branchBase ? { branchBase: r.branchBase } : {}),
@@ -492,7 +508,7 @@ export function repositoriosDaArquiteta(raiz: string, apelido: string): Reposito
     ...(r.baseAndaSozinha ? { baseAndaSozinha: true } : {}),
     // A ponte aceita o campo (src/main/repositorios.ts); sem repassar aqui a Arquiteta nunca saberia onde mora a base da verdade.
     ...(r.baseDaVerdade ? { baseDaVerdade: true } : {})
-  }))
+  }
 }
 
 const BRANCH = /^(?!\/|.*\.\.|.*\/\/|.*\/$|.*\.lock$)[A-Za-z0-9._/-]{1,100}$/
