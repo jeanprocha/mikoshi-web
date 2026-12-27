@@ -2,7 +2,8 @@
 // Configuração → Base de dados, as mesmas do "Testar conexão"). A tela lista os ambientes, mostra as tabelas e colunas e roda
 // consultas; este módulo é o lado do servidor.
 //
-// A escrita (fase 3, pedido do Jean em 31/10) vale só em DEV_ e HML_ e só INSERT, UPDATE, DELETE (e REPLACE no MariaDB), uma
+// A escrita (fase 3, pedido do Jean em 31/10) vale só em DEV_ e HML_ (e num segundo banco deles em que o dono a ligou,
+// servidor/banco.ts#aceitaEscrita) e só INSERT, UPDATE, DELETE (e REPLACE no MariaDB), uma
 // instrução por vez; DROP, ALTER, TRUNCATE, CREATE e afins continuam fora em qualquer ambiente. Ela anda em dois passos: a
 // PRÉVIA roda a instrução numa transação e desfaz (a tela mostra quantas linhas ela muda), e o GRAVAR roda de novo com COMMIT —
 // e só aceita a mesma instrução que teve prévia nos últimos 10 minutos, para uma chamada solta à rota não gravar às cegas.
@@ -22,18 +23,19 @@
 // tráfego pelo túnel ou o Jean mexendo na tela do projeto. Passados `VPN_OCIOSA_MS` sem nenhuma, a conferência periódica
 // (`conferirVpns`) a derruba e guarda o motivo. O desligamento automático do script (o "homem-morto") fica só como rede de
 // segurança para o serviço morrer com a VPN de pé: maior que o prazo ocioso e rearmado por nós enquanto a VPN é nossa.
-// Cada consulta vai para `mikoshi-web/consultas/<projeto>.jsonl` (quando, ambiente, SQL, linhas, tempo).
+// Cada consulta vai para `mikoshi-web/consultas/<projeto>.jsonl` (quando, ambiente, SQL, linhas, tempo),
+// e o liga/desliga da escrita de um segundo banco também.
 // Todas as rotas pedem a chave do navegador liberado (o dado do banco é do cliente).
 
 import { execFile } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type AmbienteDoConsole, type ColunaDoEsquema, type ConfigRede, ESTADOS_ATIVOS, type EstadoAtividade, type EstadoDaVpn, type ResultadoDoConsole, type TabelaDoEsquema, type TipoBanco } from '../compartilhado/tipos.ts'
-import { BASE_RE, conjuntosDoProjeto, type Credenciais, type ExecutorBanco, HOST_RE, NOME_TIPO, opcaoMariadb, PORTA_PADRAO } from './banco.ts'
+import { type AmbienteDoConsole, type ColunaDoEsquema, type ConfigRede, ESTADOS_ATIVOS, type EstadoAtividade, type EstadoBanco, type EstadoDaVpn, type ResultadoDoConsole, type TabelaDoEsquema, type TipoBanco } from '../compartilhado/tipos.ts'
+import { BASE_RE, conjuntosDoProjeto, type Credenciais, estadoBanco, type ExecutorBanco, HOST_RE, NOME_TIPO, opcaoMariadb, PORTA_PADRAO } from './banco.ts'
 import { lerProjetos } from './projetos.ts'
 import { type ExecutorRede, lerConfigRede } from './rede.ts'
-import { valoresDoProjeto } from './variaveis.ts'
+import { salvarVariavel, valoresDoProjeto } from './variaveis.ts'
 
 export const MAX_LINHAS = 500
 /** O teto de uma célula na tela: um texto maior chega cortado (a tela diz que cortou). */
@@ -69,13 +71,6 @@ export type DialetoSql = 'mariadb' | 'sqlserver'
 
 /** Quanto tempo a prévia de uma escrita vale para o "Gravar". */
 export const PREVIA_VALE_MS = 10 * 60_000
-
-/**
- * Onde o console escreve: só nos bancos PRINCIPAIS de desenvolvimento e de homologação (prefixo exato `DEV_` e `HML_`).
- * Produção, "geral" e qualquer sub-banco (`HML_CORE_`, `DEV_X_`) ficam só leitura: um segundo banco entra no projeto para
- * ser lido, e liberar a escrita nele é uma decisão que ninguém tomou. Por isso é igualdade, não `startsWith`.
- */
-export const ambienteDeEscrita = (prefixo: string) => prefixo === 'DEV_' || prefixo === 'HML_'
 
 export type Recusa = { ok: false; status: 400 | 404 | 409 | 500 | 502 | 503; codigo: string; mensagem: string }
 const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Recusa => ({ ok: false, status, codigo, mensagem })
@@ -117,7 +112,7 @@ export function guardaDoConsole(sql: unknown, dialeto: DialetoSql): Instrucao | 
   if (q.includes('--') || q.includes('/*') || q.includes('*/') || (dialeto === 'mariadb' && q.includes('#'))) return { ok: false, motivo: 'Tire os comentários: o console não aceita comentário (ele pode esconder o que a consulta faz).' }
   const leitura = /^(?:SELECT|WITH)\b/i.test(q)
   const escrita = new RegExp(`^(?:INSERT|UPDATE|DELETE${dialeto === 'mariadb' ? '|REPLACE' : ''})\\b`, 'i').test(q)
-  if (!leitura && !escrita) return { ok: false, motivo: 'O console lê com SELECT ou WITH e escreve (nos bancos principais, DEV e HML) com INSERT, UPDATE ou DELETE. DROP, ALTER, TRUNCATE, CREATE e afins ficam fora.' }
+  if (!leitura && !escrita) return { ok: false, motivo: 'O console lê com SELECT ou WITH e escreve (onde o ambiente aceita escrita) com INSERT, UPDATE ou DELETE. DROP, ALTER, TRUNCATE, CREATE e afins ficam fora.' }
   if (leitura && /\bINTO\b/i.test(q)) return { ok: false, motivo: 'Sem INTO: "SELECT … INTO" cria tabela ou arquivo.' }
   if (escrita && /\bINTO\s+(?:OUT|DUMP)FILE\b/i.test(q)) return { ok: false, motivo: 'Sem INTO OUTFILE/DUMPFILE: grava arquivo no servidor do banco.' }
   for (const p of PALAVRAS_PROIBIDAS) {
@@ -251,7 +246,7 @@ export const consultaDeVerdade: ExecutorConsulta = async (c, sql, max, modo = 'l
 
 // ------------------------------------------------------------------ as credenciais de um ambiente
 
-type Alvo = { cred: Credenciais; dialeto: DialetoSql; limpar: (t: string) => string; rotulo: string }
+type Alvo = { cred: Credenciais; dialeto: DialetoSql; escrita: boolean; limpar: (t: string) => string; rotulo: string }
 
 function alvoDo(raiz: string, apelido: string, prefixo: unknown): Alvo | Recusa {
   if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
@@ -269,6 +264,7 @@ function alvoDo(raiz: string, apelido: string, prefixo: unknown): Alvo | Recusa 
   return {
     cred: { tipo: conj.tipo, host: conj.host!, porta, base: conj.base, usuario: conj.usuario!, senha },
     dialeto: conj.tipo,
+    escrita: conj.escrita,
     limpar: (t: string) => (senha ? t.split(senha).join('••••') : t).slice(0, 1500),
     rotulo: `${conj.prefixo || 'geral'} · ${NOME_TIPO[conj.tipo]} · ${conj.host}${conj.base ? `/${conj.base}` : ''}`
   }
@@ -615,7 +611,7 @@ export async function ambientesDoConsole(raiz: string, apelido: string, banco: E
   const disponiveis = await banco.disponiveis().catch(() => [] as TipoBanco[])
   const ambientes = conjuntosDoProjeto(raiz, apelido).map((c): AmbienteDoConsole => {
     const motivo = !c.tipo ? 'falta o tipo do banco (Configuração → Base de dados)' : c.falta.length ? `falta ${c.falta.join(', ')}` : !disponiveis.includes(c.tipo) ? `a VPS não tem cliente de ${NOME_TIPO[c.tipo]}` : null
-    return { prefixo: c.prefixo, ambiente: c.ambiente, tipo: c.tipo, host: c.host, base: c.base, usuario: c.usuario, pronto: motivo === null, motivo, escrita: ambienteDeEscrita(c.prefixo) }
+    return { prefixo: c.prefixo, ambiente: c.ambiente, tipo: c.tipo, host: c.host, base: c.base, usuario: c.usuario, pronto: motivo === null, motivo, escrita: c.escrita }
   })
   return { ok: true, ambientes, vpn: lerConfigRede(raiz, apelido).tipo }
 }
@@ -661,7 +657,7 @@ const previas = new Map<string, number>()
 
 /**
  * `POST …/console-banco/consulta {prefixo, sql, gravar?}`: a instrução guardada, registrada no log do projeto. A leitura volta no
- * máximo MAX_LINHAS linhas; a escrita (só nos principais, DEV_ e HML_) roda como prévia, ou grava se `gravar` vier e a mesma instrução teve prévia.
+ * máximo MAX_LINHAS linhas; a escrita (só onde o banco a aceita) roda como prévia, ou grava se `gravar` vier e a mesma instrução teve prévia.
  */
 export function consultarNoConsole(raiz: string, apelido: string, corpo: unknown, o: OpcoesDoConsole): Promise<{ ok: true; resultado: ResultadoDoConsole } | Recusa> {
   const dados = (corpo && typeof corpo === 'object' ? corpo : {}) as Record<string, unknown>
@@ -674,7 +670,7 @@ export function consultarNoConsole(raiz: string, apelido: string, corpo: unknown
   const chaveDaPrevia = `${apelido}\n${prefixo}\n${g.sql}`
   let modo: ModoDaConsulta = 'leitura'
   if (g.tipo === 'escrita') {
-    if (!ambienteDeEscrita(prefixo)) return Promise.resolve(recusa(409, 'so-leitura', 'Este ambiente é só leitura: a escrita do console vale só nos bancos principais, DEV e HML.'))
+    if (!alvo.escrita) return Promise.resolve(recusa(409, 'so-leitura', 'Este ambiente é só leitura. A escrita vale nos bancos principais de DEV e HML; num segundo banco deles, só depois de ligada em Configuração → Base de dados.'))
     modo = dados.gravar === true ? 'gravar' : 'previa'
     const quando = previas.get(chaveDaPrevia)
     if (modo === 'gravar' && (quando === undefined || agora().getTime() - quando > PREVIA_VALE_MS)) return Promise.resolve(recusa(409, 'sem-previa', 'Rode a prévia antes de gravar: a mesma instrução, nos últimos 10 minutos.'))
@@ -706,6 +702,28 @@ export function consultarNoConsole(raiz: string, apelido: string, corpo: unknown
     )
     return { ok: true, resultado: { colunas: r.colunas, linhas, cortado: r.cortado, max: MAX_LINHAS, celulasCortadas, ms, alvo: alvo.rotulo, rede: rede.linhas.map(alvo.limpar) } }
   })
+}
+
+/**
+ * `POST …/banco/escrita {prefixo, escrita}`: liga ou desliga a escrita num segundo banco de DEV ou HML e devolve os bancos como
+ * o `GET …/banco`. Desligar REMOVE a variável: sem ela a regra lê desligado, e não sobra valor para alguém reaproveitar.
+ */
+export async function configurarEscritaDoBanco(raiz: string, apelido: string, corpo: unknown, banco: ExecutorBanco): Promise<({ ok: true } & EstadoBanco) | Recusa> {
+  if (!lerProjetos(raiz).some((p) => p.apelido === apelido)) return recusa(404, 'projeto-inexistente', 'Projeto não encontrado.')
+  const c = (corpo && typeof corpo === 'object' ? corpo : {}) as Record<string, unknown>
+  const conj = conjuntosDoProjeto(raiz, apelido).find((x) => x.prefixo === c.prefixo)
+  if (!conj) return recusa(404, 'banco-inexistente', 'Não achei esse banco nas variáveis do projeto.')
+  if (!conj.escritaConfiguravel) return recusa(409, 'escrita-fixa', 'A escrita deste banco não se configura: os principais DEV_ e HML_ sempre aceitam; produção e geral nunca.')
+  if (typeof c.escrita !== 'boolean') return recusa(400, 'escrita-invalida', 'Diga se a escrita fica ligada ou desligada.')
+  const nome = `${conj.prefixo}DB_ESCRITA`
+  const r = salvarVariavel(
+    raiz,
+    apelido,
+    c.escrita ? { acao: 'salvar', nome, ambiente: conj.ambiente, grupo: 'banco', descricao: 'Banco de dados: aceita escrita', segredo: false, valor: 'sim' } : { acao: 'remover', nome }
+  )
+  if (!r.ok) return r
+  registrar(raiz, apelido, { em: new Date().toISOString(), prefixo: conj.prefixo, acao: c.escrita ? 'escrita-ligada' : 'escrita-desligada' })
+  return { ok: true, ...(await estadoBanco(raiz, apelido, banco)) }
 }
 
 /** O registro das consultas: uma linha por consulta, sem resultado (só o tamanho). */

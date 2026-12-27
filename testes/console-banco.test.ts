@@ -4,8 +4,8 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ConfigRede } from '../compartilhado/tipos.ts'
-import type { Credenciais, ExecutorBanco } from '../servidor/banco.ts'
-import { agruparEsquema, ambienteDeEscrita, ambientesDoConsole, atividadeQueSeguraAVpn, atividadesNaVpn, marcaDesligadaAMao, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
+import { aceitaEscrita, conjuntosDoProjeto, type Credenciais, escritaConfiguravel, type ExecutorBanco } from '../servidor/banco.ts'
+import { agruparEsquema, ambientesDoConsole, atividadeQueSeguraAVpn, atividadesNaVpn, marcaDesligadaAMao, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
 import { criarProjeto } from '../servidor/gitprojeto.ts'
 import { criarServidor } from '../servidor/http.ts'
 import { type ExecutorRede, lerTrafegoDe, salvarRede } from '../servidor/rede.ts'
@@ -597,7 +597,7 @@ test('escrita: prévia desfaz e diz quantas linhas; gravar só depois da prévia
   assert.deepEqual(log.map((l) => [l.escrita ?? 'leitura', l.afetadas ?? l.linhas]), [['previa', 3], ['gravada', 3], ['previa', 3], ['leitura', 1]])
 })
 
-test('escrita só nos bancos principais: DEV_ e HML_ escrevem; sub-banco (HML_CORE_, DEV_X_) só lê, e a leitura nele funciona', async () => {
+test('escrita: DEV_ e HML_ escrevem; segundo banco (HML_CORE_, DEV_X_) desligado só lê, e a leitura nele funciona', async () => {
   const raiz = await projetoComBanco()
   const v = (nome: string, valor: string, segredo = false, ambiente = 'hml') => assert.deepEqual(salvarVariavel(raiz, 'rein', { acao: 'salvar', nome, ambiente, grupo: 'banco', descricao: 't', segredo, valor }), { ok: true })
   v('HML_CORE_DB_HOST', '192.168.2.89')
@@ -606,9 +606,6 @@ test('escrita só nos bancos principais: DEV_ e HML_ escrevem; sub-banco (HML_CO
   v('HML_CORE_DB_SENHA', SENHA, true)
   v('HML_CORE_DB_TIPO', 'mariadb')
   v('DEV_X_DB_HOST', '192.168.2.91', false, 'dev')
-  assert.equal(ambienteDeEscrita('DEV_'), true)
-  assert.equal(ambienteDeEscrita('HML_'), true)
-  for (const p of ['HML_CORE_', 'DEV_X_', 'PROD_', '']) assert.equal(ambienteDeEscrita(p), false, p)
   const amb = await ambientesDoConsole(raiz, 'rein', bancoDisponivel)
   assert.ok(amb.ok)
   assert.deepEqual(amb.ambientes.map((a) => [a.prefixo, a.escrita]).sort(), [['DEV_', true], ['DEV_X_', false], ['HML_', true], ['HML_CORE_', false]])
@@ -620,10 +617,102 @@ test('escrita só nos bancos principais: DEV_ e HML_ escrevem; sub-banco (HML_CO
   assert.ok(!previa.ok && previa.status === 409 && previa.codigo === 'so-leitura')
   const gravar = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_CORE_', sql: UPD, gravar: true }, o)
   assert.ok(!gravar.ok && gravar.status === 409 && gravar.codigo === 'so-leitura')
+  assert.equal(previa.mensagem, 'Este ambiente é só leitura. A escrita vale nos bancos principais de DEV e HML; num segundo banco deles, só depois de ligada em Configuração → Base de dados.')
   assert.equal(falsa.chamadas.length, 0, 'a escrita recusada não chega ao banco')
   const leitura = await consultarNoConsole(raiz, 'rein', { prefixo: 'HML_CORE_', sql: 'SELECT 1' }, o)
   assert.ok(leitura.ok)
   assert.equal(falsa.chamadas.at(-1)!.modo, 'leitura')
+})
+
+test('regra da escrita: principal sempre; segundo banco só com DB_ESCRITA=sim; produção e geral nunca, nem com a variável', () => {
+  for (const p of ['DEV_', 'HML_']) {
+    for (const v of [null, 'sim', 'nao']) assert.equal(aceitaEscrita(p, v), true, `${p} ${v}`)
+    assert.equal(escritaConfiguravel(p), false, p)
+  }
+  for (const p of ['HML_CORE_', 'DEV_X_', 'HML_A_B_']) {
+    assert.equal(escritaConfiguravel(p), true, p)
+    for (const v of ['sim', ' SIM ', 'Sim']) assert.equal(aceitaEscrita(p, v), true, `${p} ${v}`)
+    for (const v of [null, undefined, '', 'nao', 's', '1', 'true', 'simm']) assert.equal(aceitaEscrita(p, v), false, `${p} ${v}`)
+  }
+  for (const p of ['PROD_', 'PROD_CORE_', '', 'CORE_', 'HML', 'HMLX_', 'HML__', 'XHML_CORE_', 'PROD_HML_', 'HML_core_']) {
+    assert.equal(escritaConfiguravel(p), false, p)
+    assert.equal(aceitaEscrita(p, 'sim'), false, p)
+  }
+})
+
+/** Um segundo banco de homologação, produção e geral, os três completos. */
+function somarBancos(raiz: string) {
+  for (const [prefixo, ambiente] of [['HML_CORE_', 'hml'], ['PROD_', 'prod'], ['', 'geral']] as const)
+    for (const [campo, valor] of [['HOST', '10.0.0.1'], ['BASE', 'core'], ['USUARIO', 'app'], ['SENHA', SENHA], ['TIPO', 'mariadb']] as const)
+      assert.deepEqual(salvarVariavel(raiz, 'rein', { acao: 'salvar', nome: `${prefixo}DB_${campo}`, ambiente, grupo: 'banco', descricao: 't', segredo: campo === 'SENHA', valor }), { ok: true })
+}
+
+test('rota da escrita: liga e desliga o segundo banco; o console e os ambientes acompanham; o resto recusa; sem a chave nada', async () => {
+  const raiz = await projetoComBanco()
+  somarBancos(raiz)
+  const rede = redeFalsa()
+  const falsa = consultaFalsa((_sql, _max, modo) => (modo === 'leitura' ? { ok: true, colunas: ['a'], linhas: [['1']], cortado: false } : { ok: true, colunas: [], linhas: [], cortado: false, afetadas: 3 }))
+  const base = await servidor(raiz, { consulta: falsa.exec, rede: rede.exec })
+  const mudar = (corpo: unknown, onde = base, projeto = 'rein') => fetch(`${onde}/api/projetos/${projeto}/banco/escrita`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
+  const UPD = "UPDATE os3_os SET status = 'fechada' WHERE os_id = 7"
+  const escrever = (gravar = false, prefixo = 'HML_CORE_') => postar(base, 'consulta', { prefixo, sql: UPD, gravar })
+  const marcas = async () => {
+    const amb = (await (await fetch(`${base}/api/projetos/rein/console-banco`)).json()) as { ambientes: { prefixo: string; escrita: boolean }[] }
+    return Object.fromEntries(amb.ambientes.map((a) => [a.prefixo, a.escrita]))
+  }
+  const env = () => readFileSync(join(raiz, 'acessos/rein/segredos.env'), 'utf8')
+
+  assert.equal((await marcas())['HML_CORE_'], false)
+  assert.equal((await escrever()).status, 409)
+
+  const ligou = await mudar({ prefixo: 'HML_CORE_', escrita: true })
+  assert.equal(ligou.status, 200)
+  const estado = (await ligou.json()) as { conjuntos: { prefixo: string; escrita: boolean; escritaConfiguravel: boolean }[]; vpn: string; tiposDisponiveis: string[] }
+  assert.deepEqual(estado.tiposDisponiveis, ['mariadb', 'sqlserver'])
+  assert.deepEqual(
+    estado.conjuntos.map((c) => [c.prefixo, c.escrita, c.escritaConfiguravel]).sort(),
+    [['', false, false], ['DEV_', true, false], ['HML_', true, false], ['HML_CORE_', true, true], ['PROD_', false, false]]
+  )
+  assert.ok(!JSON.stringify(estado).includes(SENHA), 'a senha nunca sai')
+  assert.match(env(), /^HML_CORE_DB_ESCRITA='sim'$/m)
+  assert.equal((await marcas())['HML_CORE_'], true)
+  assert.equal((await escrever()).status, 200)
+  assert.equal((await escrever(true)).status, 200)
+  assert.deepEqual(falsa.chamadas.map((c) => c.modo), ['previa', 'gravar'])
+
+  // Desligar tira a variável, e uma prévia que ficou não vale para gravar.
+  assert.equal((await escrever()).status, 200)
+  assert.equal((await mudar({ prefixo: 'HML_CORE_', escrita: false })).status, 200)
+  assert.doesNotMatch(env(), /DB_ESCRITA/)
+  assert.equal((await marcas())['HML_CORE_'], false)
+  const recusada = await escrever(true)
+  assert.equal(recusada.status, 409)
+  assert.equal(((await recusada.json()) as { erro: string }).erro, 'so-leitura')
+  assert.equal(falsa.chamadas.length, 3)
+
+  // Principal, produção e geral não se configuram; a variável posta à mão em produção e no geral não libera nada.
+  for (const prefixo of ['DEV_', 'HML_', 'PROD_', '']) {
+    const r = await mudar({ prefixo, escrita: true })
+    assert.equal(r.status, 409, prefixo)
+    assert.match(((await r.json()) as { mensagem: string }).mensagem, /não se configura/)
+  }
+  assert.doesNotMatch(env(), /DB_ESCRITA/)
+  for (const nome of ['PROD_DB_ESCRITA', 'DB_ESCRITA'])
+    assert.deepEqual(salvarVariavel(raiz, 'rein', { acao: 'salvar', nome, ambiente: 'prod', grupo: 'banco', descricao: 't', segredo: false, valor: 'sim' }), { ok: true })
+  assert.deepEqual(conjuntosDoProjeto(raiz, 'rein').filter((c) => c.prefixo === '' || c.prefixo === 'PROD_').map((c) => c.escrita), [false, false])
+  for (const prefixo of ['PROD_', '']) assert.equal((await escrever(false, prefixo)).status, 409, prefixo)
+
+  assert.equal((await mudar({ prefixo: 'HML_NAO_', escrita: true })).status, 404)
+  assert.equal((await mudar({ prefixo: 'HML_CORE_', escrita: 'sim' })).status, 400)
+  assert.equal((await mudar({ prefixo: 'HML_CORE_', escrita: true }, base, 'nao-existe')).status, 404)
+  const sem = await servidor(raiz, { autorizar: false, consulta: falsa.exec, rede: rede.exec })
+  assert.equal((await mudar({ prefixo: 'HML_CORE_', escrita: true }, sem)).status, 401)
+  const deFora = await fetch(`${base}/api/projetos/rein/banco/escrita`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://outro.example' }, body: '{}' })
+  assert.equal(deFora.status, 403)
+  assert.doesNotMatch(env(), /HML_CORE_DB_ESCRITA/)
+
+  const log = readFileSync(join(raiz, 'mikoshi-web', 'consultas', 'rein.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.deepEqual(log.filter((l) => l.acao).map((l) => [l.acao, l.prefixo]), [['escrita-ligada', 'HML_CORE_'], ['escrita-desligada', 'HML_CORE_']])
 })
 
 test('botão VPN: estado, ligar (sobe ou adota e rearma), desligar; erro de subida fica vermelho até dar certo; sem a chave nada', async () => {

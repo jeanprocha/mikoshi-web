@@ -577,6 +577,10 @@ export type ConjuntoBanco = {
   usuario: string | null
   temSenha: boolean
   tipo: TipoBanco | null
+  /** O console e o chat podem escrever neste banco (servidor/banco.ts#aceitaEscrita). */
+  escrita: boolean
+  /** Segundo banco de DEV ou HML: a escrita dele se liga e desliga na Configuração. */
+  escritaConfiguravel: boolean
   /** Campos que faltam para testar. */
   falta: string[]
 }
@@ -646,7 +650,7 @@ export type ChatPrincipal = { chave: string; titulo: string | null; criadoEm: st
 // ---- A gaveta Banco (31/10, fase 1): o console SQL de leitura (servidor/console-banco.ts).
 
 /** Um ambiente de banco do projeto na gaveta: `pronto` diz se dá para consultar; senão, `motivo`. Sem senha, sempre. */
-/** `escrita`: o console aceita INSERT/UPDATE/DELETE neste ambiente (só DEV_ e HML_). */
+/** `escrita`: o console aceita INSERT/UPDATE/DELETE neste ambiente (DEV_ e HML_, e o segundo banco deles em que o dono ligou). */
 export type AmbienteDoConsole = { prefixo: string; ambiente: AmbienteVar; tipo: TipoBanco | null; host: string | null; base: string | null; usuario: string | null; pronto: boolean; motivo: string | null; escrita: boolean }
 export type ColunaDoEsquema = { nome: string; tipo: string; nula: boolean; chave: string | null }
 export type TabelaDoEsquema = { nome: string; tipo: 'tabela' | 'visao'; colunas: ColunaDoEsquema[] }

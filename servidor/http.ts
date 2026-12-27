@@ -26,7 +26,7 @@ import { estadoDeTasksDoAzure, lerCardAgora, lerConfigDeTasksDoAzure, type Rodar
 import { comentarNaTask, criarTask, detalheDaTask, entregarTask, iniciarTask, lerTasksDoProjeto, mudarStatusDaTask, registrarAtividadeComoTask, responderAPo } from './tasks.ts'
 import { poDaPonte, type RodarPo, tiqueDaPo } from './po-das-tasks.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
-import { ambientesDoConsole, CONFERENCIA_VPN_MS, VPN_OCIOSA_MS, conferirVpns, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn, usoDaTela } from './console-banco.ts'
+import { ambientesDoConsole, configurarEscritaDoBanco, CONFERENCIA_VPN_MS, VPN_OCIOSA_MS, conferirVpns, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn, usoDaTela } from './console-banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
 import { criarPortaria, type Portaria, veioPelaCloudflare } from './portaria.ts'
 import { estadoRede, type ExecutorRede, executorDeVerdade, salvarRede, testarRede } from './rede.ts'
@@ -295,7 +295,7 @@ const ROTA_RECADO = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/(recado|ped
 const ROTA_DERRUBAR_PREVIEW = /^\/api\/atividades\/([a-z0-9][a-z0-9-]{0,159})\/preview\/derrubar$/
 const ROTA_ABRIR = /^\/api\/projetos\/([a-z0-9][a-z0-9._-]{0,40})\/atividades$/
 const ROTA_CONFIGURACAO = /^\/api\/projetos\/([a-z0-9][a-z0-9_-]{0,40})\/configuracao$/
-const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes|rede|testar-rede|testar-banco|repositorio-regras|decisoes|qa)$/
+const ROTA_GIT = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(git|repositorios|onboarding|responder|variaveis|branch-base|integracoes|rede|testar-rede|testar-banco|banco\/escrita|repositorio-regras|decisoes|qa)$/
 const ROTA_REDE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/(rede|banco)$/
 const ROTA_INTEGRACOES = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/integracoes(?:\/(vercel|railway)\/projetos)?$/
 // As tasks do projeto. `tasks` seguido de `/` ou fim: `tasks-azure` (outra rota) nunca casa, porque o hífen não é nenhum dos dois.
@@ -773,6 +773,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
           if (g[2] === 'rede') return void rotaConfig(req, res, autorizar, (corpo) => salvarRede(cfg.raiz, apelido, corpo, rede)).catch(falhou)
           if (g[2] === 'testar-rede') return void rotaConfig(req, res, autorizar, () => testarRede(cfg.raiz, apelido, rede)).catch(falhou)
           if (g[2] === 'testar-banco') return void rotaConfig(req, res, autorizar, (corpo) => testarBanco(cfg.raiz, apelido, corpo, banco, rede)).catch(falhou)
+          if (g[2] === 'banco/escrita') return void rotaConfig(req, res, autorizar, (corpo) => configurarEscritaDoBanco(cfg.raiz, apelido, corpo, banco)).catch(falhou)
           if (g[2] === 'integracoes') return void rotaConfig(req, res, autorizar, (corpo) => salvarIntegracao(cfg.raiz, apelido, corpo, servicos)).catch(falhou)
           if (g[2] === 'branch-base')
             return void rotaConfig(req, res, autorizar, async (corpo) => {

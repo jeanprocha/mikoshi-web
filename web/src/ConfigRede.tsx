@@ -182,11 +182,20 @@ function rotuloDo(c: ConjuntoBanco) {
   return `${NOME_AMBIENTE[c.ambiente] ?? c.ambiente}${id ? ` · ${id}` : ''}`
 }
 
-function UmBanco({ apelido, c, disponiveis, aoMudar }: { apelido: string; c: ConjuntoBanco; disponiveis: TipoBanco[]; aoMudar: () => void }) {
+function UmBanco({ apelido, c, disponiveis, aoMudar, aoMudarEscrita }: { apelido: string; c: ConjuntoBanco; disponiveis: TipoBanco[]; aoMudar: () => void; aoMudarEscrita: (e: EstadoBanco) => void }) {
   const [tipo, setTipo] = useState<TipoBanco | ''>(c.tipo ?? '')
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [resultado, setResultado] = useState<ResultadoBanco | null>(null)
+
+  async function mudarEscrita(escrita: boolean) {
+    setOcupado(true)
+    setErro(null)
+    const r = await escrever<EstadoBanco>(`/api/projetos/${apelido}/banco/escrita`, { prefixo: c.prefixo, escrita })
+    setOcupado(false)
+    if (!r.ok) return setErro(r.mensagem)
+    aoMudarEscrita(r)
+  }
 
   async function testar() {
     setOcupado(true)
@@ -210,6 +219,13 @@ function UmBanco({ apelido, c, disponiveis, aoMudar }: { apelido: string; c: Con
         </code>
         <span className="cfg-nada">{c.usuario ? `como ${c.usuario}` : ''}</span>
       </div>
+      {c.escritaConfiguravel ? (
+        <label className="cfg-check">
+          <input type="checkbox" checked={c.escrita} onChange={(e) => void mudarEscrita(e.target.checked)} disabled={ocupado} /> Aceita escrita pelo console e pelo chat
+        </label>
+      ) : (
+        <p className="cfg-nota">{c.escrita ? 'Aceita escrita' : 'Só leitura'}</p>
+      )}
       {c.falta.length > 0 ? (
         <p className="cfg-nada">Falta {c.falta.join(', ')} para testar. Complete em Credenciais, acima.</p>
       ) : (
@@ -276,7 +292,11 @@ export function TestarBanco({ apelido, versao, aoMudar }: { apelido: string; ver
             </p>
             <ul className="bancos">
               {estado.conjuntos.map((c) => (
-                <UmBanco key={c.prefixo} apelido={apelido} c={c} disponiveis={estado.tiposDisponiveis} aoMudar={() => {
+                <UmBanco key={c.prefixo} apelido={apelido} c={c} disponiveis={estado.tiposDisponiveis} aoMudarEscrita={(e) => {
+                    // A resposta já traz os bancos: a caixa muda na hora, e a lista de variáveis relê.
+                    setEstado(e)
+                    aoMudar()
+                  }} aoMudar={() => {
                     setVez((n) => n + 1)
                     aoMudar()
                   }}

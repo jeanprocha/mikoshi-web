@@ -132,7 +132,7 @@ test('rede: o teste sobe a VPN, confere os alvos e derruba; se já estava de pé
 test('banco: monta os bancos pelas variáveis, sem a senha', () => {
   const raiz = projetoComBanco()
   const [c] = conjuntosDoProjeto(raiz, 'rein')
-  assert.deepEqual(c, { prefixo: 'DEV_', ambiente: 'dev', host: '192.168.2.89', porta: null, base: 'ctrle7', usuario: 'leitor', temSenha: true, tipo: null, falta: [] })
+  assert.deepEqual(c, { prefixo: 'DEV_', ambiente: 'dev', host: '192.168.2.89', porta: null, base: 'ctrle7', usuario: 'leitor', temSenha: true, tipo: null, escrita: true, escritaConfiguravel: false, falta: [] })
   assert.ok(!JSON.stringify(conjuntosDoProjeto(raiz, 'rein')).includes('ss#1'))
 })
 

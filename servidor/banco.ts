@@ -1,7 +1,8 @@
 // O "Testar conexão" do banco de cada ambiente, com as credenciais salvas nas
 // variáveis do projeto (servidor/variaveis.ts): <prefixo>DB_HOST, DB_PORTA,
 // DB_BASE, DB_USUARIO, DB_SENHA e DB_TIPO, onde o prefixo é o do ambiente
-// (DEV_, HML_, PROD_ ou nenhum) mais o identificador opcional (DEV_ERP_).
+// (DEV_, HML_, PROD_ ou nenhum) mais o identificador opcional (DEV_ERP_). Há ainda
+// <prefixo>DB_ESCRITA, que liga a escrita num segundo banco de DEV ou HML (`aceitaEscrita`).
 //
 // Só lê: a versão do servidor e quantas tabelas a base tem. Se o projeto tem
 // VPN, ela sobe antes e cai depois (servidor/rede.ts#comRede).
@@ -24,7 +25,7 @@ const recusa = (status: Recusa['status'], codigo: string, mensagem: string): Rec
 
 export const TIPOS_BANCO: TipoBanco[] = ['mariadb', 'sqlserver', 'postgres']
 export const NOME_TIPO: Record<TipoBanco, string> = { mariadb: 'MariaDB/MySQL', sqlserver: 'SQL Server', postgres: 'PostgreSQL' }
-const CAMPO = /^([A-Z0-9_]*?)DB_(HOST|PORTA|BASE|USUARIO|SENHA|TIPO)$/
+const CAMPO = /^([A-Z0-9_]*?)DB_(HOST|PORTA|BASE|USUARIO|SENHA|TIPO|ESCRITA)$/
 export const HOST_RE = /^[A-Za-z0-9.-]{1,253}$/
 export const BASE_RE = /^[A-Za-z0-9_$-]{1,64}$/
 const HOST = HOST_RE
@@ -89,6 +90,19 @@ export const bancoDeVerdade: ExecutorBanco = {
 
 const ambienteDoPrefixo = (p: string): AmbienteVar => (p.startsWith('DEV_') ? 'dev' : p.startsWith('HML_') ? 'hml' : p.startsWith('PROD_') ? 'prod' : 'geral')
 
+const bancoPrincipal = (prefixo: string) => prefixo === 'DEV_' || prefixo === 'HML_'
+
+/** Um SEGUNDO banco de desenvolvimento ou de homologação (`HML_CORE_`): o único caso em que a escrita se liga e desliga. */
+export const escritaConfiguravel = (prefixo: string) => /^(DEV|HML)_([A-Z0-9]+_)+$/.test(prefixo)
+
+/**
+ * Onde o console e o chat escrevem. Os bancos principais (prefixo exato `DEV_` e `HML_`) aceitam sempre. Um segundo banco deles
+ * só quando o dono ligou (`<prefixo>DB_ESCRITA=sim`): ele entra no projeto para ser lido, e liberar a escrita é decisão do
+ * dono, por banco, tomada na Configuração. Produção, "geral" e o resto nunca aceitam, com ou sem a variável.
+ */
+export const aceitaEscrita = (prefixo: string, variavel: string | null | undefined) =>
+  bancoPrincipal(prefixo) || (escritaConfiguravel(prefixo) && variavel?.trim().toLowerCase() === 'sim')
+
 /** Os bancos do projeto, um por prefixo, sem a senha. */
 export function conjuntosDoProjeto(raiz: string, apelido: string): ConjuntoBanco[] {
   const env = valoresDoProjeto(raiz, apelido)
@@ -119,6 +133,8 @@ export function conjuntosDoProjeto(raiz: string, apelido: string): ConjuntoBanco
         usuario: valor('USUARIO'),
         temSenha: valor('SENHA') !== null,
         tipo: TIPOS_BANCO.includes(tipo as TipoBanco) ? (tipo as TipoBanco) : null,
+        escrita: aceitaEscrita(prefixo, valor('ESCRITA')),
+        escritaConfiguravel: escritaConfiguravel(prefixo),
         falta: []
       }
       conj.falta = [!conj.host && 'host', !conj.usuario && 'usuário', !conj.temSenha && 'senha'].filter(Boolean) as string[]

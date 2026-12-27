@@ -4,7 +4,7 @@
 // editor SQL (CodeMirror, com o dialeto e o autocompletar das tabelas) e a grade do resultado, que exporta CSV.
 //
 // A leitura roda numa transação só de leitura e devolve no máximo 500 linhas. A escrita (INSERT, UPDATE, DELETE) só existe nos
-// bancos principais (DEV e HML) e anda em dois passos: Executar roda a PRÉVIA (a instrução roda e é desfeita; a tela diz quantas linhas mudariam) e
+// bancos que a aceitam (os principais, DEV e HML, e o segundo banco deles ligado na Configuração) e anda em dois passos: Executar roda a PRÉVIA (a instrução roda e é desfeita; a tela diz quantas linhas mudariam) e
 // o botão "Gravar" da prévia grava de verdade; mexer no SQL some com a prévia (servidor/console-banco.ts). A VPN do projeto
 // sobe sozinha na primeira consulta. Tudo pede a chave do navegador liberado.
 // A gaveta fica montada (como a do terminal): fechar e abrir de novo mantém o SQL, o resultado e o ambiente.
