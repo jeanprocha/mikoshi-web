@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { ConfigRede } from '../compartilhado/tipos.ts'
 import { aceitaEscrita, conjuntosDoProjeto, type Credenciais, escritaConfiguravel, type ExecutorBanco } from '../servidor/banco.ts'
-import { agruparEsquema, ambientesDoConsole, atividadeQueSeguraAVpn, atividadesNaVpn, marcaDesligadaAMao, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
+import { agruparEsquema, ambientesDoConsole, atividadeQueSeguraAVpn, atividadesNaVpn, marcaDesligadaAMao, CONFERENCIA_VPN_MS, conferirVpns, consultarNoConsole, estadoDaVpn, ligarVpn, desligarVpn, usoDaTela, RENOVAR_VPN_MS, TRAFEGO_PISO_BYTES, VPN_OCIOSA_MS, VPN_REDE_SEGURANCA_S, zerarVpnsDoConsole, erroDoMariadb, type ExecutorConsulta, type ModoDaConsulta, PREVIA_VALE_MS, guardaDoConsole, argumentosDoCliente, lerXmlDoMariadb, MAX_LINHAS, TETO_DA_CELULA } from '../servidor/console-banco.ts'
 import { criarProjeto } from '../servidor/gitprojeto.ts'
 import { criarServidor } from '../servidor/http.ts'
 import { type ExecutorRede, lerTrafegoDe, salvarRede } from '../servidor/rede.ts'
@@ -134,6 +134,27 @@ test('guarda da escrita: INSERT, UPDATE, DELETE (REPLACE só no MariaDB); a tabe
   assert.match(motivo("INSERT INTO t SELECT * FROM s INTO OUTFILE '/tmp/x'")!, /OUTFILE/)
   assert.match(motivo('DELETE FROM t WHERE 1 = 1 -- tudo')!, /comentário/)
   assert.match(motivo('INSERT INTO t EXEC sp_who', 'sqlserver')!, /EXEC/)
+})
+
+test('guarda: barra invertida fora de aspas e aspa aberta são recusadas no MariaDB; dentro de aspas a barra continua valendo', () => {
+  const motivo = (sql: string) => {
+    const r = guardaDoConsole(sql, 'mariadb')
+    return r.ok ? null : r.motivo
+  }
+  for (const sql of ['SELECT 1 \\r\n REPLACE t VALUES (1, 2)', 'UPDATE t SET v = 0 WHERE id = 9 \\r\n UPDATE t SET v = 5', 'SELECT 1 \\! true', "SELECT 'a' \\! true", "SELECT 'a\\\\' \\! true", 'SELECT `a\\` \\! true', 'DELETE FROM t WHERE id = 1 \\g'])
+    assert.match(motivo(sql) ?? 'passou', /Barra invertida fora de aspas/, sql)
+  for (const sql of ["SELECT 'aberta", 'SELECT "aberta', 'SELECT `aberta', "UPDATE t SET a = 'x\\' WHERE id = 1"]) assert.match(motivo(sql) ?? 'passou', /aspa aberta/, sql)
+  for (const sql of ["SELECT 'O\\'Brien'", "SELECT * FROM t WHERE a LIKE '\\%'", 'SELECT "a\\"b"', "SELECT 'it''s', `c'd` FROM t", "UPDATE t SET p = 'C:\\\\x' WHERE id = 1"]) assert.equal(motivo(sql), null, sql)
+  assert.equal(guardaDoConsole("SELECT 'C:\\'", 'sqlserver').ok, true, 'no SQL Server a barra não é escape nem comando')
+})
+
+test('cliente do console: não reconecta nem obedece a comando de barra, em qualquer modo; o SQL vai como veio', () => {
+  assert.deepEqual(argumentosDoCliente('SELECT 1;\r\nSELECT 2;', 'ctrle7'), ['--xml', '--binary-mode', '--skip-reconnect', '-e', 'SELECT 1;\r\nSELECT 2;', 'ctrle7'])
+  assert.deepEqual(argumentosDoCliente('SELECT 1;', null, ['--unbuffered']), ['--xml', '--binary-mode', '--skip-reconnect', '--unbuffered', '-e', 'SELECT 1;'])
+  // Os dois executores de verdade (consulta e lote) montam os argumentos só por ela.
+  const fonte = readFileSync(new URL('../servidor/console-banco.ts', import.meta.url), 'utf8')
+  assert.equal(fonte.match(/rodar\(cli, \[`--defaults-file=\$\{arq\}`, \.\.\.argumentosDoCliente\(/g)?.length, 2)
+  assert.equal(fonte.match(/rodar\(cli,/g)?.length, 2)
 })
 
 test('XML do MariaDB: NULL é NULL, texto vazio é vazio, entidades e quebras de linha voltam; colunas na ordem', () => {

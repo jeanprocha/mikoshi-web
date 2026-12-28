@@ -26,7 +26,7 @@ import { estadoDeTasksDoAzure, lerCardAgora, lerConfigDeTasksDoAzure, type Rodar
 import { comentarNaTask, criarTask, detalheDaTask, entregarTask, iniciarTask, lerTasksDoProjeto, mudarStatusDaTask, registrarAtividadeComoTask, responderAPo } from './tasks.ts'
 import { poDaPonte, type RodarPo, tiqueDaPo } from './po-das-tasks.ts'
 import { bancoDeVerdade, estadoBanco, type ExecutorBanco, testarBanco } from './banco.ts'
-import { ambientesDoConsole, configurarEscritaDoBanco, CONFERENCIA_VPN_MS, VPN_OCIOSA_MS, conferirVpns, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, ligarVpn, usoDaTela } from './console-banco.ts'
+import { ambientesDoConsole, configurarEscritaDoBanco, CONFERENCIA_VPN_MS, VPN_OCIOSA_MS, conferirVpns, consultaDeVerdade, consultarNoConsole, desligarVpn, esquemaDoConsole, estadoDaVpn, type ExecutorConsulta, type ExecutorLote, gravarLoteNoConsole, ligarVpn, loteDeVerdade, usoDaTela } from './console-banco.ts'
 import { aposTrocarBase, salvarRegrasRepositorio } from './protecao.ts'
 import { criarPortaria, type Portaria, veioPelaCloudflare } from './portaria.ts'
 import { estadoRede, type ExecutorRede, executorDeVerdade, salvarRede, testarRede } from './rede.ts'
@@ -121,6 +121,8 @@ export type OpcoesSse = {
   /** 31/10: quem roda as consultas da gaveta Banco (o teste passa um falso) e quanto a VPN que ela subiu fica de pé ociosa. */
   consultaBanco?: ExecutorConsulta
   vpnOciosaMs?: number
+  /** O lote de escritas do console (o teste não tem banco). */
+  loteBanco?: ExecutorLote
   /** 20/11: de quanto em quanto tempo o servidor confere o tráfego e o prazo ocioso das VPNs da web; 0 desliga (testes). */
   vpnConferenciaMs?: number
 }
@@ -316,7 +318,7 @@ const ROTA_GH_REPOS = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/github\/repo
  * `GET /api/terminais` lista; `GET …/<id>/saida?desde=<byte>` é o fluxo NDJSON.
  */
 /** 31/10: a gaveta Banco (servidor/console-banco.ts). Tudo com a chave do navegador: o dado do banco é do cliente. */
-const ROTA_CONSOLE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/console-banco(?:\/(esquema|consulta))?$/
+const ROTA_CONSOLE_BANCO = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/console-banco(?:\/(esquema|consulta|lote))?$/
 /** 31/10: o botão VPN da atividade (estado, ligar, desligar), com a chave do navegador. */
 const ROTA_VPN = /^\/api\/projetos\/([a-z0-9][a-z0-9-]{0,39})\/vpn(?:\/(ligar|desligar|uso))?$/
 const ROTA_TERMINAIS = /^\/api\/terminais(?:\/(t[0-9a-f]{8})(?:\/(saida|entrada|tamanho|fechar))?)?$/
@@ -525,7 +527,7 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
   // A VPN que a regra derruba por inatividade avisa pelo push que já existe (o mesmo canal dos avisos da atividade).
   const avisarVpn = (apelido: string, quando: string) =>
     enviarAviso(cfg.raiz, { titulo: `${apelido} · VPN desligada`, corpo: `Ficou ${Math.round((op.vpnOciosaMs ?? VPN_OCIOSA_MS) / 60_000)} minutos sem uso, então a VPN foi desligada.`, url: '/', tag: `vpn:${apelido}:${quando}` })
-  const opConsole = { consulta: op.consultaBanco ?? consultaDeVerdade, rede, banco, avisar: avisarVpn, ...(op.vpnOciosaMs !== undefined ? { ociosaMs: op.vpnOciosaMs } : {}) }
+  const opConsole = { consulta: op.consultaBanco ?? consultaDeVerdade, lote: op.loteBanco ?? loteDeVerdade, rede, banco, avisar: avisarVpn, ...(op.vpnOciosaMs !== undefined ? { ociosaMs: op.vpnOciosaMs } : {}) }
   const systemd = op.systemd === undefined ? systemctlPadrao() : op.systemd
   // 12/11 (pedido do Jean): onde o acompanhamento roda (a VPS), a tela segura o cartão novo até o chat responder o aviso dele —
   // o cartão e a recomendação aparecem juntos. Fora dela não há chat para esperar.
@@ -568,6 +570,15 @@ export function criarServidor(cfg: Config, op: OpcoesSse = {}): Server {
             // A consulta pode passar de 16 KB (um SQL colado): o teto do corpo é o da mensagem da Conversa.
             const c = await corpoDeEscrita(req, res, autorizar, LIMITE_CORPO_MENSAGEM)
             if (!c) return
+            if (cb[2] === 'lote') {
+              const l = await gravarLoteNoConsole(cfg.raiz, apelido, c.corpo, opConsole)
+              if (!l.ok) {
+                console.log(`[mikoshi-web] ${apelido}: lote no banco recusado (${l.codigo})`)
+                return json(res, l.status, { erro: l.codigo, mensagem: l.mensagem })
+              }
+              console.log(`[mikoshi-web] ${apelido}: lote ${l.resultado.lote} ${l.resultado.modo === 'gravado' ? 'GRAVADO' : 'em prévia'} no banco (${l.resultado.alvo}): ${l.resultado.comandos.length} instrução(ões) em ${l.resultado.ms} ms`)
+              return json(res, 200, l)
+            }
             const r = cb[2] === 'esquema' ? await esquemaDoConsole(cfg.raiz, apelido, c.corpo, opConsole) : await consultarNoConsole(cfg.raiz, apelido, c.corpo, opConsole)
             if (!r.ok) return json(res, r.status, { erro: r.codigo, mensagem: r.mensagem })
             if ('resultado' in r) {

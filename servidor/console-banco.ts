@@ -23,15 +23,21 @@
 // tráfego pelo túnel ou o Jean mexendo na tela do projeto. Passados `VPN_OCIOSA_MS` sem nenhuma, a conferência periódica
 // (`conferirVpns`) a derruba e guarda o motivo. O desligamento automático do script (o "homem-morto") fica só como rede de
 // segurança para o serviço morrer com a VPN de pé: maior que o prazo ocioso e rearmado por nós enquanto a VPN é nossa.
+// O LOTE (28/12, decisão do Jean): até 20 escritas que só fazem sentido juntas (limpar massa de teste) numa transação só, tudo ou
+// nada (`gravarLoteNoConsole`). Instrução por instrução, uma conexão caída no meio deixava o dado pela metade (duas vezes no dia).
+// Vale só onde a escrita acima vale, com a mesma guarda, só no MariaDB. Cada instrução diz quantas linhas espera mudar: a prévia roda
+// sempre, e a gravação tem, dentro da própria transação, uma guarda que dá erro antes do COMMIT se algum número for outro.
+//
 // Cada consulta vai para `mikoshi-web/consultas/<projeto>.jsonl` (quando, ambiente, SQL, linhas, tempo),
 // e o liga/desliga da escrita de um segundo banco também.
 // Todas as rotas pedem a chave do navegador liberado (o dado do banco é do cliente).
 
 import { execFile } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type AmbienteDoConsole, type ColunaDoEsquema, type ConfigRede, ESTADOS_ATIVOS, type EstadoAtividade, type EstadoBanco, type EstadoDaVpn, type ResultadoDoConsole, type TabelaDoEsquema, type TipoBanco } from '../compartilhado/tipos.ts'
+import { type AmbienteDoConsole, type ColunaDoEsquema, type ConfigRede, ESTADOS_ATIVOS, type EstadoAtividade, type EstadoBanco, type EstadoDaVpn, type ResultadoDoConsole, type ResultadoDoLote, type TabelaDoEsquema, type TipoBanco } from '../compartilhado/tipos.ts'
 import { BASE_RE, conjuntosDoProjeto, type Credenciais, estadoBanco, type ExecutorBanco, HOST_RE, NOME_TIPO, opcaoMariadb, PORTA_PADRAO } from './banco.ts'
 import { lerProjetos } from './projetos.ts'
 import { type ExecutorRede, lerConfigRede } from './rede.ts'
@@ -99,6 +105,29 @@ const ALVO_DA_ESCRITA = [
 const semAspas = (nome: string) => nome.replace(/[\x60[\]\s]/g, '')
 
 /**
+ * O texto FORA das aspas de um SQL do MariaDB, ou o motivo da recusa. O cliente `mariadb` obedece a comandos de barra (`\r` reconecta,
+ * e o que vem depois roda em autocommit, até em modo leitura; `\!` abre um shell) e uma aspa aberta engole o resto do script. Dentro
+ * de aspas a barra é escape e continua valendo. Serve também para procurar palavra sem cair no conteúdo de um texto.
+ */
+function foraDasAspas(sql: string): { motivo: string } | { semTextos: string } {
+  let semTextos = ''
+  let aspa = ''
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i]!
+    if (aspa) {
+      if (ch === '\\' && aspa !== '`') i++
+      else if (ch === aspa) {
+        aspa = ''
+        semTextos += ' '
+      }
+    } else if (ch === "'" || ch === '"' || ch === '`') aspa = ch
+    else if (ch === '\\') return { motivo: 'Barra invertida fora de aspas não é aceita: é comando do cliente do banco.' }
+    else semTextos += ch
+  }
+  return aspa ? { motivo: 'Há uma aspa aberta: feche o texto antes de rodar.' } : { semTextos }
+}
+
+/**
  * A instrução do console, ou o motivo da recusa (a tela mostra o motivo). Aceita um `;` no fim (é o hábito), não aceita um no
  * meio. A leitura é SELECT/WITH e não exige LIMIT/TOP (quem corta as linhas é o servidor); a escrita é INSERT, UPDATE ou DELETE
  * (e REPLACE no MariaDB) — se o ambiente aceita escrita, quem decide é `consultarNoConsole`.
@@ -110,6 +139,10 @@ export function guardaDoConsole(sql: unknown, dialeto: DialetoSql): Instrucao | 
   if (q.length > LIMITE_SQL) return { ok: false, motivo: `Consulta longa demais (${q.length} caracteres; o limite é ${LIMITE_SQL}).` }
   if (q.includes(';')) return { ok: false, motivo: 'Uma instrução por vez: sem ";" no meio.' }
   if (q.includes('--') || q.includes('/*') || q.includes('*/') || (dialeto === 'mariadb' && q.includes('#'))) return { ok: false, motivo: 'Tire os comentários: o console não aceita comentário (ele pode esconder o que a consulta faz).' }
+  if (dialeto === 'mariadb') {
+    const f = foraDasAspas(q)
+    if ('motivo' in f) return { ok: false, motivo: f.motivo }
+  }
   const leitura = /^(?:SELECT|WITH)\b/i.test(q)
   const escrita = new RegExp(`^(?:INSERT|UPDATE|DELETE${dialeto === 'mariadb' ? '|REPLACE' : ''})\\b`, 'i').test(q)
   if (!leitura && !escrita) return { ok: false, motivo: 'O console lê com SELECT ou WITH e escreve (onde o ambiente aceita escrita) com INSERT, UPDATE ou DELETE. DROP, ALTER, TRUNCATE, CREATE e afins ficam fora.' }
@@ -190,6 +223,15 @@ export function erroDoMariadb(texto: string): string {
   return (i >= 0 ? linhas.slice(i).filter(Boolean).join('\n') : texto).trim()
 }
 
+/**
+ * Os argumentos do cliente que roda o SQL do console (depois do `--defaults-file`). As duas travas valem para QUALQUER modo, leitura
+ * inclusive, e não dependem da guarda: `--binary-mode` desliga os comandos de barra e `--skip-reconnect` impede o resto do script de
+ * rodar numa conexão nova, fora da transação.
+ */
+export function argumentosDoCliente(script: string, base: string | null | undefined, extras: string[] = []): string[] {
+  return ['--xml', '--binary-mode', '--skip-reconnect', ...extras, '-e', script, ...(base ? [base] : [])]
+}
+
 export const consultaDeVerdade: ExecutorConsulta = async (c, sql, max, modo = 'leitura') => {
   const PATH = process.env.PATH ?? '/usr/bin:/bin'
   if (c.tipo === 'mariadb') {
@@ -207,7 +249,7 @@ export const consultaDeVerdade: ExecutorConsulta = async (c, sql, max, modo = 'l
           : `SET SESSION innodb_lock_wait_timeout=15; START TRANSACTION; ${sql}; SELECT ROW_COUNT() AS afetadas; ${modo === 'gravar' ? 'COMMIT' : 'ROLLBACK'};`
       // `--defaults-file` primeiro: o cliente NÃO lê o `~/.my.cnf` (um `init-command` ali rodaria antes da transação de leitura acima, sem guarda
       // nenhuma); o ambiente fecha `MYSQL_HOME` e o login file do cliente MySQL.
-      const r = await rodar(cli, [`--defaults-file=${arq}`, '--xml', '-e', script, ...(c.base ? [c.base] : [])], { PATH, MYSQL_HOME: pasta, MYSQL_TEST_LOGIN_FILE: join(pasta, 'sem-mylogin.cnf') }, 90_000)
+      const r = await rodar(cli, [`--defaults-file=${arq}`, ...argumentosDoCliente(script, c.base)], { PATH, MYSQL_HOME: pasta, MYSQL_TEST_LOGIN_FILE: join(pasta, 'sem-mylogin.cnf') }, 90_000)
       if (r.codigo !== 0) return { ok: false, erro: erroDoMariadb(r.erro || r.saida || `o cliente saiu com ${r.codigo}`) }
       const { colunas, linhas } = lerXmlDoMariadb(r.saida)
       if (modo !== 'leitura') {
@@ -242,6 +284,75 @@ export const consultaDeVerdade: ExecutorConsulta = async (c, sql, max, modo = 'l
     }
   }
   return { ok: false, erro: 'PostgreSQL ainda não tem cliente na VPS.' }
+}
+
+// ------------------------------------------------------------------ o lote no MariaDB
+
+export type ComandoDoLote = { sql: string; linhasEsperadas: number }
+export type ModoDoLote = 'previa' | 'gravar'
+/**
+ * `guarda`: os números não bateram na hora de gravar e a transação caiu sem COMMIT. `incerta`: todas as instruções rodaram e o erro
+ * veio depois, sem ser o da guarda (a conexão caiu no COMMIT, por exemplo): não dá para afirmar que nada ficou.
+ */
+export type RespostaDoLote = { ok: true; afetadas: (number | null)[] } | { ok: false; erro: string; falha?: 'guarda' | 'incerta'; afetadas?: (number | null)[] }
+/** Roda o lote JÁ GUARDADO numa transação só. Injetável, como o `ExecutorConsulta`. */
+export type ExecutorLote = (c: Credenciais, comandos: ComandoDoLote[], modo: ModoDoLote) => Promise<RespostaDoLote>
+
+/**
+ * O script do lote. O `ROW_COUNT()` é guardado logo depois de cada instrução (a seguinte o apaga) numa variável de sessão, e o
+ * SELECT dela sai na hora: pelo que já saiu se sabe até onde o script foi. No modo gravar, a guarda antes do COMMIT é uma subconsulta
+ * que devolve duas linhas (erro 1242) só quando algum número difere: o cliente para no erro e a conexão fecha sem COMMIT. A variável
+ * impede o servidor de resolver a subconsulta antes da hora. NULL em qualquer comparação cai no lado do erro.
+ */
+export function scriptDoLote(comandos: ComandoDoLote[], modo: ModoDoLote): string {
+  const passos = comandos.map((c, i) => {
+    // Só inteiro entra no texto da guarda: nada que veio de fora como texto.
+    if (!Number.isInteger(c.linhasEsperadas)) throw new Error('linhasEsperadas precisa ser inteiro')
+    return `${c.sql}; SET @mk_a${i + 1} = ROW_COUNT(); SELECT @mk_a${i + 1} AS mk_a${i + 1};`
+  })
+  const fim =
+    modo === 'gravar'
+      ? [
+          `SET @mk_dif = IF(${comandos.map((c, i) => `@mk_a${i + 1} = ${c.linhasEsperadas}`).join(' AND ')}, 0, 1);`,
+          'SELECT (SELECT 1 FROM (SELECT 1 UNION ALL SELECT 2) mk_x WHERE @mk_dif = 1) AS mk_guarda;',
+          'COMMIT;'
+        ]
+      : ['ROLLBACK;']
+  return ['SET SESSION innodb_lock_wait_timeout=15;', 'START TRANSACTION;', ...passos, ...fim].join(' ')
+}
+
+/** As linhas afetadas que o script já tinha mostrado, na ordem das instruções (`null` onde ele não chegou). */
+function afetadasDoLote(xml: string, total: number): (number | null)[] {
+  const vistas = new Map([...xml.matchAll(/<field name="mk_a(\d+)">(-?\d+)<\/field>/g)].map((m) => [Number(m[1]), Number(m[2])]))
+  return Array.from({ length: total }, (_, i) => vistas.get(i + 1) ?? null)
+}
+
+export const loteDeVerdade: ExecutorLote = async (c, comandos, modo) => {
+  if (c.tipo !== 'mariadb') return { ok: false, erro: 'O lote só existe para MariaDB.' }
+  const PATH = process.env.PATH ?? '/usr/bin:/bin'
+  const pasta = mkdtempSync(join(tmpdir(), 'mikoshi-console-'))
+  try {
+    const arq = join(pasta, 'cliente.cnf')
+    writeFileSync(arq, `[client]\nhost=${c.host}\nport=${c.porta}\nuser=${opcaoMariadb(c.usuario)}\npassword=${opcaoMariadb(c.senha)}\nconnect-timeout=10\n`, { mode: 0o600 })
+    const cli = existsSync('/usr/bin/mariadb') ? 'mariadb' : 'mysql'
+    // Além das travas de `argumentosDoCliente`, sem as quais não há "tudo ou nada": `--unbuffered` faz o que já rodou aparecer mesmo que
+    // o processo seja morto, e é por isso que se distingue o "nada foi gravado" do "não sei".
+    const r = await rodar(cli, [`--defaults-file=${arq}`, ...argumentosDoCliente(scriptDoLote(comandos, modo), c.base, ['--unbuffered'])], { PATH, MYSQL_HOME: pasta, MYSQL_TEST_LOGIN_FILE: join(pasta, 'sem-mylogin.cnf') }, 90_000)
+    const afetadas = afetadasDoLote(r.saida, comandos.length)
+    const todas = afetadas.every((n) => n !== null)
+    if (r.codigo !== 0) {
+      const erro = erroDoMariadb(r.erro || `o cliente saiu com ${r.codigo}`)
+      // O COMMIT só é enviado depois que o último número apareceu: sem ele, a transação não fechou.
+      if (modo !== 'gravar' || !todas) return { ok: false, erro, afetadas }
+      const daGuarda = /ERROR 1242\b/.test(erro) && afetadas.some((n, i) => n !== comandos[i]!.linhasEsperadas)
+      return { ok: false, erro, falha: daGuarda ? 'guarda' : 'incerta', afetadas }
+    }
+    // Saiu bem sem mostrar os números: não há o que afirmar.
+    if (!todas) return { ok: false, erro: 'O cliente não devolveu as linhas afetadas.', ...(modo === 'gravar' ? { falha: 'incerta' as const } : {}), afetadas }
+    return { ok: true, afetadas }
+  } finally {
+    rmSync(pasta, { recursive: true, force: true })
+  }
 }
 
 // ------------------------------------------------------------------ as credenciais de um ambiente
@@ -603,7 +714,7 @@ export async function desligarVpn(raiz: string, apelido: string, o: OpcoesDoCons
 
 // ------------------------------------------------------------------ o que as rotas chamam
 
-export type OpcoesDoConsole = { consulta: ExecutorConsulta; rede: ExecutorRede; banco: ExecutorBanco; ociosaMs?: number; renovarMs?: number; agora?: () => Date; /** Quem avisa o Jean (push) que a VPN caiu por inatividade. */ avisar?: (apelido: string, quando: string) => Promise<unknown> }
+export type OpcoesDoConsole = { consulta: ExecutorConsulta; /** Sem ele, o `loteDeVerdade`. */ lote?: ExecutorLote; rede: ExecutorRede; banco: ExecutorBanco; ociosaMs?: number; renovarMs?: number; agora?: () => Date; /** Quem avisa o Jean (push) que a VPN caiu por inatividade. */ avisar?: (apelido: string, quando: string) => Promise<unknown> }
 
 /** `GET …/console-banco`: os ambientes do projeto, com o que falta para cada um funcionar. */
 export async function ambientesDoConsole(raiz: string, apelido: string, banco: ExecutorBanco): Promise<{ ok: true; ambientes: AmbienteDoConsole[]; vpn: string } | Recusa> {
@@ -652,6 +763,8 @@ export function esquemaDoConsole(raiz: string, apelido: string, corpo: unknown, 
   })
 }
 
+const SO_LEITURA = 'Este ambiente é só leitura. A escrita vale nos bancos principais de DEV e HML; num segundo banco deles, só depois de ligada em Configuração → Base de dados.'
+
 /** As prévias que valem para o "Gravar": projeto + ambiente + instrução → quando rodou. */
 const previas = new Map<string, number>()
 
@@ -670,7 +783,7 @@ export function consultarNoConsole(raiz: string, apelido: string, corpo: unknown
   const chaveDaPrevia = `${apelido}\n${prefixo}\n${g.sql}`
   let modo: ModoDaConsulta = 'leitura'
   if (g.tipo === 'escrita') {
-    if (!alvo.escrita) return Promise.resolve(recusa(409, 'so-leitura', 'Este ambiente é só leitura. A escrita vale nos bancos principais de DEV e HML; num segundo banco deles, só depois de ligada em Configuração → Base de dados.'))
+    if (!alvo.escrita) return Promise.resolve(recusa(409, 'so-leitura', SO_LEITURA))
     modo = dados.gravar === true ? 'gravar' : 'previa'
     const quando = previas.get(chaveDaPrevia)
     if (modo === 'gravar' && (quando === undefined || agora().getTime() - quando > PREVIA_VALE_MS)) return Promise.resolve(recusa(409, 'sem-previa', 'Rode a prévia antes de gravar: a mesma instrução, nos últimos 10 minutos.'))
@@ -701,6 +814,121 @@ export function consultarNoConsole(raiz: string, apelido: string, corpo: unknown
       })
     )
     return { ok: true, resultado: { colunas: r.colunas, linhas, cortado: r.cortado, max: MAX_LINHAS, celulasCortadas, ms, alvo: alvo.rotulo, rede: rede.linhas.map(alvo.limpar) } }
+  })
+}
+
+// ------------------------------------------------------------------ o lote (tudo ou nada)
+
+export const MAX_COMANDOS_DO_LOTE = 20
+export const MAX_LINHAS_POR_COMANDO = 500
+export const MAX_LINHAS_DO_LOTE = 2000
+
+type PedidoDoLote = { comandos: (ComandoDoLote & { tabela: string | null })[]; porque: string; card: string | null; origem: string | null }
+
+/** O corpo do lote conferido, antes de qualquer contato com a VPN ou com o banco. */
+function lerLote(dados: Record<string, unknown>): PedidoDoLote | Recusa {
+  const nao = (codigo: string, mensagem: string) => recusa(400, codigo, `${mensagem} Nada foi gravado.`)
+  const lista = dados.comandos
+  if (!Array.isArray(lista) || lista.length < 1 || lista.length > MAX_COMANDOS_DO_LOTE) return nao('lote-invalido', `Mande de 1 a ${MAX_COMANDOS_DO_LOTE} instruções em "comandos".`)
+  const comandos: PedidoDoLote['comandos'] = []
+  let soma = 0
+  for (const [i, item] of lista.entries()) {
+    const c = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+    const onde = `Instrução ${i + 1}:`
+    const g = guardaDoConsole(c.sql, 'mariadb')
+    if (!g.ok) return nao('consulta-recusada', `${onde} ${g.motivo}`)
+    if (g.tipo !== 'escrita') return nao('leitura-no-lote', `${onde} é uma leitura, e o lote é só INSERT, UPDATE, DELETE e REPLACE.`)
+    // As variáveis `@mk_` são as da guarda do COMMIT: uma instrução não pode mexer nelas.
+    if (/@\s*[`'"]?mk_/i.test(g.sql)) return nao('consulta-recusada', `${onde} As variáveis "@mk_" são da própria trava do lote.`)
+    // O WHERE é procurado fora das aspas: `SET obs = 'where'` passa no `semWhere` da guarda.
+    const e = foraDasAspas(g.sql)
+    if ('motivo' in e) return nao('consulta-recusada', `${onde} ${e.motivo}`)
+    if (g.semWhere || (/^(?:UPDATE|DELETE)\b/i.test(g.sql) && !/\bWHERE\b/i.test(e.semTextos))) return nao('sem-where', `${onde} UPDATE ou DELETE sem WHERE não entra no lote.`)
+    const n = c.linhasEsperadas
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_LINHAS_POR_COMANDO) return nao('linhas-invalidas', `${onde} "linhasEsperadas" é um número inteiro de 1 a ${MAX_LINHAS_POR_COMANDO}.`)
+    soma += n
+    comandos.push({ sql: g.sql, linhasEsperadas: n, tabela: g.tabela })
+  }
+  if (soma > MAX_LINHAS_DO_LOTE) return nao('linhas-demais', `O lote espera mudar ${soma} linhas; o limite é ${MAX_LINHAS_DO_LOTE}.`)
+  const porque = typeof dados.porque === 'string' ? dados.porque.trim() : ''
+  if (porque.length < 20 || porque.length > 400) return nao('porque-invalido', 'Diga o porquê do lote, de 20 a 400 caracteres.')
+  let card: string | null = null
+  if (dados.card !== undefined) {
+    card = typeof dados.card === 'string' || typeof dados.card === 'number' ? String(dados.card) : ''
+    if (!/^\d{3,9}$/.test(card)) return nao('card-invalido', 'O card é só o número, de 3 a 9 dígitos.')
+  }
+  let origem: string | null = null
+  if (dados.origem !== undefined) {
+    if (typeof dados.origem !== 'string' || !/^[a-z0-9-]{1,30}$/.test(dados.origem)) return nao('origem-invalida', 'A origem vai até 30 caracteres: letras minúsculas, números e hífen.')
+    origem = dados.origem
+  }
+  return { comandos, porque, card, origem }
+}
+
+/**
+ * `POST …/console-banco/lote {prefixo, comandos: [{sql, linhasEsperadas}], gravar?, porque, card?, origem?}`: a prévia do lote inteiro
+ * roda SEMPRE (e é desfeita); com `gravar: true` e os números batendo, roda de novo com COMMIT, na mesma chamada. Não pede a prévia
+ * anterior da rota de consulta: aqui quem impede a gravação às cegas são os números esperados.
+ */
+export function gravarLoteNoConsole(raiz: string, apelido: string, corpo: unknown, o: OpcoesDoConsole): Promise<{ ok: true; resultado: ResultadoDoLote } | Recusa> {
+  const dados = (corpo && typeof corpo === 'object' ? corpo : {}) as Record<string, unknown>
+  const alvo = alvoDo(raiz, apelido, dados.prefixo)
+  if ('ok' in alvo) return Promise.resolve(alvo)
+  if (!alvo.escrita) return Promise.resolve(recusa(409, 'so-leitura', SO_LEITURA))
+  if (alvo.dialeto !== 'mariadb') return Promise.resolve(recusa(409, 'lote-sem-suporte', 'O lote só existe para MariaDB por enquanto. Nada foi gravado.'))
+  const pedido = lerLote(dados)
+  if ('ok' in pedido) return Promise.resolve(pedido)
+  const { comandos, porque, card, origem } = pedido
+  const prefixo = dados.prefixo as string
+  const gravar = dados.gravar === true
+  const agora = o.agora ?? (() => new Date())
+  const executar = o.lote ?? loteDeVerdade
+  return emFila(apelido, async () => {
+    const inicio = Date.now()
+    const rede = await garantirRede(raiz, apelido, o)
+    if (!rede.ok) return recusa(503, 'vpn', `A VPN do projeto não subiu: ${rede.linhas.join(' · ')} Nada foi gravado.`)
+    const lote = randomBytes(4).toString('hex')
+    const rodarModo = (modo: ModoDoLote) =>
+      executar(alvo.cred, comandos.map(({ sql, linhasEsperadas }) => ({ sql, linhasEsperadas })), modo).catch(
+        // Uma exceção durante a gravação não diz em que ponto parou.
+        (e: unknown): RespostaDoLote => ({ ok: false, erro: String((e as Error)?.message ?? e), ...(modo === 'gravar' ? { falha: 'incerta' as const } : {}) })
+      )
+    const anotar = (escrita: 'previa' | 'gravada' | 'desfeita' | 'incerta', ok: boolean, afetadas: (number | null)[] | undefined, erro?: string) => {
+      const ms = Date.now() - inicio
+      comandos.forEach((c, i) =>
+        registrar(raiz, apelido, { em: agora().toISOString(), prefixo, sql: c.sql, escrita, ok, ms, afetadas: afetadas?.[i] ?? null, linhasEsperadas: c.linhasEsperadas, ...(erro ? { erro: alvo.limpar(erro) } : {}), lote, n: i + 1, de: comandos.length, porque, ...(card ? { card } : {}), ...(origem ? { origem } : {}) })
+      )
+    }
+    const resposta = (modo: 'previa' | 'gravado', confere: boolean, afetadas: (number | null)[]) => ({
+      ok: true as const,
+      resultado: { modo, lote, confere, comandos: comandos.map((c, i) => ({ afetadas: afetadas[i] ?? null, linhasEsperadas: c.linhasEsperadas, tabela: c.tabela })), ms: Date.now() - inicio, alvo: alvo.rotulo, rede: rede.linhas.map(alvo.limpar) }
+    })
+    const numeros = (afetadas: (number | null)[]) => comandos.map((c, i) => `instrução ${i + 1}: ${afetadas[i] ?? '?'} (esperava ${c.linhasEsperadas})`).join('; ')
+
+    const previa = await rodarModo('previa')
+    if (!previa.ok) {
+      anotar(gravar ? 'desfeita' : 'previa', false, previa.afetadas, previa.erro)
+      return recusa(502, 'banco', `${alvo.limpar(previa.erro)}\nNada foi gravado.`)
+    }
+    const confere = comandos.every((c, i) => previa.afetadas[i] === c.linhasEsperadas)
+    if (!gravar) {
+      anotar('previa', true, previa.afetadas)
+      return resposta('previa', confere, previa.afetadas)
+    }
+    if (!confere) {
+      const mensagem = `As linhas não conferem — ${numeros(previa.afetadas)}. Nada foi gravado.`
+      anotar('desfeita', false, previa.afetadas, mensagem)
+      return recusa(409, 'linhas-diferentes', mensagem)
+    }
+    const r = await rodarModo('gravar')
+    if (!r.ok) {
+      anotar(r.falha === 'incerta' ? 'incerta' : 'desfeita', false, r.afetadas, r.erro)
+      if (r.falha === 'incerta') return recusa(502, 'gravacao-incerta', `${alvo.limpar(r.erro)}\nO erro veio depois de todas as instruções rodarem: NÃO sei se o lote foi gravado. Confira no banco antes de tentar de novo.`)
+      if (r.falha === 'guarda') return recusa(409, 'lote-desfeito', `O dado mudou entre a prévia e a gravação — ${numeros(r.afetadas ?? [])}. O lote foi desfeito: nada foi gravado.`)
+      return recusa(502, 'banco', `${alvo.limpar(r.erro)}\nNada foi gravado.`)
+    }
+    anotar('gravada', true, r.afetadas)
+    return resposta('gravado', true, r.afetadas)
   })
 }
 

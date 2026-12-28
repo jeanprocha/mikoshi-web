@@ -658,6 +658,8 @@ export type TabelaDoEsquema = { nome: string; tipo: 'tabela' | 'visao'; colunas:
 export type ResultadoDoConsole = { colunas: string[]; linhas: (string | null)[][]; cortado: boolean; max: number; celulasCortadas: number; ms: number; alvo: string; rede: string[]; escrita?: EscritaDoConsole }
 /** Uma escrita do console: a prévia (rodou e desfez) ou a gravada; `afetadas` null quando o banco não disse. */
 export type EscritaDoConsole = { modo: 'previa' | 'gravada'; afetadas: number | null; tabela: string | null; semWhere: boolean }
+/** O lote de escritas numa transação só (`POST …/console-banco/lote`): um `comandos` por instrução, na ordem. */
+export type ResultadoDoLote = { modo: 'previa' | 'gravado'; lote: string; confere: boolean; comandos: { afetadas: number | null; linhasEsperadas: number; tabela: string | null }[]; ms: number; alvo: string; rede: string[] }
 
 // ---- As tasks do Azure DevOps (21/11/2026): o Azure é só leitura; a web guarda a configuração e a última sincronização.
 
